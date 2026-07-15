@@ -1,0 +1,22 @@
+# Training / planning configuration.
+
+planner: nnUNetPlannerResEncL          # ResEnc-L preset (Isensee et al., MICCAI 2024)
+plans: nnUNetResEncUNetLPlans
+configuration: 3d_fullres              # cascade (3d_cascade_fullres) documented in README
+num_epochs: 1000
+
+# Extreme class imbalance is attacked at three layers.
+imbalance:
+  oversample_foreground_percent: 0.67  # nnU-Net default is 0.33
+  case_oversample_factor: 8            # extra copies of rare-class cases per epoch
+  rare_label_idx: 6
+
+augmentation:
+  # The proven nnU-Net result used DEFAULT augmentation, so these extras are opt-in.
+  disable_longitudinal_mirror: false   # if true, exclude the trunk axis from mirroring
+  longitudinal_axis: 1                 # data axis to protect when the above is enabled
+  copy_paste_rare:                     # paste real rot/insect/crack blobs into healthy wood
+    enabled: false
+    max_paste_per_patch: 3
+  procedural_crack:                    # synthesise radial ring-break planes from the pith
+    enabled: false

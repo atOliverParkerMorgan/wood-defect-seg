@@ -1,0 +1,28 @@
+# Dataset definition — the single source of truth for the class map.
+# Indices and colours match the Bachelor thesis so predictions/figures stay comparable.
+
+dataset_id: 1
+dataset_name: WoodDefects        # -> Dataset001_WoodDefects
+file_ending: .nii.gz
+channel_names:
+  "0": CT
+
+# Raw acquisition voxel spacing in mm, (x, y, z) = in-plane, in-plane, slice-thickness.
+# Highly anisotropic: 0.406 mm in-plane vs 0.766 mm longitudinal.
+raw_spacing: [0.406, 0.406, 0.766]
+
+# index: [english name, [R, G, B]]
+classes:
+  0: ["Background",    [214, 149, 170]]
+  1: ["Healthy wood",  [163,  56, 212]]
+  2: ["Knot",          [174,  60,  29]]
+  3: ["Rot",           [153, 242, 107]]
+  4: ["Bark",          [ 38, 114, 129]]
+  5: ["Crack",         [222, 137,  84]]
+  6: ["Insect damage", [ 63,  19, 205]]
+
+# Rarest class (0.007 % of voxels) — the imbalance machinery centres on it.
+rare_label_idx: 6
+
+# Measured foreground voxel frequencies, for inverse-frequency CE weights.
+class_freqs: [0.454862, 0.473440, 0.014032, 0.001256, 0.048018, 0.008318, 0.000074]

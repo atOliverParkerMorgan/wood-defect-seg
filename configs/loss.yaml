@@ -1,0 +1,37 @@
+# Unified compound loss.
+# Proven terms (weighted CE + soft Dice + skeleton recall) are ON — this reproduces
+# the thesis' best nnU-Net setup (0.813 foreground Dice). Boundary and Blob are
+# implemented and tested but OFF until validated on your data.
+
+lambda_ce: 1.0        # weight on the (weighted) cross-entropy term
+lambda_dice: 1.0      # weight on the soft Dice term
+
+# Inverse-frequency weighted cross-entropy (replaces nnU-Net's unweighted CE).
+weighted_ce:
+  enabled: true
+  rare_class_weight: 10.0
+  # per-class coverage weights (index: weight). Background and the rare class
+  # are handled separately (rare via rare_class_weight above).
+  coverage_weights: { 1: 1.5, 2: 5.5, 3: 10.0, 4: 3.0, 5: 7.0 }
+
+# Skeleton recall (Kirchhoff et al., ECCV 2024) — topology of thin cracks/tunnels.
+skeleton_recall:
+  enabled: true
+  weight: 0.5           # lambda_skel
+  every_n_steps: 4      # skeletonise every N optimiser steps (cost control)
+  downsample_factor: 2  # downsample before skeletonising (cost control)
+
+# Boundary loss (Kervadec et al., MedIA 2021) — worst-case surface error.
+# Uses the plan's resampled spacing for a physically correct distance transform.
+boundary_loss:
+  enabled: false
+  weight: 0.5
+  warmup_epochs: 50     # linearly ramp the weight from 0 over N epochs
+  every_n_steps: 2
+
+# Blob loss (Kofler et al., IPMI 2023) — per-instance imbalance for rare classes.
+blob_loss:
+  enabled: false
+  weight: 0.5
+  every_n_steps: 2
+  classes: [3, 5, 6]    # rot, crack, insect damage
