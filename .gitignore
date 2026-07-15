@@ -1,0 +1,37 @@
+# Data & model artefacts (never commit CT volumes or trained weights)
+/data/
+*.nii
+*.nii.gz
+*.nrrd
+*.seg.nrrd
+*.npz
+*.npy
+*.b2nd
+*.dcm
+*.IMA
+*.zip
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# Poetry
+poetry.lock
+
+# Env / secrets
+.env
+
+# Logs
+slurm_logs/
+*.log
+wandb/
+
+# OS / IDE
+.DS_Store
+.vscode/
+.idea/
