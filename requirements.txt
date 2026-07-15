@@ -1,0 +1,20 @@
+# pip mirror of pyproject.toml (Poetry is the source of truth).
+#
+# Install PyTorch first, from the CUDA 12.4 index:
+#   pip install torch==2.6.0+cu124 torchvision==0.21.0+cu124 torchaudio==2.6.0+cu124 \
+#       --index-url https://download.pytorch.org/whl/cu124
+# CPU-only: drop the +cu124 suffixes and the --index-url.
+
+nnunetv2>=2.6.2
+numpy==1.26.4
+scipy>=1.11
+scikit-image>=0.24
+SimpleITK>=2.3
+nibabel>=5.4
+pydicom>=2.4
+pynrrd>=1.0
+PyYAML>=6.0
+typer>=0.12
+
+# dev
+pytest>=8.0

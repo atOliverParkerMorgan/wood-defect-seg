@@ -1,0 +1,47 @@
+[tool.poetry]
+name = "wood-defect-seg"
+version = "0.1.0"
+description = "Clean nnU-Net v2 pipeline for segmenting and auto-labelling defects in CT scans of oak logs."
+authors = ["Oliver Morgan <oliver.morgan@dthub.cz>"]
+readme = "README.md"
+license = "MIT"
+packages = [{ include = "wood_seg", from = "src" }]
+
+[tool.poetry.dependencies]
+python = "^3.10"
+# --- Deep learning (pinned for nnU-Net v2 compatibility, CUDA 12.4) ---
+torch = { version = "2.6.0+cu124", source = "pytorch-cu124" }
+torchvision = { version = "0.21.0+cu124", source = "pytorch-cu124" }
+torchaudio = { version = "2.6.0+cu124", source = "pytorch-cu124" }
+nnunetv2 = "^2.6.2"
+# --- Numerics / imaging ---
+numpy = "1.26.4"
+scipy = "^1.11"
+scikit-image = "^0.24"
+SimpleITK = "^2.3"
+nibabel = "^5.4"
+pydicom = "^2.4"
+pynrrd = "^1.0"
+# --- Config / CLI ---
+PyYAML = "^6.0"
+typer = "^0.12"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^8.0"
+
+[tool.poetry.scripts]
+wood-seg = "wood_seg.cli:app"
+
+[[tool.poetry.source]]
+name = "pytorch-cu124"
+url = "https://download.pytorch.org/whl/cu124"
+priority = "explicit"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"
+
+[tool.pytest.ini_options]
+markers = [
+    "slow: end-to-end tests that need the full nnU-Net stack (deselect with '-m \"not slow\"')",
+]
