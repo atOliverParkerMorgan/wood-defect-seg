@@ -1,0 +1,112 @@
+"""Segmentation metrics: per-class Dice / IoU (core) and optional HD95 / ASSD.
+
+Boundary metrics use scipy's exact Euclidean distance transform with the volume's
+physical spacing — no heavy extra dependency — so the anisotropic axes are handled
+correctly. They are opt-in (``surface=True``) since they are slower than overlap metrics.
+"""
+from __future__ import annotations
+
+import json
+import math
+from pathlib import Path
+from typing import Dict, Optional, Sequence, Union
+
+import numpy as np
+
+from wood_seg import config
+
+PathLike = Union[str, Path]
+
+
+def _counts(pred: np.ndarray, gt: np.ndarray, c: int):
+    p = pred == c
+    g = gt == c
+    tp = int((p & g).sum())
+    fp = int((p & ~g).sum())
+    fn = int((~p & g).sum())
+    return tp, fp, fn
+
+
+def dice_iou_per_class(pred: np.ndarray, gt: np.ndarray, num_classes: int) -> Dict[int, dict]:
+    out: Dict[int, dict] = {}
+    for c in range(num_classes):
+        tp, fp, fn = _counts(pred, gt, c)
+        d_denom = 2 * tp + fp + fn
+        i_denom = tp + fp + fn
+        out[c] = {
+            "dice": (2 * tp / d_denom) if d_denom > 0 else math.nan,
+            "iou": (tp / i_denom) if i_denom > 0 else math.nan,
+            "tp": tp,
+            "fp": fp,
+            "fn": fn,
+        }
+    return out
+
+
+def _symmetric_surface_distances(a: np.ndarray, b: np.ndarray, spacing):
+    from scipy.ndimage import binary_erosion, distance_transform_edt
+
+    a = a.astype(bool)
+    b = b.astype(bool)
+    if not a.any() or not b.any():
+        return None
+    a_border = a ^ binary_erosion(a)
+    b_border = b ^ binary_erosion(b)
+    dt_to_b = distance_transform_edt(~b_border, sampling=spacing)
+    dt_to_a = distance_transform_edt(~a_border, sampling=spacing)
+    return np.concatenate([dt_to_b[a_border], dt_to_a[b_border]])
+
+
+def surface_metrics(pred: np.ndarray, gt: np.ndarray, c: int, spacing) -> dict:
+    d = _symmetric_surface_distances(pred == c, gt == c, spacing)
+    if d is None or d.size == 0:
+        return {"hd95": math.nan, "assd": math.nan}
+    return {"hd95": float(np.percentile(d, 95)), "assd": float(d.mean())}
+
+
+def evaluate_pair(
+    pred: np.ndarray,
+    gt: np.ndarray,
+    num_classes: int = None,
+    spacing: Optional[Sequence[float]] = None,
+    surface: bool = False,
+) -> dict:
+    num_classes = num_classes or config.NUM_CLASSES
+    res = dice_iou_per_class(pred, gt, num_classes)
+    if surface and spacing is not None:
+        for c in range(num_classes):
+            res[c].update(surface_metrics(pred, gt, c, spacing))
+    fg = [res[c]["dice"] for c in range(1, num_classes) if not math.isnan(res[c]["dice"])]
+    return {
+        "per_class": {config.CLASS_NAMES[c]: res[c] for c in range(num_classes)},
+        "mean_fg_dice": float(np.mean(fg)) if fg else math.nan,
+    }
+
+
+def evaluate_folder(
+    pred_dir: PathLike,
+    gt_dir: PathLike,
+    output: Optional[PathLike] = None,
+    surface: bool = False,
+) -> dict:
+    import nibabel as nib
+
+    pred_dir, gt_dir = Path(pred_dir), Path(gt_dir)
+    cases = {}
+    for pred_path in sorted(pred_dir.glob("*.nii.gz")):
+        case_id = pred_path.name[: -len(".nii.gz")]
+        gt_path = gt_dir / f"{case_id}.nii.gz"
+        if not gt_path.exists():
+            continue
+        pnii, gnii = nib.load(str(pred_path)), nib.load(str(gt_path))
+        pred = np.asarray(pnii.dataobj).astype(np.uint8)
+        gt = np.asarray(gnii.dataobj).astype(np.uint8)
+        spacing = tuple(float(z) for z in pnii.header.get_zooms()[:3]) if surface else None
+        cases[case_id] = evaluate_pair(pred, gt, config.NUM_CLASSES, spacing, surface)
+
+    fg = [c["mean_fg_dice"] for c in cases.values() if not math.isnan(c["mean_fg_dice"])]
+    summary = {"cases": cases, "mean_fg_dice": float(np.mean(fg)) if fg else math.nan}
+    if output:
+        Path(output).write_text(json.dumps(summary, indent=2), encoding="utf-8")
+        print(f"[evaluate] wrote {output}")
+    return summary

@@ -1,0 +1,67 @@
+"""Write a leave-one-log-out ``splits_final.json`` that never leaks a log across folds.
+
+All ``<log>_partN`` sub-volumes are grouped by their source log; each fold holds one
+log out for validation and trains on the rest. With one log per fold this is exact
+leave-one-log-out cross-validation.
+"""
+from __future__ import annotations
+
+import json
+from collections import defaultdict
+from pathlib import Path
+from typing import Iterable, List, Optional, Union
+
+PathLike = Union[str, Path]
+
+
+def _source_log(case_id: str) -> str:
+    return case_id.rsplit("_part", 1)[0] if "_part" in case_id else case_id
+
+
+def build_splits(case_ids: Iterable[str]) -> List[dict]:
+    groups = defaultdict(list)
+    for cid in case_ids:
+        groups[_source_log(cid)].append(cid)
+
+    log_names = sorted(groups)
+    for g in log_names:
+        groups[g] = sorted(groups[g])
+
+    splits = []
+    for val_log in log_names:
+        val = groups[val_log]
+        train = sorted(c for g in log_names if g != val_log for c in groups[g])
+        splits.append({"train": train, "val": val})
+    return splits
+
+
+def discover_case_ids(preprocessed_dataset_dir: Path) -> List[str]:
+    ids = set()
+    for f in preprocessed_dataset_dir.glob("*.npz"):
+        ids.add(f.stem)
+    if not ids:
+        # fall back to gt_segmentations if preprocessing hasn't produced .npz yet
+        gt = preprocessed_dataset_dir / "gt_segmentations"
+        if gt.is_dir():
+            for f in gt.glob("*.nii.gz"):
+                ids.add(f.name[: -len(".nii.gz")])
+    return sorted(ids)
+
+
+def write_leave_one_log_out_splits(
+    preprocessed_dataset_dir: PathLike,
+    output: Optional[PathLike] = None,
+) -> Path:
+    preprocessed_dataset_dir = Path(preprocessed_dataset_dir)
+    case_ids = discover_case_ids(preprocessed_dataset_dir)
+    if not case_ids:
+        raise FileNotFoundError(
+            f"No preprocessed cases found under {preprocessed_dataset_dir}. "
+            "Run planning/preprocessing first."
+        )
+    splits = build_splits(case_ids)
+    out_path = Path(output) if output else preprocessed_dataset_dir / "splits_final.json"
+    with open(out_path, "w", encoding="utf-8") as f:
+        json.dump(splits, f, indent=4)
+    print(f"[splits] wrote {len(splits)} fold(s) → {out_path}")
+    return out_path
