@@ -1,0 +1,16 @@
+# E01 — ablation floor: plain nnU-Net DC+CE. No class weighting, no extra terms.
+# Hypothesis: quantifies how much the wood-specific loss engineering actually buys.
+lambda_ce: 1.0
+lambda_dice: 1.0
+
+weighted_ce:
+  enabled: false
+
+skeleton_recall:
+  enabled: false
+
+boundary_loss:
+  enabled: false
+
+blob_loss:
+  enabled: false

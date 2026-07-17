@@ -4,9 +4,15 @@ nnU-Net finds trainers via ``recursive_find_python_class`` over its own package 
 the trainer file is copied into ``nnunetv2/.../nnUNetTrainer/variants/``. The copy still
 ``import``s from the installed ``wood_seg`` package, so there is one source of truth.
 Idempotent: re-copies only when the source is newer.
+
+``register_experiment`` additionally installs a do-nothing subclass named
+``nnUNetTrainerWoodDefect_<experiment>``. nnU-Net keys its results folder on the trainer
+class name, so the alias gives every experiment its own results folder; the behavioural
+differences come from the experiment's config dir (``WOODSEG_CONFIG_DIR``).
 """
 from __future__ import annotations
 
+import re
 import shutil
 from pathlib import Path
 
@@ -44,6 +50,33 @@ def register_trainer(verbose: bool = True) -> Path:
 
     _verify(verbose)
     return dst
+
+
+def register_experiment(name: str, verbose: bool = True) -> str:
+    """Install the alias trainer for *name* and return its class name."""
+    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", name):
+        raise ValueError(
+            f"Experiment name must be a Python identifier (letters/digits/underscore): {name!r}"
+        )
+    register_trainer(verbose=False)
+
+    cls_name = f"{TRAINER_CLASS}_{name}"
+    dst = _variants_dir() / f"{cls_name}.py"
+    content = (
+        '"""Auto-generated wood-seg experiment alias — do not edit by hand."""\n'
+        f"from nnunetv2.training.nnUNetTrainer.variants.{TRAINER_CLASS} import {TRAINER_CLASS}\n"
+        "\n"
+        "\n"
+        f"class {cls_name}({TRAINER_CLASS}):\n"
+        "    pass\n"
+    )
+    if not dst.exists() or dst.read_text(encoding="utf-8") != content:
+        dst.write_text(content, encoding="utf-8")
+        if verbose:
+            print(f"[register] installed experiment trainer {cls_name} -> {dst}")
+    elif verbose:
+        print(f"[register] experiment trainer {cls_name} already up to date")
+    return cls_name
 
 
 def _verify(verbose: bool) -> None:

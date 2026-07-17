@@ -1,0 +1,19 @@
+# E03 — weighted CE + Dice, skeleton recall OFF.
+# Hypothesis: isolates the contribution of skeleton recall (vs e02) and of
+# class weighting (vs e01). Cracks/insect tunnels should suffer most without it.
+lambda_ce: 1.0
+lambda_dice: 1.0
+
+weighted_ce:
+  enabled: true
+  rare_class_weight: 10.0
+  coverage_weights: { 1: 1.5, 2: 5.5, 3: 10.0, 4: 3.0, 5: 7.0 }
+
+skeleton_recall:
+  enabled: false
+
+boundary_loss:
+  enabled: false
+
+blob_loss:
+  enabled: false

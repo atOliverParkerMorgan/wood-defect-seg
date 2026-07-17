@@ -1,0 +1,10 @@
+# One experiment per line (dir name under experiments/). Blank lines and #comments ignored.
+# The Slurm array index maps to line order here, so keep this list stable while jobs run.
+e01_plain_dcce
+e02_baseline
+e03_no_skel
+e04_rare_w20
+e05_boundary
+e06_blob
+e07_copy_paste
+e08_no_mirror

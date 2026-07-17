@@ -1,0 +1,21 @@
+# E02 baseline — the proven thesis config (weighted CE + Dice + skeleton recall),
+# at the shared 250-epoch screening budget. Reference point for every other experiment.
+# (loss.yaml is inherited from configs/.)
+planner: nnUNetPlannerResEncL
+plans: nnUNetResEncUNetLPlans
+configuration: 3d_fullres
+num_epochs: 250
+
+imbalance:
+  oversample_foreground_percent: 0.67
+  case_oversample_factor: 8
+  rare_label_idx: 6
+
+augmentation:
+  disable_longitudinal_mirror: false
+  longitudinal_axis: 1
+  copy_paste_rare:
+    enabled: false
+    max_paste_per_patch: 3
+  procedural_crack:
+    enabled: false

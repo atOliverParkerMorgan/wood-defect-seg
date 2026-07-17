@@ -57,18 +57,36 @@ def config_dir() -> Optional[Path]:
     return _find_up("configs")
 
 
+def experiments_dir() -> Optional[Path]:
+    """The repo's ``experiments/`` directory (one config-override dir per experiment)."""
+    return _find_up("experiments")
+
+
 def _load_yaml(name: str) -> dict:
+    """Load *name* from the active config dir, falling back to the repo ``configs/``.
+
+    The fallback lets an experiment dir (``WOODSEG_CONFIG_DIR``) override only the
+    files it changes — e.g. just ``loss.yaml`` — and inherit the rest.
+    """
+    if yaml is None:
+        return {}
+    dirs = []
     d = config_dir()
-    if d is None or yaml is None:
-        return {}
-    path = d / name
-    if not path.is_file():
-        return {}
-    try:
-        with open(path, encoding="utf-8") as f:
-            return yaml.safe_load(f) or {}
-    except Exception:
-        return {}
+    if d is not None:
+        dirs.append(d)
+    base = _find_up("configs")
+    if base is not None and base not in dirs:
+        dirs.append(base)
+    for directory in dirs:
+        path = directory / name
+        if not path.is_file():
+            continue
+        try:
+            with open(path, encoding="utf-8") as f:
+                return yaml.safe_load(f) or {}
+        except Exception:
+            return {}
+    return {}
 
 
 # --------------------------------------------------------------------------------------

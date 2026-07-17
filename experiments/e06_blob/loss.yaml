@@ -1,0 +1,24 @@
+# E06 — baseline + blob loss (Kofler et al.) on rot / crack / insect damage.
+# Hypothesis: per-instance weighting finds small isolated defects that global Dice ignores.
+lambda_ce: 1.0
+lambda_dice: 1.0
+
+weighted_ce:
+  enabled: true
+  rare_class_weight: 10.0
+  coverage_weights: { 1: 1.5, 2: 5.5, 3: 10.0, 4: 3.0, 5: 7.0 }
+
+skeleton_recall:
+  enabled: true
+  weight: 0.5
+  every_n_steps: 4
+  downsample_factor: 2
+
+boundary_loss:
+  enabled: false
+
+blob_loss:
+  enabled: true
+  weight: 0.5
+  every_n_steps: 2
+  classes: [3, 5, 6]

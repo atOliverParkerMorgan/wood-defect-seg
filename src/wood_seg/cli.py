@@ -48,6 +48,21 @@ def _preprocessed_dataset_dir(dataset_id: int) -> Optional[Path]:
     return matches[0] if matches else None
 
 
+def _apply_experiment(experiment: str) -> str:
+    """Point configs at ``experiments/<name>`` and return the alias trainer name."""
+    from wood_seg.training.register import register_experiment
+
+    base = config.experiments_dir()
+    exp_dir = (base / experiment) if base else None
+    if exp_dir is None or not exp_dir.is_dir():
+        known = sorted(p.name for p in base.iterdir() if p.is_dir()) if base else []
+        typer.echo(f"[experiment] not found: {experiment!r}. Known: {', '.join(known) or '(none)'}")
+        raise typer.Exit(1)
+    os.environ["WOODSEG_CONFIG_DIR"] = str(exp_dir)
+    typer.echo(f"[experiment] {experiment}: configs from {exp_dir}")
+    return register_experiment(experiment)
+
+
 # --------------------------------------------------------------------------------------
 # commands
 # --------------------------------------------------------------------------------------
@@ -131,13 +146,19 @@ def train(
     device: str = typer.Option("cuda"),
     auto_splits: bool = typer.Option(True, help="Write leave-one-log-out splits if missing."),
     continue_training: bool = typer.Option(False, "--continue", help="Resume from checkpoint."),
+    experiment: Optional[str] = typer.Option(
+        None, help="Config-override dir under experiments/. Implies a per-experiment trainer name."
+    ),
 ) -> None:
     """Train the wood-defect model."""
     _prep_env()
     from wood_seg.config import load_settings
     from wood_seg.training.register import register_trainer
 
-    register_trainer()
+    if experiment:
+        trainer = _apply_experiment(experiment)
+    else:
+        register_trainer()
     s = load_settings()
     configuration = configuration or s.train.configuration
     plans = plans or s.train.plans
@@ -169,13 +190,19 @@ def predict(
     checkpoint: Optional[str] = typer.Option(None),
     postprocess: bool = typer.Option(False, help="Apply rule-based cleanup."),
     slicer: bool = typer.Option(True, help="Export a 3D Slicer .seg.nrrd."),
+    experiment: Optional[str] = typer.Option(
+        None, help="Predict with the model trained by this experiment (see `wood-seg train`)."
+    ),
 ) -> None:
     """Predict a log and export a 3D Slicer segmentation for correction."""
     _prep_env()
     from wood_seg.inference.predict import predict_log
     from wood_seg.training.register import register_trainer
 
-    register_trainer(verbose=False)
+    if experiment:
+        trainer = _apply_experiment(experiment)
+    else:
+        register_trainer(verbose=False)
     res = predict_log(
         input, output, configuration=configuration, fold=fold, trainer=trainer,
         plans=plans, checkpoint=checkpoint, do_postprocess=postprocess, export_slicer=slicer,
@@ -209,7 +236,7 @@ def evaluate(
 
 @app.command("smoke-test")
 def smoke_test() -> None:
-    """Run a tiny synthetic end-to-end check (prepare → plan → train → predict)."""
+    """Run a tiny synthetic end-to-end check (prepare -> plan -> train -> predict)."""
     from wood_seg.smoke import run_smoke
 
     run_smoke()
