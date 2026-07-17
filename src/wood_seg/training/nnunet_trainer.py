@@ -69,8 +69,12 @@ class nnUNetTrainerWoodDefect(nnUNetTrainer):
     # Sensible class-attribute defaults; overwritten from config in __init__.
     oversample_foreground_percent: float = 0.67
 
-    def __init__(self, *args, **kwargs) -> None:
-        super().__init__(*args, **kwargs)
+    # NB: nnUNetTrainer.__init__ introspects the subclass signature and resolves each
+    # parameter name via locals(), so this must mirror the parent's explicit parameters
+    # (a bare *args/**kwargs raises KeyError: 'args').
+    def __init__(self, plans: dict, configuration: str, fold: int, dataset_json: dict,
+                 device: torch.device = torch.device("cuda")) -> None:
+        super().__init__(plans, configuration, fold, dataset_json, device)
         self._wood = load_settings()
         self._wood_bank = None
         self.oversample_foreground_percent = self._wood.train.oversample_foreground_percent
