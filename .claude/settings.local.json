@@ -1,6 +1,10 @@
 {
   "permissions": {
     "allow": [
+      "Read",
+      "Write",
+      "Edit",
+      "NotebookEdit",
       "Bash(poetry:*)",
       "Bash(python:*)",
       "Bash(python -m:*)",
@@ -10,14 +14,7 @@
       "Bash(nnUNetv2_train:*)",
       "Bash(nnUNetv2_predict:*)",
       "Bash(git:*)",
-      "PowerShell(poetry:*)",
-      "PowerShell(python:*)",
-      "PowerShell(pytest:*)",
-      "PowerShell(wood-seg:*)",
-      "PowerShell(nnUNetv2_plan_and_preprocess:*)",
-      "PowerShell(nnUNetv2_train:*)",
-      "PowerShell(nnUNetv2_predict:*)",
-      "PowerShell(git:*)"
+      "PowerShell"
     ],
     "deny": []
   }
