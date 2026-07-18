@@ -121,6 +121,10 @@ def plan(
     plans: Optional[str] = typer.Option(None),
     configuration: str = typer.Option("3d_fullres", help="Space-separated for cascade."),
     verify: bool = typer.Option(True, help="Verify dataset integrity."),
+    np: Optional[int] = typer.Option(
+        None, help="Preprocessing worker processes per config. Lower it (e.g. 1) to cut "
+                   "peak RAM / concurrent disk writes if preprocessing crashes."
+    ),
 ) -> None:
     """Run nnU-Net planning + preprocessing (ResEnc-L by default)."""
     _prep_env()
@@ -129,8 +133,12 @@ def plan(
     s = load_settings()
     planner = planner or s.train.planner
     plans = plans or s.train.plans
-    cmd = ["nnUNetv2_plan_and_preprocess", "-d", dataset_id, "-c", *configuration.split(),
+    configs = configuration.split()
+    cmd = ["nnUNetv2_plan_and_preprocess", "-d", dataset_id, "-c", *configs,
            "-pl", planner, "-overwrite_plans_name", plans]
+    if np is not None:
+        # nnU-Net expects one -np value per configuration.
+        cmd += ["-np", *([str(np)] * len(configs))]
     if verify:
         cmd.append("--verify_dataset_integrity")
     _run(cmd)
