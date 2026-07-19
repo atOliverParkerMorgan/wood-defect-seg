@@ -66,41 +66,59 @@ def _write_label_as_nifti(label_src: Path, out_path: Path) -> None:
     nib.save(nib.Nifti1Image(data.astype(np.uint8), nii.affine, nii.header), str(out_path))
 
 
-def _write_dataset_json(ds_dir: Path, num_training: int) -> None:
+def _write_dataset_json(ds_dir: Path, num_training: int, dataset_name: str) -> None:
     payload = {
         "channel_names": {str(k): v for k, v in config.CHANNEL_NAMES.items()},
         "labels": config.LABELS,
         "numTraining": int(num_training),
         "file_ending": config.FILE_ENDING,
-        "dataset_name": config.DATASET_NAME,
+        "dataset_name": dataset_name,
     }
     with open(ds_dir / "dataset.json", "w", encoding="utf-8") as f:
         json.dump(payload, f, indent=4, ensure_ascii=True)
 
 
-def prepare_dataset(
-    images_dir: PathLike,
-    labels_dir: PathLike,
-    out_root: Optional[PathLike] = None,
-) -> List[PreparedCase]:
-    """Convert/copy all (image, label) pairs into the nnU-Net raw dataset."""
-    images_dir = Path(images_dir)
-    labels_dir = Path(labels_dir)
-    if not labels_dir.is_dir():
-        raise FileNotFoundError(f"labels_dir not found: {labels_dir}")
-    if not images_dir.is_dir():
-        raise FileNotFoundError(f"images_dir not found: {images_dir}")
+def _as_dirs(value, what: str) -> List[Path]:
+    dirs = [Path(p) for p in (value if isinstance(value, (list, tuple)) else [value])]
+    for d in dirs:
+        if not d.is_dir():
+            raise FileNotFoundError(f"{what} not found: {d}")
+    return dirs
 
-    ds_dir = nnunet_dirs(out_root)["nnUNet_raw"] / config.DATASET_FOLDER
+
+def prepare_dataset(
+    images_dir: Union[PathLike, List[PathLike]],
+    labels_dir: Union[PathLike, List[PathLike]],
+    out_root: Optional[PathLike] = None,
+    dataset_id: Optional[int] = None,
+    dataset_name: Optional[str] = None,
+) -> List[PreparedCase]:
+    """Convert/copy all (image, label) pairs into the nnU-Net raw dataset.
+
+    ``images_dir`` / ``labels_dir`` may each be a list of directories — used to mix
+    gold labels with pseudo-labels for self-training. On duplicate case ids the FIRST
+    directory wins, so list gold dirs before pseudo dirs. ``dataset_id`` /
+    ``dataset_name`` override the configured dataset (e.g. id 11 for the combined
+    gold+pseudo dataset, keeping Dataset001 gold-only).
+    """
+    images_dirs = _as_dirs(images_dir, "images_dir")
+    labels_dirs = _as_dirs(labels_dir, "labels_dir")
+
+    ds_name = dataset_name or config.DATASET_NAME
+    ds_folder = (
+        f"Dataset{dataset_id:03d}_{ds_name}" if dataset_id is not None else config.DATASET_FOLDER
+    )
+    ds_dir = nnunet_dirs(out_root)["nnUNet_raw"] / ds_folder
     images_tr = ds_dir / "imagesTr"
     labels_tr = ds_dir / "labelsTr"
     images_tr.mkdir(parents=True, exist_ok=True)
     labels_tr.mkdir(parents=True, exist_ok=True)
 
     label_files: List[Path] = []
-    for pattern in ("*.seg.nrrd", "*.nrrd", "*.nii.gz", "*.nii"):
-        label_files.extend(sorted(labels_dir.glob(pattern)))
-    # de-duplicate by case id (prefer the first match order above)
+    for directory in labels_dirs:
+        for pattern in ("*.seg.nrrd", "*.nrrd", "*.nii.gz", "*.nii"):
+            label_files.extend(sorted(directory.glob(pattern)))
+    # de-duplicate by case id (prefer the first match in dir order, then pattern order)
     seen: set = set()
     prepared: List[PreparedCase] = []
 
@@ -110,9 +128,14 @@ def prepare_dataset(
             continue
         seen.add(case_id)
 
-        image_src = _resolve_image(images_dir, case_id)
+        image_src = None
+        for directory in images_dirs:
+            image_src = _resolve_image(directory, case_id)
+            if image_src is not None:
+                break
         if image_src is None:
-            print(f"[prepare] WARNING: no image for '{case_id}' in {images_dir}, skipping")
+            dirs_str = ", ".join(str(d) for d in images_dirs)
+            print(f"[prepare] WARNING: no image for '{case_id}' in {dirs_str}, skipping")
             continue
 
         out_img = images_tr / f"{case_id}_0000.nii.gz"
@@ -130,6 +153,6 @@ def prepare_dataset(
         prepared.append(PreparedCase(case_id, out_img, out_lbl))
         print(f"[prepare] {case_id}: image + label written")
 
-    _write_dataset_json(ds_dir, len(prepared))
+    _write_dataset_json(ds_dir, len(prepared), ds_name)
     print(f"[prepare] wrote {len(prepared)} case(s) to {ds_dir}")
     return prepared

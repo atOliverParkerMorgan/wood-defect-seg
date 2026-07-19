@@ -23,6 +23,16 @@ from wood_seg.env import ensure_env
 PathLike = Union[str, Path]
 
 
+def _fold_args(fold: Union[int, str]) -> list:
+    """Split a fold spec into nnU-Net ``-f`` arguments.
+
+    ``"0"`` -> one fold; ``"0 1 2 3 4"`` -> 5-fold ensemble; ``"all"`` -> the
+    fold_all model (trained on all data). nnU-Net accepts all three forms.
+    """
+    parts = str(fold).split()
+    return parts if parts else ["0"]
+
+
 def _stage_input(input_path: Path, in_dir: Path) -> str:
     """Place the CT as ``<case>_0000.nii.gz`` in *in_dir*; return the case id."""
     in_dir.mkdir(parents=True, exist_ok=True)
@@ -84,7 +94,7 @@ def predict_log(
         "-o", str(out_dir),
         "-d", str(config.DATASET_ID),
         "-c", configuration,
-        "-f", str(fold),
+        "-f", *_fold_args(fold),
         "-tr", trainer,
         "-p", plans,
     ]
