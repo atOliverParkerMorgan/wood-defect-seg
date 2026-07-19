@@ -135,32 +135,71 @@ class BoundaryLoss(nn.Module):
 
     Uses the resampled *plan* spacing so the anisotropic (0.406 vs 0.766 mm) axes are
     weighted physically rather than in voxel units.
+
+    The exact EDT is run at ``1/downsample_factor`` resolution (distances are smooth,
+    so a linear-interpolated upsample back to full res is a good approximation — unlike
+    a skeleton mask, which needs nearest-neighbour) and the per-(batch, channel) jobs are
+    threaded, since ``scipy.ndimage`` releases the GIL. Same recipe as
+    :class:`SkeletonRecallLoss`; without it this was ~20x slower than the rest of the
+    loss and dominated the whole training step.
     """
 
     def __init__(self, spacing: Optional[Sequence[float]] = None,
-                 include_background: bool = False, classes: Optional[Sequence[int]] = None):
+                 include_background: bool = False, classes: Optional[Sequence[int]] = None,
+                 downsample_factor: int = 2, max_workers: int = 4):
         super().__init__()
         self.spacing = tuple(spacing) if spacing is not None else None
         self.include_background = include_background
         self.classes = list(classes) if classes is not None else None
+        self.downsample_factor = downsample_factor
+        self.max_workers = max_workers
+
+    @staticmethod
+    def _signed_distance_one(pos: np.ndarray, sampling: Optional[Sequence[float]],
+                              factor: int) -> np.ndarray:
+        from scipy.ndimage import distance_transform_edt as edt
+        from scipy.ndimage import zoom as nd_zoom
+
+        if not pos.any():
+            return np.zeros(pos.shape, dtype=np.float32)
+
+        def _dist(mask: np.ndarray, samp: Optional[Sequence[float]]) -> np.ndarray:
+            if mask.all():
+                return -edt(mask, sampling=samp)
+            return edt(~mask, sampling=samp) - edt(mask, sampling=samp)
+
+        if factor <= 1:
+            return _dist(pos, sampling).astype(np.float32)
+
+        small = nd_zoom(pos.astype(np.float32), 1.0 / factor, order=0).astype(bool)
+        small_sampling = [s * factor for s in sampling] if sampling else None
+        small_out = _dist(small, small_sampling) if small.any() else np.zeros_like(small, dtype=np.float32)
+        out = nd_zoom(small_out, factor, order=1)
+        sl = tuple(slice(0, s) for s in pos.shape)
+        out = out[sl]
+        if out.shape != pos.shape:
+            padded = np.zeros(pos.shape, dtype=np.float32)
+            ins = tuple(slice(0, min(o, m)) for o, m in zip(out.shape, pos.shape))
+            padded[ins] = out[ins]
+            out = padded
+        return out.astype(np.float32)
 
     @torch.no_grad()
     def _signed_distance(self, onehot: torch.Tensor) -> torch.Tensor:
-        from scipy.ndimage import distance_transform_edt as edt
-
         b, c = onehot.shape[:2]
         spatial_ndim = onehot.ndim - 2
         sampling = self.spacing if (self.spacing and len(self.spacing) == spatial_ndim) else None
         arr = onehot.detach().cpu().numpy().astype(bool)
         out = np.zeros_like(arr, dtype=np.float32)
-        for i in range(b):
-            for j in range(c):
-                pos = arr[i, j]
-                if pos.all():
-                    out[i, j] = -edt(pos, sampling=sampling)
-                elif pos.any():
-                    out[i, j] = edt(~pos, sampling=sampling) - edt(pos, sampling=sampling)
-                # no positive voxels -> distance map stays 0 (term contributes nothing)
+        jobs = [(i, j) for i in range(b) for j in range(c)]
+        with concurrent.futures.ThreadPoolExecutor(max_workers=self.max_workers) as ex:
+            futures = {
+                ex.submit(self._signed_distance_one, arr[i, j], sampling, self.downsample_factor): (i, j)
+                for i, j in jobs
+            }
+            for fut in concurrent.futures.as_completed(futures):
+                i, j = futures[fut]
+                out[i, j] = fut.result()
         return torch.from_numpy(out).to(onehot.device)
 
     def forward(self, logits: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
@@ -182,7 +221,14 @@ class BoundaryLoss(nn.Module):
 # ======================================================================================
 class BlobLoss(nn.Module):
     """Average per-instance Dice over connected components of the given classes,
-    so many tiny insect-damage instances are not swamped by one large rot region."""
+    so many tiny insect-damage instances are not swamped by one large rot region.
+
+    All components of a (case, class) are scored in ONE pass: the component-id map is
+    moved to the GPU once and per-component intersections/sizes come from ``index_add_``
+    / ``bincount``. The obvious per-component Python loop (one GPU transfer per blob)
+    stalls training outright — insect damage alone can have hundreds of components per
+    patch, which made epochs slower than the 48h walltime could absorb.
+    """
 
     def __init__(self, classes: Sequence[int], smooth: float = 1.0):
         super().__init__()
@@ -207,17 +253,55 @@ class BlobLoss(nn.Module):
                 labeled, n = cc_label(mask_np)
                 if n == 0:
                     continue
-                p = probs[i, cls]
-                for comp in range(1, n + 1):
-                    comp_mask = torch.from_numpy((labeled == comp).astype(np.float32)).to(p.device)
-                    inter = (p * comp_mask).sum()
-                    denom = p.sum() + comp_mask.sum()
-                    dice = 1.0 - (2.0 * inter + self.smooth) / (denom + self.smooth)
-                    total = total + dice
-                    count += 1
+                p = probs[i, cls].reshape(-1)
+                comp = torch.from_numpy(labeled.astype(np.int64)).to(p.device).reshape(-1)
+                inter = torch.zeros(n + 1, dtype=p.dtype, device=p.device).index_add_(0, comp, p)
+                sizes = torch.bincount(comp, minlength=n + 1).to(p.dtype)
+                denom = p.sum() + sizes[1:]
+                dice = 1.0 - (2.0 * inter[1:] + self.smooth) / (denom + self.smooth)
+                total = total + dice.sum()
+                count += n
         if count == 0:
             return logits.sum() * 0.0
         return total / count
+
+
+# ======================================================================================
+# Focal Tversky loss (Abraham & Khan, ISBI 2019) — recall-biased for rare classes
+# ======================================================================================
+class FocalTverskyLoss(nn.Module):
+    """(1 - Tversky index)^gamma over the selected classes.
+
+    ``beta > alpha`` penalises false negatives harder than false positives — for rot /
+    insect damage a missed voxel costs far more (the human corrector must find it from
+    scratch) than a spurious one (a quick erase in Slicer). Pure tensor ops, so unlike
+    the skeleton/boundary/blob terms it is cheap enough to run every step.
+    """
+
+    def __init__(self, alpha: float = 0.3, beta: float = 0.7, gamma: float = 0.75,
+                 classes: Optional[Sequence[int]] = None, include_background: bool = False,
+                 smooth: float = 1e-5):
+        super().__init__()
+        self.alpha, self.beta, self.gamma = alpha, beta, gamma
+        self.classes = list(classes) if classes is not None else None
+        self.include_background = include_background
+        self.smooth = smooth
+
+    def forward(self, logits: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
+        probs = torch.softmax(logits, dim=1)
+        onehot = _onehot_like(probs, targets)
+        start = 0 if self.include_background else 1
+        idx = self.classes if self.classes is not None else list(range(start, probs.shape[1]))
+        idx = [k for k in idx if 0 <= k < probs.shape[1]]
+        if not idx:
+            return logits.sum() * 0.0
+        p, g = probs[:, idx], onehot[:, idx]
+        spatial = list(range(2, p.ndim))
+        tp = (p * g).sum(dim=spatial)
+        fp = (p * (1.0 - g)).sum(dim=spatial)
+        fn = ((1.0 - p) * g).sum(dim=spatial)
+        tversky = (tp + self.smooth) / (tp + self.alpha * fp + self.beta * fn + self.smooth)
+        return ((1.0 - tversky) ** self.gamma).mean()
 
 
 # ======================================================================================
@@ -240,6 +324,9 @@ class WoodCompoundLoss(nn.Module):
         blob: Optional[nn.Module] = None,
         lambda_blob: float = 0.0,
         blob_every_n: int = 2,
+        tversky: Optional[nn.Module] = None,
+        lambda_tversky: float = 0.0,
+        tversky_every_n: int = 1,
         epoch_ref: Optional[Callable[[], int]] = None,
     ):
         super().__init__()
@@ -249,6 +336,8 @@ class WoodCompoundLoss(nn.Module):
         self.boundary_every_n = max(1, boundary_every_n)
         self.boundary_warmup_epochs = max(0, boundary_warmup_epochs)
         self.blob, self.lambda_blob, self.blob_every_n = blob, lambda_blob, max(1, blob_every_n)
+        self.tversky, self.lambda_tversky = tversky, lambda_tversky
+        self.tversky_every_n = max(1, tversky_every_n)
         self.epoch_ref = epoch_ref
         self._step = 0
 
@@ -281,6 +370,9 @@ class WoodCompoundLoss(nn.Module):
         if self.blob is not None and self.lambda_blob > 0 and self._step % self.blob_every_n == 0:
             loss = loss + self.lambda_blob * self.blob(out0, tgt0)
 
+        if self.tversky is not None and self.lambda_tversky > 0 and self._step % self.tversky_every_n == 0:
+            loss = loss + self.lambda_tversky * self.tversky(out0, tgt0)
+
         return loss
 
 
@@ -297,7 +389,9 @@ def build_extra_terms(loss_settings, spacing=None, epoch_ref=None) -> dict:
         kwargs["lambda_skel"] = loss_settings.lambda_skel
         kwargs["skel_every_n"] = loss_settings.skel_every_n
     if loss_settings.boundary_enabled and loss_settings.lambda_boundary > 0:
-        kwargs["boundary"] = BoundaryLoss(spacing=spacing)
+        kwargs["boundary"] = BoundaryLoss(
+            spacing=spacing, downsample_factor=loss_settings.boundary_downsample,
+        )
         kwargs["lambda_boundary"] = loss_settings.lambda_boundary
         kwargs["boundary_every_n"] = loss_settings.boundary_every_n
         kwargs["boundary_warmup_epochs"] = loss_settings.boundary_warmup_epochs
@@ -305,4 +399,13 @@ def build_extra_terms(loss_settings, spacing=None, epoch_ref=None) -> dict:
         kwargs["blob"] = BlobLoss(classes=loss_settings.blob_classes)
         kwargs["lambda_blob"] = loss_settings.lambda_blob
         kwargs["blob_every_n"] = loss_settings.blob_every_n
+    if loss_settings.tversky_enabled and loss_settings.lambda_tversky > 0:
+        kwargs["tversky"] = FocalTverskyLoss(
+            alpha=loss_settings.tversky_alpha,
+            beta=loss_settings.tversky_beta,
+            gamma=loss_settings.tversky_gamma,
+            classes=loss_settings.tversky_classes,
+        )
+        kwargs["lambda_tversky"] = loss_settings.lambda_tversky
+        kwargs["tversky_every_n"] = loss_settings.tversky_every_n
     return kwargs

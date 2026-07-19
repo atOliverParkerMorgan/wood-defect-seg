@@ -110,7 +110,7 @@ class nnUNetTrainerWoodDefect(nnUNetTrainer):
         except Exception:
             pass
         extra = build_extra_terms(ls, spacing=spacing, epoch_ref=lambda: getattr(self, "current_epoch", 0))
-        active = [k for k in ("skel", "boundary", "blob") if extra.get(k) is not None]
+        active = [k for k in ("skel", "boundary", "blob", "tversky") if extra.get(k) is not None]
         self.print_to_log_file(f"WoodDefect: extra loss terms active = {active or 'none'}")
         return WoodCompoundLoss(loss, **extra)
 
