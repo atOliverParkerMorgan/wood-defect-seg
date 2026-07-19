@@ -16,7 +16,7 @@ from __future__ import annotations
 import os
 import subprocess
 from pathlib import Path
-from typing import Optional
+from typing import List, Optional
 
 import typer
 
@@ -68,14 +68,24 @@ def _apply_experiment(experiment: str) -> str:
 # --------------------------------------------------------------------------------------
 @app.command()
 def prepare(
-    images: Path = typer.Option(..., help="Directory of CT volumes (NIfTI or DICOM series/zip)."),
-    labels: Path = typer.Option(..., help="Directory of label NIfTI or Slicer .seg.nrrd files."),
+    images: List[Path] = typer.Option(
+        ..., help="Directory of CT volumes (NIfTI or DICOM series/zip). Repeatable — "
+                  "e.g. gold + pseudo-label dirs; on duplicate case ids the first wins."
+    ),
+    labels: List[Path] = typer.Option(
+        ..., help="Directory of label NIfTI or Slicer .seg.nrrd files. Repeatable."
+    ),
+    dataset_id: Optional[int] = typer.Option(
+        None, help="Override the dataset id (default from configs). Use e.g. 11 for a "
+                   "combined gold+pseudo self-training dataset, keeping Dataset001 gold-only."
+    ),
+    dataset_name: Optional[str] = typer.Option(None, help="Override the dataset name."),
 ) -> None:
     """Build the nnU-Net raw dataset from (image, label) pairs."""
     _prep_env()
     from wood_seg.data.prepare import prepare_dataset
 
-    prepare_dataset(images, labels)
+    prepare_dataset(list(images), list(labels), dataset_id=dataset_id, dataset_name=dataset_name)
 
 
 @app.command("split-volumes")
@@ -125,6 +135,11 @@ def plan(
         None, help="Preprocessing worker processes per config. Lower it (e.g. 1) to cut "
                    "peak RAM / concurrent disk writes if preprocessing crashes."
     ),
+    plans_from: Optional[int] = typer.Option(
+        None, help="Copy the plans from this dataset id instead of re-planning, then "
+                   "preprocess. Guarantees an identical architecture, which "
+                   "`train --pretrained-weights` requires (self-training / SSL fine-tune)."
+    ),
 ) -> None:
     """Run nnU-Net planning + preprocessing (ResEnc-L by default)."""
     _prep_env()
@@ -134,6 +149,20 @@ def plan(
     planner = planner or s.train.planner
     plans = plans or s.train.plans
     configs = configuration.split()
+
+    if plans_from is not None:
+        # Pretraining flow (nnU-Net docs): fingerprint the new dataset, transplant the
+        # existing plans onto it, preprocess with those plans. No re-planning, so the
+        # architecture matches and checkpoints transfer cleanly.
+        _run(["nnUNetv2_extract_fingerprint", "-d", dataset_id])
+        _run(["nnUNetv2_move_plans_between_datasets",
+              "-s", plans_from, "-t", dataset_id, "-sp", plans, "-tp", plans])
+        cmd = ["nnUNetv2_preprocess", "-d", dataset_id, "-plans_name", plans, "-c", *configs]
+        if np is not None:
+            cmd += ["-np", *([str(np)] * len(configs))]
+        _run(cmd)
+        return
+
     cmd = ["nnUNetv2_plan_and_preprocess", "-d", dataset_id, "-c", *configs,
            "-pl", planner, "-overwrite_plans_name", plans]
     if np is not None:
@@ -156,6 +185,10 @@ def train(
     continue_training: bool = typer.Option(False, "--continue", help="Resume from checkpoint."),
     experiment: Optional[str] = typer.Option(
         None, help="Config-override dir under experiments/. Implies a per-experiment trainer name."
+    ),
+    pretrained_weights: Optional[Path] = typer.Option(
+        None, help="Warm-start from an nnU-Net checkpoint (.pth) — self-training or SSL "
+                   "pretraining. The checkpoint's plans must match; see `plan --plans-from`."
     ),
 ) -> None:
     """Train the wood-defect model."""
@@ -182,6 +215,8 @@ def train(
                 typer.echo(f"[train] auto-splits skipped: {exc}")
 
     cmd = ["nnUNetv2_train", dataset_id, configuration, fold, "-tr", trainer, "-p", plans, "-device", device]
+    if pretrained_weights is not None:
+        cmd += ["-pretrained_weights", pretrained_weights]
     if continue_training:
         cmd.append("--c")
     _run(cmd)
@@ -216,6 +251,44 @@ def predict(
         plans=plans, checkpoint=checkpoint, do_postprocess=postprocess, export_slicer=slicer,
     )
     typer.echo(f"[predict] done: {res}")
+
+
+@app.command("pseudo-label")
+def pseudo_label(
+    input_dir: Path = typer.Option(..., help="Directory of raw unlabeled logs (NIfTI, DICOM dir, or .zip)."),
+    output: Path = typer.Option(Path("data/pseudo"), help="Output root: per-case predictions plus staged images/ + labels/."),
+    fold: str = typer.Option("0", help='Fold(s): "0", "0 1 2 3 4" (5-fold ensemble = best labels), or "all".'),
+    trainer: str = typer.Option("nnUNetTrainerWoodDefect"),
+    configuration: Optional[str] = typer.Option(None),
+    plans: Optional[str] = typer.Option(None),
+    postprocess: bool = typer.Option(True, help="Apply rule-based cleanup to each prediction."),
+    slicer: bool = typer.Option(True, help="Also export a .seg.nrrd per case for Slicer correction."),
+    skip_existing: bool = typer.Option(True, help="Resume: skip cases already predicted."),
+    experiment: Optional[str] = typer.Option(
+        None, help="Predict with the model trained by this experiment (see `wood-seg train`)."
+    ),
+) -> None:
+    """Auto-label every unlabeled log — for Slicer correction and/or self-training."""
+    _prep_env()
+    from wood_seg.inference.pseudo_label import pseudo_label_dir
+    from wood_seg.training.register import register_trainer
+
+    if experiment:
+        trainer = _apply_experiment(experiment)
+    else:
+        register_trainer(verbose=False)
+    results = pseudo_label_dir(
+        input_dir, output, fold=fold, trainer=trainer, configuration=configuration,
+        plans=plans, do_postprocess=postprocess, export_slicer=slicer,
+        skip_existing=skip_existing,
+    )
+    typer.echo(f"[pseudo-label] done: {len(results)} case(s).")
+    typer.echo("[pseudo-label] self-training round (see docs/SELF_TRAINING.md):")
+    typer.echo(f"  wood-seg prepare --images data/raw/images --images {output}/images \\")
+    typer.echo(f"                   --labels data/raw/labels --labels {output}/labels --dataset-id 11")
+    typer.echo("  wood-seg plan --dataset-id 11 --plans-from 1")
+    typer.echo("  wood-seg train --dataset-id 11 --fold 0")
+    typer.echo("  wood-seg train --fold 0 --pretrained-weights <.../Dataset011_.../fold_0/checkpoint_final.pth>")
 
 
 @app.command()
