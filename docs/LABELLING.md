@@ -17,6 +17,9 @@ This writes, in `predictions/DUB_7/`:
 - `DUB_7.seg.nrrd` — a **named, coloured segmentation** for Slicer
 
 > Higher quality: predict with an ensemble (`--fold all` after training all folds) or the cascade.
+> To use a specific experiment's trained model instead of the default trainer, add
+> `--experiment e03_no_skel` (see the [Experiments](../README.md#experiments-loss--augmentation-ablation-grid)
+> section in the README).
 
 ## 2. Open in Slicer
 Either drag `DUB_7_0000.nii.gz` and `DUB_7.seg.nrrd` onto the Slicer window, or use the

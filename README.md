@@ -96,6 +96,69 @@ For the highest label quality, train all folds for an ensemble, or use the casca
 
 ---
 
+## Labelling workflow (predict a new log → correct in Slicer → retrain)
+
+```bash
+# Auto-label a new, unannotated log
+wood-seg predict --input data/raw/new/DUB_7.zip --output predictions/DUB_7 --fold 0 --postprocess
+
+# ...or with a specific experiment's trained model (see Experiments below)
+wood-seg predict --input data/raw/new/DUB_7.zip --output predictions/DUB_7 --experiment e03_no_skel
+
+# Best quality: predict with the full 5-fold ensemble
+wood-seg predict --input data/raw/new/DUB_7.zip --output predictions/DUB_7 --fold all
+
+# Sanity-check a correction against ground truth before folding it back in
+wood-seg evaluate --pred-dir predictions/DUB_7 --gt-dir data/raw/labels --surface
+```
+Full step-by-step (opening in 3D Slicer, correcting, exporting, retraining) is in
+[docs/LABELLING.md](docs/LABELLING.md).
+
+**Batch auto-labelling + self-training** — the 34 unlabeled logs are the biggest
+accuracy lever. `wood-seg pseudo-label` predicts a whole directory of raw logs
+(resumable), staging `images/` + `labels/` for Slicer correction *and* for a
+noisy-student self-training round (train on gold+pseudo → fine-tune on gold with
+`--pretrained-weights`). Full recipe: [docs/SELF_TRAINING.md](docs/SELF_TRAINING.md).
+
+---
+
+## Experiments (loss / augmentation ablation grid)
+
+[`experiments/`](experiments/) holds 8 config overrides, each isolating one change from the
+proven baseline (`e02_baseline`). Every experiment trains into its own results folder
+(`nnUNetTrainerWoodDefect_<name>`) via an aliased trainer, so nothing collides and they can
+run concurrently.
+
+| dir | change |
+|---|---|
+| `e01_plain_dcce` | ablation floor: plain DC+CE, no class weighting, no extra loss terms |
+| `e02_baseline` | proven thesis loss: weighted CE + Dice + skeleton recall |
+| `e03_no_skel` | baseline minus skeleton recall |
+| `e04_rare_w20` | rare-class CE weight doubled (10 → 20) |
+| `e05_boundary` | baseline + boundary loss, 50-epoch warmup |
+| `e06_blob` | baseline + blob loss on rot/crack/insect damage |
+| `e07_copy_paste` | baseline + copy-paste augmentation of rare defects |
+| `e08_no_mirror` | baseline with trunk-axis mirroring disabled |
+| `e09_focal_tversky` | weighted CE + Dice + recall-biased focal Tversky on rot/crack/insect |
+
+```bash
+# Run one locally (or point a single Slurm job at it, see docs/CLUSTER.md)
+wood-seg train --fold 0 --experiment e03_no_skel
+wood-seg predict --input data/raw/new/DUB_7.zip --output predictions --experiment e03_no_skel
+
+# Run all 8 on Slurm (array job, 4 concurrent by default — see scripts/submit_experiments.sh)
+sbatch scripts/submit_experiments.sh
+
+# Resubmit just one (array index = 0-based line number in experiments/experiments.txt)
+sbatch --array=4 scripts/submit_experiments.sh   # e05_boundary
+
+# Compare finished runs — table sorted by mean foreground Dice, best first
+poetry run python scripts/collect_results.py
+poetry run python scripts/collect_results.py --csv results_summary.csv
+```
+
+---
+
 ## What's implemented
 
 **Unified compound loss** ([`training/losses.py`](src/wood_seg/training/losses.py)) — one clean
