@@ -151,10 +151,18 @@ class LossSettings:
     lambda_boundary: float = 0.5
     boundary_warmup_epochs: int = 50
     boundary_every_n: int = 2
+    boundary_downsample: int = 2
     blob_enabled: bool = False
     lambda_blob: float = 0.5
     blob_every_n: int = 2
     blob_classes: list = field(default_factory=lambda: [3, 5, 6])
+    tversky_enabled: bool = False
+    lambda_tversky: float = 0.5
+    tversky_alpha: float = 0.3
+    tversky_beta: float = 0.7
+    tversky_gamma: float = 0.75
+    tversky_every_n: int = 1
+    tversky_classes: list = field(default_factory=lambda: [3, 5, 6])
 
 
 @dataclass
@@ -207,11 +215,20 @@ def load_settings() -> Settings:
     ls.lambda_boundary = float(bd.get("weight", ls.lambda_boundary))
     ls.boundary_warmup_epochs = int(bd.get("warmup_epochs", ls.boundary_warmup_epochs))
     ls.boundary_every_n = int(bd.get("every_n_steps", ls.boundary_every_n))
+    ls.boundary_downsample = int(bd.get("downsample_factor", ls.boundary_downsample))
     blob = loss_cfg.get("blob_loss", {}) or {}
     ls.blob_enabled = bool(blob.get("enabled", ls.blob_enabled))
     ls.lambda_blob = float(blob.get("weight", ls.lambda_blob))
     ls.blob_every_n = int(blob.get("every_n_steps", ls.blob_every_n))
     ls.blob_classes = list(blob.get("classes", ls.blob_classes))
+    ft = loss_cfg.get("focal_tversky", {}) or {}
+    ls.tversky_enabled = bool(ft.get("enabled", ls.tversky_enabled))
+    ls.lambda_tversky = float(ft.get("weight", ls.lambda_tversky))
+    ls.tversky_alpha = float(ft.get("alpha", ls.tversky_alpha))
+    ls.tversky_beta = float(ft.get("beta", ls.tversky_beta))
+    ls.tversky_gamma = float(ft.get("gamma", ls.tversky_gamma))
+    ls.tversky_every_n = int(ft.get("every_n_steps", ls.tversky_every_n))
+    ls.tversky_classes = list(ft.get("classes", ls.tversky_classes))
 
     ts = TrainSettings()
     ts.planner = str(train_cfg.get("planner", ts.planner))
