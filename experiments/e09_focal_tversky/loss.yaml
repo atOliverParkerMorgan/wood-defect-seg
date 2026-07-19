@@ -1,0 +1,30 @@
+# E09 — weighted CE + Dice + focal Tversky on the rare classes (skeleton recall OFF).
+# Hypothesis: an explicit recall bias (beta=0.7) on rot/crack/insect beats topology
+# (skeleton recall) and geometry (boundary) terms for the auto-labelling use case,
+# where a missed defect costs the human corrector far more than a false positive.
+# Built on the e03 base (weighted CE + Dice) so the FT term is the only change.
+lambda_ce: 1.0
+lambda_dice: 1.0
+
+weighted_ce:
+  enabled: true
+  rare_class_weight: 10.0
+  coverage_weights: { 1: 1.5, 2: 5.5, 3: 10.0, 4: 3.0, 5: 7.0 }
+
+skeleton_recall:
+  enabled: false
+
+boundary_loss:
+  enabled: false
+
+blob_loss:
+  enabled: false
+
+focal_tversky:
+  enabled: true
+  weight: 0.5
+  alpha: 0.3
+  beta: 0.7
+  gamma: 0.75
+  every_n_steps: 1
+  classes: [3, 5, 6]

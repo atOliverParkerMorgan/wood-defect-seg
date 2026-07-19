@@ -15,7 +15,7 @@
 #SBATCH --time=48:00:00
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=48G
-#SBATCH --array=0-7%4
+#SBATCH --array=0-8%4
 #SBATCH --output=slurm_logs/%x_%A_%a.log
 
 set -euo pipefail

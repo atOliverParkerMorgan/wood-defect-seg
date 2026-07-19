@@ -19,6 +19,7 @@ boundary_loss:
   weight: 0.5
   warmup_epochs: 50
   every_n_steps: 2
+  downsample_factor: 2
 
 blob_loss:
   enabled: false

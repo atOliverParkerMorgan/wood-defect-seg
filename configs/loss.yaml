@@ -35,3 +35,16 @@ blob_loss:
   weight: 0.5
   every_n_steps: 2
   classes: [3, 5, 6]    # rot, crack, insect damage
+
+# Focal Tversky (Abraham & Khan, ISBI 2019) — recall-biased for rare classes.
+# beta > alpha punishes missed voxels harder than false alarms: right trade-off when
+# a human corrects the predictions (erasing a false positive is cheap, finding a
+# missed defect is not). Pure tensor ops — cheap enough to run every step.
+focal_tversky:
+  enabled: false
+  weight: 0.5
+  alpha: 0.3            # false-positive weight
+  beta: 0.7             # false-negative weight (> alpha -> recall-biased)
+  gamma: 0.75           # focal exponent (<1 focuses on hard/low-Tversky classes)
+  every_n_steps: 1
+  classes: [3, 5, 6]    # rot, crack, insect damage

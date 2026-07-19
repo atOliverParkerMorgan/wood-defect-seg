@@ -8,3 +8,4 @@ e05_boundary
 e06_blob
 e07_copy_paste
 e08_no_mirror
+e09_focal_tversky
