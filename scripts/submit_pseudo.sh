@@ -11,7 +11,7 @@
 #SBATCH --gres=gpu:a100_40:1
 #SBATCH --time=24:00:00
 #SBATCH --cpus-per-task=8
-#SBATCH --mem=48G
+#SBATCH --mem=62G
 #SBATCH --output=slurm_logs/%x_%j.log
 
 set -euo pipefail
@@ -28,6 +28,14 @@ export nnUNet_compile=0
 
 ARGS=(--input-dir "${UNLABELED:-data/raw/unlabeled}" --output "${OUT:-data/pseudo}" --fold "${FOLDS:-0}")
 [ -n "${EXP:-}" ] && ARGS+=(--experiment "$EXP")
+# Multi-fold ensembles hold every fold's probability map in memory before averaging —
+# that's what OOM-killed the export worker with a 6-fold ensemble at --mem=48G.
+# Default to 1 concurrent export/preprocessing worker; override with NPS/NPP if needed.
+ARGS+=(--nps "${NPS:-1}" --npp "${NPP:-1}" --device "${DEVICE:-cuda}")
+# Failed cases (usually oversized volumes whose CPU-side export step OOMs regardless of
+# fold count or worker concurrency) are now logged and skipped, not fatal to the batch —
+# retry them with DEVICE=cpu on scripts/submit_pseudo_cpu_fallback.sh (the amd partition
+# has ~500GB RAM vs ~62GB on gpu nodes).
 
 poetry run wood-seg pseudo-label "${ARGS[@]}"
 echo "== pseudo-label done =="

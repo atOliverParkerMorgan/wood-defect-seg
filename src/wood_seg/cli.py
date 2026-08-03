@@ -157,6 +157,22 @@ def plan(
         _run(["nnUNetv2_extract_fingerprint", "-d", dataset_id])
         _run(["nnUNetv2_move_plans_between_datasets",
               "-s", plans_from, "-t", dataset_id, "-sp", plans, "-tp", plans])
+
+        # The normal nnUNetv2_plan_experiment step (skipped here — we transplant plans
+        # instead of re-planning) is what copies dataset.json into nnUNet_preprocessed.
+        # Without it, nnUNetv2_preprocess can't find it. Do the copy ourselves.
+        import shutil
+
+        dirs = nnunet_dirs()
+        raw_matches = sorted(dirs["nnUNet_raw"].glob(f"Dataset{dataset_id:03d}_*"))
+        pre_matches = sorted(dirs["nnUNet_preprocessed"].glob(f"Dataset{dataset_id:03d}_*"))
+        if raw_matches and pre_matches:
+            src = raw_matches[0] / "dataset.json"
+            dst = pre_matches[0] / "dataset.json"
+            if src.is_file() and not dst.exists():
+                shutil.copyfile(src, dst)
+                typer.echo(f"[plan] copied dataset.json -> {dst}")
+
         cmd = ["nnUNetv2_preprocess", "-d", dataset_id, "-plans_name", plans, "-c", *configs]
         if np is not None:
             cmd += ["-np", *([str(np)] * len(configs))]
@@ -236,6 +252,18 @@ def predict(
     experiment: Optional[str] = typer.Option(
         None, help="Predict with the model trained by this experiment (see `wood-seg train`)."
     ),
+    npp: Optional[int] = typer.Option(
+        None, help="nnU-Net preprocessing worker processes. Lower (e.g. 1) to cut peak RAM."
+    ),
+    nps: Optional[int] = typer.Option(
+        None, help="nnU-Net segmentation-export worker processes. Lower (e.g. 1) to cut peak "
+                   "RAM — the failure mode to watch for is 'Segmentation export worker died... "
+                   "insufficient available CPU RAM', worse with multi-fold ensembles."
+    ),
+    device: str = typer.Option(
+        "cuda", help="cuda or cpu. Switch to cpu (on a high-RAM CPU partition/node) for oversized "
+                    "volumes whose CPU-side resample/export step OOMs even on a GPU node."
+    ),
 ) -> None:
     """Predict a log and export a 3D Slicer segmentation for correction."""
     _prep_env()
@@ -249,6 +277,7 @@ def predict(
     res = predict_log(
         input, output, configuration=configuration, fold=fold, trainer=trainer,
         plans=plans, checkpoint=checkpoint, do_postprocess=postprocess, export_slicer=slicer,
+        num_preprocess_workers=npp, num_export_workers=nps, device=device,
     )
     typer.echo(f"[predict] done: {res}")
 
@@ -267,6 +296,19 @@ def pseudo_label(
     experiment: Optional[str] = typer.Option(
         None, help="Predict with the model trained by this experiment (see `wood-seg train`)."
     ),
+    npp: Optional[int] = typer.Option(
+        None, help="nnU-Net preprocessing worker processes. Lower (e.g. 1) to cut peak RAM."
+    ),
+    nps: Optional[int] = typer.Option(
+        None, help="nnU-Net segmentation-export worker processes. Lower (e.g. 1) to cut peak "
+                   "RAM — multi-fold ensembles (e.g. --fold \"0 1 2 3 4 5\") hold every fold's "
+                   "probability map in memory at once and can OOM-kill the export worker."
+    ),
+    device: str = typer.Option(
+        "cuda", help="cuda or cpu. Failed cases (per-case errors are now logged and skipped, "
+                    "not fatal to the whole batch) can be retried with --device cpu on a "
+                    "high-RAM CPU partition for oversized volumes."
+    ),
 ) -> None:
     """Auto-label every unlabeled log — for Slicer correction and/or self-training."""
     _prep_env()
@@ -280,7 +322,8 @@ def pseudo_label(
     results = pseudo_label_dir(
         input_dir, output, fold=fold, trainer=trainer, configuration=configuration,
         plans=plans, do_postprocess=postprocess, export_slicer=slicer,
-        skip_existing=skip_existing,
+        skip_existing=skip_existing, num_preprocess_workers=npp, num_export_workers=nps,
+        device=device,
     )
     typer.echo(f"[pseudo-label] done: {len(results)} case(s).")
     typer.echo("[pseudo-label] self-training round (see docs/SELF_TRAINING.md):")
@@ -289,6 +332,59 @@ def pseudo_label(
     typer.echo("  wood-seg plan --dataset-id 11 --plans-from 1")
     typer.echo("  wood-seg train --dataset-id 11 --fold 0")
     typer.echo("  wood-seg train --fold 0 --pretrained-weights <.../Dataset011_.../fold_0/checkpoint_final.pth>")
+
+
+@app.command("pseudo-label-one")
+def pseudo_label_one_cmd(
+    input_dir: Path = typer.Option(..., help="Same directory passed to `pseudo-label` — indexes into its sorted case list."),
+    index: int = typer.Option(..., help="0-based index into the sorted case list, e.g. $SLURM_ARRAY_TASK_ID."),
+    output: Path = typer.Option(Path("data/pseudo")),
+    fold: str = typer.Option("0"),
+    trainer: str = typer.Option("nnUNetTrainerWoodDefect"),
+    configuration: Optional[str] = typer.Option(None),
+    plans: Optional[str] = typer.Option(None),
+    postprocess: bool = typer.Option(True),
+    slicer: bool = typer.Option(True),
+    skip_existing: bool = typer.Option(True),
+    experiment: Optional[str] = typer.Option(None),
+    npp: Optional[int] = typer.Option(None),
+    nps: Optional[int] = typer.Option(None),
+    device: str = typer.Option("cuda"),
+    split: int = typer.Option(
+        1, help="Predict in N longitudinal chunks and stitch the labels back together "
+                "— for volumes whose export/resample step OOMs even alone on a GPU "
+                "node (independent of fold count or worker concurrency). Try 2 first."
+    ),
+    overlap: int = typer.Option(20, help="Voxels of overlap between chunks when --split > 1."),
+) -> None:
+    """Predict ONE case by index — the Slurm-array-friendly form of `pseudo-label`.
+
+    Each array task gets its own fresh process, isolating it from whatever memory
+    pressure a prior case in a long single-job loop might have left behind, and lets
+    cases predict in parallel instead of one at a time (see scripts/submit_pseudo_array.sh).
+    """
+    _prep_env()
+    from wood_seg.inference.pseudo_label import iter_unlabeled, pseudo_label_one
+    from wood_seg.training.register import register_trainer
+
+    cases = list(iter_unlabeled(input_dir))
+    if not (0 <= index < len(cases)):
+        typer.echo(f"[pseudo-label-one] index {index} out of range (0-{len(cases) - 1})")
+        raise typer.Exit(1)
+    src = cases[index]
+
+    if experiment:
+        trainer = _apply_experiment(experiment)
+    else:
+        register_trainer(verbose=False)
+
+    res = pseudo_label_one(
+        src, output, fold=fold, trainer=trainer, configuration=configuration,
+        plans=plans, do_postprocess=postprocess, export_slicer=slicer,
+        skip_existing=skip_existing, num_preprocess_workers=npp, num_export_workers=nps,
+        device=device, n_splits=split, overlap=overlap,
+    )
+    typer.echo(f"[pseudo-label-one] ({index}) done: {res}")
 
 
 @app.command()

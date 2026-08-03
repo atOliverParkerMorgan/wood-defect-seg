@@ -76,6 +76,9 @@ def predict_log(
     save_probabilities: bool = False,
     do_postprocess: bool = False,
     export_slicer: bool = True,
+    num_preprocess_workers: Optional[int] = None,
+    num_export_workers: Optional[int] = None,
+    device: str = "cuda",
 ) -> dict:
     ensure_env()
     settings = load_settings()
@@ -97,11 +100,16 @@ def predict_log(
         "-f", *_fold_args(fold),
         "-tr", trainer,
         "-p", plans,
+        "-device", device,
     ]
     if checkpoint:
         cmd += ["-chk", checkpoint]
     if save_probabilities:
         cmd += ["--save_probabilities"]
+    if num_preprocess_workers is not None:
+        cmd += ["-npp", str(num_preprocess_workers)]
+    if num_export_workers is not None:
+        cmd += ["-nps", str(num_export_workers)]
 
     print(f"[predict] {' '.join(cmd)}")
     subprocess.run(cmd, check=True, env=os.environ.copy())
