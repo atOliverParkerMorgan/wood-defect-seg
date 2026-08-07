@@ -50,6 +50,18 @@ def _symmetric_surface_distances(a: np.ndarray, b: np.ndarray, spacing):
     b = b.astype(bool)
     if not a.any() or not b.any():
         return None
+
+    # Crop to the tight bounding box of (a | b) before the O(volume) erosions + exact
+    # EDTs below. Neither mask has any True voxel outside this box, so erosion's
+    # zero-padded border behaves identically to running on the full array (this is
+    # exact, not an approximation) -- for a rare class on a full CT volume (e.g. rot or
+    # insect damage, well under 1% of voxels) this turns a full-volume EDT into one over
+    # a small crop.
+    coords = np.argwhere(a | b)
+    lo, hi = coords.min(axis=0), coords.max(axis=0) + 1
+    sl = tuple(slice(lo_i, hi_i) for lo_i, hi_i in zip(lo, hi))
+    a, b = a[sl], b[sl]
+
     a_border = a ^ binary_erosion(a)
     b_border = b ^ binary_erosion(b)
     dt_to_b = distance_transform_edt(~b_border, sampling=spacing)

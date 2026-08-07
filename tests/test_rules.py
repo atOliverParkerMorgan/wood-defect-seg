@@ -7,7 +7,10 @@ from wood_seg.postprocessing.rules import (
     LABEL_KNOT,
     LABEL_ROT,
     LABEL_WOOD,
+    apply_background_to_rot_rule,
+    apply_crack_to_background_rule,
     apply_largest_wood_component_rule,
+    apply_rot_to_crack_rule,
     postprocess,
 )
 
@@ -80,3 +83,61 @@ def test_postprocess_removes_stray_wood_end_to_end():
     out, stats = postprocess(vol.copy())
     assert (out[15:17, 15:17, 15:17] == LABEL_BACKGROUND).all()
     assert stats["stray_wood_removed"] == 8
+
+
+# ------------------------------------------------------------------------------------
+# Regression tests for the vectorized per-component rules (previously a Python loop
+# doing a full-volume boolean AND + any()/sum() per connected component -- these check
+# that components are still resolved INDEPENDENTLY of each other after vectorizing).
+# ------------------------------------------------------------------------------------
+def test_largest_wood_component_relabels_all_smaller_islands():
+    vol = np.full((20, 20, 20), LABEL_BACKGROUND, np.uint8)
+    vol[2:10, 2:10, 2:10] = LABEL_WOOD      # large: 512 voxels
+    vol[15:17, 15:17, 15:17] = LABEL_WOOD   # small island A: 8 voxels
+    vol[0:2, 0:2, 0:2] = LABEL_WOOD         # small island B: 8 voxels, opposite corner
+
+    out = apply_largest_wood_component_rule(vol.copy())
+
+    assert (out[2:10, 2:10, 2:10] == LABEL_WOOD).all()
+    assert (out[15:17, 15:17, 15:17] == LABEL_BACKGROUND).all()
+    assert (out[0:2, 0:2, 0:2] == LABEL_BACKGROUND).all()
+
+
+def test_rot_to_crack_only_converts_components_actually_near_crack():
+    vol = np.full((30, 10, 10), LABEL_WOOD, np.uint8)
+    vol[2:4, 2:4, 2:4] = LABEL_CRACK
+    vol[4:6, 2:4, 2:4] = LABEL_ROT      # touches the crack neighborhood -> converts
+    vol[20:22, 2:4, 2:4] = LABEL_ROT    # far from crack -> stays rot
+
+    out = apply_rot_to_crack_rule(vol.copy(), rot_crack_distance_vx=1.0)
+
+    assert (out[4:6, 2:4, 2:4] == LABEL_CRACK).all()
+    assert (out[20:22, 2:4, 2:4] == LABEL_ROT).all()
+
+
+def test_background_to_rot_respects_size_cap_and_adjacency_independently():
+    vol = np.full((30, 10, 10), LABEL_WOOD, np.uint8)
+    vol[10:13, 3:6, 3:6] = LABEL_ROT
+
+    vol[13, 3:6, 3:6] = LABEL_BACKGROUND  # small (9vx), touches rot -> converts
+    vol[9, :, :] = LABEL_BACKGROUND       # large (100vx), also touches rot -> stays (cap)
+
+    out = apply_background_to_rot_rule(vol.copy(), bg_max_size_vx=50)
+
+    assert (out[13, 3:6, 3:6] == LABEL_ROT).all()
+    assert (out[9, :, :] == LABEL_BACKGROUND).all()
+
+
+def test_crack_to_background_evaluates_each_component_independently():
+    vol = np.full((30, 10, 10), LABEL_WOOD, np.uint8)
+    vol[:, :, 0] = LABEL_BARK
+
+    vol[2:4, 2:4, 1] = LABEL_CRACK   # right next to the bark slab -> becomes background
+    vol[20:22, 2:4, 8] = LABEL_CRACK  # far from bark -> stays crack
+
+    out = apply_crack_to_background_rule(
+        vol.copy(), crack_bark_distance_vx=2.0, crack_bark_fraction=0.8
+    )
+
+    assert (out[2:4, 2:4, 1] == LABEL_BACKGROUND).all()
+    assert (out[20:22, 2:4, 8] == LABEL_CRACK).all()

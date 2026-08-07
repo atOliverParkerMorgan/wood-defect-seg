@@ -52,9 +52,9 @@ def apply_largest_wood_component_rule(
 
     sizes = ndimage.sum(wood_mask, labeled, index=range(1, n_components + 1))
     largest_id = int(np.argmax(sizes)) + 1
-    for comp_id in range(1, n_components + 1):
-        if comp_id != largest_id:
-            prediction[labeled == comp_id] = to_label
+    # Single vectorized pass instead of one full-volume `labeled == comp_id` comparison
+    # per non-largest component: relabel every wood voxel outside the largest component.
+    prediction[wood_mask & (labeled != largest_id)] = to_label
     return prediction
 
 
@@ -67,10 +67,14 @@ def apply_rot_to_crack_rule(prediction: np.ndarray, rot_crack_distance_vx: float
 
     crack_neighborhood = _dilated(crack_mask, rot_crack_distance_vx)
     labeled_rot, n_components = ndimage.label(rot_mask)
-    for comp_id in range(1, n_components + 1):
-        component = labeled_rot == comp_id
-        if (component & crack_neighborhood).any():
-            prediction[component] = LABEL_CRACK
+    # Vectorized: sum the (0/1) crack-neighborhood mask within each rot component in one
+    # pass instead of a full-volume boolean AND + any() per component -- rot can fragment
+    # into many small pieces, each of which was previously a separate O(volume) scan.
+    index = np.arange(1, n_components + 1)
+    touches = ndimage.sum(crack_neighborhood, labeled_rot, index=index) > 0
+    keep = np.zeros(n_components + 1, dtype=bool)
+    keep[1:] = touches
+    prediction[keep[labeled_rot]] = LABEL_CRACK
     return prediction
 
 
@@ -86,12 +90,16 @@ def apply_background_to_rot_rule(prediction: np.ndarray, bg_max_size_vx: int = 5
 
     rot_dilated = ndimage.binary_dilation(rot_mask)
     labeled_bg, n_components = ndimage.label(bg_mask)
-    for comp_id in range(1, n_components + 1):
-        component = labeled_bg == comp_id
-        if int(component.sum()) > bg_max_size_vx:
-            continue
-        if (component & rot_dilated).any():
-            prediction[component] = LABEL_ROT
+    # Vectorized equivalent of the old per-component loop (full-volume `labeled == id`,
+    # `.sum()`, and `& rot_dilated` for every one of potentially many small background
+    # components): component sizes and adjacency-to-rot counts in two single passes.
+    index = np.arange(1, n_components + 1)
+    sizes = ndimage.sum(bg_mask, labeled_bg, index=index)
+    touches = ndimage.sum(rot_dilated, labeled_bg, index=index) > 0
+    qualifies = (sizes <= bg_max_size_vx) & touches
+    keep = np.zeros(n_components + 1, dtype=bool)
+    keep[1:] = qualifies
+    prediction[keep[labeled_bg]] = LABEL_ROT
     return prediction
 
 
@@ -108,12 +116,16 @@ def apply_crack_to_background_rule(
 
     near_bark = _dilated(bark_mask, crack_bark_distance_vx)
     labeled_crack, n_components = ndimage.label(crack_mask)
-    for comp_id in range(1, n_components + 1):
-        component = labeled_crack == comp_id
-        n_total = int(component.sum())
-        n_near_bark = int((component & near_bark).sum())
-        if n_total > 0 and n_near_bark / n_total >= crack_bark_fraction:
-            prediction[component] = LABEL_BACKGROUND
+    # Vectorized equivalent of the old per-component loop -- crack readily fragments into
+    # many small components, each previously costing a full-volume `labeled == id`,
+    # `.sum()`, and `& near_bark` scan.
+    index = np.arange(1, n_components + 1)
+    sizes = ndimage.sum(crack_mask, labeled_crack, index=index)
+    near_bark_counts = ndimage.sum(near_bark, labeled_crack, index=index)
+    qualifies = (sizes > 0) & (near_bark_counts / np.maximum(sizes, 1) >= crack_bark_fraction)
+    keep = np.zeros(n_components + 1, dtype=bool)
+    keep[1:] = qualifies
+    prediction[keep[labeled_crack]] = LABEL_BACKGROUND
     return prediction
 
 

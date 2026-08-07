@@ -92,10 +92,15 @@ class RareBlobBank:
                 labeled, n = cc_label(lbl == c)
                 if n == 0:
                     continue
-                for sl in find_objects(labeled):
+                for comp_id, sl in enumerate(find_objects(labeled), start=1):
                     if sl is None:
                         continue
-                    comp_mask = labeled[sl] > 0
+                    # Must compare to this component's id, not `> 0`: a second,
+                    # disconnected instance of the same class can have a bounding box
+                    # that overlaps this one's (e.g. an L-shaped blob), in which case
+                    # `> 0` would pull stray voxels from that other instance into this
+                    # blob's mask.
+                    comp_mask = labeled[sl] == comp_id
                     if comp_mask.sum() < min_voxels:
                         continue
                     blobs.append(Blob(np.asarray(img[sl], dtype=np.float32),
