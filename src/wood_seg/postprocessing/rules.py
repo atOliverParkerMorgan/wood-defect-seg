@@ -5,8 +5,10 @@ Label mapping (Dataset001_WoodDefects/dataset.json):
     0 = Background   1 = Healthy wood   2 = Knot   3 = Rot   4 = Bark
     5 = Crack        6 = Insect damage
 
-Four ordered spatial rules clean up systematic confusions the network makes near class
-boundaries (ported unchanged from the thesis pipeline).
+Five ordered spatial rules clean up systematic confusions the network makes near class
+boundaries. The first four are ported unchanged from the thesis pipeline; the largest-
+wood-component rule is new: the log body is one contiguous mass of Healthy wood, so any
+smaller disconnected Healthy-wood island is a spurious classification, not real wood.
 """
 from __future__ import annotations
 
@@ -30,6 +32,30 @@ def _dilated(mask: np.ndarray, voxels: float) -> np.ndarray:
     iterations = max(1, round(voxels))
     struct = ndimage.generate_binary_structure(mask.ndim, 1)
     return ndimage.binary_dilation(mask, structure=struct, iterations=iterations)
+
+
+def apply_largest_wood_component_rule(
+    prediction: np.ndarray, to_label: int = LABEL_BACKGROUND
+) -> np.ndarray:
+    """Keep only the largest Healthy-wood connected component; relabel every smaller
+    one to *to_label*. The log body is one contiguous mass of wood, so any other
+    Healthy-wood island is a spurious classification (scan artifact, noise near the
+    volume edge), not real wood.
+    """
+    wood_mask = prediction == LABEL_WOOD
+    if not wood_mask.any():
+        return prediction
+
+    labeled, n_components = ndimage.label(wood_mask)
+    if n_components <= 1:
+        return prediction
+
+    sizes = ndimage.sum(wood_mask, labeled, index=range(1, n_components + 1))
+    largest_id = int(np.argmax(sizes)) + 1
+    for comp_id in range(1, n_components + 1):
+        if comp_id != largest_id:
+            prediction[labeled == comp_id] = to_label
+    return prediction
 
 
 def apply_rot_to_crack_rule(prediction: np.ndarray, rot_crack_distance_vx: float = 2.0) -> np.ndarray:
@@ -99,7 +125,14 @@ def apply_enclosed_to_defect_rule(prediction: np.ndarray, max_hole_size_vx: int 
         if not defect_mask.any():
             continue
         filled = defect_mask.copy()
-        for z in range(defect_mask.shape[2]):
+        # These are rare, sparse classes -- most z-slices contain none of a given
+        # label at all, and binary_fill_holes on an all-False slice is a no-op (filled
+        # already equals defect_mask there from the copy above), so skip calling it.
+        # With hundreds of slices x 5 labels this loop was making thousands of scipy
+        # calls per volume, almost all wasted -- this was the dominant cost of
+        # postprocessing a full-size CT volume.
+        nonempty_z = np.flatnonzero(defect_mask.any(axis=(0, 1)))
+        for z in nonempty_z:
             filled[:, :, z] = ndimage.binary_fill_holes(defect_mask[:, :, z])
         holes = filled & ~defect_mask & is_hw_or_bg
         if not holes.any():
@@ -122,6 +155,8 @@ def postprocess(
 ) -> "tuple[np.ndarray, dict[str, int]]":
     result = prediction.copy()
 
+    apply_largest_wood_component_rule(result)
+
     apply_rot_to_crack_rule(result, rot_crack_distance_vx=rot_crack_distance_vx)
     apply_crack_to_background_rule(
         result,
@@ -137,6 +172,7 @@ def postprocess(
     is_now_defect = ~((result == LABEL_BACKGROUND) | (result == LABEL_WOOD))
 
     stats = {
+        "stray_wood_removed": int(((prediction == LABEL_WOOD) & (result != LABEL_WOOD)).sum()),
         "rot_to_crack": int(((prediction == LABEL_ROT) & (result == LABEL_CRACK)).sum()),
         "crack_to_bg": int(((prediction == LABEL_CRACK) & (result == LABEL_BACKGROUND)).sum()),
         "bg_to_rot": int(((prediction == LABEL_BACKGROUND) & (result == LABEL_ROT)).sum()),

@@ -1,0 +1,85 @@
+%% Master document for the odborna-studie-2022 (Doctoral Study Report) template.
+%% This is the file Overleaf/pdflatex actually compiles -- it was missing from the
+%% earlier upload, which is why the build aborted immediately with no output.
+%% Fill in the placeholder \newcommand values below (title, name, supervisor, etc.)
+%% before compiling for submission.
+%
+%\documentclass[12pt,oneside,a4paper]{book}%one-page printing
+\documentclass[12pt,twoside,a4paper]{book}%two-page printing
+
+%\usepackage[T1]{fontenc}
+\usepackage{graphicx}
+%\usepackage{setspace}
+\usepackage{hyperref}
+\usepackage[usenames,dvipsnames]{color}
+\usepackage{amssymb}
+\usepackage{rotating}
+\usepackage{subfigure}
+\usepackage{multirow}
+
+\input tex/phdmacro.tex
+
+\newcommand\DissTitle{Extended Experiments and Self-Training for CT-Based Wood Defect Segmentation}
+\newcommand\FirstandFamilyName{YOUR NAME}
+\newcommand\Email{USERNAME@fit.cvut.cz}
+\newcommand\Month{Prague, August}
+\newcommand\Year{2026}
+\newcommand\Supervisor{YOUR SUPERVISOR'S NAME}
+\newcommand\SupervisorAffiliation{
+Department of YOUR DEPARTMENT\\
+Faculty of Information Technology\\
+Czech Technical University in Prague\\
+Th\'akurova{} 9\\
+160 00 Prague 6\\
+Czech Republic}
+
+\newcommand\PhDProgram{Informatics}
+\newcommand\Department{Department of YOUR DEPARTMENT}
+\newcommand\Faculty{Faculty of Information Technology}
+\newcommand\University{Czech Technical University in Prague}
+\newcommand\Address{Th\'akurova{} 9, 160 00 Prague 6, Czech Republic}
+
+\begin{document}
+\makeatletter
+
+\renewcommand*\cleardoublepage{\clearpage\if@twoside
+  \ifodd\c@page \hbox{}\newpage\if@twocolumn\hbox{}%
+  \newpage\fi\fi\fi}
+
+\def\@setref#1#2#3{%
+  \ifx#1\relax
+   \protect\G@refundefinedtrue
+   \nfss@text{\reset@font\bfseries\fcolorbox{black}{Orange}{??}}%
+   \@latex@warning{Reference `#3' on page \thepage \space
+             undefined}%
+  \else
+   \expandafter#2#1\null
+  \fi}
+\coverpagestarts
+\newpage
+\input{tex/abstract.tex}
+\newpage
+\tableofcontents
+\listoffigures
+\listoftables
+\input{tex/abbreviations.tex}
+\newpage
+\mainbodystarts
+%-----------------------
+%  Chapters start here
+\input{tex/introduction.tex}
+\input{tex/stateoftheart.tex}
+\input{tex/ourapproach.tex}
+\input{tex/mainresults.tex}
+\input{tex/conclusions.tex}
+%------------------------------------------------------------------------------------------
+\bibliographystyle{plain}
+\cleardoublepage\phantomsection\addcontentsline{toc}{chapter}{\protect\numberline{}{Bibliography}}
+\bibliography{main}
+
+\newpage
+
+\appendix
+\input{tex/app1.tex}
+
+\end{document}

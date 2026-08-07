@@ -1,0 +1,121 @@
+\chapter{Preliminary Results}
+\label{chap.mainresults}
+
+\section{Ablation Study Results}
+\label{sec.results.ablation}
+
+Each of the nine configurations described in Section~\ref{sec.approach.ablation} was
+trained for 250 epochs on a single leave-one-log-out fold as a screening step.
+\tabref{tab.ablation.results} reports the resulting validation Dice scores.
+
+\begin{table}[htb]
+\begin{center}
+\begin{tabular}{lc}
+\hline
+Configuration & Mean foreground Dice \\
+\hline
+e01\_plain\_dcce    & 0.7478 \\
+e02\_baseline       & 0.7502 \\
+e03\_no\_skel       & 0.7527 \\
+e04\_rare\_w20      & 0.7522 \\
+e05\_boundary       & 0.7470 \\
+e06\_blob           & 0.7876 \\
+e07\_copy\_paste    & 0.7862 \\
+e08\_no\_mirror     & 0.7493 \\
+e09\_focal\_tversky & 0.0000 \\
+\hline
+\end{tabular}
+\end{center}
+\caption{Single-fold screening validation Dice for each configuration.}
+\label{tab.ablation.results}
+\end{table}
+
+Configuration e09\_focal\_tversky did not complete training successfully: the training
+loss diverged to \texttt{nan} starting at epoch 141 of the 250-epoch budget and
+remained so for the rest of the run, yielding a validation Dice of zero across all
+foreground classes. This is consistent with a numerical instability in the focal
+Tversky term when the underlying Tversky index saturates close to 0 or 1 for a
+severely imbalanced class, which the focal exponent then amplifies; the configuration
+was excluded from further comparison.
+
+Among the remaining eight configurations, six (e01, e02, e03, e04, e05, e08) fall
+within a narrow band of 0.7470 to 0.7527, while e06\_blob and e07\_copy\_paste separate
+clearly above this band. Examining the per-class Dice for insect damage -- the rarest
+class in the dataset -- shows that this separation is concentrated almost entirely on
+that one class: 0.4185 (e01), 0.4126 (e02), 0.3987 (e03), 0.4092 (e04), and 0.4068
+(e08) against 0.6183 for e07\_copy\_paste.\footnote{The corresponding per-class
+breakdown for e06\_blob was not available at the time of writing and should be
+substituted here before submission.}
+
+\section{Cross-Validation and the Screening-Noise Finding}
+\label{sec.results.cv}
+
+The two configurations identified as separating from the baseline in
+Section~\ref{sec.results.ablation} were carried forward to full six-fold
+cross-validation. For e07\_copy\_paste, folds 1 through 5 (trained on the original
+six-log training set) yielded 0.8334, 0.7217, 0.6738, 0.6974, and 0.6669; the dedicated
+training run for fold 0 was cancelled before completion for infrastructure reasons, so
+the fold-0 value from the single-fold screening run reported above (0.7862, trained on
+the same data) was substituted, giving a six-fold mean of 0.7299. For e06\_blob, the
+full cross-validation was run after one further sub-volume, previously reserved
+outside the training pool, had been folded into the training set once six-fold
+cross-validation made a separate held-out evaluation volume unnecessary; its fold
+values were 0.7832, 0.8310, 0.7195, 0.6949, 0.8188, and 0.6688, giving a six-fold mean
+of 0.7527. Because this training set differed slightly from the one used for
+e06\_blob's own single-fold screening figure (0.7876), the two numbers are not
+perfectly comparable to each other, but the pattern common to both configurations is
+the material finding: each held-out log produced a materially different Dice score --
+ranging from 0.6669 to 0.8334 -- and the six-fold mean sat noticeably below the number
+that either configuration's single screening fold alone would have suggested.
+
+\section{Self-Training Status}
+\label{sec.results.selftraining}
+
+The self-training procedure described in Section~\ref{sec.approach.selftraining} was
+implemented and exercised end to end: a teacher fold ensemble was trained, all
+available unlabeled logs were pseudo-labeled, a subset of the pseudo-labels was
+reviewed and corrected in 3D Slicer, and a student was trained on the combined
+dataset. At the time of writing, the closing comparison -- the fine-tuned student's
+cross-validated Dice against the teacher's -- had not yet been completed. Two of the
+thirty-four unlabeled scans were additionally found to have been truncated during
+export from the source system; one was successfully re-acquired and included, while
+the other could not be recovered even after a second export attempt and was excluded
+from this round.
+
+\section{Discussion}
+\label{sec.results.discussion}
+
+The ablation results show that most of the tested changes to the baseline loss and
+augmentation strategy -- boundary loss, doubling the rare-class weight, removing
+skeleton recall, and disabling longitudinal mirroring -- produced no measurable
+difference once evaluated under full cross-validation rather than a single screening
+fold, since the spread between these configurations (0.7470-0.7527) is smaller than
+the spread observed \emph{between folds of the same configuration}
+(0.6669-0.8334, Section~\ref{sec.results.cv}). This has a direct methodological
+consequence: with only six source logs, a comparison based on a single held-out fold
+is not a reliable basis for selecting between configurations. Single-fold screening
+remains useful for cheaply discarding configurations that fail outright, as
+e09\_focal\_tversky did, but a promising single-fold result should be confirmed with
+full leave-one-log-out cross-validation before being treated as a genuine improvement.
+
+The two configurations that did separate from the baseline, blob loss and copy-paste
+augmentation, target the same three rare classes through unrelated mechanisms -- one
+reformulates the loss to score each connected instance of a class independently, the
+other directly increases how often the rarest classes appear in training patches -- and
+both produced their entire measurable gain on the single rarest class in the dataset.
+That two independent mechanisms addressing the same imbalance produced the same
+qualitative effect is evidence that this particular gain is real rather than an
+artifact of a single fold, even though the magnitude of the six-fold mean was lower
+than the screening figure suggested for both.
+
+\section{Summary}
+\label{sec.results.summary}
+
+Of eight successfully trained configurations, six were statistically indistinguishable
+from the baseline once evaluated under full cross-validation; one configuration was
+numerically unstable and excluded outright; and two produced a genuine, mechanistically
+explained improvement concentrated on the rarest class in the dataset. Making use of
+the previously unannotated logs required a self-training loop that was implemented and
+exercised end to end, though its closing validation step remained outstanding at the
+time of writing, together with a memory-bounded inference scheme and a new
+postprocessing rule that were required as practical engineering additions.

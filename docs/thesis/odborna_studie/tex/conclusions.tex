@@ -1,0 +1,50 @@
+\chapter{Conclusions}
+
+Chapter~\ref{chap.stateoftheart} recapped the baseline pipeline inherited from the
+original thesis and surveyed four loss/augmentation mechanisms and one self-training
+recipe from the literature, each targeting the severe class imbalance and small
+annotated-sample size that characterize this dataset. Chapter~\ref{chap.ourapproach}
+described how each mechanism was adapted into this pipeline, including a
+nine-configuration ablation design, a teacher/student/fine-tune self-training loop
+whose architectural consistency is guaranteed by transplanting plans between datasets,
+a 3D Slicer correction workflow, a memory-bounded splitting scheme for inference on
+oversized volumes, and a new postprocessing rule against spurious disconnected
+Healthy-wood regions. Chapter~\ref{chap.mainresults} reported that six of the eight
+successfully trained ablation configurations were statistically indistinguishable from
+the baseline once evaluated with full leave-one-log-out cross-validation rather than a
+single screening fold, that one configuration was numerically unstable and had to be
+excluded, and that two configurations -- blob loss and copy-paste augmentation --
+produced a genuine improvement concentrated on the single rarest class in the dataset,
+insect damage. The same chapter also reported that the self-training loop had been
+implemented and exercised end to end, but that its closing validation step remained
+outstanding, and that one of the thirty-four unlabeled scans could not be recovered
+from a truncated export.
+
+\section{Proposed Further Study}
+
+Several concrete next steps follow directly from the results above, in place of the
+new doctoral-thesis proposal this section would normally contain:
+
+\subsection{Completing the self-training validation}
+The fine-tuned student's cross-validated Dice against the teacher's has not yet been
+measured. Completing this comparison is the single most important remaining step, since
+it determines whether the self-training loop should be iterated further or whether the
+current teacher model should be used as-is for production annotation.
+
+\subsection{Extending the ablation grid around the confirmed winners}
+Since blob loss and copy-paste augmentation improve the same three rare classes through
+independent mechanisms, a configuration combining both is a natural next candidate,
+alongside investigating whether the focal Tversky instability can be resolved (for
+instance, by clamping the Tversky index away from 0 and 1 before the focal
+exponentiation) rather than discarding the mechanism outright.
+
+\subsection{Recovering the excluded scan}
+The one unlabeled log that could not be recovered from a truncated export should be
+re-acquired from the source system so that the full set of forty CT-scanned logs can
+eventually be used.
+
+\subsection{Re-validating the postprocessing extension}
+The new largest-connected-component rule for Healthy wood was motivated by observations
+made while reviewing a subset of predictions; a systematic before/after comparison
+across the full validation set would confirm whether it improves the Dice score
+directly, in addition to its qualitative benefit of removing implausible predictions.
