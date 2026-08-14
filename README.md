@@ -119,7 +119,10 @@ accuracy lever. `wood-seg pseudo-label` predicts a whole directory of raw logs
 (resumable), staging `images/` + `labels/` for Slicer correction *and* for a
 noisy-student self-training round (train on gold+pseudo → fine-tune on gold with
 `--pretrained-weights`). Full recipe: [docs/SELF_TRAINING.md](docs/SELF_TRAINING.md).
-
+---
+slicer.mrmlScene.Clear(0)
+exec(open(r"C:\Users\olive\vscode\wood-defect-seg\slicer\load_prediction.py").read())
+load_case(r"C:\Users\olive\Downloads\review\DUB_14", "DUB_14
 ---
 
 ## Experiments (loss / augmentation ablation grid)

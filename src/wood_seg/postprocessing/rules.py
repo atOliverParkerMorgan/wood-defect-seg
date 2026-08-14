@@ -34,23 +34,50 @@ def _dilated(mask: np.ndarray, voxels: float) -> np.ndarray:
     return ndimage.binary_dilation(mask, structure=struct, iterations=iterations)
 
 
+def _opened(mask: np.ndarray, voxels: float) -> np.ndarray:
+    """Morphologically open *mask* by *voxels* (rounded) using a full (26-connected)
+    3D structure -- severs thin single/few-voxel bridges between otherwise-disconnected
+    blobs. Full connectivity (rather than `_dilated`'s face-only cross) is needed so
+    solid rectangular regions come back with their corners intact: a face-only
+    structuring element rounds corners off on erode+dilate, a full one doesn't.
+    """
+    iterations = max(1, round(voxels))
+    struct = ndimage.generate_binary_structure(mask.ndim, mask.ndim)
+    return ndimage.binary_opening(mask, structure=struct, iterations=iterations)
+
+
 def apply_largest_wood_component_rule(
-    prediction: np.ndarray, to_label: int = LABEL_BACKGROUND
+    prediction: np.ndarray, to_label: int = LABEL_BACKGROUND, bridge_break_vx: float = 1.0
 ) -> np.ndarray:
     """Keep only the largest Healthy-wood connected component; relabel every smaller
-    one to *to_label*. The log body is one contiguous mass of wood, so any other
-    Healthy-wood island is a spurious classification (scan artifact, noise near the
-    volume edge), not real wood.
+    or disconnected one to *to_label*. The log body is one contiguous mass of wood, so
+    any other Healthy-wood island is a spurious classification (scan artifact, noise
+    near the volume edge), not real wood.
+
+    Connectivity is judged on a copy of the wood mask that's first morphologically
+    opened by *bridge_break_vx* voxels: real predictions sometimes have a single-
+    voxel-wide misclassified streak bridging the log to an unrelated blob (e.g.
+    scanner-bed clutter in a corner of the volume), which raw connected-component
+    labeling treats as one component -- silently defeating this rule entirely
+    (everything collapses into "the" one component, so nothing gets filtered).
+    Opening severs bridges thinner than *bridge_break_vx* while leaving the log's own
+    much-thicker cross-section intact.
     """
     wood_mask = prediction == LABEL_WOOD
     if not wood_mask.any():
         return prediction
 
-    labeled, n_components = ndimage.label(wood_mask)
-    if n_components <= 1:
+    opened = _opened(wood_mask, bridge_break_vx) if bridge_break_vx > 0 else wood_mask
+    if not opened.any():
+        # Everything is thinner than bridge_break_vx (e.g. one thin real object) --
+        # fall back to raw connectivity rather than relabeling all wood as spurious.
+        opened = wood_mask
+
+    labeled, n_components = ndimage.label(opened)
+    if n_components == 0:
         return prediction
 
-    sizes = ndimage.sum(wood_mask, labeled, index=range(1, n_components + 1))
+    sizes = ndimage.sum(opened, labeled, index=range(1, n_components + 1))
     largest_id = int(np.argmax(sizes)) + 1
     # Single vectorized pass instead of one full-volume `labeled == comp_id` comparison
     # per non-largest component: relabel every wood voxel outside the largest component.
@@ -159,6 +186,7 @@ def apply_enclosed_to_defect_rule(prediction: np.ndarray, max_hole_size_vx: int 
 
 def postprocess(
     prediction: np.ndarray,
+    bridge_break_vx: float = 1.0,
     rot_crack_distance_vx: float = 2.0,
     crack_bark_distance_vx: float = 10.0,
     crack_bark_fraction: float = 0.8,
@@ -167,7 +195,7 @@ def postprocess(
 ) -> "tuple[np.ndarray, dict[str, int]]":
     result = prediction.copy()
 
-    apply_largest_wood_component_rule(result)
+    apply_largest_wood_component_rule(result, bridge_break_vx=bridge_break_vx)
 
     apply_rot_to_crack_rule(result, rot_crack_distance_vx=rot_crack_distance_vx)
     apply_crack_to_background_rule(

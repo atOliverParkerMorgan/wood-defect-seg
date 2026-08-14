@@ -1,0 +1,196 @@
+
+%
+% Two things flagged for the author to resolve before submission:
+%   1. The exact \CSN{} standard number behind the defect taxonomy (Section
+%      "Data Description" and \cite{csn_timber_grading_todo}) -- currently generic.
+%   2. Whether David Kramny should be listed as a co-author (current default, common
+%      for supervised student research) or moved to Acknowledgements/CRediT only.
+\documentclass[5p]{elsarticle}
+
+\usepackage{amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[numbers]{natbib}
+\usepackage{lineno}
+\modulolinenumbers[5]
+
+\journal{Data in Brief}
+
+\bibliographystyle{elsarticle-num}
+
+\begin{document}
+
+\begin{frontmatter}
+
+\title{A Benchmark CT Dataset for Wood Defect Segmentation Based on Czech Timber
+Grading Standards}
+
+\author[fit]{Oliver Parker Morgan\corref{cor1}}
+\ead{morgaoli@fit.cvut.cz}
+\author[fit]{David Kramny}
+\cortext[cor1]{Corresponding author.}
+\address[fit]{Department of Software Engineering, Faculty of Information Technology,
+Czech Technical University in Prague, Th\'akurova 9, 160 00 Prague 6, Czech Republic}
+
+\begin{abstract}
+We present a dataset of 40 industrial X-ray computed tomography (CT) scans of oak
+(\emph{Quercus} sp.) logs, acquired at the Czech University of Life Sciences Prague
+(CZU) at an anisotropic voxel spacing of 0.406\,mm~$\times$~0.406\,mm~$\times$~0.766\,mm.
+Six of the 40 scans are annotated at the voxel level into seven classes -- background,
+healthy wood, and five defect/tissue categories (knot, rot, bark, crack, insect
+damage) -- following defect categories used in Czech technical timber-grading
+standards. The remaining 34 scans are unannotated raw CT volumes, released to support
+semi-supervised and self-training methods on the same task. We additionally report a
+reference nnU-Net-based segmentation baseline, evaluated under leave-one-log-out
+cross-validation, to demonstrate that the six annotated logs support model training
+and to give future users of this dataset a point of comparison. The dataset is
+intended to fill the absence of a public, voxel-annotated CT dataset for internal
+wood-defect detection that follows a national timber-grading taxonomy.
+\end{abstract}
+
+\begin{keyword}
+computed tomography \sep wood defect detection \sep semantic segmentation \sep
+timber grading \sep nnU-Net \sep benchmark dataset
+\end{keyword}
+
+\end{frontmatter}
+
+\linenumbers
+
+\section*{Specifications Table}
+%% TODO: field list cross-referenced from multiple secondary sources describing
+%% Data in Brief's Specifications Table convention -- the live guide-for-authors page
+%% blocked automated fetching while writing this. Verify field names/order against
+%% https://www.sciencedirect.com/journal/data-in-brief/publish/guide-for-authors
+%% before submission.
+\begin{table}[h]
+\small
+\begin{tabular}{@{}p{0.3\linewidth}p{0.62\linewidth}@{}}
+\toprule
+Subject & Computer Science -- Computer Vision and Pattern Recognition \\
+Specific subject area & Semantic segmentation of internal defects in CT scans of
+  timber logs \\
+Type of data & 3D CT image volumes (NIfTI, \texttt{.nii.gz}); voxel-wise
+  segmentation labelmaps for the annotated subset \\
+Data collection & Industrial X-ray CT scanning of whole oak logs; six of the
+  resulting volumes were manually annotated at the voxel level in 3D Slicer by a
+  domain expert, following defect categories used in Czech technical timber-grading
+  standards~\cite{csn_timber_grading_todo} \\
+Data source location & Scans acquired at the Czech University of Life Sciences
+  Prague (CZU), Prague, Czech Republic \\
+Data accessibility & TODO: insert repository name and persistent identifier (e.g.\
+  DOI) once the dataset is deposited \\
+Related research article & TODO: insert citation once a companion methods article
+  (if any) is published \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section*{Value of the Data}
+\begin{itemize}
+\item This is, to our knowledge, the first publicly documented voxel-annotated CT
+  dataset for internal wood-defect segmentation whose class taxonomy follows a
+  national (Czech) technical timber-grading standard, rather than an ad-hoc or
+  application-specific label set.
+\item The dataset directly supports reproducible benchmarking of segmentation
+  methods under severe, realistic class imbalance: two of the seven classes (rot and
+  insect damage) each account for well under 0.2\,\% of annotated voxels.
+\item The 34 unannotated scans, released alongside the six annotated ones, are
+  themselves a reusable asset for researchers developing or benchmarking
+  semi-supervised, self-training, or active-learning methods for volumetric medical
+  or industrial image segmentation, without requiring access to a CT scanner.
+\item The leave-one-log-out cross-validation protocol and reference baseline reported
+  here give any future user of the dataset an immediate point of comparison, and the
+  per-fold results (Section~\ref{sec.methods}) quantify how much validation-score
+  variance to expect from having only six annotated source logs -- a realistic
+  constraint that other small-sample CT datasets share.
+\end{itemize}
+
+\section*{Data Description}
+The dataset consists of 40 CT scans of individual oak logs, each an X-ray CT volume
+at 0.406\,mm~$\times$~0.406\,mm in-plane resolution and 0.766\,mm slice spacing. Six
+of the 40 logs are voxel-wise annotated into seven mutually exclusive classes:
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}clc@{}}
+\toprule
+Index & Class & Approx.\ voxel frequency \\
+\midrule
+0 & Background     & 45.49\,\% \\
+1 & Healthy wood    & 47.34\,\% \\
+2 & Knot            & 1.40\,\%  \\
+3 & Rot             & 0.13\,\%  \\
+4 & Bark            & 4.80\,\%  \\
+5 & Crack           & 0.83\,\%  \\
+6 & Insect damage   & 0.007\,\% \\
+\bottomrule
+\end{tabular}
+\caption{Class definitions and their approximate voxel-level frequency across the six
+annotated logs.}
+\end{table}
+
+The defect classes (knot, rot, bark, crack, insect damage) correspond to defect
+categories used in Czech technical timber-grading standards
+\cite{csn_timber_grading_todo}; TODO: cite the exact standard designation once
+confirmed by the domain expert who defined the taxonomy. Rot and insect damage are
+extreme minority classes by construction -- both are rare in healthy timber and
+motivated the imbalance-aware training methods reported in the companion baseline
+(Section~\ref{sec.methods}).
+
+Annotations for the six labelled logs were produced and are distributed as voxel
+labelmaps aligned to their source CT volume, in the same NIfTI grid, and are also
+provided as 3D Slicer segmentation files (\texttt{.seg.nrrd}) for direct visual
+inspection alongside the source CT. The remaining 34 logs are distributed as raw CT
+volumes only, with no ground-truth annotation.
+
+\section*{Experimental Design, Materials and Methods}
+\label{sec.methods}
+To demonstrate that the six annotated logs are sufficient to train a usable
+segmentation model, and to give a reference point for future work on this dataset, we
+report results for a residual-encoder nnU-Net~\cite{isensee2021nnunet} baseline
+trained with a compound loss combining inverse-frequency-weighted cross-entropy, soft
+Dice, a skeleton recall term~\cite{kirchhoff2024skeletonrecall} (for thin, elongated
+defects such as cracks), and blob loss~\cite{kofler2023blobloss} (which scores every
+connected instance of a class independently, rather than averaging over voxels, so
+that many small instances of a rare class are not swamped by whichever instance is
+largest). This configuration was selected, among nine loss/augmentation
+configurations evaluated, as the one producing the largest measurable improvement
+over the baseline loss on the rarest class in the dataset.
+
+Model selection and evaluation used leave-one-log-out cross-validation: each of the
+six annotated logs was held out in turn for validation while the model trained on the
+remaining five, giving six folds. Under this protocol the configuration achieved a
+mean foreground Dice of 0.7527 (per-fold: 0.7832, 0.8310, 0.7195, 0.6949, 0.8188,
+0.6688). We note, as a methodological observation relevant to anyone using this
+dataset for benchmarking, that the spread between folds (0.6688 to 0.8310) is
+substantial relative to the six-log sample size -- a single held-out fold is not, by
+itself, a reliable basis for comparing configurations on this dataset, and full
+leave-one-log-out cross-validation is recommended over single-fold evaluation.
+
+This baseline is reported to establish the dataset's usability for supervised
+training, not as a methods contribution; the dataset itself, together with the 34
+unannotated scans, is the primary output of this work.
+
+\section*{Ethics Statement}
+This work involved no human or animal subjects. The data consists exclusively of
+X-ray CT scans of non-living timber material; no ethical approval was required.
+
+\section*{CRediT Author Statement}
+\textbf{Oliver Parker Morgan}: Data curation, Software, Formal analysis, Writing --
+original draft. \textbf{David Kramny}: Supervision, Writing -- review \& editing.
+
+\section*{Declaration of Competing Interest}
+The authors declare that they have no known competing financial interests or personal
+relationships that could have appeared to influence the work reported in this paper.
+
+\section*{Acknowledgements}
+The authors thank the Czech University of Life Sciences Prague (CZU) for providing
+the CT scans on which this dataset is based.
+
+\bibliography{refs}
+
+\end{document}

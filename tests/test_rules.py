@@ -1,4 +1,5 @@
 import numpy as np
+from scipy import ndimage
 
 from wood_seg.postprocessing.rules import (
     LABEL_BARK,
@@ -101,6 +102,30 @@ def test_largest_wood_component_relabels_all_smaller_islands():
     assert (out[2:10, 2:10, 2:10] == LABEL_WOOD).all()
     assert (out[15:17, 15:17, 15:17] == LABEL_BACKGROUND).all()
     assert (out[0:2, 0:2, 0:2] == LABEL_BACKGROUND).all()
+
+
+def test_bridged_blob_is_still_removed():
+    vol = np.full((10, 10, 40), LABEL_BACKGROUND, np.uint8)
+    vol[2:10, 2:10, 2:10] = LABEL_WOOD                 # trunk: 8x8x8 = 512 voxels
+    vol[3:8, 3:8, 25:30] = LABEL_WOOD                  # blob: 5x5x5 = 125 voxels, far away
+    vol[5, 5, 10:25] = LABEL_WOOD                      # 1-voxel-wide bridge trunk -> blob
+
+    # sanity: raw connectivity really does merge these into one component
+    _, raw_n = ndimage.label(vol == LABEL_WOOD)
+    assert raw_n == 1
+
+    out = apply_largest_wood_component_rule(vol.copy())
+
+    assert (out[2:10, 2:10, 2:10] == LABEL_WOOD).all()       # trunk kept
+    assert (out[3:8, 3:8, 25:30] == LABEL_BACKGROUND).all()  # blob removed
+    assert (out[5, 5, 10:25] == LABEL_BACKGROUND).all()      # bridge removed
+
+
+def test_thin_single_component_not_wiped_by_opening():
+    vol = np.full((10, 10, 10), LABEL_BACKGROUND, np.uint8)
+    vol[4, 4, 2:8] = LABEL_WOOD  # a single 1-voxel-wide rod, no other wood anywhere
+    out = apply_largest_wood_component_rule(vol.copy())
+    assert (out[4, 4, 2:8] == LABEL_WOOD).all()
 
 
 def test_rot_to_crack_only_converts_components_actually_near_crack():
