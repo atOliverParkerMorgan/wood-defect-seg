@@ -54,34 +54,75 @@ def apply_largest_wood_component_rule(
     any other Healthy-wood island is a spurious classification (scan artifact, noise
     near the volume edge), not real wood.
 
-    Connectivity is judged on a copy of the wood mask that's first morphologically
-    opened by *bridge_break_vx* voxels: real predictions sometimes have a single-
-    voxel-wide misclassified streak bridging the log to an unrelated blob (e.g.
-    scanner-bed clutter in a corner of the volume), which raw connected-component
-    labeling treats as one component -- silently defeating this rule entirely
-    (everything collapses into "the" one component, so nothing gets filtered).
-    Opening severs bridges thinner than *bridge_break_vx* while leaving the log's own
-    much-thicker cross-section intact.
+    Two-stage: (1) raw connected components -- anything not part of the single largest
+    RAW component is unambiguously spurious (never touching the main body at all) and
+    is removed outright, exactly like the original rule. (2) That largest raw component
+    is itself re-checked via a morphologically opened copy, because real predictions
+    sometimes have a single-voxel-wide misclassified streak bridging the log to an
+    unrelated blob (e.g. scanner-bed clutter in a corner of the volume) that raw
+    connectivity treats as one component -- silently defeating stage 1 (everything
+    collapses into "the" one component). Opening severs bridges thinner than
+    *bridge_break_vx* while leaving the log's own thicker cross-section as its own
+    surviving core.
+
+    Crucially, the opened mask is used ONLY to decide which raw voxels belong to which
+    side of that split -- never as the final answer for what counts as "kept". Opening
+    is a strict subset of the input (erosion permanently removes anything thinner than
+    the structuring element), so a real, rough, but entirely legitimate boundary --
+    which is essentially the whole bark/wood surface on a real prediction -- would
+    otherwise get silently eroded away and misread as "not the largest component" and
+    wiped along with genuine noise. To avoid that, each opened sub-component's own
+    natural fringe is restored by growing it back outward by *bridge_break_vx* voxels
+    (matching how much erosion removed) before the keep/discard decision is made: this
+    fully restores an untouched, single-piece region's real boundary, while a genuine
+    bridge -- much longer than *bridge_break_vx* -- mostly stays unclaimed and gets
+    discarded with the blob it leads to.
     """
     wood_mask = prediction == LABEL_WOOD
     if not wood_mask.any():
         return prediction
 
-    opened = _opened(wood_mask, bridge_break_vx) if bridge_break_vx > 0 else wood_mask
-    if not opened.any():
-        # Everything is thinner than bridge_break_vx (e.g. one thin real object) --
-        # fall back to raw connectivity rather than relabeling all wood as spurious.
-        opened = wood_mask
+    raw_labeled, raw_n = ndimage.label(wood_mask)
+    sizes_raw = ndimage.sum(wood_mask, raw_labeled, index=range(1, raw_n + 1))
+    largest_raw_id = int(np.argmax(sizes_raw)) + 1
+    largest_raw_mask = raw_labeled == largest_raw_id
 
-    labeled, n_components = ndimage.label(opened)
-    if n_components == 0:
+    # Stage 1: anything not part of the single largest raw component is unambiguous --
+    # it never touched the main body at all, opening isn't even needed to see this.
+    prediction[wood_mask & (raw_labeled != largest_raw_id)] = to_label
+
+    # Stage 2: does opening reveal the largest raw component is itself multiple things
+    # fused by a thin bridge?
+    opened = _opened(largest_raw_mask, bridge_break_vx) if bridge_break_vx > 0 else largest_raw_mask
+    if not opened.any():
+        # The whole component is thinner than bridge_break_vx (e.g. one thin real
+        # object) -- nothing to split, leave it as-is.
         return prediction
 
-    sizes = ndimage.sum(opened, labeled, index=range(1, n_components + 1))
-    largest_id = int(np.argmax(sizes)) + 1
-    # Single vectorized pass instead of one full-volume `labeled == comp_id` comparison
-    # per non-largest component: relabel every wood voxel outside the largest component.
-    prediction[wood_mask & (labeled != largest_id)] = to_label
+    opened_labeled, n_opened = ndimage.label(opened)
+    if n_opened <= 1:
+        # Opening didn't reveal a hidden split -- leave the raw component untouched
+        # rather than shrinking it to the opened footprint.
+        return prediction
+
+    sizes_opened = ndimage.sum(opened, opened_labeled, index=range(1, n_opened + 1))
+    largest_opened_id = int(np.argmax(sizes_opened)) + 1
+
+    # Restore each opened sub-component's own fringe by growing it back outward,
+    # bounded to bridge_break_vx steps and never past the raw component's own extent.
+    # Cells a genuine bridge would need many more steps than that to reach stay
+    # unclaimed (label 0) and are discarded below along with the blob they lead to.
+    iterations = max(1, round(bridge_break_vx))
+    struct = ndimage.generate_binary_structure(wood_mask.ndim, wood_mask.ndim)
+    labels = opened_labeled.copy()
+    for _ in range(iterations):
+        unresolved = largest_raw_mask & (labels == 0)
+        if not unresolved.any():
+            break
+        grown = ndimage.grey_dilation(labels, footprint=struct)
+        labels[unresolved] = grown[unresolved]
+
+    prediction[largest_raw_mask & (labels != largest_opened_id)] = to_label
     return prediction
 
 

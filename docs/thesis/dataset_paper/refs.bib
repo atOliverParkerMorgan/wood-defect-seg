@@ -1,7 +1,18 @@
-%% Citations for main.tex. Reuses the same entries already verified for
-%% docs/thesis/odborna_studie/main.bib (isensee2021nnunet, kirchhoff2024skeletonrecall,
-%% kofler2023blobloss) plus one entry specific to this dataset paper that is NOT yet
-%% resolved -- see its note.
+%% Citations for main.tex.
+%%
+%% Group 1 (below) is fully verified -- reused as-is from
+%% docs/thesis/odborna_studie/main.bib, where these entries were already checked.
+%%
+%% Group 2 reuses the EXACT citation keys already used for these works in
+%% docs/thesis/text.tex (the real bachelor thesis this paper's dataset comes from).
+%% That file's own .bib is not present in this repo, so each stub's title/topic below
+%% is written only from what text.tex's prose already states about the work -- nothing
+%% invented. Author names / exact venues / page numbers are left as an explicit
+%% "TODO: verify" note wherever not already certain; replace these stubs with the
+%% thesis's real .bib entries (same keys, so no \cite{} calls need to change) before
+%% submission.
+
+%% ---- Group 1: verified, reused from odborna_studie/main.bib ----------------------
 
 @article{isensee2021nnunet,
   author  = {Isensee, Fabian and Jaeger, Paul F. and Kohl, Simon A. A. and Petersen, Jens and Maier-Hein, Klaus H.},
@@ -32,14 +43,159 @@
                two authors are confirmed (arXiv:2205.08209).}
 }
 
-@misc{csn_timber_grading_todo,
-  title = {[TODO: insert the exact Czech technical standard (\v{C}SN) governing the
-           timber-defect taxonomy used for annotation, e.g. the relevant \v{C}SN EN
-           grading norm]},
-  note  = {Placeholder -- the annotation taxonomy is described in the dataset paper as
-           following "Czech technical timber-grading standards" generically because
-           the specific standard designation was not available at the time of
-           writing. Replace this entry (and its \texttt{\textbackslash cite} in
-           main.tex) with the real standard number/year before submission.},
-  year  = {2026}
+@inproceedings{ghiasi2021copypaste,
+  author    = {Ghiasi, Golnaz and Cui, Yin and Srinivas, Aravind and Qian, Rui and Lin, Tsung-Yi and Cubuk, Ekin D. and Le, Quoc V. and Zoph, Barret},
+  title     = {Simple Copy-Paste is a Strong Data Augmentation Method for Instance Segmentation},
+  booktitle = {Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)},
+  pages     = {2918--2928},
+  year      = {2021}
+}
+
+%% ---- Group 2: stubs, keys matched to text.tex -- verify before submission --------
+
+@article{Schmoldt_1998,
+  author = {Schmoldt, David L. and others},
+  title  = {[TODO: verify exact title -- reviews the lumber-extraction process and
+            evaluates successive generations of CT scanning technology; introduces a
+            feed-forward back-propagation neural network classifying non-background
+            pixels from 2D ($5\times5$) and 3D ($3\times3\times3$) feature windows,
+            reporting >95\% precision for single-species and 91--92\% for
+            multi-species classification under 10-fold cross-validation]},
+  year   = {1998},
+  note   = {TODO: verify journal/venue and full author list against the original
+            bachelor thesis's .bib file.}
+}
+
+@article{gergel2026wood,
+  author = {Gergel and others},
+  title  = {[TODO: verify exact title -- a dataset of three oak log sections
+            (380 annotated CT images); DeepLabv3+ with a ResNet-50 backbone for
+            wood/bark/background segmentation (Dice 0.9814 wood, 0.7502 bark after
+            postprocessing, 0.9976 background) and Inception-v3 for binary defect
+            classification; introduces an RGB-stacked-slice pseudo-3D representation
+            raising classification accuracy from 93.94\% to 95.39\%]},
+  year   = {2026},
+  note   = {TODO: verify author list, venue, and exact title/DOI.}
+}
+
+@article{khazem2023deep,
+  author = {Khazem and others},
+  title  = {[TODO: verify exact title -- ResNet-34 regression for pith detection plus
+            a U-Net for contour extraction and knot segmentation, evaluated on 682
+            trees across 23 species; U-Net achieved Dice 0.698 for knot segmentation on
+            2\,504 annotated images with augmentation]},
+  year   = {2023},
+  note   = {TODO: verify author list, venue, and exact title/DOI.}
+}
+
+@article{xie2026deep,
+  author = {Xie and others},
+  title  = {[TODO: verify exact title -- a 3D reconstruction workflow for internal wood
+            defects (decay, hollows, knots) from CT, proposing SCV-YOLOv8n (a modified
+            YOLOv8n-seg) and an extended Visualization Toolkit pipeline for 2D-to-3D
+            mask reconstruction]},
+  year   = {2026},
+  note   = {TODO: verify author list, venue, and exact title/DOI.}
+}
+
+@article{antonelli2022msd,
+  author  = {Antonelli, Michela and Reinke, Annika and Bakas, Spyridon and Farahani, Keyvan and Kopp-Schneider, Annette and Landman, Bennett A. and Litjens, Geert and Menze, Bjoern and Ronneberger, Olaf and Summers, Ronald M. and van Ginneken, Bram and Bilic, Patrick and Christ, Patrick F. and Do, Richard K. G. and Gollub, Marc and Heckers, Stephan and Huisman, Henkjan and Jarnagin, William R. and McHugo, Maureen K. and Napel, Sandy and Pernicka, Jennifer S. Golia and Rhode, Kawal and Tobon-Gomez, Catalina and Vorontsov, Eugene and Meakin, James A. and Ourselin, Sebastien and Wiesenfarth, Manuel and Arbelaez, Pablo and Bae, Byeonguk and Chen, Sihong and Daza, Laura and Feng, Jianjiang and He, Baochun and Isensee, Fabian and Ji, Yuanfeng and Jia, Fucang and Kim, Ildoo and Maier-Hein, Klaus and Merhof, Dorit and Pai, Akshay and Park, Beomhee and Perslev, Mathias and Rezaiifar, Ramin and Rippel, Oliver and Sarasua, Ignacio and Shen, Wei and Son, Jaemin and Wachinger, Christian and Wang, Liansheng and Wang, Yan and Xia, Yingda and Xu, Daguang and Xu, Zhanwei and Zheng, Yefeng and Simpson, Amber L. and Maier-Hein, Lena and Jaeger, Paul F.},
+  title   = {The Medical Segmentation Decathlon},
+  journal = {Nature Communications},
+  volume  = {13},
+  pages   = {4128},
+  year    = {2022},
+  doi     = {10.1038/s41467-022-30695-9},
+  note    = {Author list transcribed from memory -- cross-check against the published
+             article before citing in a submission.}
+}
+
+@inproceedings{ronneberger2015unet,
+  author    = {Ronneberger, Olaf and Fischer, Philipp and Brox, Thomas},
+  title     = {U-Net: Convolutional Networks for Biomedical Image Segmentation},
+  booktitle = {International Conference on Medical Image Computing and Computer-Assisted Intervention (MICCAI)},
+  pages     = {234--241},
+  year      = {2015},
+  doi       = {10.1007/978-3-319-24574-4_28}
+}
+
+@misc{grundberg1995ssb,
+  author = {Grundberg and others},
+  title  = {[TODO: verify exact title -- the Swedish Stem Bank: CT scans of several
+            hundred logs, access on request; internal defects such as knots recorded
+            as mathematical descriptors (vertical position, radial angle, distance
+            from base) rather than dense voxel-level masks]},
+  year   = {1995},
+  note   = {TODO: verify author list, institution (Lule\aa{} University of Technology),
+            and exact citation form.}
+}
+
+@article{lulea2025resinwood,
+  author = {[Author TODO]},
+  title  = {[TODO: verify exact title -- high-resolution industrial CT scans
+            (${\sim}0.3$\,mm voxel size) with annotations limited to a specific fungal
+            infection, \emph{Cronartium pini}]},
+  year   = {2025},
+  note   = {TODO: verify the author list (likely the Lule\aa{} University of Technology
+            wood-CT research group), venue, and DOI.}
+}
+
+@misc{kodytek_pavel,
+  author = {Kodytek, Pavel and others},
+  title  = {[TODO: verify exact title -- a 2D image dataset of wood surface defects
+            (standard camera images, not CT) with more than 43\,000 annotated
+            defects including knots, cracks, and resin pockets]},
+  note   = {TODO: verify venue, year, and DOI.}
+}
+
+@misc{csnen1310,
+  title        = {\v{C}SN EN 1310 -- Round and sawn timber -- Method of measurement of features},
+  organization = {\v{C}esk\'y normaliza\v{c}n\'i institut (Czech Standardization Agency) / CEN},
+  note         = {TODO: verify the exact Czech-adoption year printed on the standard's
+                  cover page before citing in a submission.}
+}
+
+@misc{csnen1311,
+  title        = {\v{C}SN EN 1311 -- Round and sawn timber -- Method of measurement of biological degrade},
+  organization = {\v{C}esk\'y normaliza\v{c}n\'i institut (Czech Standardization Agency) / CEN},
+  note         = {TODO: verify the exact Czech-adoption year printed on the standard's
+                  cover page before citing in a submission.}
+}
+
+@misc{sam3,
+  author = {[Author TODO]},
+  title  = {Segment Anything Model 3 (SAM 3)},
+  note   = {TODO: verify the official citation (likely Meta AI / FAIR, successor to
+            Kirillov et al. 2023's SAM and Ravi et al. 2024's SAM 2) -- released after
+            this assistant's knowledge cutoff, so no detail beyond the name should be
+            treated as confirmed.}
+}
+
+@article{otsu1979threshold,
+  author  = {Otsu, Nobuyuki},
+  title   = {A Threshold Selection Method from Gray-Level Histograms},
+  journal = {IEEE Transactions on Systems, Man, and Cybernetics},
+  volume  = {9},
+  number  = {1},
+  pages   = {62--66},
+  year    = {1979},
+  doi     = {10.1109/TSMC.1979.4310076}
+}
+
+@article{achanta2012slic,
+  author  = {Achanta, Radhakrishna and Shaji, Appu and Smith, Kevin and Lucchi, Aurelien and Fua, Pascal and S{\"u}sstrunk, Sabine},
+  title   = {SLIC Superpixels Compared to State-of-the-Art Superpixel Methods},
+  journal = {IEEE Transactions on Pattern Analysis and Machine Intelligence},
+  volume  = {34},
+  number  = {11},
+  pages   = {2274--2282},
+  year    = {2012},
+  doi     = {10.1109/TPAMI.2012.120}
+}
+
+@misc{dicom_standard,
+  author       = {{National Electrical Manufacturers Association (NEMA)}},
+  title        = {Digital Imaging and Communications in Medicine (DICOM) Standard, PS3},
+  note         = {TODO: verify the exact edition/year referenced against the version
+                  actually used to read the CZU \texttt{.IMA} files.}
 }

@@ -118,7 +118,39 @@ def test_bridged_blob_is_still_removed():
 
     assert (out[2:10, 2:10, 2:10] == LABEL_WOOD).all()       # trunk kept
     assert (out[3:8, 3:8, 25:30] == LABEL_BACKGROUND).all()  # blob removed
-    assert (out[5, 5, 10:25] == LABEL_BACKGROUND).all()      # bridge removed
+    # The bulk of the bridge is removed; the single voxel flush against the trunk's own
+    # face (z=10) is restored along with the trunk's own fringe and is geometrically
+    # indistinguishable from a natural 1-voxel surface bump -- an intentional, minor
+    # trade-off for not eroding a real component's own boundary (see the DUB_14
+    # regression test below, which is the failure mode this trades against).
+    assert (out[5, 5, 11:25] == LABEL_BACKGROUND).all()
+
+
+def test_single_component_with_rough_boundary_is_untouched_by_opening():
+    """Regression test for a real production bug (seen on case DUB_14): a single,
+    genuinely connected wood component with an ordinary rough/irregular boundary had
+    large real chunks erased, because the rule used the morphologically opened mask's
+    own (permanently eroded) footprint as the final answer -- opening is a strict
+    subset of the input by definition, so essentially any real, jagged prediction
+    boundary gets partly eroded away and was misread as "not the largest component".
+    A component that still opens to a single piece must come out byte-for-byte
+    unchanged, no matter how rough its boundary is.
+    """
+    vol = np.full((16, 16, 16), LABEL_BACKGROUND, np.uint8)
+    vol[3:13, 3:13, 3:13] = LABEL_WOOD  # solid 10x10x10 block
+    # Carve a rough, non-convex boundary into one face -- shallow notches, never deep
+    # enough to threaten the solid interior, but enough to make the true surface finer
+    # than the 1-voxel structuring element almost everywhere.
+    rng = np.random.default_rng(0)
+    for x in range(3, 13):
+        for y in range(3, 13):
+            if rng.random() < 0.3:
+                vol[x, y, 12] = LABEL_BACKGROUND
+    before = vol.copy()
+
+    out = apply_largest_wood_component_rule(vol.copy())
+
+    assert (out == before).all()
 
 
 def test_thin_single_component_not_wiped_by_opening():
