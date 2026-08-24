@@ -3,8 +3,14 @@
 # The resulting per-fold models form the ensemble used for the best auto-labels
 # (predict/pseudo-label with --fold "0 1 2 3 4 5").
 #
-# Folds are leave-one-log-out: one fold per source log (6 labeled logs -> folds 0-5).
-# Adjust --array if the number of logs changes.
+# Folds are leave-one-log-out: one fold per source log, so the array bound MUST match the
+# number of folds in splits_final.json. Slurm parses --array before the script runs, so it
+# cannot be computed here — pass it explicitly when the log count differs:
+#   sbatch --array=0-4 scripts/submit_folds.sh
+# The guard below refuses any task whose fold does not exist in the split file. Without it
+# nnU-Net silently falls back to "This random 80:20 split has N training and M validation
+# cases", which is a different protocol over all cases; that fallback is what produced the
+# spurious sixth "fold" in the July 2026 sweeps.
 #
 # Usage (from the repo root):
 #   EXP=e03_no_skel sbatch scripts/submit_folds.sh        # an experiment config
@@ -31,6 +37,9 @@ export WOODSEG_DATA_ROOT="${WOODSEG_DATA_ROOT:-$PWD/data}"
 export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK:-8}"
 export nnUNet_n_proc_DA="${SLURM_CPUS_PER_TASK:-8}"
 export nnUNet_compile=0
+
+poetry run python scripts/check_fold.py \
+    --dataset-id "${DATASET_ID:-1}" --fold "$SLURM_ARRAY_TASK_ID"
 
 ARGS=(--fold "$SLURM_ARRAY_TASK_ID" --dataset-id "${DATASET_ID:-1}" --device cuda)
 [ -n "${EXP:-}" ] && ARGS+=(--experiment "$EXP")

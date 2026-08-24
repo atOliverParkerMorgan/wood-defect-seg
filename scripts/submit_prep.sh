@@ -6,6 +6,7 @@
 # Usage (from the repo root):
 #   sbatch scripts/submit_prep.sh
 #   IMAGES=data/raw/images LABELS=data/raw/labels sbatch scripts/submit_prep.sh
+#   DATASET_ID=2 sbatch scripts/submit_prep.sh    # build a NEW dataset, leaving 001 intact
 #SBATCH --job-name=wood-prep
 #SBATCH --partition=cpu
 #SBATCH --time=04:00:00
@@ -36,6 +37,18 @@ LABELS="${LABELS:-data/raw/labels}"
 PLAN_ARGS=()
 [ -n "${NP:-}" ] && PLAN_ARGS+=(--np "$NP")
 
-poetry run wood-seg prepare --images "$IMAGES" --labels "$LABELS"
+# DATASET_ID builds a separate dataset instead of overwriting the default one, so an
+# existing set of results stays comparable against whatever the new prep produces.
+PREP_ARGS=(--images "$IMAGES" --labels "$LABELS")
+[ -n "${DATASET_ID:-}" ] && PREP_ARGS+=(--dataset-id "$DATASET_ID")
+[ -n "${DATASET_ID:-}" ] && PLAN_ARGS+=(--dataset-id "$DATASET_ID")
+
+poetry run wood-seg prepare "${PREP_ARGS[@]}"
 poetry run wood-seg plan "${PLAN_ARGS[@]}"
+
+# nnU-Net writes its own random splits_final.json on the first training call, and the
+# trainer's auto-splits path only fills that file in when it is ABSENT. So generate the
+# leave-one-log-out split now, before any training touches this dataset.
+poetry run wood-seg gen-splits ${DATASET_ID:+--dataset-id "$DATASET_ID"}
+poetry run python scripts/check_fold.py --dataset-id "${DATASET_ID:-1}"
 echo "== prepare + plan done =="

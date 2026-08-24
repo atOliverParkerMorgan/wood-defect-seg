@@ -63,5 +63,7 @@ def write_leave_one_log_out_splits(
     out_path = Path(output) if output else preprocessed_dataset_dir / "splits_final.json"
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(splits, f, indent=4)
-    print(f"[splits] wrote {len(splits)} fold(s) → {out_path}")
+    # ASCII arrow on purpose: this goes to stdout, and a Windows console under cp1252
+    # raises UnicodeEncodeError on U+2192, which fails the run rather than the print.
+    print(f"[splits] wrote {len(splits)} fold(s) -> {out_path}")
     return out_path

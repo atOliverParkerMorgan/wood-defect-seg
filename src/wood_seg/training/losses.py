@@ -280,12 +280,13 @@ class FocalTverskyLoss(nn.Module):
 
     def __init__(self, alpha: float = 0.3, beta: float = 0.7, gamma: float = 0.75,
                  classes: Optional[Sequence[int]] = None, include_background: bool = False,
-                 smooth: float = 1e-5):
+                 smooth: float = 1e-5, eps: float = 1e-6):
         super().__init__()
         self.alpha, self.beta, self.gamma = alpha, beta, gamma
         self.classes = list(classes) if classes is not None else None
         self.include_background = include_background
         self.smooth = smooth
+        self.eps = eps
 
     def forward(self, logits: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
         probs = torch.softmax(logits, dim=1)
@@ -301,7 +302,18 @@ class FocalTverskyLoss(nn.Module):
         fp = (p * (1.0 - g)).sum(dim=spatial)
         fn = ((1.0 - p) * g).sum(dim=spatial)
         tversky = (tp + self.smooth) / (tp + self.alpha * fp + self.beta * fn + self.smooth)
-        return ((1.0 - tversky) ** self.gamma).mean()
+
+        # Two guards, both needed. d/dx x^gamma = gamma*x^(gamma-1) is unbounded at 0 for
+        # gamma < 1, and (1 - TI) reaches 0 in two ways. A class absent from the patch has
+        # tp = fn = 0, so TI = smooth/smooth = 1 exactly, and the gradient blows up on
+        # precisely the patches the network already gets right. At 0.007% prevalence that is
+        # most patches, which is what killed e09_focal_tversky: healthy to epoch 39, collapsed
+        # at 40, nan from 141, final Dice 0.0. So score only the (sample, class) pairs that
+        # contain the class, and keep the base off zero for the ones that are fitted perfectly.
+        present = g.sum(dim=spatial) > 0
+        if not bool(present.any()):
+            return logits.sum() * 0.0
+        return ((1.0 - tversky).clamp_min(self.eps) ** self.gamma)[present].mean()
 
 
 # ======================================================================================

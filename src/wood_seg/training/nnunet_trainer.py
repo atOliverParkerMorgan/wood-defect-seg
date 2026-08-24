@@ -60,7 +60,15 @@ class _RareClassFocusedDataset:
         return self.load_case(identifier)
 
     def __getattr__(self, name):
-        return getattr(self._dataset, name)
+        # Resolve _dataset without going through __getattr__ again. Plain
+        # ``getattr(self._dataset, name)`` recurses forever whenever _dataset is not yet in
+        # __dict__ — which happens when the object is unpickled, so it bites on any platform
+        # whose dataloader workers use spawn rather than fork.
+        try:
+            dataset = object.__getattribute__(self, "_dataset")
+        except AttributeError:
+            raise AttributeError(name) from None
+        return getattr(dataset, name)
 
 
 class nnUNetTrainerWoodDefect(nnUNetTrainer):
@@ -160,7 +168,7 @@ class nnUNetTrainerWoodDefect(nnUNetTrainer):
                 self.dataset_tr.identifiers.append(f"{identifier}__rare_boost_{i}")
                 n_added += 1
         self.print_to_log_file(
-            f"WoodDefect: {len(rare_ids)} rare-class case(s) → +{n_added} boost copies "
+            f"WoodDefect: {len(rare_ids)} rare-class case(s) -> +{n_added} boost copies "
             f"(total {len(self.dataset_tr.identifiers)})."
         )
 
@@ -188,6 +196,33 @@ class nnUNetTrainerWoodDefect(nnUNetTrainer):
             self.print_to_log_file(f"WoodDefect: synthetic augmentation skipped ({exc}).")
         return transforms
 
+    def _training_case_ids(self):
+        """The case ids this fold trains on, from ``splits_final.json``.
+
+        The blob bank must not see the validation cases, so this is a hard requirement
+        rather than a refinement — see :meth:`RareBlobBank.build`. Returns ``None`` when the
+        split cannot be read, and the caller then disables copy-paste instead of falling
+        back to every case.
+        """
+        pre = os.environ.get("nnUNet_preprocessed")
+        if not pre:
+            return None
+        splits_path = Path(pre) / self.plans_manager.dataset_name / "splits_final.json"
+        if not splits_path.is_file():
+            return None
+        try:
+            import json
+
+            with open(splits_path, encoding="utf-8") as f:
+                splits = json.load(f)
+            fold = int(self.fold)
+        except Exception:
+            return None
+        if not isinstance(splits, list) or not (0 <= fold < len(splits)):
+            return None
+        train = splits[fold].get("train")
+        return list(train) if train else None
+
     def _build_blob_bank(self):
         raw = os.environ.get("nnUNet_raw")
         if not raw:
@@ -196,7 +231,20 @@ class nnUNetTrainerWoodDefect(nnUNetTrainer):
         images_dir, labels_dir = ds_dir / "imagesTr", ds_dir / "labelsTr"
         if not labels_dir.is_dir():
             return None
+
+        case_ids = self._training_case_ids()
+        if case_ids is None:
+            # Refuse rather than harvest from every case: a bank built over labelsTr pastes
+            # instances taken from this fold's validation cases into its training patches.
+            raise RuntimeError(
+                "cannot determine this fold's training cases from splits_final.json, so the "
+                "rare-blob bank would leak the validation fold — copy-paste stays off"
+            )
+
         classes = [c for c in self._wood.loss.blob_classes] or [3, 5, 6]
-        bank = RareBlobBank.build(images_dir, labels_dir, classes)
-        self.print_to_log_file(f"WoodDefect: rare-blob bank built ({len(bank)} instances).")
+        bank = RareBlobBank.build(images_dir, labels_dir, classes, case_ids=case_ids)
+        self.print_to_log_file(
+            f"WoodDefect: rare-blob bank built ({len(bank)} instances "
+            f"from {len(case_ids)} fold-{self.fold} training case(s))."
+        )
         return bank

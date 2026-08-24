@@ -1,0 +1,44 @@
+# E10 — copy-paste, rebuilt. Same hypothesis as e07, three defects corrected.
+#
+# e07 scored 0.7862 on the screening fold, second only to blob loss, but three things were
+# wrong with what it actually pasted:
+#
+#  1. Intensity was inverted. The blob was z-scored and rescaled to the mean and standard
+#     deviation of HEALTHY WOOD in the destination patch, which erases the attenuation
+#     deficit that defines rot and insect damage. The model was shown defect-shaped regions
+#     of ordinary wood. `preserve_intensity` keeps the blob's contrast against its own
+#     surrounding wood and re-seats that offset on the destination's healthy level.
+#  2. The paste had a hard edge. A step in attenuation at the mask boundary is a stronger
+#     and more learnable cue than the defect texture, so the model can score well by
+#     detecting seams that do not exist in real logs. `soft_carve` ramps the paste over
+#     `soft_margin_vx` voxels using the distance transform of the mask.
+#  3. Placement only constrained the blob's CENTRE voxel to its host class. An insect blob
+#     centred on the thin bark ring was pasted across bark, healthy wood, and the air
+#     outside the log, relabelling all of it as insect damage. `radial_placement` requires
+#     the whole footprint to land inside the log.
+#
+# e07 is deliberately left as it was, so the e07-against-e10 difference is a measurement of
+# what those three corrections are worth rather than a silent redefinition of e07.
+# (loss.yaml is inherited from configs/, exactly as e07 does.)
+planner: nnUNetPlannerResEncL
+plans: nnUNetResEncUNetLPlans
+configuration: 3d_fullres
+num_epochs: 250
+
+imbalance:
+  oversample_foreground_percent: 0.67
+  case_oversample_factor: 8
+  rare_label_idx: 6
+
+augmentation:
+  disable_longitudinal_mirror: false
+  longitudinal_axis: 1
+  copy_paste_rare:
+    enabled: true
+    max_paste_per_patch: 3
+    soft_carve: true
+    soft_margin_vx: 2.0
+    preserve_intensity: true
+    radial_placement: true
+  procedural_crack:
+    enabled: false

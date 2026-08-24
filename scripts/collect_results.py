@@ -5,9 +5,21 @@ every ``nnUNetTrainerWoodDefect*`` results folder, pulls the per-class and mean 
 Dice, and prints a table sorted by mean foreground Dice (best first). With ``--csv`` it also
 writes a spreadsheet-friendly file.
 
+``--folds N`` aggregates across folds 0..N-1 instead of reading one fold, reporting mean and
+standard deviation plus the per-fold values. Two cautions it prints for you:
+
+* A configuration is only comparable to another on the folds BOTH completed. Aggregating
+  over different fold subsets silently compares different quantities, which is how a
+  0.0014 gap on one fold turned into 0.035 once matched folds were averaged.
+* nnU-Net's mean foreground Dice averages over the classes present in that fold's reference.
+  Insect damage is absent from dub_11 and dub_5 entirely, so folds holding those logs out
+  average over five classes while the rest average over six. The ``n_cls`` column exposes
+  this; compare ``mean_fg_dice`` across folds only when ``n_cls`` matches.
+
 Usage (from the repo root, after training):
     poetry run python scripts/collect_results.py
     poetry run python scripts/collect_results.py --fold 0 --csv results_summary.csv
+    poetry run python scripts/collect_results.py --folds 5 --csv campaign.csv
 """
 from __future__ import annotations
 
@@ -70,19 +82,100 @@ def collect(fold: int) -> list[dict]:
     return rows
 
 
+def _experiment_dirs():
+    results_root = nnunet_dirs()["nnUNet_results"]
+    if not results_root.is_dir():
+        return []
+    out = []
+    for ds_dir in sorted(results_root.glob("Dataset*")):
+        for run_dir in sorted(ds_dir.glob("nnUNetTrainerWoodDefect*")):
+            trainer = run_dir.name.split("__")[0]
+            exp = trainer.replace("nnUNetTrainerWoodDefect_", "")
+            if trainer == "nnUNetTrainerWoodDefect":
+                exp = "(base)"
+            out.append((exp, run_dir))
+    return out
+
+
+def collect_folds(n_folds: int) -> list[dict]:
+    """One row per experiment, aggregated over folds 0..n_folds-1."""
+    import statistics
+
+    rows = []
+    for exp, run_dir in _experiment_dirs():
+        per_fold: dict[int, float] = {}
+        per_class_runs: dict[str, list[float]] = {}
+        class_counts: dict[int, int] = {}
+        for f in range(n_folds):
+            summary = run_dir / f"fold_{f}" / "validation" / "summary.json"
+            if not summary.is_file():
+                continue
+            data = json.loads(summary.read_text(encoding="utf-8"))
+            per_fold[f] = _mean_fg_dice(data)
+            fg = {
+                k: v for k, v in data.get("mean", {}).items()
+                if str(k) != "0" and isinstance(v, dict) and v.get("Dice") is not None
+            }
+            class_counts[f] = len(fg)
+            for k, v in fg.items():
+                per_class_runs.setdefault(_label_name(int(k)), []).append(v["Dice"])
+
+        if not per_fold:
+            rows.append({"experiment": exp, "folds": "none", "mean_fg_dice": None})
+            continue
+        vals = list(per_fold.values())
+        n_cls = sorted(set(class_counts.values()))
+        row = {
+            "experiment": exp,
+            "folds": ",".join(str(f) for f in sorted(per_fold)),
+            "n": len(vals),
+            "mean_fg_dice": round(statistics.fmean(vals), 4),
+            "sd": round(statistics.stdev(vals), 4) if len(vals) > 1 else 0.0,
+            "spread": round(max(vals) - min(vals), 4),
+            "n_cls": ",".join(str(c) for c in n_cls),
+        }
+        for f in sorted(per_fold):
+            row[f"fold{f}"] = round(per_fold[f], 4)
+        for name, xs in per_class_runs.items():
+            row[name] = round(statistics.fmean(xs), 4)
+        rows.append(row)
+
+    rows.sort(key=lambda r: (r["mean_fg_dice"] is None, -(r["mean_fg_dice"] or 0)))
+    return rows
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--fold", type=int, default=0)
+    ap.add_argument("--folds", type=int, default=None,
+                    help="Aggregate over folds 0..N-1 instead of reading a single fold.")
     ap.add_argument("--csv", type=Path, default=None, help="Also write a CSV here.")
     args = ap.parse_args()
 
-    rows = collect(args.fold)
+    rows = collect_folds(args.folds) if args.folds else collect(args.fold)
     if not rows:
         print("[collect] nothing to report.")
         return
 
+    if args.folds:
+        counts = {r.get("folds") for r in rows if r.get("mean_fg_dice") is not None}
+        if len(counts) > 1:
+            print(
+                "[collect] NOTE: experiments completed different fold sets "
+                f"({sorted(c for c in counts if c)}). Compare only on shared folds.\n"
+            )
+        cls_sets = {r.get("n_cls") for r in rows if r.get("n_cls")}
+        if any("," in (c or "") for c in cls_sets):
+            print(
+                "[collect] NOTE: mean_fg_dice was averaged over a varying number of classes "
+                "across folds (see n_cls). Insect damage is absent from dub_11 and dub_5, so "
+                "those folds score five classes, not six.\n"
+            )
+
     # union of columns, stable order: identity first, then class columns
     lead = ["experiment", "status", "mean_fg_dice"]
+    if args.folds:
+        lead = ["experiment", "n", "folds", "n_cls", "mean_fg_dice", "sd", "spread"]
     extra = [k for r in rows for k in r if k not in lead]
     seen = dict.fromkeys(extra)  # preserve first-seen order, dedupe
     cols = lead + list(seen)

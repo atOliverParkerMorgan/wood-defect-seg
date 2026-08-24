@@ -70,16 +70,28 @@ class RareBlobBank:
         classes: Sequence[int],
         max_per_class: int = 60,
         min_voxels: int = 8,
+        case_ids: Optional[Sequence[str]] = None,
     ) -> "RareBlobBank":
+        """Harvest rare-class instances from ``labels_dir``.
+
+        ``case_ids`` restricts the harvest to the current fold's training cases and is
+        required for a valid run. Without it the bank is drawn from every case in
+        ``labelsTr``, including the fold's validation cases, so training patches get real
+        instances pasted into them straight out of the data the model is scored on. Under
+        leave-one-log-out that is a direct train-on-test leak.
+        """
         import nibabel as nib
         from scipy.ndimage import find_objects, label as cc_label
 
         images_dir, labels_dir = Path(images_dir), Path(labels_dir)
+        allowed = {str(c) for c in case_ids} if case_ids is not None else None
         blobs: List[Blob] = []
         per_class = {int(c): 0 for c in classes}
 
         for label_path in sorted(labels_dir.glob("*.nii.gz")):
             case_id = label_path.name[: -len(".nii.gz")]
+            if allowed is not None and case_id not in allowed:
+                continue
             img_path = images_dir / f"{case_id}_0000.nii.gz"
             if not img_path.exists():
                 continue
@@ -125,13 +137,19 @@ class CopyPasteRareClass(BasicTransform):
     HOST = {3: 2, 6: 4}  # rot -> knot, insect -> bark
 
     def __init__(self, bank: RareBlobBank, max_paste: int = 3, healthy_label: int = 1,
-                 prob: float = 0.5, rng: Optional[np.random.Generator] = None):
+                 prob: float = 0.5, rng: Optional[np.random.Generator] = None,
+                 soft_carve: bool = False, soft_margin: float = 2.0,
+                 preserve_intensity: bool = False, radial: bool = False):
         super().__init__()
         self.bank = bank
         self.max_paste = max_paste
         self.healthy_label = healthy_label
         self.prob = prob
         self.rng = rng or np.random.default_rng()
+        self.soft_carve = soft_carve
+        self.soft_margin = soft_margin
+        self.preserve_intensity = preserve_intensity
+        self.radial = radial
 
     def get_parameters(self, **data_dict) -> dict:
         return {}
@@ -162,12 +180,38 @@ class CopyPasteRareClass(BasicTransform):
             if corner is None:
                 continue
             sl = tuple(slice(c, c + d) for c, d in zip(corner, blob.mask.shape))
-            b_img = blob.image
-            b_norm = (b_img - b_img.mean()) / (b_img.std() + 1e-6)
-            paste_vals = b_norm * h_std + h_mean
             m = blob.mask
-            img_vol[sl][m] = paste_vals[m]
-            seg_vol[sl][m] = blob.cls
+            b_img = blob.image
+
+            if self.preserve_intensity:
+                # The original rescale forced the pasted region's mean onto the healthy-wood
+                # mean of the destination patch, which erases the attenuation deficit that
+                # *defines* rot and insect damage — the model was being shown a defect-shaped
+                # region of ordinary wood. Keep the blob's own contrast against its source
+                # wood and re-seat that offset on the destination's healthy level instead.
+                src_ctx = b_img[~m]
+                src_ref = float(src_ctx.mean()) if src_ctx.size else float(b_img.mean())
+                paste_vals = (b_img - src_ref) + h_mean
+            else:
+                b_norm = (b_img - b_img.mean()) / (b_img.std() + 1e-6)
+                paste_vals = b_norm * h_std + h_mean
+
+            if self.soft_carve:
+                # A hard mask leaves a step in attenuation at the blob edge. That step is a
+                # stronger and more learnable cue than the defect texture itself, so the model
+                # can score well by finding seams that do not exist in real logs. Ramp the
+                # paste over a few voxels using the distance transform of the mask.
+                w = self._carve_weights(m)
+                dst = img_vol[sl]
+                img_vol[sl] = dst * (1.0 - w) + paste_vals * w
+                # Label only the majority-pasted core. A voxel that is 30 % defect and 70 %
+                # host wood should not be taught as a confident defect. At the default
+                # margin of 2 the outermost mask voxel gets exactly 0.5, so the labelled
+                # region equals the mask; a larger margin deliberately shrinks it by a voxel.
+                seg_vol[sl][w >= 0.5] = blob.cls
+            else:
+                img_vol[sl][m] = paste_vals[m]
+                seg_vol[sl][m] = blob.cls
 
         if img_is_torch:
             import torch
@@ -176,6 +220,21 @@ class CopyPasteRareClass(BasicTransform):
             import torch
             data_dict["segmentation"] = torch.as_tensor(seg_np, device=seg.device, dtype=seg.dtype)
         return data_dict
+
+    def _carve_weights(self, mask: np.ndarray) -> np.ndarray:
+        """Blend weights that ramp up from the mask edge to 1 in its interior.
+
+        ``distance_transform_edt`` gives the outermost mask voxel a distance of 1, so the
+        edge weight is ``1 / soft_margin`` and the ramp reaches 1 at ``soft_margin`` voxels
+        deep. The step at the boundary is therefore reduced from 1 to ``1 / soft_margin``
+        instead of being removed outright, which is the point: the seam stops being the most
+        learnable thing in the patch.
+        """
+        from scipy.ndimage import distance_transform_edt
+
+        margin = max(1e-6, float(self.soft_margin))
+        inner = distance_transform_edt(mask)
+        return np.clip(inner / margin, 0.0, 1.0).astype(np.float32)
 
     def _pick_corner(self, seg_vol: np.ndarray, blob: Blob) -> Optional[Tuple[int, ...]]:
         shape = seg_vol.shape
@@ -189,10 +248,44 @@ class CopyPasteRareClass(BasicTransform):
             target = seg_vol == self.healthy_label
         if target is None:
             return None
+
+        if self.radial:
+            # Only the centre voxel was ever constrained, so a blob centred on the thin bark
+            # ring got pasted across bark, healthy wood, and the air outside the log, and every
+            # one of those voxels was relabelled as the defect. Require the whole footprint to
+            # land inside the log instead, and keep the host-class bias as a preference.
+            inside = seg_vol != 0
+            ok = self._fully_inside(inside, dims)
+            if ok is not None and ok.any():
+                combined = ok & target
+                target = combined if combined.any() else ok
+
         coords = np.argwhere(target)
+        if len(coords) == 0:
+            return None
         pick = coords[int(self.rng.integers(0, len(coords)))]
         corner = [int(np.clip(pick[i] - dims[i] // 2, 0, shape[i] - dims[i])) for i in range(len(dims))]
+
+        if self.radial:
+            sl = tuple(slice(c, c + d) for c, d in zip(corner, dims))
+            # Refuse a placement that would still overlap background.
+            if (seg_vol[sl] == 0).any():
+                return None
         return tuple(corner)
+
+    @staticmethod
+    def _fully_inside(inside: np.ndarray, dims: Tuple[int, ...]) -> Optional[np.ndarray]:
+        """Centres for which a ``dims``-sized box stays entirely within ``inside``.
+
+        Uses a minimum filter, which is an erosion by the box: a centre survives only if
+        every voxel of the footprint around it is inside the log.
+        """
+        try:
+            from scipy.ndimage import minimum_filter
+        except Exception:  # pragma: no cover
+            return None
+        size = tuple(max(1, int(d)) for d in dims)
+        return minimum_filter(inside.astype(np.uint8), size=size, mode="constant", cval=0) > 0
 
 
 # ======================================================================================
@@ -273,7 +366,14 @@ def insert_synthetic_transforms(compose, bank: Optional[RareBlobBank], aug_setti
     """Prepend enabled synthetic transforms to an nnU-Net ComposeTransforms."""
     extra = []
     if aug_settings.copy_paste_enabled and bank is not None and len(bank) > 0:
-        extra.append(CopyPasteRareClass(bank, max_paste=aug_settings.copy_paste_max))
+        extra.append(CopyPasteRareClass(
+            bank,
+            max_paste=aug_settings.copy_paste_max,
+            soft_carve=getattr(aug_settings, "copy_paste_soft_carve", False),
+            soft_margin=getattr(aug_settings, "copy_paste_soft_margin", 2.0),
+            preserve_intensity=getattr(aug_settings, "copy_paste_preserve_intensity", False),
+            radial=getattr(aug_settings, "copy_paste_radial", False),
+        ))
     if aug_settings.procedural_crack_enabled:
         extra.append(ProceduralCrack())
     if extra and hasattr(compose, "transforms"):

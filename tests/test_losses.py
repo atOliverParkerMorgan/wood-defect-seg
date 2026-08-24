@@ -131,3 +131,52 @@ def test_focal_tversky_recall_bias():
 
     ft = FocalTverskyLoss(alpha=0.3, beta=0.7, classes=[3])
     assert float(ft(logits_fn, target)) > float(ft(logits_fp, target))
+
+
+def test_focal_tversky_absent_class_is_ignored():
+    """A class with no ground-truth voxels in the patch must not contribute.
+
+    Without this, tp = fn = 0 makes the Tversky index exactly 1, so the term becomes
+    0**gamma and its derivative diverges. That is what collapsed e09_focal_tversky: at
+    0.007 % prevalence almost every patch is empty of insect damage.
+    """
+    target = torch.zeros(1, 1, 8, 8, 8, dtype=torch.long)
+    target[0, 0, 2:6, 2:6, 2:6] = 3  # class 6 appears nowhere
+    logits = torch.full((1, 7, 8, 8, 8), -20.0)
+    logits.scatter_(1, target.expand(1, 1, 8, 8, 8), 20.0)
+
+    only_absent = FocalTverskyLoss(classes=[6])(logits, target)
+    assert float(only_absent) == 0.0
+
+    # Adding the absent class alongside a present one must not change the value.
+    present = FocalTverskyLoss(classes=[3])(logits, target)
+    both = FocalTverskyLoss(classes=[3, 6])(logits, target)
+    assert abs(float(both) - float(present)) < 1e-6
+
+
+def test_focal_tversky_gradient_stays_finite():
+    """Confidently predicting an absent class as absent must not poison the gradient.
+
+    This is the exact regime that killed e09_focal_tversky, and it is nasty because the
+    LOSS VALUE never shows it. Once the model is confident, false positives underflow, the
+    Tversky index reaches 1, and ``(1 - TI) ** 0.75`` evaluates to a perfectly innocent
+    0.0 — while its derivative, ``0.75 * 0.0 ** -0.25``, is infinite. The unguarded term
+    reports loss 0.0 with a non-finite gradient for every confidence gap at or above 40,
+    so training looks healthy while the weights are being corrupted. In the real run that
+    surfaced as a collapse at epoch 40 and ``nan`` losses from epoch 141.
+    """
+    target = torch.zeros(1, 1, 8, 8, 8, dtype=torch.long)
+    target[0, 0, 2:6, 2:6, 2:6] = 3  # class 6 appears nowhere
+
+    for gap in (40.0, 120.0):
+        for classes in ([6], [3, 5, 6]):
+            logits = torch.zeros(1, 7, 8, 8, 8)
+            logits[:, 6] = -gap  # confident that insect damage is absent
+            logits.requires_grad_(True)
+            loss = FocalTverskyLoss(classes=classes)(logits, target)
+            loss.backward()
+            assert torch.isfinite(loss), f"loss not finite (gap={gap}, classes={classes})"
+            assert torch.isfinite(logits.grad).all(), (
+                f"gradient not finite (gap={gap}, classes={classes}) — the focal exponent "
+                "is diverging on a class the patch does not contain"
+            )

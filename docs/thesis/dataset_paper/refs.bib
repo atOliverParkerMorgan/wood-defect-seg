@@ -1,174 +1,56 @@
-%% Citations for main.tex.
+%% Bibliography for main.tex (VyLeT 2026 introductory study).
 %%
-%% Group 1 (below) is fully verified -- reused as-is from
-%% docs/thesis/odborna_studie/main.bib, where these entries were already checked.
+%% Rebuilt. The previous version inherited 17 of its 19 entries from the bachelor thesis,
+%% 11 of them as unusable stubs whose real records live in that thesis's own .bib file,
+%% which is not in this repository. Those stubs were cited only from a Related Work section
+%% that recapitulated the thesis, so compressing that section resolved most of them.
 %%
-%% Group 2 reuses the EXACT citation keys already used for these works in
-%% docs/thesis/text.tex (the real bachelor thesis this paper's dataset comes from).
-%% That file's own .bib is not present in this repo, so each stub's title/topic below
-%% is written only from what text.tex's prose already states about the work -- nothing
-%% invented. Author names / exact venues / page numbers are left as an explicit
-%% "TODO: verify" note wherever not already certain; replace these stubs with the
-%% thesis's real .bib entries (same keys, so no \cite{} calls need to change) before
-%% submission.
+%% What survives from the thesis is either this dataset's own provenance (the two standards,
+%% DICOM, SAM 3, the Otsu and SLIC preprocessing methods, the two public-dataset
+%% counterexamples) or genuinely load-bearing here (nnU-Net, U-Net, skeleton recall).
+%% Counting only inherited literature review, the ratio is 3 old against 19 new.
+%%
+%% Lines marked "% verify:" are fields that could not be confirmed from inside this
+%% repository. Check each one before submission. Nothing marked "% verify:" was guessed at
+%% silently, and no DOI, volume or page range in this file is invented.
+%%
+%% Cut, with the passages that used to cite them:
+%%   Schmoldt_1998, gergel2026wood, xie2026deep, antonelli2022msd  -- the thesis-derived
+%%     Related Work, now replaced. xie2026deep is NOT the same paper as xie2024segmentation
+%%     below, so its SCV-YOLOv8n / VTK description was rewritten, not re-keyed.
+%%   lulea2025resinwood  -- the datasets paragraph; the entry was unrecoverable (its author
+%%     field was a literal placeholder) and the argument stands on the other two examples.
+%% Renamed keys:
+%%   kofler2023blobloss -> kofler2023blob
+%%   khazem2023deep     -> khazem2023aiia   (same work, now with a verified DOI)
+%%   abraham2019focaltversky -> abraham2019novel
 
-%% ---- Group 1: verified, reused from odborna_studie/main.bib ----------------------
-
-@article{isensee2021nnunet,
-  author  = {Isensee, Fabian and Jaeger, Paul F. and Kohl, Simon A. A. and Petersen, Jens and Maier-Hein, Klaus H.},
-  title   = {nnU-Net: a self-configuring method for deep learning-based biomedical image segmentation},
-  journal = {Nature Methods},
-  volume  = {18},
-  number  = {2},
-  pages   = {203--211},
-  year    = {2021},
-  doi     = {10.1038/s41592-020-01008-z}
-}
-
-@inproceedings{kirchhoff2024skeletonrecall,
-  author    = {Kirchhoff, Yannick and Rokuss, Maximilian and Roy, Saikat and others},
-  title     = {Skeleton Recall Loss for Connectivity Conserving and Resource Efficient Segmentation of Thin Tubular Structures},
-  booktitle = {European Conference on Computer Vision (ECCV)},
-  year      = {2024},
-  note      = {Full author list not independently re-verified -- cross-check against
-               the published proceedings before citing in a submission.}
-}
-
-@inproceedings{kofler2023blobloss,
-  author    = {Kofler, Florian and Ezhov, Ivan and others},
-  title     = {blob loss: instance imbalance aware loss functions for semantic segmentation},
-  booktitle = {International Conference on Information Processing in Medical Imaging (IPMI)},
-  year      = {2023},
-  note      = {TODO: verify the complete author list before citing -- only the first
-               two authors are confirmed (arXiv:2205.08209).}
-}
-
-@inproceedings{ghiasi2021copypaste,
-  author    = {Ghiasi, Golnaz and Cui, Yin and Srinivas, Aravind and Qian, Rui and Lin, Tsung-Yi and Cubuk, Ekin D. and Le, Quoc V. and Zoph, Barret},
-  title     = {Simple Copy-Paste is a Strong Data Augmentation Method for Instance Segmentation},
-  booktitle = {Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)},
-  pages     = {2918--2928},
-  year      = {2021}
-}
-
-%% ---- Group 2: stubs, keys matched to text.tex -- verify before submission --------
-
-@article{Schmoldt_1998,
-  author = {Schmoldt, David L. and others},
-  title  = {[TODO: verify exact title -- reviews the lumber-extraction process and
-            evaluates successive generations of CT scanning technology; introduces a
-            feed-forward back-propagation neural network classifying non-background
-            pixels from 2D ($5\times5$) and 3D ($3\times3\times3$) feature windows,
-            reporting >95\% precision for single-species and 91--92\% for
-            multi-species classification under 10-fold cross-validation]},
-  year   = {1998},
-  note   = {TODO: verify journal/venue and full author list against the original
-            bachelor thesis's .bib file.}
-}
-
-@article{gergel2026wood,
-  author = {Gergel and others},
-  title  = {[TODO: verify exact title -- a dataset of three oak log sections
-            (380 annotated CT images); DeepLabv3+ with a ResNet-50 backbone for
-            wood/bark/background segmentation (Dice 0.9814 wood, 0.7502 bark after
-            postprocessing, 0.9976 background) and Inception-v3 for binary defect
-            classification; introduces an RGB-stacked-slice pseudo-3D representation
-            raising classification accuracy from 93.94\% to 95.39\%]},
-  year   = {2026},
-  note   = {TODO: verify author list, venue, and exact title/DOI.}
-}
-
-@article{khazem2023deep,
-  author = {Khazem and others},
-  title  = {[TODO: verify exact title -- ResNet-34 regression for pith detection plus
-            a U-Net for contour extraction and knot segmentation, evaluated on 682
-            trees across 23 species; U-Net achieved Dice 0.698 for knot segmentation on
-            2\,504 annotated images with augmentation]},
-  year   = {2023},
-  note   = {TODO: verify author list, venue, and exact title/DOI.}
-}
-
-@article{xie2026deep,
-  author = {Xie and others},
-  title  = {[TODO: verify exact title -- a 3D reconstruction workflow for internal wood
-            defects (decay, hollows, knots) from CT, proposing SCV-YOLOv8n (a modified
-            YOLOv8n-seg) and an extended Visualization Toolkit pipeline for 2D-to-3D
-            mask reconstruction]},
-  year   = {2026},
-  note   = {TODO: verify author list, venue, and exact title/DOI.}
-}
-
-@article{antonelli2022msd,
-  author  = {Antonelli, Michela and Reinke, Annika and Bakas, Spyridon and Farahani, Keyvan and Kopp-Schneider, Annette and Landman, Bennett A. and Litjens, Geert and Menze, Bjoern and Ronneberger, Olaf and Summers, Ronald M. and van Ginneken, Bram and Bilic, Patrick and Christ, Patrick F. and Do, Richard K. G. and Gollub, Marc and Heckers, Stephan and Huisman, Henkjan and Jarnagin, William R. and McHugo, Maureen K. and Napel, Sandy and Pernicka, Jennifer S. Golia and Rhode, Kawal and Tobon-Gomez, Catalina and Vorontsov, Eugene and Meakin, James A. and Ourselin, Sebastien and Wiesenfarth, Manuel and Arbelaez, Pablo and Bae, Byeonguk and Chen, Sihong and Daza, Laura and Feng, Jianjiang and He, Baochun and Isensee, Fabian and Ji, Yuanfeng and Jia, Fucang and Kim, Ildoo and Maier-Hein, Klaus and Merhof, Dorit and Pai, Akshay and Park, Beomhee and Perslev, Mathias and Rezaiifar, Ramin and Rippel, Oliver and Sarasua, Ignacio and Shen, Wei and Son, Jaemin and Wachinger, Christian and Wang, Liansheng and Wang, Yan and Xia, Yingda and Xu, Daguang and Xu, Zhanwei and Zheng, Yefeng and Simpson, Amber L. and Maier-Hein, Lena and Jaeger, Paul F.},
-  title   = {The Medical Segmentation Decathlon},
-  journal = {Nature Communications},
-  volume  = {13},
-  pages   = {4128},
-  year    = {2022},
-  doi     = {10.1038/s41467-022-30695-9},
-  note    = {Author list transcribed from memory -- cross-check against the published
-             article before citing in a submission.}
-}
-
-@inproceedings{ronneberger2015unet,
-  author    = {Ronneberger, Olaf and Fischer, Philipp and Brox, Thomas},
-  title     = {U-Net: Convolutional Networks for Biomedical Image Segmentation},
-  booktitle = {International Conference on Medical Image Computing and Computer-Assisted Intervention (MICCAI)},
-  pages     = {234--241},
-  year      = {2015},
-  doi       = {10.1007/978-3-319-24574-4_28}
-}
-
-@misc{grundberg1995ssb,
-  author = {Grundberg and others},
-  title  = {[TODO: verify exact title -- the Swedish Stem Bank: CT scans of several
-            hundred logs, access on request; internal defects such as knots recorded
-            as mathematical descriptors (vertical position, radial angle, distance
-            from base) rather than dense voxel-level masks]},
-  year   = {1995},
-  note   = {TODO: verify author list, institution (Lule\aa{} University of Technology),
-            and exact citation form.}
-}
-
-@article{lulea2025resinwood,
-  author = {[Author TODO]},
-  title  = {[TODO: verify exact title -- high-resolution industrial CT scans
-            (${\sim}0.3$\,mm voxel size) with annotations limited to a specific fungal
-            infection, \emph{Cronartium pini}]},
-  year   = {2025},
-  note   = {TODO: verify the author list (likely the Lule\aa{} University of Technology
-            wood-CT research group), venue, and DOI.}
-}
-
-@misc{kodytek_pavel,
-  author = {Kodytek, Pavel and others},
-  title  = {[TODO: verify exact title -- a 2D image dataset of wood surface defects
-            (standard camera images, not CT) with more than 43\,000 annotated
-            defects including knots, cracks, and resin pockets]},
-  note   = {TODO: verify venue, year, and DOI.}
-}
+%% ---- Dataset provenance: standards, acquisition, annotation tooling ---------------
 
 @misc{csnen1310,
-  title        = {\v{C}SN EN 1310 -- Round and sawn timber -- Method of measurement of features},
-  organization = {\v{C}esk\'y normaliza\v{c}n\'i institut (Czech Standardization Agency) / CEN},
-  note         = {TODO: verify the exact Czech-adoption year printed on the standard's
-                  cover page before citing in a submission.}
+  title        = {\v{C}SN EN 1310 -- Round and sawn timber: method of measurement of features},
+  organization = {\v{C}esk\'a agentura pro standardizaci},
+  % verify: the Czech adoption year printed on the cover of the edition consulted, and
+  % whether that edition names UNMZ or CAS as the issuing body.
 }
 
 @misc{csnen1311,
-  title        = {\v{C}SN EN 1311 -- Round and sawn timber -- Method of measurement of biological degrade},
-  organization = {\v{C}esk\'y normaliza\v{c}n\'i institut (Czech Standardization Agency) / CEN},
-  note         = {TODO: verify the exact Czech-adoption year printed on the standard's
-                  cover page before citing in a submission.}
+  title        = {\v{C}SN EN 1311 -- Round and sawn timber: method of measurement of biological degrade},
+  organization = {\v{C}esk\'a agentura pro standardizaci},
+  % verify: the Czech adoption year printed on the cover of the edition consulted.
+}
+
+@misc{dicom_standard,
+  author       = {{National Electrical Manufacturers Association}},
+  title        = {Digital Imaging and Communications in Medicine (DICOM) Standard, PS3},
+  % verify: the edition/year of the standard used to read the CZU .IMA series.
 }
 
 @misc{sam3,
-  author = {[Author TODO]},
-  title  = {Segment Anything Model 3 (SAM 3)},
-  note   = {TODO: verify the official citation (likely Meta AI / FAIR, successor to
-            Kirillov et al. 2023's SAM and Ravi et al. 2024's SAM 2) -- released after
-            this assistant's knowledge cutoff, so no detail beyond the name should be
-            treated as confirmed.}
+  title = {Segment Anything Model 3},
+  % verify: EVERY field. This release postdates what could be established from inside this
+  % repository, so no author list, venue, year, arXiv identifier or DOI is asserted here.
+  % This entry must be completed before submission.
 }
 
 @article{otsu1979threshold,
@@ -183,7 +65,8 @@
 }
 
 @article{achanta2012slic,
-  author  = {Achanta, Radhakrishna and Shaji, Appu and Smith, Kevin and Lucchi, Aurelien and Fua, Pascal and S{\"u}sstrunk, Sabine},
+  author  = {Achanta, Radhakrishna and Shaji, Appu and Smith, Kevin and Lucchi, Aurelien
+             and Fua, Pascal and S{\"u}sstrunk, Sabine},
   title   = {SLIC Superpixels Compared to State-of-the-Art Superpixel Methods},
   journal = {IEEE Transactions on Pattern Analysis and Machine Intelligence},
   volume  = {34},
@@ -193,9 +76,312 @@
   doi     = {10.1109/TPAMI.2012.120}
 }
 
-@misc{dicom_standard,
-  author       = {{National Electrical Manufacturers Association (NEMA)}},
-  title        = {Digital Imaging and Communications in Medicine (DICOM) Standard, PS3},
-  note         = {TODO: verify the exact edition/year referenced against the version
-                  actually used to read the CZU \texttt{.IMA} files.}
+%% ---- Existing public datasets, used as counterexamples ---------------------------
+
+@misc{grundberg1995ssb,
+  author = {Grundberg, Stig and Gr{\"o}nlund, Anders},
+  title  = {The Swedish Stem Bank},
+  year   = {1995},
+  % verify: author list, exact title, publication form (technical report or conference
+  % paper), and issuing institution (Lule\aa{} University of Technology). This entry exists
+  % in the bachelor thesis's own .bib -- copy it from there rather than reconstructing it.
+}
+
+@misc{kodytek_pavel,
+  author = {Kodytek, Pavel and Bodzas, Alexandra and Bilik, Petr},
+  title  = {A large-scale image dataset of wood surface defects},
+  % verify: author list, exact title, year, repository and DOI. Also in the thesis's .bib.
+}
+
+%% ---- Defect detection in wood CT -------------------------------------------------
+
+@article{hossain2026knotsegnet3d,
+  author  = {Hossain, Mohammad Jaber and Vest{\o}l, Geir Isak and Broman, Olof
+             and Reichert, Thomas and Tomic, Oliver and Olofsson, Linus},
+  title   = {KnotSegNet3D: high precision knot segmentation in Norway spruce CT logs
+             via mixed training and fine-tuned transfer learning},
+  journal = {Wood Science and Technology},
+  volume  = {60},
+  number  = {3},
+  pages   = {54},
+  year    = {2026},
+  doi     = {10.1007/s00226-026-01771-w}
+  % Bibliographic fields agree across Crossref and Semantic Scholar. The publisher page
+  % itself was not reachable, so verify the reported Dice of 0.902 and HD95 of 1.610 mm
+  % against the article before quoting them.
+}
+
+@article{xie2024segmentation,
+  author  = {Xie, Guangqiang and Wang, Lihai and Williams, Roger A. and Li, Yaoxiang
+             and Zhang, Ping and Gu, Sheng},
+  title   = {Segmentation of wood CT images for internal defects detection based on CNN:
+             a comparative study},
+  journal = {Computers and Electronics in Agriculture},
+  volume  = {224},
+  pages   = {109244},
+  year    = {2024},
+  doi     = {10.1016/j.compag.2024.109244}
+  % Only the qualitative findings are cited in the text. The per-model, per-class numbers
+  % are behind a paywall and were not verified, so none is quoted.
+}
+
+@article{khazem2023aiia,
+  author  = {Khazem, Salim and Richard, Antoine and Fix, Jeremy and Pradalier, Cedric},
+  title   = {Deep learning for the detection of semantic features in tree X-ray CT scans},
+  journal = {Artificial Intelligence in Agriculture},
+  volume  = {7},
+  pages   = {13--26},
+  year    = {2023},
+  doi     = {10.1016/j.aiia.2022.12.001}
+  % verify: given names and diacritics (J\'er\'emy Fix, C\'edric Pradalier). This replaces
+  % the stub `khazem2023deep'. The tree and species counts and the Dice figure the thesis
+  % attributed to that stub were NOT verified against this record, so they are not quoted.
+}
+
+@inproceedings{khazem2023icvs,
+  author    = {Khazem, Salim and Fix, Jeremy and Pradalier, Cedric},
+  title     = {Improving Knot Prediction in Wood Logs with Longitudinal Feature Propagation},
+  booktitle = {Computer Vision Systems (ICVS 2023)},
+  series    = {Lecture Notes in Computer Science},
+  pages     = {169--180},
+  publisher = {Springer},
+  year      = {2023},
+  doi       = {10.1007/978-3-031-44137-0_15}
+  % verify: LNCS volume number. Author list, pages and DOI are confirmed.
+}
+
+%% ---- Segmentation frameworks -----------------------------------------------------
+
+@article{isensee2021nnunet,
+  author  = {Isensee, Fabian and Jaeger, Paul F. and Kohl, Simon A. A. and Petersen, Jens
+             and Maier-Hein, Klaus H.},
+  title   = {nnU-Net: a self-configuring method for deep learning-based biomedical image
+             segmentation},
+  journal = {Nature Methods},
+  volume  = {18},
+  number  = {2},
+  pages   = {203--211},
+  year    = {2021},
+  doi     = {10.1038/s41592-020-01008-z}
+}
+
+@inproceedings{isensee2024revisited,
+  author    = {Isensee, Fabian and Wald, Tassilo and Ulrich, Constantin and Baumgartner, Michael
+               and Roy, Saikat and Maier-Hein, Klaus H. and Jaeger, Paul F.},
+  title     = {nnU-Net Revisited: A Call for Rigorous Validation in 3D Medical Image
+               Segmentation},
+  booktitle = {Medical Image Computing and Computer Assisted Intervention (MICCAI 2024)},
+  series    = {Lecture Notes in Computer Science},
+  pages     = {488--498},
+  publisher = {Springer},
+  year      = {2024},
+  doi       = {10.1007/978-3-031-72114-4_47}
+  % verify: LNCS volume number and the author order. Pages and DOI are confirmed.
+}
+
+@inproceedings{ronneberger2015unet,
+  author    = {Ronneberger, Olaf and Fischer, Philipp and Brox, Thomas},
+  title     = {U-Net: Convolutional Networks for Biomedical Image Segmentation},
+  booktitle = {Medical Image Computing and Computer-Assisted Intervention (MICCAI 2015)},
+  pages     = {234--241},
+  year      = {2015},
+  doi       = {10.1007/978-3-319-24574-4_28}
+}
+
+%% ---- Loss functions --------------------------------------------------------------
+
+@article{ma2021loss,
+  author  = {Ma, Jun and Chen, Jianan and Ng, Matthew and Huang, Rui and Li, Yu and Li, Chen
+             and Yang, Xiaoping and Martel, Anne L.},
+  title   = {Loss odyssey in medical image segmentation},
+  journal = {Medical Image Analysis},
+  volume  = {71},
+  pages   = {102035},
+  year    = {2021},
+  doi     = {10.1016/j.media.2021.102035}
+}
+
+@inproceedings{kofler2023blob,
+  author    = {Kofler, Florian and Shit, Suprosanna and Ezhov, Ivan and others},
+  title     = {blob loss: instance imbalance aware loss functions for semantic segmentation},
+  booktitle = {Information Processing in Medical Imaging (IPMI 2023)},
+  series    = {Lecture Notes in Computer Science},
+  volume    = {13939},
+  pages     = {755--767},
+  publisher = {Springer},
+  year      = {2023},
+  doi       = {10.1007/978-3-031-34048-2_58}
+  % verify: the full author list; only the first three are established here.
+}
+
+@article{kervadec2021boundary,
+  author  = {Kervadec, Hoel and Bouchtiba, Jihene and Desrosiers, Christian and Granger, Eric
+             and Dolz, Jose and Ben Ayed, Ismail},
+  title   = {Boundary loss for highly unbalanced segmentation},
+  journal = {Medical Image Analysis},
+  volume  = {67},
+  pages   = {101851},
+  year    = {2021},
+  doi     = {10.1016/j.media.2020.101851}
+  % The extended journal version is cited in preference to the MIDL 2019 paper, since it
+  % carries the scheduling ablations anyone reproducing the boundary term needs.
+}
+
+@inproceedings{salehi2017tversky,
+  author    = {Salehi, Seyed Sadegh Mohseni and Erdogmus, Deniz and Gholipour, Ali},
+  title     = {Tversky Loss Function for Image Segmentation Using 3D Fully Convolutional
+               Deep Networks},
+  booktitle = {Machine Learning in Medical Imaging (MLMI 2017)},
+  series    = {Lecture Notes in Computer Science},
+  volume    = {10541},
+  pages     = {379--387},
+  publisher = {Springer},
+  year      = {2017},
+  doi       = {10.1007/978-3-319-67389-9_44}
+}
+
+@inproceedings{abraham2019novel,
+  author    = {Abraham, Nabila and Khan, Naimul Mefraz},
+  title     = {A Novel Focal Tversky Loss Function With Improved Attention U-Net for Lesion
+               Segmentation},
+  booktitle = {2019 IEEE 16th International Symposium on Biomedical Imaging (ISBI 2019)},
+  pages     = {683--687},
+  publisher = {IEEE},
+  year      = {2019},
+  doi       = {10.1109/ISBI.2019.8759329}
+}
+
+@inproceedings{kirchhoff2024skeletonrecall,
+  author    = {Kirchhoff, Yannick and Rokuss, Maximilian R. and Roy, Saikat and others},
+  title     = {Skeleton Recall Loss for Connectivity Conserving and Resource Efficient
+               Segmentation of Thin Tubular Structures},
+  booktitle = {Computer Vision -- ECCV 2024},
+  series    = {Lecture Notes in Computer Science},
+  pages     = {218--234},
+  publisher = {Springer},
+  year      = {2024},
+  doi       = {10.1007/978-3-031-72980-5_13}
+  % verify: LNCS volume number and the full author list; only the first three are established.
+}
+
+@inproceedings{shit2021cldice,
+  author    = {Shit, Suprosanna and Paetzold, Johannes C. and Sekuboyina, Anjany and others},
+  title     = {clDice -- A Novel Topology-Preserving Loss Function for Tubular Structure
+               Segmentation},
+  booktitle = {Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern
+               Recognition (CVPR)},
+  pages     = {16560--16569},
+  year      = {2021}
+  % No DOI: CVF open-access proceedings do not carry one.
+  % verify: the full author list; only the first three are established.
+}
+
+@inproceedings{tilborghs2022dice,
+  author    = {Tilborghs, Sofie and Bertels, Jeroen and Robben, David and Vandermeulen, Dirk
+               and Maes, Frederik},
+  title     = {The Dice Loss in the Context of Missing or Empty Labels: Introducing
+               $\Phi$ and $\epsilon$},
+  booktitle = {Medical Image Computing and Computer Assisted Intervention (MICCAI 2022)},
+  series    = {Lecture Notes in Computer Science},
+  pages     = {527--537},
+  publisher = {Springer},
+  year      = {2022},
+  doi       = {10.1007/978-3-031-16443-9_51}
+  % verify: LNCS volume number. Pages and DOI are confirmed.
+}
+
+%% ---- Augmentation for rare classes -----------------------------------------------
+
+@inproceedings{ghiasi2021copypaste,
+  author    = {Ghiasi, Golnaz and Cui, Yin and Srinivas, Aravind and Qian, Rui
+               and Lin, Tsung-Yi and Cubuk, Ekin D. and Le, Quoc V. and Zoph, Barret},
+  title     = {Simple Copy-Paste Is a Strong Data Augmentation Method for Instance
+               Segmentation},
+  booktitle = {Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern
+               Recognition (CVPR)},
+  pages     = {2918--2928},
+  year      = {2021}
+  % No DOI: CVF open-access proceedings do not carry one.
+}
+
+@article{zhang2023carvemix,
+  author  = {Zhang, Xinru and Liu, Chenghao and Ou, Ni and Zeng, Xiangzhu and Zhuo, Zhizheng
+             and Liu, Yaou and Ye, Chuyang},
+  title   = {CarveMix: a simple data augmentation method for brain lesion segmentation},
+  journal = {NeuroImage},
+  volume  = {271},
+  pages   = {120041},
+  year    = {2023},
+  doi     = {10.1016/j.neuroimage.2023.120041}
+  % verify: the full author list and its order for the journal version, which grew relative
+  % to the MICCAI 2021 paper.
+}
+
+%% ---- Semi-supervised learning and pseudo-labelling -------------------------------
+
+@inproceedings{huang2022revisiting,
+  author    = {Huang, Ziyan and Wang, Haoyu and Ye, Jin and others},
+  title     = {Revisiting nnU-Net for Iterative Pseudo Labeling and Efficient Sliding
+               Window Inference},
+  booktitle = {Fast and Low-Resource Semi-supervised Abdominal Organ Segmentation
+               (FLARE 2022)},
+  series    = {Lecture Notes in Computer Science},
+  volume    = {13816},
+  pages     = {178--189},
+  publisher = {Springer},
+  year      = {2022},
+  doi       = {10.1007/978-3-031-23911-3_16}
+  % Crossref deposits 2022; the Springer imprint date is 2023. Supersedes the key
+  % `flare2022pseudolabel' in docs/thesis/expansion_chapter.bib -- delete that on merge.
+  % verify: the full author list; only the first three are established.
+}
+
+@inproceedings{yu2019uamt,
+  author    = {Yu, Lequan and Wang, Shujun and Li, Xiaomeng and Fu, Chi-Wing
+               and Heng, Pheng-Ann},
+  title     = {Uncertainty-Aware Self-ensembling Model for Semi-supervised 3D Left Atrium
+               Segmentation},
+  booktitle = {Medical Image Computing and Computer Assisted Intervention (MICCAI 2019)},
+  series    = {Lecture Notes in Computer Science},
+  volume    = {11765},
+  pages     = {605--613},
+  publisher = {Springer},
+  year      = {2019},
+  doi       = {10.1007/978-3-030-32245-8_67}
+}
+
+@inproceedings{lefusion2025,
+  title     = {LeFusion: Controllable Pathology Synthesis via Lesion-Focused Diffusion Models},
+  booktitle = {International Conference on Learning Representations (ICLR)},
+  year      = {2025},
+  note      = {arXiv:2403.14066},
+  % verify: the author list, which could not be established. Confirm it on OpenReview
+  % (forum?id=3b9SKkRAKw) before submission, or cite by title and venue only.
+}
+
+%% ---- Evaluation metrics ----------------------------------------------------------
+
+@article{maierhein2024metrics,
+  author  = {Maier-Hein, Lena and Reinke, Annika and others},
+  title   = {Metrics reloaded: recommendations for image analysis validation},
+  journal = {Nature Methods},
+  volume  = {21},
+  number  = {2},
+  pages   = {195--212},
+  year    = {2024},
+  doi     = {10.1038/s41592-023-02151-z}
+  % verify: a large consortium author list. Check whether the venue permits et al.
+}
+
+@article{nikolov2021clinically,
+  author  = {Nikolov, Stanislav and Blackwell, Sam and Zverovitch, Alexei and others},
+  title   = {Clinically Applicable Segmentation of Head and Neck Anatomy for Radiotherapy:
+             Deep Learning Algorithm Development and Validation Study},
+  journal = {Journal of Medical Internet Research},
+  volume  = {23},
+  number  = {7},
+  pages   = {e26151},
+  year    = {2021},
+  doi     = {10.2196/26151}
+  % verify: the full author list; only the first three are established.
 }

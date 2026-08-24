@@ -171,6 +171,12 @@ class AugSettings:
     longitudinal_axis: int = 1
     copy_paste_enabled: bool = False
     copy_paste_max: int = 3
+    # Soft carving, intensity preservation and radial placement. All default to the
+    # original hard-mask behaviour so e07's configuration is unchanged; e10 turns them on.
+    copy_paste_soft_carve: bool = False
+    copy_paste_soft_margin: float = 2.0
+    copy_paste_preserve_intensity: bool = False
+    copy_paste_radial: bool = False
     procedural_crack_enabled: bool = False
 
 
@@ -249,6 +255,12 @@ def load_settings() -> Settings:
     cp = aug.get("copy_paste_rare", {}) or {}
     ts.aug.copy_paste_enabled = bool(cp.get("enabled", ts.aug.copy_paste_enabled))
     ts.aug.copy_paste_max = int(cp.get("max_paste_per_patch", ts.aug.copy_paste_max))
+    ts.aug.copy_paste_soft_carve = bool(cp.get("soft_carve", ts.aug.copy_paste_soft_carve))
+    ts.aug.copy_paste_soft_margin = float(cp.get("soft_margin_vx", ts.aug.copy_paste_soft_margin))
+    ts.aug.copy_paste_preserve_intensity = bool(
+        cp.get("preserve_intensity", ts.aug.copy_paste_preserve_intensity)
+    )
+    ts.aug.copy_paste_radial = bool(cp.get("radial_placement", ts.aug.copy_paste_radial))
     pc = aug.get("procedural_crack", {}) or {}
     ts.aug.procedural_crack_enabled = bool(pc.get("enabled", ts.aug.procedural_crack_enabled))
 

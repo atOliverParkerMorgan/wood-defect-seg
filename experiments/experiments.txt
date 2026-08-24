@@ -9,3 +9,7 @@ e06_blob
 e07_copy_paste
 e08_no_mirror
 e09_focal_tversky
+# Appended after the July 2026 screening grid. Keep them at the END: the Slurm array index
+# is this file's line order, so inserting above would silently remap every earlier index.
+e10_copy_paste_v2
+e02b_baseline_repeat
