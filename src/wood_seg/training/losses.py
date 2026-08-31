@@ -223,6 +223,20 @@ class BlobLoss(nn.Module):
     """Average per-instance Dice over connected components of the given classes,
     so many tiny insect-damage instances are not swamped by one large rot region.
 
+    Following Kofler et al., an instance is scored against the prediction with the OTHER
+    instances of the same class masked out, so a component is never penalised for
+    probability mass that belongs to one of its siblings. Concretely, instance $j$'s
+    predicted volume is the mass outside every component of the class, plus its own.
+
+    Getting that denominator wrong is not a subtle matter of calibration. Using the whole
+    patch's predicted mass for every instance (which is what this class did until the
+    denominator was corrected) makes a perfect prediction score ``(N-1)/(N+1)`` instead of
+    0 -- 0.99 at two hundred components -- and past roughly ``2*size/smooth`` components an
+    EMPTY prediction scores better than a perfect one, at which point the gradient inside a
+    true instance changes sign and erases it. ``smooth`` is 1e-5 to match the Dice term
+    nnU-Net builds alongside this one; at the old value of 1.0 that crossover sat at a few
+    dozen small components, which this dataset reaches routinely.
+
     All components of a (case, class) are scored in ONE pass: the component-id map is
     moved to the GPU once and per-component intersections/sizes come from ``index_add_``
     / ``bincount``. The obvious per-component Python loop (one GPU transfer per blob)
@@ -230,7 +244,7 @@ class BlobLoss(nn.Module):
     patch, which made epochs slower than the 48h walltime could absorb.
     """
 
-    def __init__(self, classes: Sequence[int], smooth: float = 1.0):
+    def __init__(self, classes: Sequence[int], smooth: float = 1e-5):
         super().__init__()
         self.classes = list(classes)
         self.smooth = smooth
@@ -257,7 +271,11 @@ class BlobLoss(nn.Module):
                 comp = torch.from_numpy(labeled.astype(np.int64)).to(p.device).reshape(-1)
                 inter = torch.zeros(n + 1, dtype=p.dtype, device=p.device).index_add_(0, comp, p)
                 sizes = torch.bincount(comp, minlength=n + 1).to(p.dtype)
-                denom = p.sum() + sizes[1:]
+                # Mass predicted outside every component of this class. Adding instance
+                # j's own intersection back gives exactly "the prediction with the other
+                # instances masked out", which is the volume term blob loss calls for.
+                outside = p.sum() - inter[1:].sum()
+                denom = outside + inter[1:] + sizes[1:]
                 dice = 1.0 - (2.0 * inter[1:] + self.smooth) / (denom + self.smooth)
                 total = total + dice.sum()
                 count += n
