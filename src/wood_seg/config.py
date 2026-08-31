@@ -35,7 +35,7 @@ _CLASS_DEFS = [
     ("Insect damage", (63, 19, 205)),
 ]
 _DEFAULT_FREQS = [0.454862, 0.473440, 0.014032, 0.001256, 0.048018, 0.008318, 0.000074]
-_DEFAULT_RAW_SPACING = (0.406, 0.406, 0.766)
+_DEFAULT_RAW_SPACING = (0.766, 0.766, 0.400)  # in-plane, in-plane, along-log (see dataset.yaml)
 _DEFAULT_RARE_IDX = 6
 
 

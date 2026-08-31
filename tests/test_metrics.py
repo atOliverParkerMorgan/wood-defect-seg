@@ -1,6 +1,9 @@
+import math
+
 import numpy as np
 
 from wood_seg.evaluation.metrics import (
+    _mean_over_cases,
     _symmetric_surface_distances,
     dice_iou_per_class,
     surface_metrics,
@@ -23,6 +26,39 @@ def test_dice_iou_absent_class_is_nan():
     out = dice_iou_per_class(pred, gt, num_classes=3)
     assert np.isnan(out[1]["dice"])
     assert np.isnan(out[1]["iou"])
+
+
+def test_mean_over_cases_skips_undefined_and_differs_from_case_averaging():
+    """Per-class-across-cases is not the same number as per-case-then-average.
+
+    Case A has both classes; case B lacks the rare one entirely (NaN). Averaging each
+    case's own foreground mean weights the two cases equally even though they cover
+    different class sets, which is the aggregation order evaluate_folder used to use.
+    """
+    cases = {
+        "A": {"per_class": {"Knot": {"dice": 0.9}, "Rot": {"dice": 0.1}},
+              "mean_fg_dice": 0.5},
+        "B": {"per_class": {"Knot": {"dice": 0.7}, "Rot": {"dice": math.nan}},
+              "mean_fg_dice": 0.7},
+    }
+
+    assert _mean_over_cases(cases, "Knot", "dice") == 0.8   # (0.9 + 0.7) / 2
+    assert _mean_over_cases(cases, "Rot", "dice") == 0.1    # case B skipped, not zeroed
+
+    per_class_then_classes = (0.8 + 0.1) / 2               # 0.45
+    per_case_then_cases = (0.5 + 0.7) / 2                  # 0.60
+    assert per_class_then_classes != per_case_then_cases
+
+
+def test_mean_over_cases_all_undefined_is_nan():
+    cases = {"A": {"per_class": {"Rot": {"dice": math.nan}}, "mean_fg_dice": math.nan}}
+    assert math.isnan(_mean_over_cases(cases, "Rot", "dice"))
+
+
+def test_mean_over_cases_missing_metric_is_nan():
+    """Surface metrics are absent unless surface=True; that must not raise."""
+    cases = {"A": {"per_class": {"Rot": {"dice": 0.5}}, "mean_fg_dice": 0.5}}
+    assert math.isnan(_mean_over_cases(cases, "Rot", "hd95"))
 
 
 def _reference_symmetric_surface_distances(a, b, spacing):

@@ -60,6 +60,7 @@ def pseudo_label_one(
     device: str = "cuda",
     n_splits: int = 1,
     overlap: int = 20,
+    dataset_id: Optional[int] = None,
 ) -> dict:
     """Predict + stage ONE unlabeled log. Raises on failure — the caller decides whether
     to skip past it (a batch loop) or let a single Slurm array task fail on its own.
@@ -91,7 +92,7 @@ def pseudo_label_one(
             configuration=configuration, fold=fold, trainer=trainer,
             plans=plans, do_postprocess=do_postprocess, export_slicer=export_slicer,
             num_preprocess_workers=num_preprocess_workers, num_export_workers=num_export_workers,
-            device=device,
+            device=device, dataset_id=dataset_id,
         )
         labelmap, ct = Path(res["labelmap"]), Path(res["ct"])
     else:
@@ -100,7 +101,7 @@ def pseudo_label_one(
             src, case_out, configuration=configuration, fold=fold, trainer=trainer,
             plans=plans, do_postprocess=do_postprocess, export_slicer=export_slicer,
             num_preprocess_workers=num_preprocess_workers, num_export_workers=num_export_workers,
-            device=device,
+            device=device, dataset_id=dataset_id,
         )
         labelmap, ct = Path(res["labelmap"]), Path(res["ct"])
 
@@ -125,6 +126,7 @@ def pseudo_label_dir(
     num_preprocess_workers: Optional[int] = None,
     num_export_workers: Optional[int] = None,
     device: str = "cuda",
+    dataset_id: Optional[int] = None,
 ) -> List[dict]:
     """Predict every log in *input_dir* in one process; stage CTs + labelmaps under
     *output_root*. Prefer the Slurm array approach (one case per job — see
@@ -144,7 +146,7 @@ def pseudo_label_dir(
                 src, output_root, fold=fold, trainer=trainer, configuration=configuration,
                 plans=plans, do_postprocess=do_postprocess, export_slicer=export_slicer,
                 skip_existing=skip_existing, num_preprocess_workers=num_preprocess_workers,
-                num_export_workers=num_export_workers, device=device,
+                num_export_workers=num_export_workers, device=device, dataset_id=dataset_id,
             )
             print(f"[pseudo-label] ({k}/{len(cases)}) {res['case_id']}: done")
             results.append(res)

@@ -95,6 +95,22 @@ def evaluate_pair(
     }
 
 
+def _mean_over_cases(cases: Dict[str, dict], class_name: str, metric: str) -> float:
+    """Mean of *metric* for one class over the cases where that class is defined.
+
+    A class absent from both prediction and reference scores NaN for that case (see
+    ``dice_iou_per_class``); those cases are skipped instead of counted as zero.
+    """
+    vals = [
+        case["per_class"][class_name][metric]
+        for case in cases.values()
+        if class_name in case["per_class"]
+        and metric in case["per_class"][class_name]
+        and not math.isnan(case["per_class"][class_name][metric])
+    ]
+    return float(np.mean(vals)) if vals else math.nan
+
+
 def evaluate_folder(
     pred_dir: PathLike,
     gt_dir: PathLike,
@@ -113,11 +129,44 @@ def evaluate_folder(
         pnii, gnii = nib.load(str(pred_path)), nib.load(str(gt_path))
         pred = np.asarray(pnii.dataobj).astype(np.uint8)
         gt = np.asarray(gnii.dataobj).astype(np.uint8)
-        spacing = tuple(float(z) for z in pnii.header.get_zooms()[:3]) if surface else None
+        if pred.shape != gt.shape:
+            # Silently comparing mismatched grids would produce a plausible-looking
+            # score from misaligned voxels, so refuse the case instead.
+            print(f"[evaluate] {case_id}: SKIP, shape {pred.shape} != reference {gt.shape}")
+            continue
+        # Spacing from the REFERENCE: it defines the physical geometry the distances are
+        # measured in, and a prediction written with a rebuilt header may disagree.
+        spacing = tuple(float(z) for z in gnii.header.get_zooms()[:3]) if surface else None
         cases[case_id] = evaluate_pair(pred, gt, config.NUM_CLASSES, spacing, surface)
 
-    fg = [c["mean_fg_dice"] for c in cases.values() if not math.isnan(c["mean_fg_dice"])]
-    summary = {"cases": cases, "mean_fg_dice": float(np.mean(fg)) if fg else math.nan}
+    # Aggregate each class ACROSS cases first, then average over classes. The other order
+    # (averaging each case's own mean_fg_dice) is not comparable between cases, because
+    # evaluate_pair averages only the classes present in that case: a case without insect
+    # damage is averaged over 5 classes and one with it over 6, so the per-case means are
+    # not the same quantity. scripts/collect_results.py documents the same hazard for
+    # nnU-Net's own summaries. This also gives HD95/ASSD a home -- evaluate_pair computed
+    # them per case and nothing ever aggregated them.
+    fg_names = [config.CLASS_NAMES[c] for c in range(1, config.NUM_CLASSES)]
+    metric_names = ["dice", "iou"] + (["hd95", "assd"] if surface else [])
+    per_class = {}
+    for name in fg_names:
+        entry = {m: _mean_over_cases(cases, name, m) for m in metric_names}
+        entry["n_cases"] = sum(
+            1 for case in cases.values()
+            if name in case["per_class"] and not math.isnan(case["per_class"][name]["dice"])
+        )
+        per_class[name] = entry
+
+    class_dice = [per_class[n]["dice"] for n in fg_names if not math.isnan(per_class[n]["dice"])]
+    case_avg = [c["mean_fg_dice"] for c in cases.values() if not math.isnan(c["mean_fg_dice"])]
+    summary = {
+        "cases": cases,
+        "per_class": per_class,
+        "mean_fg_dice": float(np.mean(class_dice)) if class_dice else math.nan,
+        # Kept for comparison with figures produced before the aggregation order was
+        # fixed, and with nnU-Net's own summaries, which average the same way.
+        "mean_fg_dice_case_averaged": float(np.mean(case_avg)) if case_avg else math.nan,
+    }
     if output:
         Path(output).write_text(json.dumps(summary, indent=2), encoding="utf-8")
         print(f"[evaluate] wrote {output}")

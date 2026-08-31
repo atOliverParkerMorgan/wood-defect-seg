@@ -264,6 +264,11 @@ def predict(
         "cuda", help="cuda or cpu. Switch to cpu (on a high-RAM CPU partition/node) for oversized "
                     "volumes whose CPU-side resample/export step OOMs even on a GPU node."
     ),
+    dataset_id: Optional[int] = typer.Option(
+        None, help="Dataset whose trained model to predict with (default from configs). Must "
+                   "match what you passed to `train` — e.g. 11 for a self-training round, "
+                   "otherwise the gold-only Dataset001 model is used."
+    ),
 ) -> None:
     """Predict a log and export a 3D Slicer segmentation for correction."""
     _prep_env()
@@ -278,6 +283,7 @@ def predict(
         input, output, configuration=configuration, fold=fold, trainer=trainer,
         plans=plans, checkpoint=checkpoint, do_postprocess=postprocess, export_slicer=slicer,
         num_preprocess_workers=npp, num_export_workers=nps, device=device,
+        dataset_id=dataset_id,
     )
     typer.echo(f"[predict] done: {res}")
 
@@ -309,6 +315,10 @@ def pseudo_label(
                     "not fatal to the whole batch) can be retried with --device cpu on a "
                     "high-RAM CPU partition for oversized volumes."
     ),
+    dataset_id: Optional[int] = typer.Option(
+        None, help="Dataset whose trained model to pseudo-label with (default from configs). "
+                   "Must match what you passed to `train`."
+    ),
 ) -> None:
     """Auto-label every unlabeled log — for Slicer correction and/or self-training."""
     _prep_env()
@@ -323,7 +333,7 @@ def pseudo_label(
         input_dir, output, fold=fold, trainer=trainer, configuration=configuration,
         plans=plans, do_postprocess=postprocess, export_slicer=slicer,
         skip_existing=skip_existing, num_preprocess_workers=npp, num_export_workers=nps,
-        device=device,
+        device=device, dataset_id=dataset_id,
     )
     typer.echo(f"[pseudo-label] done: {len(results)} case(s).")
     typer.echo("[pseudo-label] self-training round (see docs/SELF_TRAINING.md):")
@@ -331,6 +341,9 @@ def pseudo_label(
     typer.echo(f"                   --labels data/raw/labels --labels {output}/labels --dataset-id 11")
     typer.echo("  wood-seg plan --dataset-id 11 --plans-from 1")
     typer.echo("  wood-seg train --dataset-id 11 --fold 0")
+    typer.echo("  # to predict with THAT student, pass the same id -- prediction otherwise")
+    typer.echo("  # defaults to the gold-only dataset from configs:")
+    typer.echo("  #   wood-seg predict --input <log> --output <dir> --dataset-id 11")
     typer.echo("  wood-seg train --fold 0 --pretrained-weights <.../Dataset011_.../fold_0/checkpoint_final.pth>")
 
 
@@ -356,6 +369,9 @@ def pseudo_label_one_cmd(
                 "node (independent of fold count or worker concurrency). Try 2 first."
     ),
     overlap: int = typer.Option(20, help="Voxels of overlap between chunks when --split > 1."),
+    dataset_id: Optional[int] = typer.Option(
+        None, help="Dataset whose trained model to predict with (default from configs)."
+    ),
 ) -> None:
     """Predict ONE case by index — the Slurm-array-friendly form of `pseudo-label`.
 
@@ -382,7 +398,7 @@ def pseudo_label_one_cmd(
         src, output, fold=fold, trainer=trainer, configuration=configuration,
         plans=plans, do_postprocess=postprocess, export_slicer=slicer,
         skip_existing=skip_existing, num_preprocess_workers=npp, num_export_workers=nps,
-        device=device, n_splits=split, overlap=overlap,
+        device=device, n_splits=split, overlap=overlap, dataset_id=dataset_id,
     )
     typer.echo(f"[pseudo-label-one] ({index}) done: {res}")
 

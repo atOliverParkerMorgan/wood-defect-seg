@@ -65,6 +65,7 @@ def predict_log_chunked(
     num_preprocess_workers: Optional[int] = None,
     num_export_workers: Optional[int] = None,
     device: str = "cuda",
+    dataset_id: Optional[int] = None,
 ) -> dict:
     """Like ``predict_log``, but splits the volume into *n_splits* overlapping chunks
     along its longest axis, predicts each independently, and stitches the labels back
@@ -114,6 +115,7 @@ def predict_log_chunked(
                 do_postprocess=False, export_slicer=False,
                 num_preprocess_workers=num_preprocess_workers,
                 num_export_workers=num_export_workers, device=device,
+                dataset_id=dataset_id,
             )
             part_label = np.asarray(
                 nib.load(str(part_out / f"{part_id}.nii.gz")).dataobj

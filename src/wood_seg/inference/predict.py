@@ -79,11 +79,16 @@ def predict_log(
     num_preprocess_workers: Optional[int] = None,
     num_export_workers: Optional[int] = None,
     device: str = "cuda",
+    dataset_id: Optional[int] = None,
 ) -> dict:
     ensure_env()
     settings = load_settings()
     configuration = configuration or settings.train.configuration
     plans = plans or settings.train.plans
+    # Must be overridable: a self-training round trains into its own dataset (e.g. 11),
+    # and defaulting to config.DATASET_ID would silently predict with the gold-only
+    # Dataset001 model instead of the one just trained.
+    dataset_id = config.DATASET_ID if dataset_id is None else dataset_id
 
     input_path = Path(input_path)
     out_dir = Path(output_dir)
@@ -95,7 +100,7 @@ def predict_log(
         "nnUNetv2_predict",
         "-i", str(in_dir),
         "-o", str(out_dir),
-        "-d", str(config.DATASET_ID),
+        "-d", str(dataset_id),
         "-c", configuration,
         "-f", *_fold_args(fold),
         "-tr", trainer,
