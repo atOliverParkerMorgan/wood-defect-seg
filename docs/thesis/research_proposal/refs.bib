@@ -1,0 +1,647 @@
+%%% Bibliography for main.tex. See README.md for what the markers mean.
+%%%
+%%% conf=CONFIRMED  title, full author list, venue, year and identifier all read from a
+%%%                 primary source.
+%%% conf=PARTIAL    at least one field unconfirmed; the comment names it. Described as a
+%%%                 preprint in the text.
+%%% conf=CARRIED    carried from the bibliography of the bachelor thesis or its companion
+%%%                 paper; NOT re-verified in this pass.
+%%%
+%%% evid=STRONG     effect measured in a setting close enough to transfer here.
+%%% evid=MODERATE   measured, but in a different modality, architecture or data scale.
+%%% evid=WEAK       cited for a mechanism or framing only; quote no effect size.
+
+
+% ======================================================================================
+% Framework
+% ======================================================================================
+
+% conf=CARRIED -- the framework this project is built on.
+@article{isensee2021nnunet,
+  title   = {nnU-Net: a self-configuring method for deep learning-based biomedical image segmentation},
+  author  = {Isensee, Fabian and Jaeger, Paul F. and Kohl, Simon A. A. and Petersen, Jens and Maier-Hein, Klaus H.},
+  journal = {Nature Methods},
+  volume  = {18},
+  number  = {2},
+  pages   = {203--211},
+  year    = {2021},
+  doi     = {10.1038/s41592-020-01008-z}
+}
+
+% conf=CARRIED -- source of the residual encoder presets used here. Not re-verified in
+% this pass; check the author list and page range before submission.
+@inproceedings{isensee2024revisited,
+  title     = {nnU-Net Revisited: A Call for Rigorous Validation in 3D Medical Image Segmentation},
+  author    = {Isensee, Fabian and Wald, Tassilo and Ulrich, Constantin and Baumgartner, Michael and Roy, Saikat and Maier-Hein, Klaus H. and Jaeger, Paul F.},
+  booktitle = {Medical Image Computing and Computer Assisted Intervention -- MICCAI 2024},
+  series    = {Lecture Notes in Computer Science},
+  publisher = {Springer Nature Switzerland},
+  year      = {2024}
+}
+
+
+% ======================================================================================
+% Loss functions for rare classes
+% ======================================================================================
+
+% conf=CONFIRMED evid=MODERATE -- strongest quoted gains are 2D. The analytical
+% decomposition is the citable part.
+@article{liu2024needdice,
+  title   = {Do we really need dice? The hidden region-size biases of segmentation losses},
+  author  = {Liu, Bingyuan and Dolz, Jose and Galdran, Adrian and Kobbi, Riadh and Ben Ayed, Ismail},
+  journal = {Medical Image Analysis},
+  volume  = {91},
+  pages   = {103015},
+  year    = {2024},
+  doi     = {10.1016/j.media.2023.103015}
+}
+
+% conf=CONFIRMED evid=STRONG -- an evaluation protocol, not a trained method. Formulated
+% for binary masks, so multiclass use is one-versus-rest.
+@inproceedings{jaus2025ccmetrics,
+  title     = {Every Component Counts: Rethinking the Measure of Success for Medical Semantic Segmentation in Multi-Instance Segmentation Tasks},
+  author    = {Jaus, Alexander and Seibold, Constantin Marc and Rei{\ss}, Simon and Marinov, Zdravko and Li, Keyi and Ye, Zeling and Krieg, Stefan and Kleesiek, Jens and Stiefelhagen, Rainer},
+  booktitle = {Proceedings of the AAAI Conference on Artificial Intelligence},
+  volume    = {39},
+  pages     = {3904--3912},
+  year      = {2025},
+  doi       = {10.1609/aaai.v39i4.32408},
+  note      = {Issue 4}
+}
+
+% conf=CONFIRMED evid=STRONG -- preprint; the ISBI 2026 acceptance is author-supplied
+% arXiv metadata and is not yet in Crossref. Note the BraTS precision collapse
+% (0.7708 -> 0.0517), which is the governing risk for this project.
+@misc{bouteille2026ccdicece,
+  title         = {Learning to Look Closer: A New Instance-Wise Loss for Small Cerebral Lesion Segmentation},
+  author        = {Bouteille, Luc and Jaus, Alexander and Kleesiek, Jens and Stiefelhagen, Rainer and Heine, Lukas},
+  year          = {2026},
+  note          = {arXiv preprint; accepted to IEEE ISBI 2026 per author-supplied metadata},
+  eprint        = {2511.17146},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.CV},
+  url           = {https://arxiv.org/abs/2511.17146}
+}
+
+% conf=CONFIRMED evid=WEAK -- unrefereed preprint, single dataset, single disease, single
+% architecture. Cite for the multiple-instance formulation only.
+@misc{luu2026catmil,
+  title         = {Component-Adaptive and Lesion-Level Supervision for Improved Small Structure Segmentation in Brain MRI},
+  author        = {Luu, Minh Sao Khue and Pavlovskiy, Evgeniy N. and Tuchinov, Bair N.},
+  year          = {2026},
+  eprint        = {2604.08015},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.CV},
+  url           = {https://arxiv.org/abs/2604.08015}
+}
+
+% conf=PARTIAL evid=MODERATE -- PMLR prints the first author as "Febrian Rachmadi" and
+% dates volume 227 to 2024 although MIDL was held in July 2023. Pick one convention and
+% keep it consistent.
+@inproceedings{rachmadi2024ici,
+  title     = {Improving Segmentation of Objects with Varying Sizes in Biomedical Images using Instance-wise and Center-of-Instance Segmentation Loss Function},
+  author    = {Rachmadi, Muhammad Febrian and Poon, Charissa and Skibbe, Henrik},
+  booktitle = {Medical Imaging with Deep Learning},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {227},
+  pages     = {286--300},
+  publisher = {PMLR},
+  year      = {2024},
+  url       = {https://proceedings.mlr.press/v227/rachmadi24a.html}
+}
+
+% conf=CONFIRMED evid=MODERATE -- companion to rachmadi2024ici; defines the
+% false-instance-rate and instance-proximity terms.
+@article{rachmadi2024instancefamily,
+  title   = {A new family of instance-level loss functions for improving instance-level segmentation and detection of white matter hyperintensities in routine clinical brain MRI},
+  author  = {Rachmadi, Muhammad Febrian and Byra, Michal and Skibbe, Henrik},
+  journal = {Computers in Biology and Medicine},
+  volume  = {174},
+  pages   = {108414},
+  year    = {2024},
+  doi     = {10.1016/j.compbiomed.2024.108414}
+}
+
+% conf=CONFIRMED evid=STRONG -- five of six datasets are 2D. The calibration claim is the
+% citable one; the authors state no accuracy gain.
+@article{yeung2023dscplusplus,
+  title   = {Calibrating the Dice Loss to Handle Neural Network Overconfidence for Biomedical Image Segmentation},
+  author  = {Yeung, Michael and Rundo, Leonardo and Nan, Yang and Sala, Evis and Sch{\"o}nlieb, Carola-Bibiane and Yang, Guang},
+  journal = {Journal of Digital Imaging},
+  volume  = {36},
+  number  = {2},
+  pages   = {739--752},
+  year    = {2023},
+  doi     = {10.1007/s10278-022-00735-3}
+}
+
+% conf=CONFIRMED evid=MODERATE -- peer-reviewed, two datasets, explicit nnU-Net baseline,
+% percentile-level reporting, released code, plus a theory contribution. Downgraded for
+% THIS project only because a tail-optimisation method has little tail at n=5.
+@article{fidon2022hardness,
+  title   = {Distributionally Robust Deep Learning using Hardness Weighted Sampling},
+  author  = {Fidon, Lucas and Aertsen, Michael and Deprest, Thomas and Emam, Doaa and Guffens, Fr{\'e}d{\'e}ric and Mufti, Nada and Van Elslander, Esther and Schwartz, Ernst and Ebner, Michael and Prayer, Daniela and Kasprian, Gregor and David, Anna L. and Melbourne, Andrew and Ourselin, S{\'e}bastien and Deprest, Jan and Langs, Georg and Vercauteren, Tom},
+  journal = {Machine Learning for Biomedical Imaging},
+  volume  = {1},
+  number  = {PIPPI 2021 special issue},
+  pages   = {1--61},
+  year    = {2022},
+  issn    = {2766-905X},
+  doi     = {10.59275/j.melba.2022-8b6a}
+}
+
+% conf=CONFIRMED evid=WEAK -- 2D outdoor scenes; the headline metric is mean accuracy, not
+% Dice. Largest domain gap in this bibliography.
+@inproceedings{tian2022recallloss,
+  title     = {Striking the Right Balance: Recall Loss for Semantic Segmentation},
+  author    = {Tian, Junjiao and Mithun, Niluthpol Chowdhury and Seymour, Zachary and Chiu, Han-Pang and Kira, Zsolt},
+  booktitle = {2022 International Conference on Robotics and Automation (ICRA)},
+  pages     = {5063--5069},
+  year      = {2022},
+  doi       = {10.1109/ICRA46639.2022.9811702}
+}
+
+% conf=CONFIRMED evid=STRONG -- the backbone is V-Net, not nnU-Net, so the reported effect
+% sizes will shrink against a stronger baseline.
+@article{chen2023adaptiveregion,
+  title   = {Adaptive Region-Specific Loss for Improved Medical Image Segmentation},
+  author  = {Chen, Yizheng and Yu, Lequan and Wang, Jen-Yeu and Panjwani, Neil and Obeid, Jean-Pierre and Liu, Wu and Liu, Lianli and Kovalchuk, Nataliya and Gensheimer, Michael Francis and Vitzthum, Lucas Kas and Beadle, Beth M. and Chang, Daniel T. and Le, Quynh-Thu and Han, Bin and Xing, Lei},
+  journal = {IEEE Transactions on Pattern Analysis and Machine Intelligence},
+  volume  = {45},
+  number  = {11},
+  pages   = {13408--13421},
+  year    = {2023},
+  doi     = {10.1109/TPAMI.2023.3289667}
+}
+
+% conf=CONFIRMED evid=WEAK -- cited for the three-parameter unification as a way to
+% DESCRIBE a compound loss. Reference implementation is Keras.
+@article{yeung2022unifiedfocal,
+  title   = {Unified Focal loss: Generalising Dice and cross entropy-based losses to handle class imbalanced medical image segmentation},
+  author  = {Yeung, Michael and Sala, Evis and Sch{\"o}nlieb, Carola-Bibiane and Rundo, Leonardo},
+  journal = {Computerized Medical Imaging and Graphics},
+  volume  = {95},
+  pages   = {102026},
+  year    = {2022},
+  doi     = {10.1016/j.compmedimag.2021.102026}
+}
+
+
+% ======================================================================================
+% Augmentation and synthetic data
+% ======================================================================================
+
+% conf=CARRIED -- origin of the copy-paste method. Carried from the companion paper's
+% bibliography; not re-verified in this pass.
+@inproceedings{ghiasi2021copypaste,
+  title     = {Simple Copy-Paste is a Strong Data Augmentation Method for Instance Segmentation},
+  author    = {Ghiasi, Golnaz and Cui, Yin and Srinivas, Aravind and Qian, Rui and Lin, Tsung-Yi and Cubuk, Ekin D. and Le, Quoc V. and Zoph, Barret},
+  booktitle = {Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)},
+  pages     = {2918--2928},
+  year      = {2021}
+}
+
+% conf=CONFIRMED evid=MODERATE -- all four numbers verified, including the one that argues
+% against adoption: on the small-data task (7 training volumes) the equivariant model is
+% 0.01 BELOW nnU-Net, and the authors state that experiment lacked statistical power.
+@article{diaz2024leveraging,
+  title   = {Leveraging SO(3)-steerable convolutions for pose-robust semantic segmentation in 3D medical data},
+  author  = {Diaz, Ivan and Geiger, Mario and McKinley, Richard Iain},
+  journal = {Machine Learning for Biomedical Imaging},
+  volume  = {2},
+  pages   = {834--855},
+  year    = {2024},
+  doi     = {10.59275/j.melba.2024-7189}
+}
+
+% conf=CONFIRMED evid=WEAK -- metadata confirmed via Crossref, but the ABSTRACT WAS NOT
+% REACHABLE (ScienceDirect blocked; HAL returned an access denial). The only supportable
+% claim is what the title asserts. Quote no figures from this paper.
+@article{roussel2014automatic,
+  title   = {Automatic knot segmentation in CT images of wet softwood logs using a tangential approach},
+  author  = {Roussel, Jean-Romain and Mothe, Fr{\'e}d{\'e}ric and Kr{\"a}henb{\"u}hl, Adrien and Kerautret, Bertrand and Debled-Rennesson, Isabelle and Longuetaud, Fleur},
+  journal = {Computers and Electronics in Agriculture},
+  volume  = {104},
+  pages   = {46--56},
+  year    = {2014},
+  doi     = {10.1016/j.compag.2014.03.004}
+}
+
+% conf=PARTIAL evid=WEAK -- arXiv states GlobalSIP 2018; the publisher DOI was not
+% confirmed. No Dice numbers, no volume counts, no ablation against Cartesian sampling.
+% Cite for the "angle as an augmentation axis" framing.
+@misc{salehinejad2018cylindrical,
+  title         = {Cylindrical Transform: 3D Semantic Segmentation of Kidneys With Limited Annotated Images},
+  author        = {Salehinejad, Hojjat and Naqvi, Sumeya and Colak, Errol and Barfett, Joseph and Valaee, Shahrokh},
+  year          = {2018},
+  note          = {arXiv preprint; arXiv page states GlobalSIP 2018, publisher record unconfirmed},
+  eprint        = {1809.10245},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.CV},
+  url           = {https://arxiv.org/abs/1809.10245}
+}
+
+% conf=PARTIAL evid=MODERATE -- authors state this is a journal extension of a MICCAI 2024
+% paper; the Medical Image Analysis DOI was NOT confirmed. Cite the arXiv record.
+@misc{fischer2025progressive,
+  title         = {Progressive Growing of Patch Size: Curriculum Learning for Accelerated and Improved Medical Image Segmentation},
+  author        = {Fischer, Stefan M. and Kiechle, Johannes and Daza, Laura and Felsner, Lina and Osuala, Richard and Lang, Daniel M. and Peeken, Jan C. and Lekadir, Karim and Schnabel, Julia A.},
+  year          = {2025},
+  eprint        = {2510.23241},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.CV},
+  url           = {https://arxiv.org/abs/2510.23241}
+}
+
+
+% ======================================================================================
+% Using the unannotated logs
+% ======================================================================================
+
+% conf=CONFIRMED evid=MODERATE -- cite the PARTIAL-LABEL MECHANISM (explicit in the paper),
+% NOT the transfer deltas (+0.54/+0.10/+0.06 Dice points, at or below this project's noise
+% floor, with one benchmark falling below the supervised baseline).
+@inproceedings{ulrich2023multitalent,
+  title     = {{MultiTalent}: A Multi-dataset Approach to Medical Image Segmentation},
+  author    = {Ulrich, Constantin and Isensee, Fabian and Wald, Tassilo and Zenk, Maximilian and Baumgartner, Michael and Maier-Hein, Klaus H.},
+  booktitle = {Medical Image Computing and Computer Assisted Intervention -- MICCAI 2023},
+  series    = {Lecture Notes in Computer Science},
+  pages     = {648--658},
+  publisher = {Springer Nature Switzerland},
+  year      = {2023},
+  doi       = {10.1007/978-3-031-43898-1_62}
+}
+
+% conf=CONFIRMED evid=MODERATE -- the mechanism and the by-design hard-label equivalence
+% are not in dispute; the MAGNITUDES of the reported improvements could not be extracted.
+@inproceedings{wang2023dicesemimetric,
+  title     = {Dice Semimetric Losses: Optimizing the Dice Score with Soft Labels},
+  author    = {Wang, Zifu and Popordanoska, Teodora and Bertels, Jeroen and Lemmens, Robin and Blaschko, Matthew B.},
+  booktitle = {Medical Image Computing and Computer Assisted Intervention -- MICCAI 2023},
+  series    = {Lecture Notes in Computer Science},
+  pages     = {475--485},
+  publisher = {Springer Nature Switzerland},
+  year      = {2023},
+  doi       = {10.1007/978-3-031-43898-1_46}
+}
+
+% conf=CONFIRMED evid=MODERATE -- no numeric deltas are on the abstract page; quote no
+% effect size.
+@article{wang2019aleatoric,
+  title   = {Aleatoric uncertainty estimation with test-time augmentation for medical image segmentation with convolutional neural networks},
+  author  = {Wang, Guotai and Li, Wenqi and Aertsen, Michael and Deprest, Jan and Ourselin, Sebastien and Vercauteren, Tom},
+  journal = {Neurocomputing},
+  volume  = {338},
+  pages   = {34--45},
+  year    = {2019},
+  doi     = {10.1016/j.neucom.2019.01.103}
+}
+
+% conf=CONFIRMED evid=MODERATE -- the authors call the 21-volume equivalence claim
+% "preliminary analyses" and no downstream Dice table was verifiable. Quote no numeric
+% transfer delta.
+@inproceedings{li2024supervised,
+  title     = {How Well Do Supervised {3D} Models Transfer to Medical Imaging Tasks?},
+  author    = {Li, Wenxuan and Yuille, Alan and Zhou, Zongwei},
+  booktitle = {International Conference on Learning Representations (ICLR)},
+  year      = {2024},
+  url       = {https://openreview.net/forum?id=AhizIPytk4}
+}
+
+% conf=CONFIRMED evid=MODERATE -- the CNN-native, nnU-Net-native masked autoencoding
+% recipe. Use ITS hyperparameters. Brain-MRI-only evidence.
+@inproceedings{wald2025revisiting,
+  title     = {Revisiting {MAE} Pre-training for {3D} Medical Image Segmentation},
+  author    = {Wald, Tassilo and Ulrich, Constantin and Lukyanenko, Stanislav and Goncharov, Andrei and Paderno, Alberto and Miller, Maximilian and Maerkisch, Leander and J{\"a}ger, Paul F. and Maier-Hein, Klaus},
+  booktitle = {Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)},
+  pages     = {5186--5196},
+  publisher = {IEEE},
+  year      = {2025},
+  doi       = {10.1109/CVPR52734.2025.00489}
+}
+
+% conf=CONFIRMED evid=MODERATE -- cite for the EFFECT-SIZE ENVELOPE at 30-100 volumes
+% (+0.62 to +1.87 Dice points), the closest published match to this project's scale. Do
+% NOT implement its topological term: 10,000 pretraining epochs, and persistent homology is
+% far more expensive than a boundary term.
+@inproceedings{gu2025self,
+  title     = {Self Pre-Training with Topology- and Spatiality-Aware Masked Autoencoders for {3D} Medical Image Segmentation},
+  author    = {Gu, Pengfei and Li, Huimin and Zhang, Yejia and Wang, Chaoli and Chen, Danny Z.},
+  booktitle = {2025 IEEE International Conference on Bioinformatics and Biomedicine (BIBM)},
+  pages     = {3608--3613},
+  publisher = {IEEE},
+  year      = {2025},
+  doi       = {10.1109/BIBM66473.2025.11356706}
+}
+
+% conf=CONFIRMED evid=MODERATE -- canonical source for pretraining on the TARGET dataset.
+% Architecture is UNETR (ViT encoder), so discount the +4.69 DSC heavily for a CNN; the
+% 60% HD95 reduction is the effect worth betting on.
+@inproceedings{zhou2023self,
+  title     = {Self Pre-Training with Masked Autoencoders for Medical Image Classification and Segmentation},
+  author    = {Zhou, Lei and Liu, Huidong and Bae, Joseph and He, Junjun and Samaras, Dimitris and Prasanna, Prateek},
+  booktitle = {2023 IEEE 20th International Symposium on Biomedical Imaging (ISBI)},
+  pages     = {1--6},
+  publisher = {IEEE},
+  year      = {2023},
+  doi       = {10.1109/ISBI53787.2023.10230477}
+}
+
+% conf=CONFIRMED evid=WEAK -- models are 2D and every downstream task is CLASSIFICATION,
+% with no segmentation anywhere. Quote the robustness-to-label-reduction claim only, never
+% the absolute ordering (BYOL beats SparK on one dataset).
+@article{wolf2023self,
+  title   = {Self-supervised pre-training with contrastive and masked autoencoder methods for dealing with small datasets in deep learning for medical imaging},
+  author  = {Wolf, Daniel and Payer, Tristan and Lisson, Catharina Silvia and Lisson, Christoph Gerhard and Beer, Meinrad and G{\"o}tz, Michael and Ropinski, Timo},
+  journal = {Scientific Reports},
+  volume  = {13},
+  number  = {1},
+  pages   = {20260},
+  year    = {2023},
+  doi     = {10.1038/s41598-023-46433-0}
+}
+
+% conf=PARTIAL evid=MODERATE -- the arXiv page lists eight authors, the Crossref record
+% harvested from IEEE lists six (omitting Hirawat and Sethuraman). The eight-author arXiv
+% list is used here; adjudicate against the WACV camera-ready before submission. Its recipe
+% findings are superseded for a CNN by wald2025revisiting; cite it for the 1.40x
+% convergence framing.
+@inproceedings{chen2023masked,
+  title     = {Masked Image Modeling Advances {3D} Medical Image Analysis},
+  author    = {Chen, Zekai and Agarwal, Devansh and Aggarwal, Kshitij and Safta, Wiem and Hirawat, Samit and Sethuraman, Venkat and Balan, Mariann Micsinai and Brown, Kevin},
+  booktitle = {2023 IEEE/CVF Winter Conference on Applications of Computer Vision (WACV)},
+  pages     = {1969--1979},
+  publisher = {IEEE},
+  year      = {2023},
+  doi       = {10.1109/WACV56688.2023.00201}
+}
+
+% conf=CONFIRMED evid=STRONG -- cite the TPAMI version, not the arXiv "CVPR 2024
+% Extension". The released VoComni_nnunet checkpoint, its 31M parameter count and its
+% Apache-2.0 licence are REPOSITORY facts, not paper claims.
+@article{wu2026large,
+  title   = {Large-Scale {3D} Medical Image Pre-Training With Geometric Context Priors},
+  author  = {Wu, Linshan and Zhuang, Jiaxin and Chen, Hao},
+  journal = {IEEE Transactions on Pattern Analysis and Machine Intelligence},
+  volume  = {48},
+  number  = {3},
+  pages   = {3801--3818},
+  year    = {2026},
+  doi     = {10.1109/TPAMI.2025.3639593}
+}
+
+% conf=CONFIRMED evid=MODERATE -- preprint, no journal publication in Crossref. Attribute
+% NO specific Dice value to it. The repository (not the paper) concedes nnU-Net did better
+% on whole-body segmentation through multi-fold ensembling.
+@misc{pai2025vision,
+  title         = {Vision Foundation Models for Computed Tomography},
+  author        = {Pai, Suraj and Hadzic, Ibrahim and Bontempi, Dennis and Bressem, Keno and Kann, Benjamin H. and Fedorov, Andriy and Mak, Raymond H. and Aerts, Hugo J. W. L.},
+  year          = {2025},
+  note          = {arXiv preprint},
+  eprint        = {2501.09001},
+  archivePrefix = {arXiv}
+}
+
+% conf=PARTIAL evid=WEAK -- NOT peer-reviewed; the "Results in Engineering" venue could NOT
+% be confirmed (no journal-ref, no DOI, no Crossref record). 2D slice classification, not
+% segmentation. Cited only for the corpus-size feasibility argument.
+@misc{aldoboni2026nlmambaxct,
+  title         = {{NL-MambaXCT}: Self-Supervised Nested-Learning Mamba for Nomex Honeycomb X-ray {CT} Defect Classification},
+  author        = {Aldoboni, Ghaleb and Nassar, Lobna and Karray, Fakhri and Alshamsi, Reem},
+  year          = {2026},
+  note          = {arXiv preprint; no peer-reviewed venue found},
+  eprint        = {2605.27454},
+  archivePrefix = {arXiv}
+}
+
+% conf=CONFIRMED evid=MODERATE -- the confirmed figure is FaultSeg3D at 1024^3 in 7.5 s
+% using 27.6 GB, a 13x volume increase. The "52x speedup on ChannelSeg3D" and the
+% SegFormer3D medical validation could NOT be reached; do not quote them. The paper targets
+% GPU memory, not the host RAM binding here; what transfers is the design principles.
+@article{li2026memory,
+  title   = {Memory-efficient full-volume inference for large-scale 3D dense prediction without performance degradation},
+  author  = {Li, Jintao and Wu, Xinming},
+  journal = {Communications Engineering},
+  volume  = {5},
+  number  = {20},
+  year    = {2026},
+  doi     = {10.1038/s44172-025-00576-2}
+}
+
+% conf=PARTIAL evid=WEAK -- the arXiv page states MIDL 2022 but the PMLR/MIDL proceedings
+% DOI was NOT confirmed. No per-structure numbers, no named dataset and no baseline list on
+% the abstract page. Cite for the memory-motivated cascade DESIGN only.
+@misc{wang2022memory,
+  title         = {Memory-efficient Segmentation of High-resolution Volumetric MicroCT Images},
+  author        = {Wang, Yuan and Blackie, Laura and Miguel-Aliaga, Irene and Bai, Wenjia},
+  year          = {2022},
+  eprint        = {2205.15941},
+  archivePrefix = {arXiv},
+  primaryClass  = {eess.IV},
+  url           = {https://arxiv.org/abs/2205.15941}
+}
+
+
+% ======================================================================================
+% Measurement
+% ======================================================================================
+
+% conf=CONFIRMED evid=MODERATE -- the load-bearing number for this project is the
+% from-scratch 150 -> 1000 epoch move (68.44 -> 70.47 DSC), not the pretraining headline.
+% Single runs, no confidence intervals, no seed repeats; pretraining is head-and-neck MRI
+% only.
+@inproceedings{wald2025openmind,
+  title     = {An {OpenMind} for {3D} Medical Vision Self-supervised Learning},
+  author    = {Wald, Tassilo and Ulrich, Constantin and Suprijadi, Jonathan and Ziegler, Sebastian and Nohel, Michal and Peretzke, Robin and K{\"o}hler, Gregor and Maier-Hein, Klaus H.},
+  booktitle = {Proceedings of the IEEE/CVF International Conference on Computer Vision (ICCV)},
+  pages     = {23839--23879},
+  publisher = {IEEE},
+  year      = {2025},
+  doi       = {10.1109/ICCV51701.2025.02213}
+}
+
+% conf=CONFIRMED evid=STRONG -- the evaluation protocol is what transfers: mAP at IoU 0.1
+% and FROC at stated false-positive rates. Two claims sometimes attributed to this paper
+% ("at most 100 predictions per image", and a mediastinal FROC figure) are NOT in it.
+@inproceedings{baumgartner2021nndetection,
+  title     = {nnDetection: A Self-configuring Method for Medical Object Detection},
+  author    = {Baumgartner, Michael and J{\"a}ger, Paul F. and Isensee, Fabian and Maier-Hein, Klaus H.},
+  booktitle = {Medical Image Computing and Computer Assisted Intervention -- MICCAI 2021},
+  series    = {Lecture Notes in Computer Science},
+  pages     = {530--539},
+  publisher = {Springer},
+  year      = {2021},
+  doi       = {10.1007/978-3-030-87240-3_51}
+}
+
+% conf=CONFIRMED evid=WEAK -- arXiv only; no peer-reviewed venue found in Crossref or
+% OpenAlex. Cite as a software tool, never as evidence for a quantitative claim. It does
+% NOT list centreline Dice among supported metrics and specifies no connectivity option.
+@misc{kofler2023panoptica,
+  title         = {Panoptica -- instance-wise evaluation of 3D semantic and instance segmentation maps},
+  author        = {Kofler, Florian and M{\"o}ller, Hendrik and Buchner, Josef A. and de la Rosa, Ezequiel and Ezhov, Ivan and Rosier, Marcel and Mekki, Isra and Shit, Suprosanna and Negwer, Moritz and Al-Maskari, Rami and Ert{\"u}rk, Ali and Vinayahalingam, Shankeeth and Isensee, Fabian and Pati, Sarthak and Rueckert, Daniel and Kirschke, Jan S. and Ehrlich, Stefan K. and Reinke, Annika and Menze, Bjoern and Wiestler, Benedikt and Piraud, Marie},
+  year          = {2023},
+  eprint        = {2312.02608},
+  archivePrefix = {arXiv},
+  doi           = {10.48550/arXiv.2312.02608}
+}
+
+% conf=CONFIRMED evid=MODERATE -- the METRIC half is what is cited here. The instance model
+% is a substantial engineering change and is not recommended for this project.
+@article{wynen2025conflunet,
+  title   = {ConfLUNet: Multiple sclerosis lesion instance segmentation in presence of confluent lesions},
+  author  = {Wynen, Maxence and Gordaliza, Pedro M. and Istasse, Maxime and St{\"o}lting, Anna and Maggi, Pietro and Macq, Beno{\^i}t and Bach Cuadra, Meritxell},
+  journal = {Computers in Biology and Medicine},
+  volume  = {197},
+  pages   = {110919},
+  year    = {2025},
+  doi     = {10.1016/j.compbiomed.2025.110919}
+}
+
+% conf=CONFIRMED evid=MODERATE -- the published author list is 14 names, which differs from
+% the 9-name arXiv v1 list. Its top recommendation (surface Dice at tolerance) overlaps
+% earlier work; the new content is the empty-reference and volume-independence analysis.
+@article{ostmeier2023use,
+  title   = {USE-Evaluator: Performance metrics for medical image segmentation models supervised by uncertain, small or empty reference annotations in neuroimaging},
+  author  = {Ostmeier, Sophie and Axelrod, Brian and Isensee, Fabian and Bertels, Jeroen and Mlynash, Michael and Christensen, Soren and Lansberg, Maarten G. and Albers, Gregory W. and Sheth, Rajen and Verhaaren, Benjamin F. J. and Mahammedi, Abdelkader and Li, Li-Jia and Zaharchuk, Greg and Heit, Jeremy J.},
+  journal = {Medical Image Analysis},
+  volume  = {90},
+  pages   = {102927},
+  year    = {2023},
+  doi     = {10.1016/j.media.2023.102927}
+}
+
+% conf=CONFIRMED evid=MODERATE -- the transferable content is the model-independent
+% size-bias protocol, NOT the fairness application. State that in the text.
+@inproceedings{haentze2025sex,
+  title     = {Sex-Based Bias Inherent in the Dice Similarity Coefficient: A Model Independent Analysis for Multiple Anatomical Structures},
+  author    = {H{\"a}ntze, Hartmut and Buser, Myrthe and Hering, Alessa and Adams, Lisa C. and Bressem, Keno K.},
+  booktitle = {Fairness of AI in Medical Imaging (FAIMI 2025)},
+  series    = {Lecture Notes in Computer Science},
+  volume    = {15976},
+  pages     = {125--134},
+  publisher = {Springer Nature Switzerland},
+  year      = {2025},
+  doi       = {10.1007/978-3-032-05870-6_13}
+}
+
+% conf=CONFIRMED evid=STRONG -- uses nnU-Net, so its sample-size figures are directly
+% applicable. Supersedes eljurdi2023precise.
+@article{eljurdi2025confidence,
+  title   = {Confidence intervals for performance estimates in brain MRI segmentation},
+  author  = {El Jurdi, Rosana and Varoquaux, Ga{\"e}l and Colliot, Olivier},
+  journal = {Medical Image Analysis},
+  volume  = {103},
+  pages   = {103565},
+  year    = {2025},
+  doi     = {10.1016/j.media.2025.103565}
+}
+
+% conf=CONFIRMED evid=MODERATE -- superseded by eljurdi2025confidence; cite both only while
+% saying so. Uses a plain U-Net on one task plus simulations.
+@inproceedings{eljurdi2023precise,
+  title     = {How Precise are Performance Estimates for Typical Medical Image Segmentation Tasks?},
+  author    = {El Jurdi, Rosana and Colliot, Olivier},
+  booktitle = {2023 IEEE 20th International Symposium on Biomedical Imaging (ISBI)},
+  pages     = {1--5},
+  publisher = {IEEE},
+  year      = {2023},
+  doi       = {10.1109/ISBI53787.2023.10230401}
+}
+
+% conf=CONFIRMED evid=STRONG -- 50 seeds of one algorithm (nnU-Net) on three multiclass 3D
+% problems. All figures verified verbatim from the published abstract.
+@article{akesson2024random,
+  title   = {Random effects during training: Implications for deep learning-based medical image segmentation},
+  author  = {{\AA}kesson, Julius and T{\"o}ger, Johannes and Heiberg, Einar},
+  journal = {Computers in Biology and Medicine},
+  volume  = {180},
+  pages   = {108944},
+  year    = {2024},
+  doi     = {10.1016/j.compbiomed.2024.108944}
+}
+
+% conf=CONFIRMED evid=STRONG -- 2017, but the canonical source for the sample-size and
+% reference-standard-quality mechanism. Its Dirichlet assumptions are violated by a class at
+% 0.007% prevalence, so treat the figures as an order-of-magnitude guide.
+@article{gibson2017designing,
+  title   = {Designing image segmentation studies: Statistical power, sample size and reference standard quality},
+  author  = {Gibson, Eli and Hu, Yipeng and Huisman, Henkjan J. and Barratt, Dean C.},
+  journal = {Medical Image Analysis},
+  volume  = {42},
+  pages   = {44--59},
+  year    = {2017},
+  doi     = {10.1016/j.media.2017.07.004}
+}
+
+% conf=CONFIRMED evid=MODERATE -- a methods-and-tool paper, so the evidence is
+% demonstrative. The paper itself cautions that bootstrapping with few test cases must be
+% treated with caution. challengeR is R; the bootstrap-rank loop is ~30 lines in Python.
+@article{wiesenfarth2021methods,
+  title   = {Methods and open-source toolkit for analyzing and visualizing challenge results},
+  author  = {Wiesenfarth, Manuel and Reinke, Annika and Landman, Bennett A. and Eisenmann, Matthias and Aguilera Saiz, Laura and Cardoso, M. Jorge and Maier-Hein, Lena and Kopp-Schneider, Annette},
+  journal = {Scientific Reports},
+  volume  = {11},
+  number  = {1},
+  pages   = {2369},
+  year    = {2021},
+  doi     = {10.1038/s41598-021-82017-6}
+}
+
+% conf=CONFIRMED evid=WEAK -- conceptual paper plus a strategy review; it introduces no new
+% empirical measurement of its own. Cite for framing; the evidence must be the project's own
+% agreement measurement.
+@inproceedings{kofler2023peak,
+  title     = {Approaching Peak Ground Truth},
+  author    = {Kofler, Florian and Wahle, Johannes and Ezhov, Ivan and Wagner, Sophia J. and Al-Maskari, Rami and Gryska, Emilia and Todorov, Mihail and Bukas, Christina and Meissen, Felix and Peng, Tingying and Ert{\"u}rk, Ali and Rueckert, Daniel and Heckemann, Rolf and Kirschke, Jan and Zimmer, Claus and Wiestler, Benedikt and Menze, Bjoern and Piraud, Marie},
+  booktitle = {2023 IEEE 20th International Symposium on Biomedical Imaging (ISBI)},
+  pages     = {1--6},
+  publisher = {IEEE},
+  year      = {2023},
+  doi       = {10.1109/ISBI53787.2023.10230497}
+}
+
+
+% ======================================================================================
+% Directions set aside
+% ======================================================================================
+
+% conf=PARTIAL evid=STRONG -- arXiv states Transactions on Machine Learning Research; the
+% TMLR volume and pages could not be confirmed. The authors' own claim is PARITY with
+% ResEnc-L, not superiority, which is exactly why it is cited.
+@misc{wald2025primus,
+  title         = {Primus: Enforcing Attention Usage for 3D Medical Image Segmentation},
+  author        = {Wald, Tassilo and Roy, Saikat and Isensee, Fabian and Ulrich, Constantin and Ziegler, Sebastian and Trofimova, Dasha and Stock, Raphael and Baumgartner, Michael and K{\"o}hler, Gregor and Maier-Hein, Klaus},
+  year          = {2025},
+  eprint        = {2503.01835},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.CV},
+  url           = {https://arxiv.org/abs/2503.01835}
+}
+
+% conf=CONFIRMED evid=MODERATE -- challenge report for INSTANCE 2022 (MICCAI 2022); journal
+% venue NOT confirmed. Only these facts are verified: 100/30/70 cases, 13 teams, winning
+% average DSC 0.6925. The 52.83% baseline, the 0.42x0.42x5 mm spacing, the 2D/3D team
+% breakdown and the 69.00% runner-up were NOT confirmed; do not quote them.
+@misc{li2023instance,
+  title         = {The state-of-the-art 3D anisotropic intracranial hemorrhage segmentation on non-contrast head CT: The INSTANCE challenge},
+  author        = {Li, Xiangyu and Luo, Gongning and Wang, Kuanquan and Wang, Hongyu and Liu, Jun and Liang, Xinjie and Jiang, Jie and Song, Zhenghao and Zheng, Chunyue and Chi, Haokai and Xu, Mingwang and He, Yingte and Ma, Xinghua and Guo, Jingwen and Liu, Yifan and Li, Chuanpu and Chen, Zeli and Siddiquee, Md Mahfuzur Rahman and Myronenko, Andriy and Sanner, Antoine P. and Mukhopadhyay, Anirban and Othman, Ahmed E. and Zhao, Xingyu and Liu, Weiping and Zhang, Jinhuang and Ma, Xiangyuan and Liu, Qinghui and MacIntosh, Bradley J. and Liang, Wei and Mazher, Moona and Qayyum, Abdul and Abramova, Valeriia and Llad{\'o}, Xavier and Li, Shuo},
+  year          = {2023},
+  note          = {arXiv preprint; challenge report for INSTANCE 2022 (MICCAI 2022)},
+  eprint        = {2301.03281},
+  archivePrefix = {arXiv},
+  primaryClass  = {eess.IV},
+  url           = {https://arxiv.org/abs/2301.03281}
+}
+
+% conf=CONFIRMED evid=WEAK -- no per-dataset Dice numbers on the proceedings page. The
+% "MNet++" reproduction figures circulating for this work come from an unreviewed two-author
+% preprint and are NOT verified; do not repeat them.
+@inproceedings{dong2022mnet,
+  title     = {MNet: Rethinking 2D/3D Networks for Anisotropic Medical Image Segmentation},
+  author    = {Dong, Zhangfu and He, Yuting and Qi, Xiaoming and Chen, Yang and Shu, Huazhong and Coatrieux, Jean-Louis and Yang, Guanyu and Li, Shuo},
+  booktitle = {Proceedings of the Thirty-First International Joint Conference on Artificial Intelligence (IJCAI-22)},
+  pages     = {870--876},
+  year      = {2022},
+  doi       = {10.24963/ijcai.2022/122}
+}

@@ -12,7 +12,17 @@ make manual     # if latexmk is unavailable
 make clean      # remove build artefacts, keep the PDF
 ```
 
-Needs `elsarticle` (ships with both MiKTeX and TeX Live) and `bibtex`.
+Needs `elsarticle` (ships with both MiKTeX and TeX Live) and `bibtex`. If `make` is not
+installed, run the same thing directly:
+
+```bash
+latexmk -pdf -interaction=nonstopmode -halt-on-error main.tex
+```
+
+Current build: 12 pages, no errors, no undefined citations, no overfull lines. The `cmap`
+and `lmodern` packages in the preamble are what make the Czech characters (ČSN, Thákurova,
+VýLeT) survive copy-paste out of the PDF; without them they print correctly but extract as
+mojibake.
 
 ## Contents
 

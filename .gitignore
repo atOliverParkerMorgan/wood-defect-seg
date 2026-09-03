@@ -31,6 +31,22 @@ slurm_logs/
 *.log
 wandb/
 
+# LaTeX build artefacts (*.log is already covered above).
+# The PDFs are deliberately NOT ignored: main.pdf is what gets sent to a supervisor or a
+# reviewer, so it is worth having in the history. Drop a `*.pdf` line here if you would
+# rather build it on demand.
+*.aux
+*.bbl
+*.blg
+*.fls
+*.fdb_latexmk
+*.out
+*.spl
+*.synctex.gz
+*.toc
+*.lof
+*.lot
+
 # OS / IDE
 .DS_Store
 .vscode/

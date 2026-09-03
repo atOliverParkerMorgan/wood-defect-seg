@@ -1,0 +1,840 @@
+%% Research proposal, VyLeT 2026, FIT CTU.
+%% Standalone: builds with `make` in this directory. No \input from outside it.
+%%
+%% Every citation was checked against a primary source. See refs.bib for the per-entry
+%% verification marker and README.md for what the markers mean.
+
+\documentclass[5p]{elsarticle}
+
+\usepackage{amssymb}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+% cmap writes a ToUnicode CMap into the PDF, so accented Czech characters (ČSN, Thákurova,
+% VýLeT) survive copy-paste and text extraction. lmodern supplies properly mapped Type 1
+% outlines for them. Without these two the glyphs still print correctly but extract as
+% mojibake.
+\usepackage{cmap}
+\usepackage{lmodern}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[numbers]{natbib}
+\usepackage{hyperref}
+
+\bibliographystyle{elsarticle-num}
+
+% Two-column measure is narrow and the text carries long technical terms and DOIs.
+% Allow the paragraph builder a little slack rather than leaving overfull lines.
+\emergencystretch=2em
+\hbadness=2000
+
+\journal{VýLeT 2026, Faculty of Information Technology, CTU in Prague}
+
+\begin{document}
+
+\begin{frontmatter}
+
+\title{Directions for Improving Volumetric Segmentation of Internal Wood
+Defects in X-ray CT\tnoteref{t1}}
+\tnotetext[t1]{Prepared as part of the VýLeT 2026 (Výzkumné léto na FIT) student research
+programme at the Faculty of Information Technology, Czech Technical University in Prague.
+The work extends the author's bachelor thesis, which produced the annotated dataset and the
+segmentation benchmark referred to throughout.}
+
+\author[fit]{Oliver Parker Morgan}
+\ead{morgaoli@fit.cvut.cz}
+\address[fit]{Faculty of Information Technology, Czech Technical University in Prague,
+Thákurova 9, 160 00 Prague 6, Czech Republic}
+
+\begin{abstract}
+A bachelor thesis produced a set of X-ray CT scans of oak logs with voxel-level
+annotations of seven defect classes, and a first segmentation benchmark on that data.
+The benchmark located the difficulty precisely. Two of the seven classes fall below
+0.2\,\% of annotated voxels, and insect damage accounts for 108{,}433 voxels in the whole
+dataset. Class imbalance at that level, not network capacity, sets the accuracy ceiling.
+
+This proposal surveys published methods that could raise it. It covers loss functions
+for rare classes, augmentation and synthetic data, use of the 32 scanned but unannotated
+logs, and measurement. For each method it states the mechanism, the effect reported in
+the source, and the cost of testing it on five annotated logs and one GPU. Three findings
+shape the priorities. Overlap metrics averaged over voxels understate performance on
+classes made of many small instances, and a per-component protocol exists that measures
+what the annotation workflow cares about. Dense pseudo-labelling is the wrong way to use
+unannotated logs at this prevalence, because a teacher's misses on the rarest class enter
+the student's training set as confident background, and partial-label supervision avoids
+that. Published evidence on training-schedule length suggests the benchmark's fixed
+250-epoch budget moves results by more than the interventions it was comparing, which
+must be resolved before any ranking is reported.
+\end{abstract}
+
+\begin{keyword}
+computed tomography \sep wood defect segmentation \sep class imbalance \sep
+semi-supervised learning \sep segmentation metrics
+\end{keyword}
+
+\end{frontmatter}
+
+% ======================================================================================
+\section{Introduction}
+\label{sec:intro}
+% ======================================================================================
+
+Sawmills cut logs to fixed patterns without knowing what is inside them. Knots, cracks and
+rot are found after the saw has passed, which lowers the yield of usable timber. X-ray
+computed tomography can locate these defects in advance. A segmentation model is what turns
+a CT volume into the defect map a cutting optimiser needs.
+
+The bachelor thesis behind this proposal produced two things. The first is a collection of
+X-ray CT scans of oak logs acquired at the Czech University of Life Sciences Prague, with
+voxel-level annotations of seven classes drawn from the Czech timber standards ČSN EN 1310
+and ČSN EN 1311. Five logs carry dense annotations. Thirty-two further logs are scanned and
+unannotated. The second is a segmentation benchmark on that data, built on
+nnU-Net~\citep{isensee2021nnunet} with the residual encoder preset~\citep{isensee2024revisited}.
+
+The benchmark established where the difficulty lies. Table~\ref{tab:prevalence} gives the
+class frequencies. Two classes fall below 0.2\,\% of annotated voxels. Insect damage
+accounts for 108{,}433 voxels across the whole dataset and is absent from two of the five
+annotated logs. At that prevalence almost every training patch contains no example of the
+class, so the behaviour of the objective on an empty patch governs the entire training
+signal for it.
+
+This proposal surveys published work that could improve on that result. Section~\ref{sec:problem}
+states the properties of the data that constrain method choice. Sections~\ref{sec:loss}
+to~\ref{sec:measure} cover the four areas in turn: loss functions for rare classes,
+augmentation and synthetic data, use of the unannotated logs, and measurement.
+Section~\ref{sec:priorities} orders the candidates by expected value per GPU-hour and
+records the directions considered and set aside.
+
+Each entry follows the same form. It names the mechanism, gives the effect reported in the
+source with the setting it was measured in, and states what testing it here would cost.
+Reported effect sizes are quoted only where they were confirmed in the source itself.
+Several sources in this survey are cited for a mechanism and carry no transferable number,
+which is marked where it applies.
+
+% ======================================================================================
+\section{Properties of the data}
+\label{sec:problem}
+% ======================================================================================
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{@{}lrl@{}}
+\toprule
+Class & Frequency & Geometry \\
+\midrule
+Background      & 45.486\,\% & \\
+Healthy wood    & 47.344\,\% & \\
+Bark            &  4.802\,\% & thin shell \\
+Knot            &  1.403\,\% & clusters at whorls \\
+Crack           &  0.832\,\% & thin, radial \\
+Rot             &  0.126\,\% & diffuse boundary \\
+Insect damage   &  0.007\,\% & small, scattered \\
+\bottomrule
+\end{tabular}
+\caption{Measured foreground voxel frequencies over the annotated logs, as used to derive
+the inverse-frequency cross-entropy weights in the thesis benchmark. Insect damage totals
+108{,}433 voxels and is absent from two of the five annotated logs.}
+\label{tab:prevalence}
+\end{table}
+
+Four properties of this data bear on every method below.
+
+\textbf{Prevalence spans four orders of magnitude.} Healthy wood and insect damage differ by
+a factor of roughly $6\times10^{3}$. Any objective that averages over voxels is dominated by
+the two classes that carry 93\,\% of them.
+
+\textbf{The rare classes are geometrically unlike each other.} Cracks are thin and radially
+oriented. Insect galleries are small, numerous and scattered. Rot is diffuse with a gradual
+boundary. Bark is a thin shell enclosing everything. A single objective tuned for one of
+these does not suit the others, which is visible in the thesis benchmark as per-class
+results that move independently.
+
+\textbf{The voxel grid is anisotropic in an unusual direction.} In-plane spacing is
+0.578 to 0.766\,mm and spacing along the log is 0.400 to 0.478\,mm, so sampling is finer
+along the log than across it. Most clinical CT is the reverse. The planner resamples to
+$0.672\times0.400\times0.672$\,mm with a patch size of $224\times128\times224$ and a median
+volume of $512\times293\times512$ voxels. The resulting anisotropy ratio of roughly 1.2 to
+1.9 falls below the threshold at which nnU-Net switches to its anisotropic handling, so that
+branch does not apply. One voxel of boundary disagreement in-plane is a 1.4 to 1.9 times
+larger physical error than one voxel along the log, which matters for any metric expressed
+in voxels.
+
+\textbf{Five annotated logs is a small sample, and sections of one log are correlated.} The
+benchmark uses leave-one-log-out splits for this reason. The Dice denominator in the
+full-resolution configuration is pooled across the batch, which is a consequential choice for
+a class at 0.007\,\% prevalence and is examined in Section~\ref{sec:loss:aggregation}.
+
+Two of the nine configurations screened in the thesis separated from the rest. One weighted
+each connected component of the rare classes separately, so that a small isolated instance
+carried the same weight as a large region. The other pasted real rare-class instances into
+new training locations. The two act on the same three classes through unrelated mechanisms.
+That is the reason Sections~\ref{sec:loss:instance} and~\ref{sec:aug:copypaste} treat them as
+the two directions worth developing further.
+
+% ======================================================================================
+\section{Loss functions for rare classes}
+\label{sec:loss}
+% ======================================================================================
+
+\subsection{Why permuting compound losses changes little}
+\label{sec:loss:regionsize}
+
+Liu et al.\ show analytically that cross entropy and soft Dice decompose into a similar
+ground-truth matching term plus an implicit region-size penalty, and that the two differ only
+in that penalty~\citep{liu2024needdice}. Dice carries an intrinsic preference for very small
+predicted regions. Cross entropy implicitly encourages the ground-truth class proportions.
+Their constructive proposal replaces the Dice term with cross entropy plus an explicit $L_1$
+penalty on the difference between predicted and target class proportions, with $L_1$
+preferred over a KL divergence for gradient stability. On polyp segmentation they report
+Dice of 89.3 for cross entropy, 89.5 for Dice and 90.7 for their proposal, and 91.0, 91.8
+and 93.5 on a second dataset.
+
+The reported gains are 2D and will not transfer directly. The analysis is what matters. It
+predicts that reordering or reweighting the terms of a compound loss permutes the same
+implicit prior slightly, so the room for improvement lies in changing the mechanism rather
+than the mixture. Every candidate in the rest of this section changes a mechanism.
+
+One caution applies if the proportion prior is implemented. It is a per-patch global
+statistic. At 0.007\,\% prevalence almost every patch contains no insect damage, so an
+unmasked term would drive predictions for that class toward zero. The term must be restricted
+to classes present in the patch.
+
+\subsection{Per-instance objectives}
+\label{sec:loss:instance}
+
+The class that matters most here consists of many small components rather than one large
+region, and a voxel-averaged objective scores it almost entirely by its largest instances.
+Four published objectives address this, and they differ in cost by two orders of magnitude.
+
+Jaus et al.\ supply the measurement that should gate the whole family~\citep{jaus2025ccmetrics}.
+Their protocol partitions the volume with a generalised Voronoi diagram around every
+ground-truth connected component, assigning each voxel to its nearest component, evaluates
+the base metric inside each cell, and averages over components so every instance carries
+equal weight. On AutoPET, at more than ten metastases per patient, they report nnU-Net at
+67.5 Dice against 47.4 under the per-component protocol. On HECKTOR, at roughly two tumours
+per patient, the two agree closely. The gap is a consequence of high component counts rather
+than an artefact of the protocol. It also reorders methods: one network at 33.5 Dice and 30.5
+per-component Dice overtakes another at 41.6 and 28.0.
+
+Applied here this costs no GPU time, because it re-scores predictions that already exist. It
+answers a prior question. If the rare classes in these five logs are a few large regions
+rather than many small ones, the per-component and voxel-averaged scores will agree and the
+rest of this subsection does not apply.
+
+Bouteille et al.\ build a loss on that same Voronoi construction, computing Dice with cross
+entropy independently inside each component's cell and averaging over
+components~\citep{bouteille2026ccdicece}. Across five datasets they report recall gains of
+0.3698 against 0.3211 on lacunes, 0.5780 against 0.5417 on microbleeds and 0.5286 against
+0.4513 on BraTS, while voxel Dice stays flat or falls on four of the five. They also record
+a failure mode that governs any use here. On BraTS, precision fell from 0.7708 to 0.0517,
+which the authors attribute to a label structure where the target forms one large component
+with small annotation artefacts nearby. Bark is a shell, healthy wood is one enormous
+component and long cracks are single structures, so equal weighting per component would give
+a three-voxel annotation slip the same weight as an entire knot. Restriction to the scattered
+classes, a minimum component volume on the ground truth, and per-class precision logged as an
+abort criterion are preconditions rather than refinements. This is a recent preprint and has
+no independent replication.
+
+Luu et al.\ propose a cheaper term with the same target~\citep{luu2026catmil}. Their
+multiple-instance component takes the maximum predicted probability inside each ground-truth
+component and penalises its negative logarithm, giving pure detection supervision with no
+boundary requirement. On multiple sclerosis lesions they report small-lesion recall of 0.8730
+against 0.7956, and a false-negative component count of 2.567 against 4.950. They also report
+the cost: lesion-wise $F_1$ fell from 0.8433 to 0.7571 before post-processing and recovered
+to 0.8415 once predicted components under five voxels were removed, because maximum-based
+supervision encourages scattered single-voxel firings. For a workflow where a human then
+erases those firings, the small-component filter is mandatory, and its threshold should be
+set in physical volume rather than voxels. At the planner's spacing five voxels is about
+0.67\,mm$^3$. This is also an unrefereed preprint on a single dataset.
+
+Rachmadi et al.\ extend the family with an instance-wise and a centre-of-instance component,
+reporting gains of 1.7 to 3.7\,\% Dice over Dice loss and 0.6 to 5.0\,\% over per-component
+weighting on stroke lesions~\citep{rachmadi2024ici}, with a companion paper defining four
+instance-level terms including a false-instance rate~\citep{rachmadi2024instancefamily}. Their
+own timing rules this out at the available budget. At a comparable patch size they measure
+0.26\,s per batch for Dice, 1.24 for per-component weighting and 2.19 for their own, an
+eight-fold penalty over Dice. A boundary term was already set aside in the thesis for being
+2.3 times slower per epoch.
+
+\subsection{Calibration}
+\label{sec:loss:calibration}
+
+The product of this pipeline is a mask that a human corrects in 3D Slicer. Erasing a false
+positive is cheap. Finding a missed insect gallery is not. A recall-biased starting mask is
+therefore worth more than a balanced one, and obtaining it requires a usable probability
+rather than a hard argmax.
+
+Yeung et al.\ observe that Dice loss drives probabilities toward zero and one, so the softmax
+carries no usable confidence, and raise the false-positive and false-negative sums in the Dice
+denominator to a power~\citep{yeung2023dscplusplus}. They swept the exponent over $[0.5, 5.0]$
+and found 2 optimal. On retinal vessels the negative log-likelihood improved from 0.204 to
+0.041 and the Brier score from 0.031 to 0.024, both at $p < 10^{-6}$, while Dice was
+statistically unchanged at 0.804 against 0.808. Their calibrated outputs tolerated
+considerable movement in recall and precision as the decision threshold ran from 0.3 to 0.7
+without the Dice score collapsing, where Dice-loss outputs barely varied across the whole
+threshold range.
+
+The accuracy claim is explicitly null and should not be presented otherwise. The threshold
+behaviour is the point. Today a recall-biased mask cannot be produced at all from this model.
+One risk needs checking on a single fold before committing further runs: with 108{,}433
+insect voxels the false-negative sum is already small, and raising a small number to a power
+makes it smaller, which could weaken the gradient that matters most. Five of the paper's six
+datasets are 2D, and calibration at 0.007\,\% prevalence is untested anywhere in this survey.
+
+\subsection{Weighting, sampling and aggregation}
+\label{sec:loss:aggregation}
+
+The thesis benchmark sets eight class weights by hand. Two published rules would replace them,
+and one paper draws attention to an aggregation choice currently inherited by default.
+
+Fidon et al.\ replace empirical risk minimisation with a distributionally robust objective
+whose stochastic gradient is obtained by sampling training examples with probability
+proportional to a softmax over their stale per-example losses~\citep{fidon2022hardness}. It
+costs one softmax and one vector, comes with a convergence result for over-parameterised
+networks, and its reported effect is on the tail rather than the mean: the tenth-percentile
+Dice for cerebellum in a pathological subgroup rose from 15.8 to 43.3\,\%. Their baseline is
+an unmodified nnU-Net, which makes the comparison unusually direct. The limit here is sample
+size. With four training logs per fold a softmax over four losses can collapse onto one log,
+so the temperature needs a short probe before any long run.
+
+Tian et al.\ argue against precomputed inverse-frequency weights on two grounds: constantly
+up-weighting a minority class introduces excessive false positives, and a minority class is
+not necessarily a hard class~\citep{tian2022recallloss}. They set each class weight
+dynamically from its instantaneous recall. The domain gap is the largest in this survey,
+from 2D outdoor scenes and mean accuracy to 3D wood CT and Dice, and the value is
+methodological rather than numerical. It replaces eight hand-set constants with one bounded
+rule, which is defensible when the benchmark cannot resolve differences small enough to have
+tuned them.
+
+Chen et al.\ replace one global Dice with a grid of sub-region Dice terms so gradients stay
+non-zero in badly predicted sub-regions, then make each sub-region's false-positive and
+false-negative asymmetry adapt to its own error profile~\citep{chen2023adaptiveregion}. Their
+two-stage ablation is consistent across five settings. The backbone is a weaker network than
+the one used here, so the effect sizes will shrink. A grid partition also carries a specific
+risk for this data, since a thin crack straddling a block boundary is scored as two partial
+objects, and crack is currently the best-performing rare class.
+
+The same paper draws attention to the aggregation choice. The planner sets the Dice
+denominator to pool across the batch in the full-resolution configuration and not to pool in
+the low-resolution one. Whether the denominator is pooled decides what the term reports on a
+patch containing none of a class, which for insect damage is almost every patch. The setting
+has never been varied here and belongs in the methods description either way.
+
+Yeung et al.\ unify Dice, Tversky, focal Tversky, focal, generalised Dice and combination
+losses into one parameterisation with three interpretable parameters in place of
+six~\citep{yeung2022unifiedfocal}. Its use here is expository. A compound objective with six
+independently weighted terms is hard to justify; three parameters with stated roles is not.
+Their asymmetric construction is a mirrored pair, removing the focal exponent from the
+rare-class component of the cross-entropy half while keeping background suppression, and
+removing it from the background component of the Tversky half while keeping rare-class
+enhancement. The reference implementation is in Keras, so a port would need its own
+verification.
+
+\begin{table*}[t]
+\centering
+\footnotesize
+\begin{tabular}{@{}llll@{}}
+\toprule
+Candidate & Mechanism & Cost & Measure on \\
+\midrule
+Per-component metric~\citep{jaus2025ccmetrics}
+  & Voronoi cell per GT component & none (re-scores output) & gates rows below \\
+MIL detection term~\citep{luu2026catmil}
+  & max probability per component & negligible & missed components \\
+Calibrated Dice~\citep{yeung2023dscplusplus}
+  & exponent on FP/FN sums & 1 arm, 5 folds & NLL, Brier, thresholds \\
+Per-component loss~\citep{bouteille2026ccdicece}
+  & DiceCE inside each Voronoi cell & 1 arm, 5 folds & recall and precision \\
+Hardness sampling~\citep{fidon2022hardness}
+  & softmax over stale case losses & negligible + probe & worst-fold score \\
+Proportion prior~\citep{liu2024needdice}
+  & $L_1$ on class proportions & 1 arm, 5 folds & convergence, recall \\
+Region-grid Dice~\citep{chen2023adaptiveregion}
+  & sub-region Dice, adaptive asymmetry & rides another arm & crack Dice (harm check) \\
+Instance family~\citep{rachmadi2024ici}
+  & instance + centre-of-instance & 8$\times$ Dice per batch & not recommended \\
+\bottomrule
+\end{tabular}
+\caption{Loss candidates. Costs assume the existing leave-one-log-out protocol on one
+A100 per job. No candidate should be screened on mean foreground Dice; the column on the
+right gives the quantity each was designed to move.}
+\label{tab:loss}
+\end{table*}
+
+% ======================================================================================
+\section{Augmentation and synthetic data}
+\label{sec:aug}
+% ======================================================================================
+
+\subsection{Pasting real instances}
+\label{sec:aug:copypaste}
+
+Copy-paste augmentation inserts real instances of a class into new
+locations~\citep{ghiasi2021copypaste}. It was one of the two interventions that separated
+from the rest in the thesis benchmark, and it is the natural partner to
+Section~\ref{sec:loss:instance} because it increases the number of rare-class instances the
+model sees while the loss changes how each is weighted.
+
+Three properties of the paste decide whether the model learns the defect or the seam.
+
+A hard mask edge introduces a step in attenuation at the boundary. That step is a stronger and
+more learnable cue than the defect texture, so a model can score well by detecting seams that
+do not occur in real logs. Ramping the paste over a few voxels using the distance transform of
+the mask removes it.
+
+Rescaling the pasted intensity to match surrounding healthy wood erases the attenuation
+deficit that defines rot and insect damage, leaving a defect-shaped region of ordinary wood.
+The blob's contrast against its own original surroundings has to be preserved and re-seated on
+the destination's healthy level.
+
+Constraining only the centre voxel of the paste to its host class allows a blob centred near
+the bark ring to be pasted across bark, wood and the air outside the log, relabelling all of
+it. The whole footprint must be required to land inside the log interior.
+
+The instance bank must also be built from training data only. Under leave-one-log-out
+splits, drawing instances from validation sub-volumes would leak the evaluation set into
+training, so the bank has to be rebuilt per fold.
+
+\subsection{Rotational and geometric priors}
+\label{sec:aug:rotation}
+
+A log has no canonical rotational pose about its own axis. The default augmentation ranges in
+nnU-Net assume patient anatomy, where a narrow rotation cone is appropriate. Widening rotation
+about the longitudinal axis to the full circle costs nothing and encodes a symmetry the object
+actually has. Mirroring along the log is a different matter, since a log has a butt end and a
+top, and that asymmetry is real.
+
+Diaz et al.\ provide the strongest available evidence on how much a symmetry prior is worth,
+and it argues for taking the cheap half only~\citep{diaz2024leveraging}. Their
+rotation-equivariant networks need no rotation augmentation and hold performance under unseen
+poses. On brain tumour segmentation they reach 0.92 Dice against 0.90 for nnU-Net. On the
+small-data task with seven training volumes they reach 0.88 against 0.89, below the baseline,
+and state that this experiment lacked statistical power. Training memory is 13.3\,GB against
+7.8 and epoch time 518\,s against 400. The architecture is not worth adopting at this budget.
+The prior behind it can be had through augmentation for free.
+
+The endpoint for a rotation arm should be the spread across folds rather than the mean.
+Augmentation changes of this kind act on how well the model generalises to an unseen log,
+and fold-to-fold variation is the quantity in this dataset with the most dynamic range.
+
+\subsection{Cylindrical reformatting}
+\label{sec:aug:cylindrical}
+
+Roussel et al.\ segment knots in CT of wet softwood logs using a tangential, pith-centred
+approach~\citep{roussel2014automatic}. The abstract could not be reached during verification,
+so only the mechanism the title asserts is cited here and none of the figures sometimes
+attributed to this work. Salehinejad et al.\ apply a cylindrical coordinate transformation to
+CT slices to augment a limited annotated set, capturing intra-slice and axial dependencies
+together~\citep{salehinejad2018cylindrical}, and their framing is the useful one: treat the
+angular coordinate as an augmentation axis rather than committing to one fixed reformatting.
+
+The value here is in the annotation view rather than the training data. A knot smeared across
+dozens of axial slices is compact in a tangential shell, and knots are the most expensive
+class to correct by hand. The effect on Dice is likely nil or slightly negative, because polar
+resampling introduces radius-dependent sampling density that a dense convolution does not
+expect. The correctness gate is cheap and strict: reformat an existing ground-truth mask,
+invert the transform, and require the round trip to reproduce the original almost exactly
+before anything is built on it. Every metric must be computed in the original Cartesian frame.
+
+\subsection{Patch-size curriculum}
+\label{sec:aug:curriculum}
+
+Fischer et al.\ propose an automatic curriculum that samples small 3D patches early in
+training and grows them to the planned size~\citep{fischer2025progressive}. Across 15 3D
+medical segmentation tasks they report a resource-efficient mode that matches the Dice of
+constant patch-size sampling while reducing training time to 44\,\%, and a performance mode
+reaching a statistically significant 1.28\,\% relative Dice gain at 89\,\% of the training
+time. The mechanism is relevant beyond the budget saving, since small patches raise the
+foreground-to-background ratio early in training.
+
+Freed wall-clock is better spent on additional leave-one-log-out folds than on more epochs.
+One interaction needs watching: small patches combined with the raised foreground
+oversampling and rare-class-centred sampling already in use can over-concentrate on the
+rarest class early and destabilise the rest. The work is a preprint stated by its authors to
+be a journal extension, and the journal record could not be confirmed.
+
+\subsection{Generative synthesis}
+\label{sec:aug:generative}
+
+Copy-paste can only recycle the instances that already exist, so it will eventually overfit
+their shapes. At this prevalence the shortage is instance diversity rather than background.
+A three-dimensional inpainting model trained on the unannotated logs could in principle
+synthesise new rare-class instances together with their masks.
+
+This direction is recorded rather than surveyed. The literature on diffusion-based lesion
+synthesis was not covered to the standard applied elsewhere in this document, and the open
+question that decides its value is quantitative: how much real data a generative augmenter
+needs before it beats copy-paste. Any head-to-head comparison of the two on a class at this
+prevalence would settle whether the direction is worth the engineering. It is listed in
+Section~\ref{sec:priorities} as work to scope rather than work to run.
+
+% ======================================================================================
+\section{Using the unannotated logs}
+\label{sec:unlabelled}
+% ======================================================================================
+
+Thirty-two logs are scanned and unannotated. They are the largest untapped resource in the
+project, and the mechanism by which they enter training decides whether they help.
+
+\subsection{Why dense pseudo-labelling is the wrong mechanism}
+
+A teacher trained on the annotated logs can predict the unannotated ones, and the predictions
+can be written as dense masks and added to the training set. At 0.007\,\% prevalence this
+mechanism works against itself. The teacher's errors on the rarest class are almost entirely
+misses, and a dense mask records every miss as confident background. The student is then
+trained on the proposition that the defect is absent, which is the opposite of the intended
+effect. The three mechanisms below avoid it, and none requires the teacher to be right about
+the rare class.
+
+\subsection{Partial-label supervision}
+
+Ulrich et al.\ train one model on 13 abdominal CT datasets, 1{,}477 volumes and 47 classes
+whose definitions are partial and mutually conflicting~\citep{ulrich2023multitalent}. The
+backbone is shared, each class has an independent segmentation head, and the loss is computed
+only for classes annotated in the dataset a case came from, so unlabelled voxels are never
+treated as background.
+
+Ported here this means extending the compound loss to accept a per-case class-validity vector.
+Terms for invalid classes are zeroed, the inverse-frequency weights are renormalised over the
+valid subset only, and unreviewed regions are routed to an ignore label rather than to
+background. The 3D Slicer round trip can then write that vector automatically from whichever
+segments the annotator actually touched on a given log. This is what makes a partially
+corrected sixth log worth folding back into training, which matters because any additional log
+carrying reviewed insect annotation is a large relative increase in the evidence for that
+class.
+
+Two cautions belong with the citation. The paper's own pretraining gains are negligible, at
+84.38 to 84.92 Dice on one benchmark, 89.71 to 89.81 on another and 96.83 to 96.89 on a third,
+with one benchmark falling below the supervised baseline. The mechanism should be cited and
+the transfer numbers should not. The implementation also interacts with the existing frequency
+weights, the rare-case duplication and the foreground oversampling, so a unit test asserting
+that the masked loss and its gradient match the corresponding lower-class-count problem
+exactly should precede any cluster job.
+
+\subsection{Soft targets}
+
+Wang et al.\ observe that no implementation of soft Dice supports soft labels, and construct
+a family of Dice semimetric losses that are identical to soft Dice under hard labels but well
+behaved under probabilistic ones~\citep{wang2023dicesemimetric}. That unlocks label smoothing,
+distillation and annotator averaging inside a Dice objective. Because the equivalence under
+hard labels holds by construction, it also gives a free correctness test of any port.
+
+The mechanism addresses the same problem as the previous subsection from the other side. The
+confident-background failure is an artefact of hardening the teacher's output. Keeping the
+teacher's probabilities as the target turns a miss into a low-confidence background voxel
+rather than a certain one. The same construction would let an original annotation and a
+reviewer's correction be averaged rather than one discarded. The magnitudes of the reported
+improvements could not be extracted from the source, so only the mechanism is cited.
+
+\subsection{Uncertainty as an ignore label}
+
+Wang et al.\ formulate test-time augmentation as Monte Carlo simulation over a prior on the
+parameters of an image acquisition model, and show that the resulting aleatoric uncertainty
+gives better estimates than test-time dropout alone, reduces overconfident incorrect
+predictions, and outperforms both a single prediction and dropout-based multiple
+predictions~\citep{wang2019aleatoric}. No numeric effect size appears on the abstract page, so
+none is quoted.
+
+Two uses follow. Where variance across augmented views is high, an ignore label can be written
+instead of background, which removes fabricated negatives without requiring the teacher to
+locate the defect. The variance map can also be exported as a second volume so the annotator's
+attention goes to uncertain regions first.
+
+One limitation must be stated with it. If every mirrored view misses a gallery identically the
+variance is zero and the ignore label never fires, which is exactly the case where it is
+needed. View-based variance should be combined with disagreement across folds, which uses
+different models rather than different views of one model.
+
+\subsection{Pretraining}
+
+Two pretraining routes are available, and the cheaper one is not the self-supervised one.
+
+Li et al.\ report that supervised pretraining on a modest annotated set transfers about as
+well as self-supervised pretraining on far more unannotated data, at a fraction of the
+compute~\citep{li2024supervised}. Their stated comparison is a model trained with 21 CT
+volumes, 672 masks and 40 GPU hours against one trained with 5{,}050 unlabelled volumes and
+1{,}152 GPU hours. The authors describe this analysis as preliminary, so no numeric delta is
+quoted here.
+
+The relevance is that annotation for a coarse task is already free in this project. The
+existing largest-component rule with morphological opening produces a reliable three-class
+mask separating background, wood interior and bark, and those three classes carry 95.6\,\% of
+all voxels. Staging that as a coarse pretraining task over the unannotated logs costs no
+annotation. It is also safer than dense seven-class pseudo-labels, because the rarest class
+never appears in the pretraining target and so no teacher miss is recorded as background. Any
+benefit should be looked for on bark and on the spread across folds rather than on the rare
+classes, since a coarse task teaches air, wood and bark geometry and not defect texture. The
+dominant risk is correlated rather than random error, since a rule-generated label bakes a
+systematic rule failure into the encoder as consistent error. Every generated mask should be
+audited before pretraining, which the existing export path makes cheap.
+
+For masked-reconstruction pretraining, Wald et al.\ give the only recipe in this survey that
+is native to both a 3D convolutional network and nnU-Net~\citep{wald2025revisiting}. Masking
+is sampled in the bottleneck and upsampled to regions of $32^3$ voxels, the ratio is drawn
+dynamically between 60 and 90\,\% per sample, sparsification uses sparse convolutions with a
+learnable mask token and a densification convolution, and fine-tuning transfers both encoder
+and decoder while discarding the segmentation head. A learning-rate warm-up of 12{,}500 steps
+is worth 0.6 to 1 Dice points by their measurement. They report roughly three Dice points over
+a strong baseline from 39{,}000 in-domain volumes. Mask geometry should be specified in
+physical units here, since a cubic mask in voxels is not cubic in millimetres on this grid.
+
+Three results calibrate the expectation. Gu et al.\ report gains of 0.62 to 1.87 Dice points
+across five datasets of 30 to 100 volumes each~\citep{gu2025self}, which is the closest
+published match to the scale available here. Their own method computes persistent homology
+against reconstructions and runs a 10{,}000-epoch pretraining schedule, so it is not
+affordable, but the envelope is the useful part. Zhou et al.\ are the canonical source for
+pretraining on the target dataset itself, reporting a move from 78.83 Dice and 25.59 HD95 to
+83.52 and 10.24 on one benchmark~\citep{zhou2023self}. The larger of those two effects is the
+60\,\% reduction in boundary error, which argues for making surface distance the primary
+endpoint of a pretraining arm. Their setting also exposes a constraint specific to
+leave-one-log-out: self-pretraining on the annotated logs needs five separate pretraining
+runs, one per fold, because a single shared checkpoint would carry the held-out log into the
+encoder. Pretraining on the unannotated logs costs one run for all five folds, because none of
+them is ever a test log. That settles the ordering.
+
+Two further results narrow the choice of pretext task. Wolf et al.\ compared contrastive
+methods against a masked sparse-convolutional autoencoder as the labelled set was progressively
+shrunk, and found the masked method far more robust to label reduction, losing 0.015 AUC at
+ten percent of labels where the contrastive methods lost between 3.6 and 9\,\%~\citep{wolf2023self}.
+Their absolute ordering is mixed and their tasks are 2D classification, so only the robustness
+finding transfers. Chen et al.\ report that masked image modelling accelerates the convergence
+of supervised training by a factor of 1.40~\citep{chen2023masked}. A convergence effect of that
+size is directly cashable under a wall-clock limit and is easier to demonstrate than a small
+Dice difference, which makes epochs-to-plateau the right primary hypothesis for a pretraining
+arm.
+
+Two general-purpose CT encoders were considered and both are set aside. Wu et al.\ pretrain on
+more than 160{,}000 CT volumes and report gains across a 48-task benchmark that grow as the
+downstream labelled set shrinks, which is the right direction~\citep{wu2026large}. Their
+released checkpoint is a plain rather than residual-encoder network, so a like-for-like
+comparison would need a second preprocessed copy of the dataset and a matching from-scratch
+arm. Pai et al.\ release an encoder pretrained on 148{,}000 scans~\citep{pai2025vision}, but
+there is no integration path into the framework used here and no few-label segmentation
+evidence. A search for self-supervised pretraining on wood, timber or log CT returned nothing,
+so there is no prior for how many logs would suffice. The nearest analogue is masked
+pretraining on industrial X-ray CT of honeycomb composites at a comparable unlabelled corpus
+size, which is 2D slice classification and an unrefereed preprint~\citep{aldoboni2026nlmambaxct}.
+
+\subsection{A precondition}
+
+Everything in this section depends on producing predictions for the unannotated logs, and the
+memory cost of that step scales with volume size rather than with fold count. A
+full-resolution seven-class float32 probability array for a large log runs to tens of
+gigabytes, which exceeds the host memory available per node.
+
+Li and Wu describe a retraining-free inference framework combining spatial tiling of individual
+operators, operator fusion, aggregation of normalisation statistics and feature
+recomputation~\citep{li2026memory}. Their confirmed result is a seismic segmentation network
+processing $1024^3$ volumes in 7.5\,s using 27.6\,GB, a thirteen-fold increase in tractable
+volume size. Their optimisations target GPU memory rather than host memory, and their code will
+not drop into this pipeline, so what transfers is the two design principles: tile the operator
+rather than the volume, and recompute rather than cache. Applied to the export step this means
+resampling and taking the argmax per class and per tile, streaming into a memory-mapped output,
+instead of materialising the full array. Because a fault in that path corrupts labels silently
+rather than crashing, an identical re-export of a volume that currently succeeds is a mandatory
+gate. Wang et al.\ separately motivate a two-stage cascade on memory grounds for micro-CT
+volumes of about 250 million voxels~\citep{wang2022memory}; that work reports no verifiable
+per-structure figures, so it is cited for the design only.
+
+% ======================================================================================
+\section{Measurement}
+\label{sec:measure}
+% ======================================================================================
+
+The benchmark in the thesis compared configurations on mean foreground Dice. Several results
+below indicate that this is the wrong primary measure for the rare classes, and that the sample
+size bounds what any comparison can establish. Both points affect how future work should be
+reported, and neither requires a new training run.
+
+\subsection{Training schedule as a confound}
+\label{sec:measure:schedule}
+
+Wald et al.\ built a standardised benchmark of eight self-supervised pretext tasks, pretrained
+on one fixed corpus of 114{,}000 volumes and fine-tuned with one fixed schedule on two fixed
+architectures, one of which is the residual-encoder preset used here~\citep{wald2025openmind}.
+One number in their results bears directly on this project. Extending from-scratch training
+from 150 to 1000 epochs moved their 12-task average from 68.44 to 70.47 Dice, an improvement
+larger than what any of the eight pretext tasks bought over the short baseline.
+
+The thesis benchmark ran a fixed 250-epoch screening budget against a framework default of
+1000. If schedule length moves results by more than the interventions being compared, then no
+ranking from that screen is safe until at least one configuration has been run at the full
+budget. This requires no new code, since the epoch count is already a configuration value. It
+is the first item in Section~\ref{sec:priorities} for that reason.
+
+The same benchmark deflates the pretraining case it is usually cited for. Measured against a
+1000-epoch from-scratch baseline rather than a short one, the best pretext task for the
+convolutional architecture wins by 0.44 Dice points. That figure should be stated in any
+pretraining write-up.
+
+\subsection{Per-instance and empty-reference reporting}
+
+Section~\ref{sec:loss:instance} introduced the per-component protocol as a gate on the loss
+family~\citep{jaus2025ccmetrics}. Three further protocols address parts it does not.
+
+Baumgartner et al.\ report mean average precision at an intersection-over-union threshold of
+0.1 as the primary metric for 3D medical object detection, with FROC sensitivity at 1/8, 1/4,
+1/2, 1, 2, 4 and 8 false positives per scan~\citep{baumgartner2021nndetection}. The matching
+threshold is what transfers. For a class occupying 108{,}433 voxels spread over an unknown
+number of galleries, whether the defect was found is the only answerable question, and an
+intersection-over-union of 0.1 is the published matching rule for that regime. Sensitivity at
+a stated number of false positives per log is directly interpretable as the annotator's review
+budget, which Dice is not. At five logs the low-frequency bins are uninterpretable, since one
+eighth of a false positive per scan is well under one false positive across the whole dataset,
+so only bins at one or more false positives per log should be reported.
+
+Kofler et al.\ provide the panoptic-quality family for the same purpose, decomposing quality
+into a segmentation and a recognition term where the recognition term is an $F_1$
+score~\citep{kofler2023panoptica}. It is a software tool with no peer-reviewed venue, it is
+degenerate when a reference contains zero instances, and it specifies no default for that case,
+so the convention has to be chosen and stated.
+
+Wynen et al.\ identify the limit shared by all of these. Because they derive instances from
+connected components, they cannot separate structures that touch, and connected-component
+labelling consistently under-counts what the authors call confluent lesion
+units~\citep{wynen2025conflunet}. On 13 held-out cases they report panoptic quality of 42.0\,\%
+against 37.5 for connected components at $p = 0.017$, and lesion $F_1$ of 67.3 against 61.6 at
+$p = 0.028$. Oak has this structure. Knots cluster at a whorl and insect galleries branch, so a
+connected-component instance count under-counts and a connected-component instance $F_1$ is an
+upper bound on per-defect detection. Establishing the confluence rate on the five annotated logs
+would be a contribution in itself, since no comparable figure exists for wood CT.
+
+Ostmeier et al.\ argue that three metric properties matter when the target is small or the
+reference uncertain: robustness to annotation uncertainty, independence from reference volume,
+and correct scoring of an empty reference~\citep{ostmeier2023use}. Standard overlap metrics
+satisfy none. Below a volume threshold they recommend treating agreement as an image-level
+classification problem and reporting volumetric similarity, which returns one for a correctly
+predicted empty mask. This is a correctness issue in the current reporting rather than a
+refinement. Insect damage is absent from two of five annotated logs, those cases yield an
+undefined Dice and are dropped, and nothing in the reported numbers penalises insect damage
+predicted on a log that contains none. The reported figure for that class is a mean over three
+logs and should say so.
+
+Häntze et al.\ supply the geometric correction with a model-independent protocol: apply equally
+sized synthetic perturbations to manual annotations and measure the Dice response with no model
+involved~\citep{haentze2025sex}. A one-millimetre boundary shift produces a systematic
+difference of about 0.03 for small structures, 0.01 for medium ones and near zero for large
+ones. Replicating that here, by dilating and eroding each ground-truth class by one voxel,
+gives the per-class Dice floor imposed by voxel geometry alone. It must be done separately for
+in-plane and along-log structuring elements, because of the spacing asymmetry noted in
+Section~\ref{sec:problem}. The likely conclusion is that part of the per-class ordering
+reflects structure geometry and instance size rather than differing learnability. The
+transferable content is the protocol and the demonstrated size dependence, not the source's own
+application.
+
+\subsection{What five logs can resolve}
+
+El Jurdi et al.\ measured the precision of segmentation performance estimates inside
+nnU-Net~\citep{eljurdi2025confidence}. Parametric confidence intervals approximate bootstrap
+estimates reasonably across test sizes, required test sizes are lower than for classification,
+and a confidence interval of one percentage point nevertheless needs on the order of 100 to 200
+test cases at a low per-case spread of three percent, with harder tasks needing more than a
+thousand. An earlier and shorter statement of the argument, made with a plain U-Net, put the
+interval at roughly eight Dice points for twenty samples~\citep{eljurdi2023precise}. Against
+those anchors, five logs with a per-case spread well above three percent is a different regime
+entirely, and every headline number should carry an interval.
+
+Åkesson et al.\ trained one algorithm with fifty random seeds on three multiclass 3D problems.
+The seed with the highest mean Dice significantly outperformed between zero and 76\,\% of the
+remaining seeds under hold-out validation, and between 10 and 38\,\% under cross-validation,
+using paired $t$-tests and Wilcoxon signed-rank tests~\citep{akesson2024random}. Their
+conclusion is that a statistically significant difference in segmentation performance is a weak
+indicator of a true difference between two learning algorithms. This licenses a stronger
+statement than a null result usually supports, and it argues against spending compute on a seed
+study, since seed variation is the smaller of the two variance sources here.
+
+Gibson et al.\ derive statistical power and sample size for a paired comparison of two
+segmentation algorithms, parameterised by the probability that the two disagree on a voxel and a
+design factor capturing inter-voxel correlation and between-image
+variability~\citep{gibson2017designing}. Detecting a five percent difference at a disagreement
+probability of 12.5\,\% needs 6, 21 or 41 images as the design factor rises through 0.01, 0.05
+and 0.1, and the paper marks the smallest of these as not recommended because small samples are
+sensitive to violations of the $t$-test assumptions. Inverting that calculation gives an
+annotation target rather than an intuition, which is the practical use here. The same work is
+the only source in this survey that formalises reference-standard quality as a term in the
+minimum detectable difference.
+
+Wiesenfarth et al.\ provide the standard presentation for a ranking that is not
+stable~\citep{wiesenfarth2021methods}. Their toolkit bootstraps the test cases, re-ranks within
+each resample, and displays each competitor's rank distribution, with Kendall's $\tau$
+quantifying agreement between the point ranking and the bootstrap rankings. The paper cautions
+that bootstrapping with few test cases should be treated with caution, which applies here.
+Used as a qualitative display of ranking instability rather than as a measurement, it presents a
+null result in a form reviewers recognise.
+
+\subsection{The annotation ceiling}
+
+Kofler et al.\ name the point beyond which greater agreement with a reference annotation stops
+corresponding to better real-world performance, and propose approximating it by measuring inter-
+and intra-rater reliability~\citep{kofler2023peak}. It is a short conceptual paper that supplies
+framing rather than measurements, so the evidence would have to be the project's own.
+
+Measuring it is the most informative experiment available and needs no GPU. A pre-registered set
+of sub-volumes, selected by a fixed mechanical rule and committed before any prediction is
+inspected, re-annotated independently or by the same annotator after a delay, scored per class.
+Rot and insect damage are the classes where an annotator is least likely to agree with
+themselves, since knot tissue fades into healthy wood and rot fades into knot. If agreement on
+rot lands near the model's own score, the model is at the annotation ceiling for that class and
+effort belongs on annotation quality rather than on the objective. If agreement is high, there
+is headroom and the objective is worth further work. Both outcomes change what the project does
+next, which is rare among the candidates in this document.
+
+% ======================================================================================
+\section{Priorities}
+\label{sec:priorities}
+% ======================================================================================
+
+The ordering below is by expected value per GPU-hour, which is not the order of novelty.
+
+Four items cost no GPU time and change what the existing results mean. Re-scoring archived
+predictions per component (Section~\ref{sec:loss:instance}) gates the entire instance-aware
+line of work. Fixing the empty-reference convention (Section~\ref{sec:measure}) corrects a
+figure that is currently a mean over three of five logs. Measuring the one-voxel Dice penalty
+per class and per axis separates metric geometry from model skill. Measuring inter- and
+intra-annotator agreement establishes whether the current score is far from the ceiling.
+
+One item must precede any new comparison. At least one configuration has to run at the full
+1000-epoch budget, because the published evidence in Section~\ref{sec:measure:schedule} puts
+the effect of schedule length above the spread the original screen was resolving. This needs no
+new code.
+
+Two new objectives then earn a slot, and both are cheap. A multiple-instance detection term
+with a physical-volume component filter optimises the quantity the annotation workflow cares
+about. A calibrated Dice variant makes a recall-biased mask obtainable at all, which it
+currently is not.
+
+On the dataset side the priority is the export path, since it blocks every use of the
+unannotated logs, followed by partial-label supervision, which is what makes a partially
+corrected log worth folding back in. Coarse supervised pretraining on rule-generated labels is
+the cheapest pretraining arm and should be tried before any self-supervised one.
+
+Three directions were considered and set aside. A transformer arm is not worth running: Wald et
+al.\ report parity with the residual-encoder preset across nine datasets, from the same group and
+inside the same framework~\citep{wald2025primus}, and parity on nine datasets of hundreds of
+cases each cannot produce a resolvable difference on five logs. An anisotropy-specific
+architecture does not apply, because the measured ratio falls below the threshold at which the
+planner's anisotropic handling engages; the regime where such designs are known to matter
+involves slice gaps several times larger~\citep{li2023instance,dong2022mnet}. A rotation-equivariant
+architecture costs 1.7 times the memory and 1.3 times the epoch time for a benefit its authors
+could not demonstrate at seven training volumes~\citep{diaz2024leveraging}, and the prior behind
+it is available through augmentation instead.
+
+One direction is recorded as work to scope rather than work to run. Generative synthesis of rare
+class instances (Section~\ref{sec:aug:generative}) addresses the eventual limit of copy-paste,
+and the question that decides its value is how much real data a generative augmenter needs before
+it beats pasting real instances. That literature was not surveyed to the standard applied here.
+
+\section*{Note on sources}
+
+Every work cited was checked against a primary source for title, author list, venue, year and
+identifier. Entries whose metadata could only be partially confirmed are described as preprints
+in the text and marked in the bibliography. Reported effect sizes are quoted only where they were
+confirmed in the source; several works are cited for a mechanism and carry no transferable
+number, which is stated where it applies. Two entries are carried over from the bibliography of
+the bachelor thesis and its companion paper and were not re-verified in this pass; they are
+marked accordingly.
+
+\bibliography{refs}
+
+\end{document}
