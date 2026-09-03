@@ -27,30 +27,23 @@
 
 %% ---- Dataset provenance: standards, acquisition, annotation tooling ---------------
 
+  % verify: the Czech adoption year printed on the cover of the edition consulted, and
+  % whether that edition names UNMZ or CAS as the issuing body.
 @misc{csnen1310,
   title        = {\v{C}SN EN 1310 -- Round and sawn timber: method of measurement of features},
   organization = {\v{C}esk\'a agentura pro standardizaci},
-  % verify: the Czech adoption year printed on the cover of the edition consulted, and
-  % whether that edition names UNMZ or CAS as the issuing body.
 }
 
+  % verify: the Czech adoption year printed on the cover of the edition consulted.
 @misc{csnen1311,
   title        = {\v{C}SN EN 1311 -- Round and sawn timber: method of measurement of biological degrade},
   organization = {\v{C}esk\'a agentura pro standardizaci},
-  % verify: the Czech adoption year printed on the cover of the edition consulted.
 }
 
+  % verify: the edition/year of the standard used to read the CZU .IMA series.
 @misc{dicom_standard,
   author       = {{National Electrical Manufacturers Association}},
   title        = {Digital Imaging and Communications in Medicine (DICOM) Standard, PS3},
-  % verify: the edition/year of the standard used to read the CZU .IMA series.
-}
-
-@misc{sam3,
-  title = {Segment Anything Model 3},
-  % verify: EVERY field. This release postdates what could be established from inside this
-  % repository, so no author list, venue, year, arXiv identifier or DOI is asserted here.
-  % This entry must be completed before submission.
 }
 
 @article{otsu1979threshold,
@@ -78,23 +71,26 @@
 
 %% ---- Existing public datasets, used as counterexamples ---------------------------
 
+  % verify: author list, exact title, publication form (technical report or conference
+  % paper), and issuing institution (Lule\aa{} University of Technology). This entry exists
+  % in the bachelor thesis's own .bib -- copy it from there rather than reconstructing it.
 @misc{grundberg1995ssb,
   author = {Grundberg, Stig and Gr{\"o}nlund, Anders},
   title  = {The Swedish Stem Bank},
   year   = {1995},
-  % verify: author list, exact title, publication form (technical report or conference
-  % paper), and issuing institution (Lule\aa{} University of Technology). This entry exists
-  % in the bachelor thesis's own .bib -- copy it from there rather than reconstructing it.
 }
 
+  % verify: author list, exact title, year, repository and DOI. Also in the thesis's .bib.
 @misc{kodytek_pavel,
   author = {Kodytek, Pavel and Bodzas, Alexandra and Bilik, Petr},
   title  = {A large-scale image dataset of wood surface defects},
-  % verify: author list, exact title, year, repository and DOI. Also in the thesis's .bib.
 }
 
 %% ---- Defect detection in wood CT -------------------------------------------------
 
+  % Bibliographic fields agree across Crossref and Semantic Scholar. The publisher page
+  % itself was not reachable, so verify the reported Dice of 0.902 and HD95 of 1.610 mm
+  % against the article before quoting them.
 @article{hossain2026knotsegnet3d,
   author  = {Hossain, Mohammad Jaber and Vest{\o}l, Geir Isak and Broman, Olof
              and Reichert, Thomas and Tomic, Oliver and Olofsson, Linus},
@@ -106,11 +102,10 @@
   pages   = {54},
   year    = {2026},
   doi     = {10.1007/s00226-026-01771-w}
-  % Bibliographic fields agree across Crossref and Semantic Scholar. The publisher page
-  % itself was not reachable, so verify the reported Dice of 0.902 and HD95 of 1.610 mm
-  % against the article before quoting them.
 }
 
+  % Only the qualitative findings are cited in the text. The per-model, per-class numbers
+  % are behind a paywall and were not verified, so none is quoted.
 @article{xie2024segmentation,
   author  = {Xie, Guangqiang and Wang, Lihai and Williams, Roger A. and Li, Yaoxiang
              and Zhang, Ping and Gu, Sheng},
@@ -121,33 +116,6 @@
   pages   = {109244},
   year    = {2024},
   doi     = {10.1016/j.compag.2024.109244}
-  % Only the qualitative findings are cited in the text. The per-model, per-class numbers
-  % are behind a paywall and were not verified, so none is quoted.
-}
-
-@article{khazem2023aiia,
-  author  = {Khazem, Salim and Richard, Antoine and Fix, Jeremy and Pradalier, Cedric},
-  title   = {Deep learning for the detection of semantic features in tree X-ray CT scans},
-  journal = {Artificial Intelligence in Agriculture},
-  volume  = {7},
-  pages   = {13--26},
-  year    = {2023},
-  doi     = {10.1016/j.aiia.2022.12.001}
-  % verify: given names and diacritics (J\'er\'emy Fix, C\'edric Pradalier). This replaces
-  % the stub `khazem2023deep'. The tree and species counts and the Dice figure the thesis
-  % attributed to that stub were NOT verified against this record, so they are not quoted.
-}
-
-@inproceedings{khazem2023icvs,
-  author    = {Khazem, Salim and Fix, Jeremy and Pradalier, Cedric},
-  title     = {Improving Knot Prediction in Wood Logs with Longitudinal Feature Propagation},
-  booktitle = {Computer Vision Systems (ICVS 2023)},
-  series    = {Lecture Notes in Computer Science},
-  pages     = {169--180},
-  publisher = {Springer},
-  year      = {2023},
-  doi       = {10.1007/978-3-031-44137-0_15}
-  % verify: LNCS volume number. Author list, pages and DOI are confirmed.
 }
 
 %% ---- Segmentation frameworks -----------------------------------------------------
@@ -165,6 +133,7 @@
   doi     = {10.1038/s41592-020-01008-z}
 }
 
+  % verify: LNCS volume number and the author order. Pages and DOI are confirmed.
 @inproceedings{isensee2024revisited,
   author    = {Isensee, Fabian and Wald, Tassilo and Ulrich, Constantin and Baumgartner, Michael
                and Roy, Saikat and Maier-Hein, Klaus H. and Jaeger, Paul F.},
@@ -176,7 +145,6 @@
   publisher = {Springer},
   year      = {2024},
   doi       = {10.1007/978-3-031-72114-4_47}
-  % verify: LNCS volume number and the author order. Pages and DOI are confirmed.
 }
 
 @inproceedings{ronneberger2015unet,
@@ -201,6 +169,7 @@
   doi     = {10.1016/j.media.2021.102035}
 }
 
+  % verify: the full author list; only the first three are established here.
 @inproceedings{kofler2023blob,
   author    = {Kofler, Florian and Shit, Suprosanna and Ezhov, Ivan and others},
   title     = {blob loss: instance imbalance aware loss functions for semantic segmentation},
@@ -211,9 +180,10 @@
   publisher = {Springer},
   year      = {2023},
   doi       = {10.1007/978-3-031-34048-2_58}
-  % verify: the full author list; only the first three are established here.
 }
 
+  % The extended journal version is cited in preference to the MIDL 2019 paper, since it
+  % carries the scheduling ablations anyone reproducing the boundary term needs.
 @article{kervadec2021boundary,
   author  = {Kervadec, Hoel and Bouchtiba, Jihene and Desrosiers, Christian and Granger, Eric
              and Dolz, Jose and Ben Ayed, Ismail},
@@ -223,8 +193,6 @@
   pages   = {101851},
   year    = {2021},
   doi     = {10.1016/j.media.2020.101851}
-  % The extended journal version is cited in preference to the MIDL 2019 paper, since it
-  % carries the scheduling ablations anyone reproducing the boundary term needs.
 }
 
 @inproceedings{salehi2017tversky,
@@ -251,6 +219,7 @@
   doi       = {10.1109/ISBI.2019.8759329}
 }
 
+  % verify: LNCS volume number and the full author list; only the first three are established.
 @inproceedings{kirchhoff2024skeletonrecall,
   author    = {Kirchhoff, Yannick and Rokuss, Maximilian R. and Roy, Saikat and others},
   title     = {Skeleton Recall Loss for Connectivity Conserving and Resource Efficient
@@ -261,21 +230,9 @@
   publisher = {Springer},
   year      = {2024},
   doi       = {10.1007/978-3-031-72980-5_13}
-  % verify: LNCS volume number and the full author list; only the first three are established.
 }
 
-@inproceedings{shit2021cldice,
-  author    = {Shit, Suprosanna and Paetzold, Johannes C. and Sekuboyina, Anjany and others},
-  title     = {clDice -- A Novel Topology-Preserving Loss Function for Tubular Structure
-               Segmentation},
-  booktitle = {Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern
-               Recognition (CVPR)},
-  pages     = {16560--16569},
-  year      = {2021}
-  % No DOI: CVF open-access proceedings do not carry one.
-  % verify: the full author list; only the first three are established.
-}
-
+  % verify: LNCS volume number. Pages and DOI are confirmed.
 @inproceedings{tilborghs2022dice,
   author    = {Tilborghs, Sofie and Bertels, Jeroen and Robben, David and Vandermeulen, Dirk
                and Maes, Frederik},
@@ -287,11 +244,11 @@
   publisher = {Springer},
   year      = {2022},
   doi       = {10.1007/978-3-031-16443-9_51}
-  % verify: LNCS volume number. Pages and DOI are confirmed.
 }
 
 %% ---- Augmentation for rare classes -----------------------------------------------
 
+  % No DOI: CVF open-access proceedings do not carry one.
 @inproceedings{ghiasi2021copypaste,
   author    = {Ghiasi, Golnaz and Cui, Yin and Srinivas, Aravind and Qian, Rui
                and Lin, Tsung-Yi and Cubuk, Ekin D. and Le, Quoc V. and Zoph, Barret},
@@ -301,9 +258,10 @@
                Recognition (CVPR)},
   pages     = {2918--2928},
   year      = {2021}
-  % No DOI: CVF open-access proceedings do not carry one.
 }
 
+  % verify: the full author list and its order for the journal version, which grew relative
+  % to the MICCAI 2021 paper.
 @article{zhang2023carvemix,
   author  = {Zhang, Xinru and Liu, Chenghao and Ou, Ni and Zeng, Xiangzhu and Zhuo, Zhizheng
              and Liu, Yaou and Ye, Chuyang},
@@ -313,12 +271,13 @@
   pages   = {120041},
   year    = {2023},
   doi     = {10.1016/j.neuroimage.2023.120041}
-  % verify: the full author list and its order for the journal version, which grew relative
-  % to the MICCAI 2021 paper.
 }
 
 %% ---- Semi-supervised learning and pseudo-labelling -------------------------------
 
+  % Crossref deposits 2022; the Springer imprint date is 2023. Supersedes the key
+  % `flare2022pseudolabel' in docs/thesis/expansion_chapter.bib -- delete that on merge.
+  % verify: the full author list; only the first three are established.
 @inproceedings{huang2022revisiting,
   author    = {Huang, Ziyan and Wang, Haoyu and Ye, Jin and others},
   title     = {Revisiting nnU-Net for Iterative Pseudo Labeling and Efficient Sliding
@@ -331,9 +290,6 @@
   publisher = {Springer},
   year      = {2022},
   doi       = {10.1007/978-3-031-23911-3_16}
-  % Crossref deposits 2022; the Springer imprint date is 2023. Supersedes the key
-  % `flare2022pseudolabel' in docs/thesis/expansion_chapter.bib -- delete that on merge.
-  % verify: the full author list; only the first three are established.
 }
 
 @inproceedings{yu2019uamt,
@@ -350,17 +306,18 @@
   doi       = {10.1007/978-3-030-32245-8_67}
 }
 
+  % verify: the author list, which could not be established. Confirm it on OpenReview
+  % (forum?id=3b9SKkRAKw) before submission, or cite by title and venue only.
 @inproceedings{lefusion2025,
   title     = {LeFusion: Controllable Pathology Synthesis via Lesion-Focused Diffusion Models},
   booktitle = {International Conference on Learning Representations (ICLR)},
   year      = {2025},
   note      = {arXiv:2403.14066},
-  % verify: the author list, which could not be established. Confirm it on OpenReview
-  % (forum?id=3b9SKkRAKw) before submission, or cite by title and venue only.
 }
 
 %% ---- Evaluation metrics ----------------------------------------------------------
 
+  % verify: a large consortium author list. Check whether the venue permits et al.
 @article{maierhein2024metrics,
   author  = {Maier-Hein, Lena and Reinke, Annika and others},
   title   = {Metrics reloaded: recommendations for image analysis validation},
@@ -370,9 +327,9 @@
   pages   = {195--212},
   year    = {2024},
   doi     = {10.1038/s41592-023-02151-z}
-  % verify: a large consortium author list. Check whether the venue permits et al.
 }
 
+  % verify: the full author list; only the first three are established.
 @article{nikolov2021clinically,
   author  = {Nikolov, Stanislav and Blackwell, Sam and Zverovitch, Alexei and others},
   title   = {Clinically Applicable Segmentation of Head and Neck Anatomy for Radiotherapy:
@@ -383,5 +340,4 @@
   pages   = {e26151},
   year    = {2021},
   doi     = {10.2196/26151}
-  % verify: the full author list; only the first three are established.
 }

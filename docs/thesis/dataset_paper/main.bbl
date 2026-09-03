@@ -1,0 +1,178 @@
+\begin{thebibliography}{10}
+\expandafter\ifx\csname url\endcsname\relax
+  \def\url#1{\texttt{#1}}\fi
+\expandafter\ifx\csname urlprefix\endcsname\relax\def\urlprefix{URL }\fi
+\expandafter\ifx\csname href\endcsname\relax
+  \def\href#1#2{#2} \def\path#1{#1}\fi
+
+\bibitem{csnen1310}
+\v{C}sn en 1310 -- round and sawn timber: method of measurement of features.
+
+\bibitem{csnen1311}
+\v{C}sn en 1311 -- round and sawn timber: method of measurement of biological
+  degrade.
+
+\bibitem{xie2024segmentation}
+G.~Xie, L.~Wang, R.~A. Williams, Y.~Li, P.~Zhang, S.~Gu, Segmentation of wood
+  ct images for internal defects detection based on cnn: a comparative study,
+  Computers and Electronics in Agriculture 224 (2024) 109244.
+\newblock \href {https://doi.org/10.1016/j.compag.2024.109244}
+  {\path{doi:10.1016/j.compag.2024.109244}}.
+
+\bibitem{ronneberger2015unet}
+O.~Ronneberger, P.~Fischer, T.~Brox, U-net: Convolutional networks for
+  biomedical image segmentation, in: Medical Image Computing and
+  Computer-Assisted Intervention (MICCAI 2015), 2015, pp. 234--241.
+\newblock \href {https://doi.org/10.1007/978-3-319-24574-4_28}
+  {\path{doi:10.1007/978-3-319-24574-4_28}}.
+
+\bibitem{hossain2026knotsegnet3d}
+M.~J. Hossain, G.~I. Vest{\o}l, O.~Broman, T.~Reichert, O.~Tomic, L.~Olofsson,
+  Knotsegnet3d: high precision knot segmentation in norway spruce ct logs via
+  mixed training and fine-tuned transfer learning, Wood Science and Technology
+  60~(3) (2026) 54.
+\newblock \href {https://doi.org/10.1007/s00226-026-01771-w}
+  {\path{doi:10.1007/s00226-026-01771-w}}.
+
+\bibitem{grundberg1995ssb}
+S.~Grundberg, A.~Gr{\"o}nlund, The swedish stem bank (1995).
+
+\bibitem{kodytek_pavel}
+P.~Kodytek, A.~Bodzas, P.~Bilik, A large-scale image dataset of wood surface
+  defects.
+
+\bibitem{ma2021loss}
+J.~Ma, J.~Chen, M.~Ng, R.~Huang, Y.~Li, C.~Li, X.~Yang, A.~L. Martel, Loss
+  odyssey in medical image segmentation, Medical Image Analysis 71 (2021)
+  102035.
+\newblock \href {https://doi.org/10.1016/j.media.2021.102035}
+  {\path{doi:10.1016/j.media.2021.102035}}.
+
+\bibitem{salehi2017tversky}
+S.~S.~M. Salehi, D.~Erdogmus, A.~Gholipour, Tversky loss function for image
+  segmentation using 3d fully convolutional deep networks, in: Machine Learning
+  in Medical Imaging (MLMI 2017), Vol. 10541 of Lecture Notes in Computer
+  Science, Springer, 2017, pp. 379--387.
+\newblock \href {https://doi.org/10.1007/978-3-319-67389-9_44}
+  {\path{doi:10.1007/978-3-319-67389-9_44}}.
+
+\bibitem{abraham2019novel}
+N.~Abraham, N.~M. Khan, A novel focal tversky loss function with improved
+  attention u-net for lesion segmentation, in: 2019 IEEE 16th International
+  Symposium on Biomedical Imaging (ISBI 2019), IEEE, 2019, pp. 683--687.
+\newblock \href {https://doi.org/10.1109/ISBI.2019.8759329}
+  {\path{doi:10.1109/ISBI.2019.8759329}}.
+
+\bibitem{kervadec2021boundary}
+H.~Kervadec, J.~Bouchtiba, C.~Desrosiers, E.~Granger, J.~Dolz, I.~Ben~Ayed,
+  Boundary loss for highly unbalanced segmentation, Medical Image Analysis 67
+  (2021) 101851.
+\newblock \href {https://doi.org/10.1016/j.media.2020.101851}
+  {\path{doi:10.1016/j.media.2020.101851}}.
+
+\bibitem{kirchhoff2024skeletonrecall}
+Y.~Kirchhoff, M.~R. Rokuss, S.~Roy, et~al., Skeleton recall loss for
+  connectivity conserving and resource efficient segmentation of thin tubular
+  structures, in: Computer Vision -- ECCV 2024, Lecture Notes in Computer
+  Science, Springer, 2024, pp. 218--234.
+\newblock \href {https://doi.org/10.1007/978-3-031-72980-5_13}
+  {\path{doi:10.1007/978-3-031-72980-5_13}}.
+
+\bibitem{kofler2023blob}
+F.~Kofler, S.~Shit, I.~Ezhov, et~al., blob loss: instance imbalance aware loss
+  functions for semantic segmentation, in: Information Processing in Medical
+  Imaging (IPMI 2023), Vol. 13939 of Lecture Notes in Computer Science,
+  Springer, 2023, pp. 755--767.
+\newblock \href {https://doi.org/10.1007/978-3-031-34048-2_58}
+  {\path{doi:10.1007/978-3-031-34048-2_58}}.
+
+\bibitem{tilborghs2022dice}
+S.~Tilborghs, J.~Bertels, D.~Robben, D.~Vandermeulen, F.~Maes, The dice loss in
+  the context of missing or empty labels: Introducing $\phi$ and $\epsilon$,
+  in: Medical Image Computing and Computer Assisted Intervention (MICCAI 2022),
+  Lecture Notes in Computer Science, Springer, 2022, pp. 527--537.
+\newblock \href {https://doi.org/10.1007/978-3-031-16443-9_51}
+  {\path{doi:10.1007/978-3-031-16443-9_51}}.
+
+\bibitem{isensee2021nnunet}
+F.~Isensee, P.~F. Jaeger, S.~A.~A. Kohl, J.~Petersen, K.~H. Maier-Hein,
+  nnu-net: a self-configuring method for deep learning-based biomedical image
+  segmentation, Nature Methods 18~(2) (2021) 203--211.
+\newblock \href {https://doi.org/10.1038/s41592-020-01008-z}
+  {\path{doi:10.1038/s41592-020-01008-z}}.
+
+\bibitem{isensee2024revisited}
+F.~Isensee, T.~Wald, C.~Ulrich, M.~Baumgartner, S.~Roy, K.~H. Maier-Hein, P.~F.
+  Jaeger, nnu-net revisited: A call for rigorous validation in 3d medical image
+  segmentation, in: Medical Image Computing and Computer Assisted Intervention
+  (MICCAI 2024), Lecture Notes in Computer Science, Springer, 2024, pp.
+  488--498.
+\newblock \href {https://doi.org/10.1007/978-3-031-72114-4_47}
+  {\path{doi:10.1007/978-3-031-72114-4_47}}.
+
+\bibitem{huang2022revisiting}
+Z.~Huang, H.~Wang, J.~Ye, et~al., Revisiting nnu-net for iterative pseudo
+  labeling and efficient sliding window inference, in: Fast and Low-Resource
+  Semi-supervised Abdominal Organ Segmentation (FLARE 2022), Vol. 13816 of
+  Lecture Notes in Computer Science, Springer, 2022, pp. 178--189.
+\newblock \href {https://doi.org/10.1007/978-3-031-23911-3_16}
+  {\path{doi:10.1007/978-3-031-23911-3_16}}.
+
+\bibitem{yu2019uamt}
+L.~Yu, S.~Wang, X.~Li, C.-W. Fu, P.-A. Heng, Uncertainty-aware self-ensembling
+  model for semi-supervised 3d left atrium segmentation, in: Medical Image
+  Computing and Computer Assisted Intervention (MICCAI 2019), Vol. 11765 of
+  Lecture Notes in Computer Science, Springer, 2019, pp. 605--613.
+\newblock \href {https://doi.org/10.1007/978-3-030-32245-8_67}
+  {\path{doi:10.1007/978-3-030-32245-8_67}}.
+
+\bibitem{maierhein2024metrics}
+L.~Maier-Hein, A.~Reinke, et~al., Metrics reloaded: recommendations for image
+  analysis validation, Nature Methods 21~(2) (2024) 195--212.
+\newblock \href {https://doi.org/10.1038/s41592-023-02151-z}
+  {\path{doi:10.1038/s41592-023-02151-z}}.
+
+\bibitem{nikolov2021clinically}
+S.~Nikolov, S.~Blackwell, A.~Zverovitch, et~al., Clinically applicable
+  segmentation of head and neck anatomy for radiotherapy: Deep learning
+  algorithm development and validation study, Journal of Medical Internet
+  Research 23~(7) (2021) e26151.
+\newblock \href {https://doi.org/10.2196/26151} {\path{doi:10.2196/26151}}.
+
+\bibitem{dicom_standard}
+{National Electrical Manufacturers Association}, Digital imaging and
+  communications in medicine (dicom) standard, ps3.
+
+\bibitem{otsu1979threshold}
+N.~Otsu, A threshold selection method from gray-level histograms, IEEE
+  Transactions on Systems, Man, and Cybernetics 9~(1) (1979) 62--66.
+\newblock \href {https://doi.org/10.1109/TSMC.1979.4310076}
+  {\path{doi:10.1109/TSMC.1979.4310076}}.
+
+\bibitem{achanta2012slic}
+R.~Achanta, A.~Shaji, K.~Smith, A.~Lucchi, P.~Fua, S.~S{\"u}sstrunk, Slic
+  superpixels compared to state-of-the-art superpixel methods, IEEE
+  Transactions on Pattern Analysis and Machine Intelligence 34~(11) (2012)
+  2274--2282.
+\newblock \href {https://doi.org/10.1109/TPAMI.2012.120}
+  {\path{doi:10.1109/TPAMI.2012.120}}.
+
+\bibitem{ghiasi2021copypaste}
+G.~Ghiasi, Y.~Cui, A.~Srinivas, R.~Qian, T.-Y. Lin, E.~D. Cubuk, Q.~V. Le,
+  B.~Zoph, Simple copy-paste is a strong data augmentation method for instance
+  segmentation, in: Proceedings of the IEEE/CVF Conference on Computer Vision
+  and Pattern Recognition (CVPR), 2021, pp. 2918--2928.
+
+\bibitem{zhang2023carvemix}
+X.~Zhang, C.~Liu, N.~Ou, X.~Zeng, Z.~Zhuo, Y.~Liu, C.~Ye, Carvemix: a simple
+  data augmentation method for brain lesion segmentation, NeuroImage 271 (2023)
+  120041.
+\newblock \href {https://doi.org/10.1016/j.neuroimage.2023.120041}
+  {\path{doi:10.1016/j.neuroimage.2023.120041}}.
+
+\bibitem{lefusion2025}
+Lefusion: Controllable pathology synthesis via lesion-focused diffusion models,
+  in: International Conference on Learning Representations (ICLR), 2025,
+  arXiv:2403.14066.
+
+\end{thebibliography}

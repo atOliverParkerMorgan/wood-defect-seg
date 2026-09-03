@@ -7,9 +7,13 @@ file_ending: .nii.gz
 channel_names:
   "0": CT
 
-# Raw acquisition voxel spacing in mm, (x, y, z) = in-plane, in-plane, slice-thickness.
-# Highly anisotropic: 0.406 mm in-plane vs 0.766 mm longitudinal.
-raw_spacing: [0.406, 0.406, 0.766]
+# Representative raw voxel spacing in mm, (x, y, z) = in-plane, in-plane, along-log.
+# Anisotropic, with FINER sampling along the log than across it. Read from the annotated
+# volumes' NIfTI headers: in-plane 0.578-0.766 (reconstruction FOV was sized per log),
+# along-log 0.400 for dub_1/dub_11/dub_37, 0.406 for dub_3, 0.478 for dub_5. The triple
+# below is dub_1's. Used only to give the synthetic smoke-test volume a realistic affine
+# (wood_seg/smoke.py); real geometry always comes from each volume's own header.
+raw_spacing: [0.766, 0.766, 0.400]
 
 # index: [english name, [R, G, B]]
 classes:

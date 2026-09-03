@@ -54,6 +54,27 @@ export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK:-8}"
 export nnUNet_n_proc_DA="${SLURM_CPUS_PER_TASK:-8}"
 export nnUNet_compile=0
 
+# A full 11-config x 5-fold campaign checkpoints ~55 folds x up to 3 files each (latest /
+# best / final, each carrying full Adam optimizer state alongside the weights), which is
+# 100+ GB and does not fit a typical $HOME quota. The August 2026 campaign (job 11664)
+# filled $HOME partway through and every task launched afterwards died in ~2s on
+# "OSError: [Errno 122] Disk quota exceeded" before it could even open its output
+# directory -- 40 of 55 tasks lost to one unset environment variable. Point
+# WOODSEG_DATA_ROOT at scratch/project storage, not $HOME, and this preflight refuses to
+# launch training at all when free space looks too low to be worth trying.
+echo "== storage preflight (data root: $WOODSEG_DATA_ROOT) =="
+df -h "$(dirname "$WOODSEG_DATA_ROOT")" 2>/dev/null || true
+quota -s 2>/dev/null || echo "(no quota command / not quota-managed)"
+
+MIN_FREE_KB=$((10 * 1024 * 1024))  # 10 GB floor -- one fold's checkpoints, not a full run
+AVAIL_KB=$(df --output=avail -k "$(dirname "$WOODSEG_DATA_ROOT")" 2>/dev/null | tail -1 | tr -d ' ')
+if [ -n "${AVAIL_KB:-}" ] && [ "$AVAIL_KB" -lt "$MIN_FREE_KB" ]; then
+  echo "FATAL: only ${AVAIL_KB} KB free under $(dirname "$WOODSEG_DATA_ROOT"), need at least ${MIN_FREE_KB} KB."
+  echo "       Refusing to start training that will just die mid-run on disk quota."
+  echo "       Set WOODSEG_DATA_ROOT to scratch/project storage (see docs/CLUSTER.md) and retry."
+  exit 1
+fi
+
 # Refuse the run if this fold is not in splits_final.json. nnU-Net's fallback for a missing
 # fold is a silent random 80:20 split over every case, which is a different protocol; that
 # fallback is what manufactured the spurious sixth "fold" in the July 2026 sweeps.

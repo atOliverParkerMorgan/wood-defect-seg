@@ -55,6 +55,10 @@ Notes:
   identical architecture, which `--pretrained-weights` needs to load cleanly.
 - On duplicate case ids, `prepare` keeps the FIRST occurrence — list gold dirs before
   pseudo dirs so a corrected log automatically supersedes its pseudo-label.
+- `predict` / `pseudo-label` default to the dataset id in `configs/dataset.yaml` (1). To
+  predict with the **student** trained at step 3, pass `--dataset-id 11` explicitly;
+  without it you silently get the gold-only Dataset001 model. Step 4 fine-tunes back into
+  Dataset001, so step 5 needs no flag.
 - Pseudo-labelling is resumable: killed jobs can be resubmitted; finished cases are skipped.
 - Keep pseudo-label quality honest: predict with the full fold ensemble (`FOLDS="0 1 2 3 4 5"`),
   keep `--postprocess` on, and spot-check a few cases in Slicer before training on them.

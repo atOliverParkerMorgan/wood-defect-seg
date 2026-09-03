@@ -47,7 +47,7 @@ def _label_name(idx: int) -> str:
     return names[idx] if 0 <= idx < len(names) else str(idx)
 
 
-def collect(fold: int) -> list[dict]:
+def collect(fold: int, dataset_id: int | None = None) -> list[dict]:
     results_root = nnunet_dirs()["nnUNet_results"]
     rows = []
     if not results_root.is_dir():
@@ -55,6 +55,8 @@ def collect(fold: int) -> list[dict]:
         return rows
 
     for ds_dir in sorted(results_root.glob("Dataset*")):
+        if dataset_id is not None and not ds_dir.name.startswith(f"Dataset{dataset_id:03d}_"):
+            continue
         for run_dir in sorted(ds_dir.glob("nnUNetTrainerWoodDefect*")):
             summary = run_dir / f"fold_{fold}" / "validation" / "summary.json"
             trainer = run_dir.name.split("__")[0]
@@ -62,7 +64,7 @@ def collect(fold: int) -> list[dict]:
             if trainer == "nnUNetTrainerWoodDefect":
                 exp = "(base)"
             if not summary.is_file():
-                rows.append({"experiment": exp, "status": "no summary yet", "mean_fg_dice": None})
+                rows.append({"dataset": ds_dir.name, "experiment": exp, "status": "no summary yet", "mean_fg_dice": None})
                 continue
             data = json.loads(summary.read_text(encoding="utf-8"))
             per_class = {
@@ -72,6 +74,7 @@ def collect(fold: int) -> list[dict]:
             }
             rows.append(
                 {
+                    "dataset": ds_dir.name,
                     "experiment": exp,
                     "status": "done",
                     "mean_fg_dice": round(_mean_fg_dice(data), 4),
@@ -82,27 +85,36 @@ def collect(fold: int) -> list[dict]:
     return rows
 
 
-def _experiment_dirs():
+def _experiment_dirs(dataset_id: int | None = None):
     results_root = nnunet_dirs()["nnUNet_results"]
     if not results_root.is_dir():
         return []
     out = []
     for ds_dir in sorted(results_root.glob("Dataset*")):
+        if dataset_id is not None and not ds_dir.name.startswith(f"Dataset{dataset_id:03d}_"):
+            continue
         for run_dir in sorted(ds_dir.glob("nnUNetTrainerWoodDefect*")):
             trainer = run_dir.name.split("__")[0]
             exp = trainer.replace("nnUNetTrainerWoodDefect_", "")
             if trainer == "nnUNetTrainerWoodDefect":
                 exp = "(base)"
-            out.append((exp, run_dir))
+            out.append((ds_dir.name, exp, run_dir))
     return out
 
 
-def collect_folds(n_folds: int) -> list[dict]:
-    """One row per experiment, aggregated over folds 0..n_folds-1."""
+def collect_folds(n_folds: int, dataset_id: int | None = None) -> list[dict]:
+    """One row per (dataset, experiment), aggregated over folds 0..n_folds-1.
+
+    ``dataset_id`` restricts to one ``Dataset<NNN>_*`` tree. Without it, results from
+    different dataset ids -- e.g. Dataset001's random sub-volume splits from the original
+    screen and Dataset002's real leave-one-log-out splits -- are pooled under the same
+    experiment name with no way to tell them apart, which is how a same-named experiment
+    ends up with two silently different mean_fg_dice values in one table.
+    """
     import statistics
 
     rows = []
-    for exp, run_dir in _experiment_dirs():
+    for ds_name, exp, run_dir in _experiment_dirs(dataset_id):
         per_fold: dict[int, float] = {}
         per_class_runs: dict[str, list[float]] = {}
         class_counts: dict[int, int] = {}
@@ -121,11 +133,12 @@ def collect_folds(n_folds: int) -> list[dict]:
                 per_class_runs.setdefault(_label_name(int(k)), []).append(v["Dice"])
 
         if not per_fold:
-            rows.append({"experiment": exp, "folds": "none", "mean_fg_dice": None})
+            rows.append({"dataset": ds_name, "experiment": exp, "folds": "none", "mean_fg_dice": None})
             continue
         vals = list(per_fold.values())
         n_cls = sorted(set(class_counts.values()))
         row = {
+            "dataset": ds_name,
             "experiment": exp,
             "folds": ",".join(str(f) for f in sorted(per_fold)),
             "n": len(vals),
@@ -150,9 +163,21 @@ def main() -> None:
     ap.add_argument("--folds", type=int, default=None,
                     help="Aggregate over folds 0..N-1 instead of reading a single fold.")
     ap.add_argument("--csv", type=Path, default=None, help="Also write a CSV here.")
+    ap.add_argument(
+        "--dataset-id", type=int, default=None,
+        help="Restrict to one Dataset<NNN>_* results tree, e.g. 2 for the leave-one-log-out "
+             "campaign. Without this, results from different dataset ids/protocols (e.g. "
+             "Dataset001's random sub-volume splits vs Dataset002's real leave-one-log-out "
+             "splits) are pooled under the same experiment name -- check the new 'dataset' "
+             "column before trusting a row that isn't filtered this way.",
+    )
     args = ap.parse_args()
 
-    rows = collect_folds(args.folds) if args.folds else collect(args.fold)
+    rows = (
+        collect_folds(args.folds, args.dataset_id)
+        if args.folds
+        else collect(args.fold, args.dataset_id)
+    )
     if not rows:
         print("[collect] nothing to report.")
         return
@@ -173,9 +198,9 @@ def main() -> None:
             )
 
     # union of columns, stable order: identity first, then class columns
-    lead = ["experiment", "status", "mean_fg_dice"]
+    lead = ["dataset", "experiment", "status", "mean_fg_dice"]
     if args.folds:
-        lead = ["experiment", "n", "folds", "n_cls", "mean_fg_dice", "sd", "spread"]
+        lead = ["dataset", "experiment", "n", "folds", "n_cls", "mean_fg_dice", "sd", "spread"]
     extra = [k for r in rows for k in r if k not in lead]
     seen = dict.fromkeys(extra)  # preserve first-seen order, dedupe
     cols = lead + list(seen)
