@@ -51,19 +51,16 @@ Prague.}
 Thákurova 9, 160 00 Prague 6, Czech Republic}
 
 \begin{abstract}
-Segmentation of internal defects in X-ray CT scans of logs is limited by extreme class
-imbalance. In the annotated part of the oak log collection used here, two of the six
-annotated classes fall below 0.2\,\% of voxels and insect damage accounts for 108{,}433
-voxels in total. Existing research was examined to identify loss functions, augmentation
-strategies, methods for using unannotated volumes, and evaluation protocols suited to that
-regime. This document reports that survey. Loss functions are reviewed by family, covering
-region-based formulations and their size biases, compound and unified objectives,
-instance-aware terms, calibration-aware terms, and weighting and sampling rules.
-Augmentation covers instance pasting, geometric priors and patch curricula. The review of
-unannotated data covers partial-label supervision, soft targets, uncertainty estimation and
-pretraining. The review of evaluation covers instance-level metrics, the treatment of small
-and empty reference annotations, annotation agreement as a performance ceiling, and
-statistical power at small sample sizes.
+Internal defects in logs can be located before cutting by X-ray computed tomography, which
+requires both a segmentation model and annotations dense enough to train one. This document
+surveys published research relevant to that task, in preparation for a benchmark dataset of
+oak logs annotated to Czech timber standards. Loss functions are reviewed by family,
+followed by augmentation, methods for exploiting unannotated volumes, and evaluation
+protocols. Two findings cut across the review. Overlap metrics averaged over voxels
+understate performance on classes composed of many small instances, so instance structure
+has to be measured before an objective is chosen to improve it. Training schedule length
+also moves reported results by more than the differences commonly attributed to changes of
+method, so configurations are comparable only at a matched budget.
 \end{abstract}
 
 \begin{keyword}
@@ -202,16 +199,6 @@ growing on the bowel wall, the proposal reached Dice coefficients of 90.7 and 93
 loss alters the implicit prior only slightly, which bears on how much such a formulation can
 be expected to change under reweighting.
 
-The vanishing gradient that a single global Dice term produces in badly predicted areas was
-addressed in~\cite{chen2023adaptiveregion} by dividing the prediction into a grid of
-sub-regions and computing Dice independently within each, then adapting the false-positive to
-false-negative asymmetry of every sub-region to its own error profile. Evaluation on head and
-neck, liver and abdominal CT reported consistent gains across five settings for both the
-region-specific and the adaptive stage. The backbone was V-Net rather than nnU-Net, so the
-reported margins are measured against a weaker baseline. A grid partition scores a thin
-structure that straddles a block boundary as two partial objects, which is a consideration
-for the crack class in this dataset.
-
 \subsection{Compound and unified formulations}
 \label{sec:loss:compound}
 
@@ -252,14 +239,13 @@ encourages scattered single-voxel responses. The term reuses connected-component
 already needed for instance evaluation, and the reported effect is on detection of small
 instances rather than on overlap.
 
-An instance-wise component was combined with a centre-of-instance component supervising
-instance centres in~\cite{rachmadi2024ici}. On stroke lesion segmentation the combination
-improved Dice by 1.7 to 3.7\,\% over Dice loss and by 0.6 to 5.0\,\% over per-component
-weighting. A companion study~\cite{rachmadi2024instancefamily} defined four instance-level
-terms, among them a false-instance rate and an instance-proximity term, evaluated on white
-matter hyperintensities. Per-batch timings of 0.26\,s for Dice, 1.24\,s for per-component
-weighting and 2.19\,s for the combined term place this family an order of magnitude above the
-others reviewed here in compute cost.
+The same idea extends further. An instance-wise component was combined with a
+centre-of-instance component in~\cite{rachmadi2024ici}, improving Dice on stroke lesions by
+1.7 to 3.7\,\% over Dice loss, and a companion study~\cite{rachmadi2024instancefamily} added
+a false-instance rate and an instance-proximity term. Per-batch timings of 0.26\,s for Dice,
+1.24\,s for per-component weighting and 2.19\,s for the combined term place this family an
+order of magnitude above the others reviewed here in compute cost, which is the figure that
+decides whether it is affordable.
 
 \subsection{Calibration-aware losses}
 \label{sec:loss:calibration}
@@ -277,18 +263,8 @@ little across the whole threshold range. A usable probability is a precondition 
 a deliberately recall-biased mask, which matters where predictions are corrected by an
 annotator rather than used directly.
 
-\subsection{Class weighting and sampling}
+\subsection{Sampling strategies}
 \label{sec:loss:weighting}
-
-Two objections to precomputed inverse-frequency class weights are raised
-in~\cite{tian2022recallloss}: constantly up-weighting a minority class introduces excessive
-false positives, and a minority class is not necessarily a hard class. Cross entropy was
-reshaped so that each class weight follows that class's instantaneous recall, moving
-gradually between unweighted and inverse-frequency-weighted cross entropy. On a synthetic
-urban driving dataset the method improved mean accuracy by 9\,\% relative while remaining
-competitive on mean intersection over union. The domain is 2D outdoor imagery and the
-headline metric is mean accuracy rather than Dice, so the transferable element is the rule
-that replaces hand-set weights rather than the reported margin.
 
 Empirical risk minimisation is replaced by a distributionally robust objective
 in~\cite{fidon2022hardness}, where training examples are sampled with probability
@@ -458,36 +434,30 @@ baseline, with a pretraining schedule of 10{,}000 epochs. Those dataset sizes ar
 published match to the collection studied here, which makes the reported range the most
 applicable estimate of what in-domain pretraining offers at this scale.
 
-Pretraining a masked autoencoder on the training set of the target dataset itself, rather
-than on an external collection, was introduced in~\cite{zhou2023self} on the argument that no
-medical corpus of ImageNet scale exists. On a multi-organ abdominal benchmark the approach
-improved a transformer-based baseline from 78.83 to 83.52 Dice and reduced the 95th
-percentile Hausdorff distance from 25.59 to 10.24\,mm. The larger of those two effects is on
-boundary localisation rather than on overlap. Under a leave-one-log-out protocol, pretraining
-on the annotated volumes would require a separate run per fold to keep the held-out volume
-out of the encoder, whereas pretraining on the unannotated volumes requires one run serving
-all folds.
+Pretraining on the target dataset itself, rather than on an external collection, was
+introduced in~\cite{zhou2023self} on the argument that no medical corpus of ImageNet scale
+exists. On a multi-organ abdominal benchmark it improved a transformer-based baseline from
+78.83 to 83.52 Dice while reducing the 95th percentile Hausdorff distance from 25.59 to
+10.24\,mm, so the larger effect is on boundary localisation rather than on overlap. Under a
+leave-one-log-out protocol this route costs one pretraining run per fold, to keep each
+held-out volume out of the encoder, whereas pretraining on the unannotated volumes needs one
+run serving all folds.
 
-Contrastive pretraining methods were compared against a masked sparse convolutional
-autoencoder on CT in~\cite{wolf2023self} while the labelled training set was progressively
-reduced. The masked method proved more robust to that reduction, losing 0.015 AUC at ten
-percent of labels where the contrastive methods lost between 3.6 and 9\,\%. The absolute
-ordering between methods was mixed and every downstream task was a classification task, so
-the transferable finding is the relative robustness of masked reconstruction under label
-scarcity rather than any particular score. A separate result~\cite{chen2023masked} reports
-that masked image modelling accelerated the convergence of subsequent supervised training by
-a factor of 1.40 relative to contrastive pretraining, an effect on schedule length rather
-than on final accuracy.
+The choice of pretext task is narrowed by two further results. Contrastive methods compared
+against a masked sparse convolutional autoencoder under a shrinking labelled
+set~\cite{wolf2023self} proved less robust to that reduction, the masked method losing 0.015
+AUC at ten percent of labels where the contrastive methods lost between 3.6 and 9\,\%; every
+downstream task there was a classification task, so the transferable finding is the ordering
+under label scarcity rather than any score. Masked image modelling has separately been
+reported to accelerate the convergence of subsequent supervised training by a factor of
+1.40~\cite{chen2023masked}, an effect on schedule length rather than on final accuracy.
 
-Two general-purpose CT encoders are available. Pretraining on more than 160{,}000 CT volumes
-with a volume contrast objective and geometric context priors~\cite{wu2026large} gave
-consistent gains across a 48-task benchmark, with larger improvements on datasets having
-fewer cases available for fine-tuning. A 3D CT encoder pretrained with label-agnostic
-contrastive learning on 148{,}000 scans from the Imaging Data Commons~\cite{pai2025vision}
-was evaluated on whole-body and tumour segmentation, triage and retrieval. Both are
-general-purpose rather than domain-specific, and neither reports few-label segmentation
-results, so the extent to which either transfers to a non-anatomical CT domain is not
-established by the published evaluations.
+Two general-purpose CT encoders are also available, pretrained on more than 160{,}000 volumes
+with a volume contrast objective~\cite{wu2026large} and on 148{,}000 scans with
+label-agnostic contrastive learning~\cite{pai2025vision}. Both are general-purpose rather
+than domain-specific and neither reports few-label segmentation results, so the extent to
+which either transfers to a non-anatomical CT domain is not established by the published
+evaluations.
 
 The closest available evidence from an industrial CT domain is~\cite{aldoboni2026nlmambaxct},
 where masked pretraining was applied to unlabelled X-ray CT slices of honeycomb composite
@@ -501,16 +471,15 @@ industrial CT domain at a comparable corpus size.
 
 \subsection{Inference on large volumes}
 
-A retraining-free inference framework for large-volume dense prediction is described
-in~\cite{li2026memory}, combining spatial tiling of individual operators, operator fusion,
-aggregation of normalisation statistics, and recomputation of features in place of caching. A
-seismic segmentation network was reported to process volumes of $1024^3$ voxels in 7.5\,s
-using 27.6\,GB, a thirteen-fold increase in tractable volume size over a conventional
-pipeline. The same constraint is approached in~\cite{wang2022memory} with a two-stage cascade
-whose first stage is deliberately memory-efficient, evaluated on micro-CT volumes of roughly
-250 million voxels. Both target the memory cost of holding a full-resolution probability
-volume, which for a multi-class prediction over a log of this size is the factor deciding
-whether inference completes.
+A retraining-free inference framework described in~\cite{li2026memory} combines spatial
+tiling of individual operators, operator fusion, aggregation of normalisation statistics and
+recomputation of features in place of caching, reporting a seismic segmentation network
+processing volumes of $1024^3$ voxels in 7.5\,s using 27.6\,GB, a thirteen-fold increase in
+tractable volume size. The same constraint is approached in~\cite{wang2022memory} with a
+two-stage cascade whose first stage is deliberately memory-efficient, on micro-CT volumes of
+roughly 250 million voxels. Both target the cost of holding a full-resolution probability
+volume, which for a multi-class prediction over a log of this size decides whether inference
+completes.
 
 % ======================================================================================
 \section{Evaluation}
@@ -541,12 +510,10 @@ found rather than how precisely it was delineated, and sensitivity quoted at a s
 of false positives per volume expresses detection performance in terms of the review effort
 it implies.
 
-A tool for instance-wise evaluation of 3D semantic and instance segmentation
-maps~\cite{kofler2023panoptica} computes panoptic quality as the product of a segmentation
-term and a recognition term, the latter equivalent to an $F_1$ score. Overlap-based and
-distance-based similarity measures are supported as the matching criterion, with a naive
-threshold matcher and a matcher that assigns several predictions to one reference only when
-doing so improves the combined score. The tool is unrefereed and specifies no default
+The same family of measures is implemented as a released
+tool~\cite{kofler2023panoptica}, which computes panoptic quality as the product of a
+segmentation term and a recognition term equivalent to an $F_1$ score, over either
+overlap-based or distance-based matching. It is unrefereed and specifies no default
 behaviour when a reference contains no instances, which is the case for insect damage in two
 of the five annotated logs, so that convention has to be fixed explicitly.
 
@@ -645,31 +612,29 @@ collection from those a voxel-averaged objective already handles. Per-component
 evaluation~\cite{jaus2025ccmetrics} determines whether that separation exists before any
 objective is changed, and per-component and multiple-instance
 objectives~\cite{bouteille2026ccdicece,luu2026catmil} act on it directly, with the reported
-effects appearing in detection of small instances rather than in overlap.
+effects appearing in detection of small instances rather than in overlap. Three further
+measurements need no training at all: the scoring of classes absent from part of the
+annotated set~\cite{ostmeier2023use}, the Dice penalty attributable to voxel geometry
+alone~\cite{haentze2025sex}, and annotator agreement~\cite{kofler2023peak}, which would
+establish whether the current per-class scores sit near their achievable ceiling.
 
 Two results constrain how any comparison should be reported. Training schedule length was
 measured to move results by more than the difference between pretraining
 strategies~\cite{wald2025openmind}, so configurations are comparable only at a matched and
 sufficient budget. Seed variation alone was shown to produce statistically significant
 differences between runs of one algorithm~\cite{akesson2024random}, and the test set sizes
-required for narrow confidence intervals~\cite{eljurdi2025confidence,gibson2017designing}
-exceed the number of annotated volumes available by two orders of magnitude.
+required for narrow confidence
+intervals~\cite{eljurdi2025confidence,gibson2017designing} exceed the number of annotated
+volumes available by two orders of magnitude.
 
 For the unannotated volumes, partial-label supervision~\cite{ulrich2023multitalent} and soft
 targets~\cite{wang2023dicesemimetric} both avoid asserting the absence of a class the teacher
 failed to find, which dense pseudo-labelling does not. Among pretraining routes, a supervised
 task built from labels obtainable without manual annotation~\cite{li2024supervised} is the
 least costly, and the applicable estimate of what in-domain masked pretraining offers at this
-collection size is 0.62 to 1.87 Dice points~\cite{gu2025self}.
-
-On the evaluation side, the treatment of classes absent from part of the annotated
-set~\cite{ostmeier2023use} and the Dice penalty attributable to voxel geometry
-alone~\cite{haentze2025sex} are both measurable without training a model, and both change how
-existing per-class results should be read. Measuring annotator agreement~\cite{kofler2023peak}
-would establish whether the current per-class scores sit near their achievable ceiling.
-
-Generative synthesis of rare-class instances remains the one direction in this survey that
-was not reviewed to the same standard, and is recorded as open.
+collection size is 0.62 to 1.87 Dice points~\cite{gu2025self}. Generative synthesis of
+rare-class instances is the one direction not reviewed to the same standard here, and is
+recorded as open.
 
 \bibliography{refs}
 
