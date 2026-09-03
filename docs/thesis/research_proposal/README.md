@@ -26,17 +26,20 @@ Current build: 10 pages, no errors, no undefined citations, no overfull lines.
 | section | content |
 |---|---|
 | 1 | Introduction (short) |
-| 2 | The annotated data and its imbalance; prior benchmark on this dataset |
+| 2 | Class distribution, defect geometry, voxel grid, framework, prior experiments on annotated subsets |
 | 3 | Loss functions, by family: region-based, compound, instance-aware, calibration-aware, weighting and sampling |
 | 4 | Augmentation: instance pasting, geometric priors, patch curricula |
 | 5 | Learning from unannotated volumes: partial labels, soft targets, uncertainty, pretraining, inference |
 | 6 | Evaluation: instance metrics, small and empty references, annotation ceiling, statistical power |
 | 7 | Summary |
 
-Style follows the Research chapter of the bachelor thesis: one short paragraph per study, led
-by the citation, stating what was done and what was achieved, closing with a single sentence
-on relevance. Measured paragraph length: mean 105 words, median 111, against the thesis's
-106-word reference.
+Style follows the Research chapter of the bachelor thesis this work extends: one short
+paragraph per study, led by the **citation number rather than by author names**, stating what
+was done and what was achieved, closing with a single sentence on relevance. Paragraph
+openings are deliberately varied; no entry begins with "In [n]".
+
+Measured against the thesis: paragraph length mean 106 words, median 112, longest 158,
+against the thesis's 106-word reference. No `et al.` and no author surnames appear in prose.
 
 ## A note on the preamble
 
