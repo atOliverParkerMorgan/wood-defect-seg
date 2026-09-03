@@ -35,3 +35,5 @@ wandb/
 .DS_Store
 .vscode/
 .idea/
+docs/thesis/*.exe
+docs/thesis/*.msi
