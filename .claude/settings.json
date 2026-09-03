@@ -35,8 +35,13 @@
       "WebSearch",
       "Workflow",
       "Write",
-      "Bash(git commit -m ' *)",
-      "Bash(git add *)"
+      "Bash(*)",
+      "WebFetch(domain:api.crossref.org)",
+      "WebFetch(domain:papers.miccai.org)",
+      "WebFetch(domain:ieeexplore.ieee.org)",
+      "WebFetch(domain:github.com)",
+      "WebFetch(domain:ar5iv.labs.arxiv.org)",
+      "WebFetch(domain:dblp.org)"
     ]
   }
 }
