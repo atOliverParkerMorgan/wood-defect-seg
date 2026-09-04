@@ -105,4 +105,17 @@ poetry run python scripts/check_fold.py --dataset-id "$DATASET_ID" --fold "$FOLD
 poetry run wood-seg train \
   --fold "$FOLD" --experiment "$EXP" --dataset-id "$DATASET_ID" --device cuda
 
+# checkpoint_latest.pth exists only to resume interrupted training. Once a fold finishes
+# successfully it is a redundant copy of checkpoint_final.pth's job with none of its
+# evaluation purpose, and nnU-Net writes all three checkpoint files (latest / best / final)
+# with full optimizer state, so this is close to a third of a completed fold's disk
+# footprint. Across ~55 folds that is the difference between fitting a storage budget and
+# not -- this is what accumulated to fill $HOME in the August 2026 campaign.
+DS_NAME="Dataset$(printf '%03d' "$DATASET_ID")_WoodDefects"
+CKPT_DIR="$WOODSEG_DATA_ROOT/nnUNet_results/$DS_NAME/nnUNetTrainerWoodDefect_${EXP}__nnUNetResEncUNetLPlans__3d_fullres/fold_${FOLD}"
+if [ -f "$CKPT_DIR/checkpoint_final.pth" ] && [ -f "$CKPT_DIR/checkpoint_latest.pth" ]; then
+  rm -f "$CKPT_DIR/checkpoint_latest.pth"
+  echo "== cleaned up checkpoint_latest.pth for $EXP fold $FOLD =="
+fi
+
 echo "== done: $EXP fold $FOLD =="
