@@ -269,22 +269,40 @@ def predict(
                    "match what you passed to `train` — e.g. 11 for a self-training round, "
                    "otherwise the gold-only Dataset001 model is used."
     ),
+    split: int = typer.Option(
+        1, help="Predict in N longitudinal chunks and stitch the labels back together "
+                "— for a volume whose export/resample step OOMs even alone on a GPU "
+                "node (independent of fold count or worker concurrency). Try 2 first."
+    ),
+    overlap: int = typer.Option(20, help="Voxels of overlap between chunks when --split > 1."),
 ) -> None:
     """Predict a log and export a 3D Slicer segmentation for correction."""
     _prep_env()
-    from wood_seg.inference.predict import predict_log
     from wood_seg.training.register import register_trainer
 
     if experiment:
         trainer = _apply_experiment(experiment)
     else:
         register_trainer(verbose=False)
-    res = predict_log(
-        input, output, configuration=configuration, fold=fold, trainer=trainer,
-        plans=plans, checkpoint=checkpoint, do_postprocess=postprocess, export_slicer=slicer,
-        num_preprocess_workers=npp, num_export_workers=nps, device=device,
-        dataset_id=dataset_id,
-    )
+    if split > 1:
+        from wood_seg.inference.chunked_predict import predict_log_chunked
+
+        res = predict_log_chunked(
+            input, output, n_splits=split, overlap=overlap,
+            configuration=configuration, fold=fold, trainer=trainer,
+            plans=plans, do_postprocess=postprocess, export_slicer=slicer,
+            num_preprocess_workers=npp, num_export_workers=nps, device=device,
+            dataset_id=dataset_id,
+        )
+    else:
+        from wood_seg.inference.predict import predict_log
+
+        res = predict_log(
+            input, output, configuration=configuration, fold=fold, trainer=trainer,
+            plans=plans, checkpoint=checkpoint, do_postprocess=postprocess, export_slicer=slicer,
+            num_preprocess_workers=npp, num_export_workers=nps, device=device,
+            dataset_id=dataset_id,
+        )
     typer.echo(f"[predict] done: {res}")
 
 
