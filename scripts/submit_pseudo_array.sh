@@ -30,6 +30,7 @@
 #SBATCH --output=slurm_logs/%x_%A_%a.log
 
 set -euo pipefail
+export PATH="$HOME/.local/bin:$PATH"   # poetry lives here; not on PATH in a non-login shell
 cd "${SLURM_SUBMIT_DIR:-$PWD}"
 mkdir -p slurm_logs
 
@@ -45,6 +46,7 @@ ARGS=(--input-dir "${UNLABELED:-data/raw/unlabeled}" --index "$SLURM_ARRAY_TASK_
       --output "${OUT:-data/pseudo}" --fold "${FOLDS:-0}" --nps 1 --npp 1
       --device "${DEVICE:-cuda}" --split "${SPLIT:-1}" --overlap "${OVERLAP:-20}")
 [ -n "${EXP:-}" ] && ARGS+=(--experiment "$EXP")
+[ -n "${DATASET_ID:-}" ] && ARGS+=(--dataset-id "$DATASET_ID")
 
 poetry run wood-seg pseudo-label-one "${ARGS[@]}"
 echo "== array task $SLURM_ARRAY_TASK_ID done =="

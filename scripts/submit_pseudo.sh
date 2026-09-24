@@ -15,6 +15,7 @@
 #SBATCH --output=slurm_logs/%x_%j.log
 
 set -euo pipefail
+export PATH="$HOME/.local/bin:$PATH"   # poetry lives here; not on PATH in a non-login shell
 cd "${SLURM_SUBMIT_DIR:-$PWD}"
 mkdir -p slurm_logs
 
@@ -32,6 +33,7 @@ ARGS=(--input-dir "${UNLABELED:-data/raw/unlabeled}" --output "${OUT:-data/pseud
 # that's what OOM-killed the export worker with a 6-fold ensemble at --mem=48G.
 # Default to 1 concurrent export/preprocessing worker; override with NPS/NPP if needed.
 ARGS+=(--nps "${NPS:-1}" --npp "${NPP:-1}" --device "${DEVICE:-cuda}")
+[ -n "${DATASET_ID:-}" ] && ARGS+=(--dataset-id "$DATASET_ID")
 # Failed cases (usually oversized volumes whose CPU-side export step OOMs regardless of
 # fold count or worker concurrency) are now logged and skipped, not fatal to the batch —
 # retry them with DEVICE=cpu on scripts/submit_pseudo_cpu_fallback.sh (the amd partition
