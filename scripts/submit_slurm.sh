@@ -16,6 +16,7 @@
 #SBATCH --output=slurm_logs/%x_%j.log
 
 set -euo pipefail
+export PATH="$HOME/.local/bin:$PATH"   # poetry lives here; not on PATH in a non-login shell
 mkdir -p slurm_logs
 
 # Point workers at the data / config (adjust to your paths).
