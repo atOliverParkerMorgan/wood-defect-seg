@@ -23,12 +23,14 @@ def select(
     audit_min: int = 3,
     max_per_class: int = 80,
     seed: int = 0,
+    policy: Optional[Dict[int, bool]] = None,
 ) -> Tuple[List[dict], Dict[str, dict], dict]:
     """Return (tasks, defaults, summary).
 
     Every component gets a default: the bark shell is kept, specks under *min_vol_mm3* are
-    deleted, and the rest follow the filter (or the majority vote when there is no filter).
-    Components the filter is unsure about are queued, largest and most uncertain first,
+    deleted, and the rest follow the filter, or the majority vote for classes where *policy*
+    says the filter did not beat it (or when there is no filter at all).
+    Components without a confident decision are queued, largest and most uncertain first,
     up to *max_per_class* per class; a small random audit of confident ones is queued too,
     so the error rate of the automatic decisions can be measured rather than assumed.
     """
@@ -44,9 +46,11 @@ def select(
             defaults[r["id"]] = {"decision": "delete", "source": "too-small"}
             continue
         p = probs.get(r["id"]) if probs else None
-        if p is None:
+        if p is None or (policy is not None and not policy.get(r["cls"], True)):
             keep = r["core_frac"] > 0
             defaults[r["id"]] = {"decision": "keep" if keep else "delete", "source": "majority"}
+            if p is not None:
+                defaults[r["id"]]["p_keep"] = p
             uncertain[r["cls"]].append((0.5, r))
             continue
         defaults[r["id"]] = {"decision": "keep" if p >= 0.5 else "delete", "source": "filter",
@@ -63,7 +67,8 @@ def select(
         audit = rng.sample(pool, n_audit) if n_audit else []
         for why, group in (("uncertain", chosen), ("audit", audit)):
             for p, r in group:
-                tasks.append(make_task(r, p, defaults[r["id"]]["decision"], why))
+                shown = defaults[r["id"]].get("p_keep", p)
+                tasks.append(make_task(r, shown, defaults[r["id"]]["decision"], why))
         summary["per_class"][str(c)] = {
             "uncertain": len(ranked), "queued_uncertain": len(chosen),
             "confident": len(pool), "audited": len(audit),

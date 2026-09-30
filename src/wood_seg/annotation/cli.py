@@ -236,6 +236,7 @@ def train_filter(
     bundle, report, oof = classifier.train(records, min_vol_mm3=min_vol_mm3, lo=lo, hi=hi)
     classifier.save(bundle, out / "filter.joblib")
     _dump(out / "report.json", report, indent=1)
+    _dump(out / "oof.json", oof)
     tasks_path = gold_dir / "tasks.json"
     if tasks_path.exists():
         doc = json.loads(tasks_path.read_text())
@@ -245,6 +246,145 @@ def train_filter(
             t["default"] = "?" if p is None else ("keep" if p >= 0.5 else "delete")
         _dump(tasks_path, doc, indent=1)
     typer.echo(json.dumps(_clean(report), indent=1))
+
+
+def _oracle(records: List[dict], ids: set) -> Dict[str, dict]:
+    out = {}
+    for r in records:
+        t = r.get("target")
+        if r["id"] not in ids or t is None:
+            continue
+        if t.startswith("relabel:"):
+            out[r["id"]] = {"decision": "relabel", "cls": int(t.split(":")[1]), "source": "oracle"}
+        else:
+            out[r["id"]] = {"decision": t, "source": "oracle"}
+    return out
+
+
+def _gold_final_case(job: dict) -> dict:
+    import numpy as np
+
+    from wood_seg import config
+    from wood_seg.annotation import apply as apply_mod
+    from wood_seg.annotation import components, consensus, render, tasks, volumes
+    from wood_seg.postprocessing.rules import postprocess
+
+    case = job["case"]
+    ref = volumes.load(job["label"], np.uint8)
+    voters = []
+    for s in job["voters"]:
+        v = volumes.load(_held_out_prediction(s, case), np.uint8).data
+        voters.append(postprocess(v)[0] if job["postprocess"] else v)
+    cons, _ = consensus.majority_vote(voters, config.NUM_CLASSES)
+    records = job["records"]
+    probs = {r["id"]: job["oof"][r["id"]] for r in records if r["id"] in job["oof"]}
+    task_list, defaults, _ = tasks.select(
+        records, probs, lo=job["lo"], hi=job["hi"], min_vol_mm3=job["min_vol_mm3"],
+        audit_rate=job["audit_rate"], max_per_class=job["max_per_class"], policy=job["policy"])
+    queued = {t["id"] for t in task_list}
+    reviewable = {r["id"] for r in records if not r["is_main"] and r["vol_mm3"] >= job["min_vol_mm3"]}
+
+    def score(decisions):
+        final, _ = apply_mod.build(voters, cons, records, decisions)
+        return components.per_class_counts(final, ref.data, config.NUM_CLASSES)
+
+    out = {"case": case, "queued": len(queued), "reviewable": len(reviewable),
+           "consensus": components.per_class_counts(cons, ref.data, config.NUM_CLASSES),
+           "pipeline": score(defaults)}
+    if job["agent_rows"]:
+        merged = apply_mod.merge(defaults, job["agent_rows"], {}, job["min_agent_conf"], job["lo"], job["hi"])
+        out["pipeline+agent"] = score(merged)
+        out["agent_applied"] = sum(1 for d in merged.values() if str(d.get("source", "")).startswith("agent"))
+    out["perfect_review_of_queue"] = score({**defaults, **_oracle(records, queued)})
+    out["perfect_review_of_all"] = score({**defaults, **_oracle(records, reviewable)})
+
+    if job["render_dir"]:
+        ct = volumes.load(job["image"]).data
+        zooms = ref.zooms
+        axis = volumes.infer_log_axis(ct.shape, zooms)
+        window = volumes.ct_window(ct, cons > 0)
+        by_id = {r["id"]: r for r in records}
+        for c in volumes.REVIEW_CLASSES:
+            todo = [t for t in task_list if t["cls"] == c]
+            if not todo:
+                continue
+            _, lab, _ = components.label_class(voters, c)
+            for t in todo:
+                name = render.image_name(t)
+                render.render(ct, cons, lab, by_id[t["id"]], zooms, axis, window, Path(job["render_dir"]) / name)
+                t["image"] = f"{Path(job['render_dir']).name}/{name}"
+            del lab
+        out["tasks"] = task_list
+    return out
+
+
+@app.command("gold-final")
+def gold_final(
+    gold_dir: Path = typer.Option(Path("data/annotation/gold_benchmark")),
+    filter_dir: Path = typer.Option(Path("data/annotation/filter")),
+    agent: List[Path] = typer.Option([], help="Agent decisions on the gold components."),
+    voter: List[str] = typer.Option(PAIR),
+    images: Path = typer.Option(Path("data/raw/images")),
+    labels: Path = typer.Option(Path("data/raw/labels")),
+    postprocess_voters: bool = typer.Option(True),
+    max_per_class: int = typer.Option(80),
+    audit_rate: float = typer.Option(0.03),
+    min_agent_conf: float = typer.Option(0.7),
+    render_queue: bool = typer.Option(False, help="Render the deployed review queue, for an agent run on it."),
+    jobs: int = typer.Option(4),
+) -> None:
+    """End-to-end score on the annotated logs: consensus, pipeline defaults, with agent decisions,
+    and two ceilings (perfect review of the queue, perfect review of every component)."""
+    from wood_seg import config
+    from wood_seg.annotation import classifier
+
+    bundle = classifier.load(filter_dir / "filter.joblib")
+    oof = json.loads((filter_dir / "oof.json").read_text())
+    records = json.loads((gold_dir / "components.json").read_text())
+    agent_rows = _read_jsonl(list(agent))
+    by_case: Dict[str, List[dict]] = {}
+    for r in records:
+        by_case.setdefault(r["case"], []).append(r)
+    render_dir = gold_dir / "queue_crops" if render_queue else None
+    job_list = [dict(case=c, label=str(labels / f"{c}.nii.gz"), image=str(images / f"{c}_0000.nii.gz"),
+                     voters=list(voter), postprocess=postprocess_voters, records=recs, oof=oof,
+                     lo=bundle["lo"], hi=bundle["hi"], min_vol_mm3=bundle["min_vol_mm3"],
+                     policy=bundle.get("use_filter"), audit_rate=audit_rate, max_per_class=max_per_class,
+                     agent_rows=agent_rows, min_agent_conf=min_agent_conf,
+                     render_dir=str(render_dir) if render_dir else None)
+                for c, recs in sorted(by_case.items())]
+    results = []
+    with ProcessPoolExecutor(max_workers=jobs) as ex:
+        for r in ex.map(_gold_final_case, job_list):
+            typer.echo(f"[gold-final] {r['case']}: {r['queued']}/{r['reviewable']} queued")
+            results.append(r)
+
+    variants = [v for v in ("consensus", "pipeline", "pipeline+agent", "perfect_review_of_queue",
+                            "perfect_review_of_all") if any(v in r for r in results)]
+    logs = sorted({_log_of(r["case"]) for r in results})
+    table = {}
+    for v in variants:
+        per_log = [_pooled(results, v, {r["case"] for r in results if _log_of(r["case"]) == lg}) for lg in logs]
+        table[v] = {}
+        for name in config.CLASS_NAMES[1:]:
+            vals = [d[name] for d in per_log if math.isfinite(d[name])]
+            table[v][name] = sum(vals) / len(vals) if vals else math.nan
+    queued = sum(r["queued"] for r in results)
+    reviewable = sum(r["reviewable"] for r in results)
+    doc = {"mean_over_logs": table, "queued": queued, "reviewable": reviewable,
+           "agent_applied": sum(r.get("agent_applied", 0) for r in results),
+           "use_filter": {config.CLASS_NAMES[c]: v for c, v in (bundle.get("use_filter") or {}).items()}}
+    _dump(gold_dir / "final.json", doc, indent=1)
+    if render_queue:
+        _dump(gold_dir / "queue_tasks.json",
+              {"set_id": "gold-queue", "tasks": [t for r in results for t in r.get("tasks", [])]}, indent=1)
+    names = config.CLASS_NAMES[1:]
+    typer.echo("variant".ljust(26) + "".join(n[:8].rjust(10) for n in names) + "   mean")
+    for v in variants:
+        vals = [table[v][n] for n in names]
+        finite = [x for x in vals if math.isfinite(x)]
+        typer.echo(v.ljust(26) + "".join(f"{x:10.3f}" for x in vals) + f"  {sum(finite) / len(finite):.3f}")
+    typer.echo(f"queued for review: {queued} of {reviewable} reviewable components")
 
 
 # --------------------------------------------------------------------------------------
@@ -299,7 +439,8 @@ def _run_case(case: str, voter_paths: List[Path], ct_path: Path, filter_path: Op
     probs = classifier.predict(bundle, records, n_voters=len(voters)) if bundle else None
     lo, hi = (bundle["lo"], bundle["hi"]) if bundle else (0.15, 0.85)
     task_list, defaults, summary = tasks.select(records, probs, lo=lo, hi=hi, min_vol_mm3=min_vol_mm3,
-                                                audit_rate=audit_rate, max_per_class=max_per_class)
+                                                audit_rate=audit_rate, max_per_class=max_per_class,
+                                                policy=bundle.get("use_filter") if bundle else None)
     by_id = {r["id"]: r for r in records}
     if render_tasks:
         for c in volumes.REVIEW_CLASSES:

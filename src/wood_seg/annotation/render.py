@@ -110,11 +110,13 @@ def render(ct: np.ndarray, consensus: np.ndarray, lab: np.ndarray, rec: dict, zo
 
     info = axs[1, 3]
     info.axis("off")
+    r_norm = rec.get("r_norm")
+    radial = f"{r_norm:.2f}" if r_norm is not None and math.isfinite(r_norm) else "–"
     info.text(0.0, 0.95, f"candidate: {rec['cls_name']}", fontsize=12, weight="bold", va="top",
               transform=info.transAxes)
     info.text(0.0, 0.78,
               f"volume  {rec['vol_mm3']:.1f} mm³\nalong log  {rec['along_log_mm']:.1f} mm\n"
-              f"across  {rec['cross_mm']:.1f} mm\nradial position  {rec['r_norm']:.2f}\n"
+              f"across  {rec['cross_mm']:.1f} mm\nradial position  {radial}\n"
               "(0 = pith, 1 = surface)",
               fontsize=10, va="top", transform=info.transAxes)
 

@@ -22,7 +22,8 @@ def reviewable(rec: dict, min_vol_mm3: float) -> bool:
 
 
 def feature_row(rec: dict) -> List[float]:
-    row = [float(rec.get(f, math.nan)) for f in NUMERIC]
+    # Records read back from JSON carry None where they had NaN.
+    row = [math.nan if rec.get(f) is None else float(rec[f]) for f in NUMERIC]
     row += [1.0 if rec["cls"] == c else 0.0 for c in REVIEW_CLASSES]
     return row
 
@@ -96,6 +97,8 @@ def train(records: Sequence[dict], min_vol_mm3: float = 1.0, lo: float = 0.15, h
         if sel.any():
             report[config.CLASS_NAMES[c]] = _metrics(y[sel], oof[sel], w[sel], base[sel], lo, hi)
     report["logs"] = sorted(set(groups.tolist()))
+    policy = {c: use_filter_for(report.get(config.CLASS_NAMES[c], {})) for c in REVIEW_CLASSES}
+    report["use_filter"] = {config.CLASS_NAMES[c]: v for c, v in policy.items()}
 
     bundle = {
         "model": _model().fit(X, y),
@@ -105,8 +108,16 @@ def train(records: Sequence[dict], min_vol_mm3: float = 1.0, lo: float = 0.15, h
         "min_vol_mm3": min_vol_mm3,
         "lo": lo,
         "hi": hi,
+        "use_filter": policy,
     }
     return bundle, report, {r["id"]: float(p) for r, p in zip(rows, oof)}
+
+
+def use_filter_for(m: dict, min_n: int = 30, min_auc: float = 0.65) -> bool:
+    """Trust the filter for a class only where it beat the plain majority vote on held-out logs."""
+    auc = m.get("auc", math.nan)
+    return bool(m.get("n", 0) >= min_n and math.isfinite(auc) and auc >= min_auc
+                and m["accuracy"] >= m["majority_vote_accuracy"])
 
 
 def save(bundle: dict, path: Path) -> None:

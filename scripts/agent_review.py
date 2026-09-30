@@ -32,7 +32,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -210,37 +212,49 @@ def cmd_review(args) -> int:
     how = HOW_GLM if args.backend == "glm" else HOW_READ
     print(f"[agent] {len(todo)} to review ({len(skip)} already done) with {args.backend}", flush=True)
 
-    written = 0
-    for b in range(0, len(todo), args.batch):
-        batch = todo[b: b + args.batch]
+    batches = [todo[b: b + args.batch] for b in range(0, len(todo), args.batch)]
+    lock = threading.Lock()
+    stop = threading.Event()
+    counts = {"written": 0, "done": 0}
+
+    def work(batch):
+        if stop.is_set():
+            return
         prompt = PROMPT.format(guideline=guideline, how_to_look=how,
                                tasks="\n".join(task_line(i + 1, t, root) for i, t in enumerate(batch)))
+        answer = None
         for attempt in (1, 2):
             try:
                 answer = extract_array(run_agent(prompt, args, root, env, mcp_path))
                 break
             except RuntimeError as e:
                 if str(e).startswith("LIMIT"):
+                    stop.set()
                     print(f"[agent] stopped: {e}. Progress is saved; rerun later.", flush=True)
-                    return 3
+                    return
                 if attempt == 2:
-                    print(f"[agent] batch {b // args.batch} failed: {e}", flush=True)
-                    answer = None
+                    print(f"[agent] batch failed: {e}", flush=True)
             except (ValueError, json.JSONDecodeError, subprocess.TimeoutExpired) as e:
                 if attempt == 2:
-                    print(f"[agent] batch {b // args.batch} unparseable: {e}", flush=True)
-                    answer = None
+                    print(f"[agent] batch unparseable: {e}", flush=True)
         if answer is None:
-            continue
+            return
         by_id = {str(r.get("id")): r for r in answer if isinstance(r, dict)}
-        with out.open("a") as f:
-            for i, t in enumerate(batch):
-                row = by_id.get(t["id"]) or (answer[i] if i < len(answer) and isinstance(answer[i], dict) else {})
-                f.write(json.dumps(normalise(row, t, args.backend, args.model)) + "\n")
-                written += 1
-        print(f"[agent] {min(b + args.batch, len(todo))}/{len(todo)}", flush=True)
-    print(f"[agent] wrote {written} decisions to {out}")
-    return 0
+        lines = []
+        for i, t in enumerate(batch):
+            row = by_id.get(t["id"]) or (answer[i] if i < len(answer) and isinstance(answer[i], dict) else {})
+            lines.append(json.dumps(normalise(row, t, args.backend, args.model)) + "\n")
+        with lock:
+            with out.open("a") as f:
+                f.writelines(lines)
+            counts["written"] += len(lines)
+            counts["done"] += len(batch)
+            print(f"[agent] {counts['done']}/{len(todo)}", flush=True)
+
+    with ThreadPoolExecutor(max_workers=max(1, args.parallel)) as ex:
+        list(ex.map(work, batches))
+    print(f"[agent] wrote {counts['written']} decisions to {out}")
+    return 3 if stop.is_set() else 0
 
 
 def _truth(t: dict):
@@ -316,6 +330,7 @@ def main() -> int:
     r.add_argument("--backend", choices=("claude", "glm"), default="claude")
     r.add_argument("--model", default=None, help="e.g. opus or sonnet; default: the CLI's default")
     r.add_argument("--batch", type=int, default=5)
+    r.add_argument("--parallel", type=int, default=3, help="batches in flight at once")
     r.add_argument("--limit", type=int, default=0)
     r.add_argument("--shard", default=None, help="i/n: review every n-th task starting at i")
     r.add_argument("--second-opinion-of", nargs="+", default=None, metavar="JSONL",

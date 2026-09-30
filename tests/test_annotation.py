@@ -122,6 +122,25 @@ def test_select_without_a_filter_falls_back_to_the_majority_vote_and_queues_ever
     assert {t["why"] for t in task_list} == {"uncertain"}
 
 
+def test_select_policy_uses_the_majority_vote_for_classes_the_filter_did_not_earn():
+    knot, crack = _rec(1, cls=KNOT, core=0.0), _rec(2, cls=CRACK, core=0.0)
+    probs = {knot["id"]: 0.97, crack["id"]: 0.97}
+    task_list, defaults, _ = tasks.select([knot, crack], probs, policy={KNOT: True, CRACK: False})
+    assert defaults[knot["id"]]["source"] == "filter" and defaults[knot["id"]]["decision"] == "keep"
+    assert defaults[crack["id"]]["source"] == "majority" and defaults[crack["id"]]["decision"] == "delete"
+    assert [t["id"] for t in task_list if t["why"] == "uncertain"] == [crack["id"]]
+
+
+def test_use_filter_requires_beating_the_majority_vote():
+    from wood_seg.annotation.classifier import use_filter_for
+
+    good = {"n": 100, "auc": 0.9, "accuracy": 0.83, "majority_vote_accuracy": 0.79}
+    assert use_filter_for(good)
+    assert not use_filter_for({**good, "accuracy": 0.70})
+    assert not use_filter_for({**good, "auc": 0.3})
+    assert not use_filter_for({**good, "n": 10})
+
+
 def test_merge_precedence_and_conflicts_with_a_confident_filter():
     defaults = {
         "a": {"decision": "keep", "source": "filter", "p_keep": 0.5},
