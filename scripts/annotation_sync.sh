@@ -6,6 +6,8 @@
 #   scripts/annotation_sync.sh pull review          # the human review page -> local
 #   scripts/annotation_sync.sh push gold|DUB_10     # agent decisions (agent_*.jsonl) -> cluster
 #   scripts/annotation_sync.sh push-human FILE DUB_10   # an exported review file -> that log's folder
+#   scripts/annotation_sync.sh pull-slicer DUB_10   # CT + final segmentation + agreement for Slicer
+#   scripts/annotation_sync.sh push-corrected FILE DUB_10  # your Slicer-corrected labelmap -> cluster
 set -euo pipefail
 
 HOST="${WOODSEG_CLUSTER:-cluster.in.fit.cvut.cz}"
@@ -47,8 +49,22 @@ case "${1:-}" in
     scp -q "$2" "$HOST:$REMOTE/$d/human_decisions.json"
     echo "pushed $2 -> $d/human_decisions.json"
     ;;
+  pull-slicer)
+    c="$2"
+    d="data/annotation/slicer/$c"
+    mkdir -p "$d"
+    scp -q "$HOST:$REMOTE/data/annotation/cases/$c/final/$c.seg.nrrd" "$d/"
+    scp -q "$HOST:$REMOTE/data/annotation/cases/$c/agreement.nii.gz" "$d/"
+    scp -q "$HOST:$REMOTE/predictions/round2_student/$c/_input/${c}_0000.nii.gz" "$d/"
+    echo "pulled $d  (in Slicer: load_annotated(r\"$PWD/$d\"))"
+    ;;
+  push-corrected)
+    ssh -o BatchMode=yes "$HOST" "mkdir -p $REMOTE/data/raw/labels_reviewed"
+    scp -q "$2" "$HOST:$REMOTE/data/raw/labels_reviewed/$3.nii.gz"
+    echo "pushed $2 -> data/raw/labels_reviewed/$3.nii.gz"
+    ;;
   *)
-    sed -n '2,9p' "$0"
+    sed -n '2,11p' "$0"
     exit 1
     ;;
 esac

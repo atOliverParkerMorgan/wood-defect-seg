@@ -39,6 +39,31 @@ def load_case(predictions_dir, case_id):
     load_pair(ct, seg)
 
 
+def load_annotated(folder, case_id=None):
+    """Open a log fetched with ``scripts/annotation_sync.sh pull-slicer <case>``.
+
+    Loads the CT, the pipeline's final segmentation, and the voter-agreement map as a red
+    overlay shown only where the models disagreed, which is where corrections are most likely.
+    """
+    if slicer is None:
+        raise RuntimeError("This script must be run inside 3D Slicer's Python console.")
+    case_id = case_id or os.path.basename(os.path.normpath(folder))
+    ct = slicer.util.loadVolume(os.path.join(folder, f"{case_id}_0000.nii.gz"))
+    slicer.util.loadSegmentation(os.path.join(folder, f"{case_id}.seg.nrrd"))
+    agreement = os.path.join(folder, "agreement.nii.gz")
+    if os.path.exists(agreement):
+        agr = slicer.util.loadVolume(agreement)
+        disp = agr.GetDisplayNode()
+        disp.SetAndObserveColorNodeID("vtkMRMLColorTableNodeRed")
+        disp.SetAutoWindowLevel(False)
+        disp.SetWindowLevelMinMax(0, 100)
+        disp.SetApplyThreshold(True)
+        disp.SetLowerThreshold(0)
+        disp.SetUpperThreshold(99)  # full agreement (100) stays transparent
+        slicer.util.setSliceViewerLayers(background=ct, foreground=agr, foregroundOpacity=0.4)
+    print(f"Loaded {case_id}: CT, final segmentation, red overlay where voters disagree.")
+
+
 def export_correction(out_path, segmentation_node=None, reference_volume_node=None):
     """Export the (corrected) segmentation to a labelmap NIfTI, preserving label values."""
     if slicer is None:
