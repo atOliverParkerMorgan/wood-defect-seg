@@ -5,7 +5,7 @@
 #   scripts/annotation_sync.sh pull DUB_10          # one log's tasks + images -> local
 #   scripts/annotation_sync.sh pull review          # the human review page -> local
 #   scripts/annotation_sync.sh push gold|DUB_10     # agent decisions (agent_*.jsonl) -> cluster
-#   scripts/annotation_sync.sh push-human FILE DUB_10   # an exported review file -> that log's folder
+#   scripts/annotation_sync.sh push-human FILE      # an exported review file -> data/annotation/human/
 #   scripts/annotation_sync.sh pull-slicer DUB_10   # CT + final segmentation + agreement for Slicer
 #   scripts/annotation_sync.sh push-corrected FILE DUB_10  # your Slicer-corrected labelmap -> cluster
 set -euo pipefail
@@ -45,9 +45,9 @@ case "${1:-}" in
     echo "pushed ${#files[@]} file(s) to $d"
     ;;
   push-human)
-    d=$(dir_for "$3")
-    scp -q "$2" "$HOST:$REMOTE/$d/human_decisions.json"
-    echo "pushed $2 -> $d/human_decisions.json"
+    ssh -o BatchMode=yes "$HOST" "mkdir -p $REMOTE/data/annotation/human"
+    scp -q "$2" "$HOST:$REMOTE/data/annotation/human/$(basename "$2")"
+    echo "pushed $2 -> data/annotation/human/$(basename "$2")"
     ;;
   pull-slicer)
     c="$2"

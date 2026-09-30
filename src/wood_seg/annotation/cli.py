@@ -379,25 +379,63 @@ def cases_cmd(
 
 
 def _read_jsonl(paths: List[Path]) -> List[dict]:
+    """Agent decisions from all files, oldest first, so a later second opinion wins."""
     rows = []
     for p in paths:
         rows.extend(json.loads(line) for line in p.read_text().splitlines() if line.strip())
-    return rows
+    return sorted(rows, key=lambda r: r.get("at", ""))
 
 
 @app.command("apply")
 def apply_cmd(
     case_dir: Path = typer.Argument(...),
-    agent: List[Path] = typer.Option([], help="Agent decision JSONL files; later files win."),
+    agent: List[Path] = typer.Option([], help="Agent decision JSONL files; the latest decision per component wins."),
     human: List[Path] = typer.Option([], help="Decision files exported from the review page."),
     min_agent_conf: float = typer.Option(0.7),
 ) -> None:
-    """Rebuild the final labelmap of one log from defaults plus agent and human decisions."""
+    """Rebuild the final labelmap of one log from defaults plus agent and human decisions.
+
+    Without --agent it uses the log folder's agent_*.jsonl. Human decisions always include every
+    file in data/annotation/human/ (review-page exports cover many logs; ids of other logs are
+    ignored), plus any --human files.
+    """
+    _apply_case(case_dir, agent, human, min_agent_conf)
+
+
+@app.command("apply-all")
+def apply_all(
+    cases_root: Path = typer.Option(Path("data/annotation/cases")),
+    min_agent_conf: float = typer.Option(0.7),
+) -> None:
+    """`apply` for every log folder."""
+    for case_dir in sorted(p for p in cases_root.iterdir() if (p / "meta.json").exists()):
+        _apply_case(case_dir, [], [], min_agent_conf)
+
+
+HUMAN_ROOT = Path("data/annotation/human")
+
+
+def _human_files(extra: List[Path]) -> List[Path]:
+    """Exported review files, oldest export first, so a later decision on the same item wins."""
+    files = list(HUMAN_ROOT.glob("*.json")) if HUMAN_ROOT.is_dir() else []
+
+    def exported(p: Path) -> str:
+        try:
+            return json.loads(p.read_text()).get("exported_at", "")
+        except (OSError, json.JSONDecodeError):
+            return ""
+
+    return sorted(files, key=exported) + list(extra)
+
+
+def _apply_case(case_dir: Path, agent: List[Path], human: List[Path], min_agent_conf: float) -> None:
     import numpy as np
 
     from wood_seg.annotation import apply as apply_mod
     from wood_seg.annotation import volumes
 
+    agent = list(agent) or sorted(case_dir.glob("agent_*.jsonl"))
+    human = _human_files(human)
     meta = json.loads((case_dir / "meta.json").read_text())
     voters = [volumes.load(p, np.uint8).data for p in meta["voters"]]
     cons = volumes.load(case_dir / "consensus.nii.gz", np.uint8)

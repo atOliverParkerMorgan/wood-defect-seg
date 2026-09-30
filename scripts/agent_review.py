@@ -168,6 +168,20 @@ def cmd_review(args) -> int:
     tasks_path = Path(args.tasks).resolve()
     root = tasks_path.parent
     tasks = [t for t in load_tasks(tasks_path) if t.get("image")]
+    if args.second_opinion_of:
+        first = {}
+        for p in args.second_opinion_of:
+            for line in Path(p).read_text().splitlines():
+                if line.strip():
+                    r = json.loads(line)
+                    first[r["id"]] = r
+
+        def needs_second(t):
+            r = first.get(t["id"])
+            return (r is None or r["verdict"] not in ("keep", "delete", "relabel")
+                    or r["confidence"] < args.min_conf or r["verdict"] != t.get("default"))
+
+        tasks = [t for t in tasks if needs_second(t)]
     if args.shard:
         i, n = (int(x) for x in args.shard.split("/"))
         tasks = [t for j, t in enumerate(tasks) if j % n == i]
@@ -304,6 +318,9 @@ def main() -> int:
     r.add_argument("--batch", type=int, default=5)
     r.add_argument("--limit", type=int, default=0)
     r.add_argument("--shard", default=None, help="i/n: review every n-th task starting at i")
+    r.add_argument("--second-opinion-of", nargs="+", default=None, metavar="JSONL",
+                   help="only review tasks these earlier decisions left unsure or in conflict with the filter")
+    r.add_argument("--min-conf", type=float, default=0.7)
     r.add_argument("--guideline", default=str(REPO / "docs" / "ANNOTATION_GUIDELINE.md"))
     r.add_argument("--env-file", default=None)
     r.add_argument("--timeout", type=int, default=900)
