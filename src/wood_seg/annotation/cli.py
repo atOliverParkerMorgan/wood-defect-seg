@@ -1,0 +1,469 @@
+"""`wood-seg annotate`: gold benchmark, filter training, per-log candidates, apply, review queue."""
+from __future__ import annotations
+
+import json
+import math
+import random
+import shutil
+import zlib
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+from typing import Dict, List, Optional
+
+import typer
+
+app = typer.Typer(add_completion=False,
+                  help="Model-assisted, agent-reviewed annotation (docs/AGENTIC_ANNOTATION.md).")
+
+TRAINER = "nnUNetTrainerWoodDefect"
+PAIR = ["d2:e02_baseline", "d11:e02_baseline"]
+
+
+# --------------------------------------------------------------------------------------
+# helpers
+# --------------------------------------------------------------------------------------
+def _trainer_dir(dataset_id: int, experiment: str) -> Path:
+    from wood_seg.config import load_settings
+    from wood_seg.env import nnunet_dirs
+
+    s = load_settings().train
+    matches = sorted(Path(nnunet_dirs()["nnUNet_results"]).glob(f"Dataset{dataset_id:03d}_*"))
+    if not matches:
+        raise RuntimeError(f"no results for Dataset{dataset_id:03d}")
+    d = matches[0] / f"{TRAINER}_{experiment}__{s.plans}__{s.configuration}"
+    if not d.is_dir():
+        raise RuntimeError(f"missing {d}")
+    return d
+
+
+def _held_out_prediction(spec: str, case: str) -> Path:
+    ds, exp = spec.split(":", 1)
+    d = _trainer_dir(int(ds.lstrip("d")), exp)
+    hits = sorted(d.glob(f"fold_*/validation/{case}.nii.gz"))
+    if len(hits) != 1:
+        raise RuntimeError(f"{spec}: expected one held-out prediction of {case}, found {len(hits)}")
+    return hits[0]
+
+
+def _all_specs() -> List[str]:
+    from wood_seg.env import nnunet_dirs
+
+    d2 = sorted(Path(nnunet_dirs()["nnUNet_results"]).glob("Dataset002_*"))[0]
+    specs = [f"d2:{d.name[len(TRAINER) + 1:].split('__')[0]}"
+             for d in sorted(d2.iterdir()) if d.is_dir() and d.name.startswith(TRAINER + "_")]
+    return specs + ["d11:e02_baseline"]
+
+
+def _clean(obj):
+    """NaN -> None, so the output is strict JSON the review page can parse."""
+    if isinstance(obj, float) and not math.isfinite(obj):
+        return None
+    if isinstance(obj, dict):
+        return {k: _clean(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_clean(v) for v in obj]
+    return obj
+
+
+def _dump(path: Path, obj, indent: Optional[int] = None) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(_clean(obj), indent=indent))
+
+
+def _dice(tp: int, fp: int, fn: int) -> float:
+    d = 2 * tp + fp + fn
+    return 2 * tp / d if d else math.nan
+
+
+def _log_of(case: str) -> str:
+    return case.rsplit("_part", 1)[0] if "_part" in case else case
+
+
+# --------------------------------------------------------------------------------------
+# gold benchmark
+# --------------------------------------------------------------------------------------
+def _gold_case(job: dict) -> dict:
+    import numpy as np
+
+    from wood_seg import config
+    from wood_seg.annotation import components, consensus, gold, render, tasks, volumes
+    from wood_seg.postprocessing.rules import postprocess
+
+    case = job["case"]
+
+    def voters_for(specs):
+        out = []
+        for s in specs:
+            v = volumes.load(_held_out_prediction(s, case), np.uint8).data
+            out.append(postprocess(v)[0] if job["postprocess"] else v)
+        return out
+
+    ref = volumes.load(job["label"], np.uint8)
+    ct = volumes.load(job["image"]).data
+    zooms = ref.zooms
+    pair = voters_for(job["voters"])
+    cons, _ = consensus.majority_vote(pair, config.NUM_CLASSES)
+    result = {"case": case, "dice_pair": components.per_class_counts(cons, ref.data, config.NUM_CLASSES)}
+    if job["all_voters"]:
+        allv = pair + voters_for([s for s in job["all_voters"] if s not in job["voters"]])
+        cons_all, _ = consensus.majority_vote(allv, config.NUM_CLASSES)
+        result["dice_all"] = components.per_class_counts(cons_all, ref.data, config.NUM_CLASSES)
+        result["n_all"] = len(allv)
+        del allv, cons_all
+    for i, v in enumerate(pair):
+        result[f"dice_voter{i}"] = components.per_class_counts(v, ref.data, config.NUM_CLASSES)
+
+    axis = volumes.infer_log_axis(ct.shape, zooms)
+    geom = volumes.LogGeometry.from_labels(cons, axis)
+    window = volumes.ct_window(ct, cons > 0)
+    wood = volumes.wood_stats(ct, cons == volumes.LABEL_WOOD)
+    voxel_mm3 = float(np.prod(zooms))
+    rng = random.Random(zlib.crc32(case.encode()))
+    records, missed, rendered = [], [], []
+    for c in volumes.REVIEW_CLASSES:
+        recs, lab = components.extract(case, c, pair, cons, ct, zooms, geom, wood)
+        missed.append({**gold.match(recs, lab, ref.data, c, voxel_mm3), "case": case})
+        records.extend(recs)
+        cand = [r for r in recs if not r["is_main"] and r["vol_mm3"] >= job["min_vol_mm3"]]
+        pos = [r for r in cand if r["y"] == 1]
+        neg = [r for r in cand if r["y"] == 0]
+        n = job["render_per_class"]
+        for r in rng.sample(pos, min(len(pos), n)) + rng.sample(neg, min(len(neg), n)):
+            name = render.image_name(r)
+            render.render(ct, cons, lab, r, zooms, axis, window, Path(job["out"]) / "crops" / name)
+            t = tasks.make_task(r, math.nan, "?", "gold")
+            t["image"] = f"crops/{name}"
+            rendered.append(t)
+        del lab
+    result.update(records=records, missed=missed, tasks=rendered, window=window, wood=wood,
+                  axis=axis, zooms=list(zooms))
+    return result
+
+
+def _pooled(results: List[dict], key: str, cases: Optional[set] = None) -> Dict[str, float]:
+    from wood_seg import config
+
+    tot = {c: [0, 0, 0] for c in range(config.NUM_CLASSES)}
+    for r in results:
+        if key not in r or (cases is not None and r["case"] not in cases):
+            continue
+        for c, (tp, fp, fn) in r[key].items():
+            t = tot[int(c)]
+            t[0] += tp
+            t[1] += fp
+            t[2] += fn
+    return {config.CLASS_NAMES[c]: _dice(*v) for c, v in tot.items() if c > 0}
+
+
+def _gold_summary(results: List[dict]) -> dict:
+    from wood_seg import config
+
+    logs = sorted({_log_of(r["case"]) for r in results})
+    keys = [k for k in ("dice_voter0", "dice_voter1", "dice_pair", "dice_all") if any(k in r for r in results)]
+    per_log = {}
+    for key in keys:
+        per_log[key] = {lg: _pooled(results, key, {r["case"] for r in results if _log_of(r["case"]) == lg})
+                        for lg in logs}
+    mean_over_logs = {}
+    for key in keys:
+        mean_over_logs[key] = {}
+        for name in config.CLASS_NAMES[1:]:
+            vals = [per_log[key][lg][name] for lg in logs if math.isfinite(per_log[key][lg][name])]
+            mean_over_logs[key][name] = sum(vals) / len(vals) if vals else math.nan
+    missed: Dict[str, dict] = {}
+    for m in (x for r in results for x in r["missed"]):
+        name = config.CLASS_NAMES[m["cls"]]
+        s = missed.setdefault(name, {"gold_components": 0, "missed_components": 0, "gold_mm3": 0.0, "missed_mm3": 0.0})
+        for k in s:
+            s[k] += m[k]
+    comps: Dict[str, dict] = {}
+    for rec in (x for r in results for x in r["records"]):
+        s = comps.setdefault(rec["cls_name"], {"components": 0, "real": 0, "bark_shell": 0})
+        s["components"] += 1
+        s["real"] += rec["y"]
+        s["bark_shell"] += int(rec["is_main"])
+    return {"logs": logs, "voters_pair": PAIR, "n_all": max((r.get("n_all", 0) for r in results), default=0),
+            "pooled": {k: _pooled(results, k) for k in keys}, "mean_over_logs": mean_over_logs,
+            "per_log": per_log, "missed_by_every_voter": missed, "components": comps}
+
+
+@app.command("gold-benchmark")
+def gold_benchmark(
+    voter: List[str] = typer.Option(PAIR, help="<dataset>:<experiment>; each case uses the fold that held it out."),
+    compare_all: bool = typer.Option(True, help="Also score the majority vote of every Dataset002 configuration plus the student."),
+    images: Path = typer.Option(Path("data/raw/images")),
+    labels: Path = typer.Option(Path("data/raw/labels")),
+    out: Path = typer.Option(Path("data/annotation/gold_benchmark")),
+    postprocess_voters: bool = typer.Option(True, help="Clean each voter with the rule-based postprocessing, as pseudo-labelling does."),
+    render_per_class: int = typer.Option(2, help="Rendered components per class and case, for each of real and spurious."),
+    min_vol_mm3: float = typer.Option(1.0),
+    jobs: int = typer.Option(4),
+) -> None:
+    """Run the pipeline on the annotated logs, using only predictions of held-out folds."""
+    out.mkdir(parents=True, exist_ok=True)
+    cases = sorted(p.name[: -len(".nii.gz")] for p in labels.glob("*.nii.gz"))
+    all_specs = _all_specs() if compare_all else []
+    job_list = [dict(case=c, label=str(labels / f"{c}.nii.gz"), image=str(images / f"{c}_0000.nii.gz"),
+                     voters=list(voter), all_voters=all_specs, postprocess=postprocess_voters,
+                     render_per_class=render_per_class, min_vol_mm3=min_vol_mm3, out=str(out))
+                for c in cases]
+    results = []
+    with ProcessPoolExecutor(max_workers=jobs) as ex:
+        for r in ex.map(_gold_case, job_list):
+            typer.echo(f"[gold] {r['case']}: {len(r['records'])} components, {len(r['tasks'])} rendered")
+            results.append(r)
+    summary = _gold_summary(results)
+    _dump(out / "components.json", [x for r in results for x in r["records"]])
+    _dump(out / "tasks.json", {"set_id": "gold", "tasks": [x for r in results for x in r["tasks"]]}, indent=1)
+    _dump(out / "summary.json", summary, indent=1)
+    typer.echo(json.dumps(_clean({"mean_over_logs": summary["mean_over_logs"],
+                                  "missed_by_every_voter": summary["missed_by_every_voter"],
+                                  "components": summary["components"]}), indent=1))
+
+
+@app.command("train-filter")
+def train_filter(
+    gold_dir: Path = typer.Option(Path("data/annotation/gold_benchmark")),
+    out: Path = typer.Option(Path("data/annotation/filter")),
+    min_vol_mm3: float = typer.Option(1.0),
+    lo: float = typer.Option(0.15, help="At or below: delete without review."),
+    hi: float = typer.Option(0.85, help="At or above: keep without review."),
+) -> None:
+    """Train the real-vs-spurious filter; report leave-one-log-out accuracy against the majority vote."""
+    from wood_seg.annotation import classifier
+
+    records = json.loads((gold_dir / "components.json").read_text())
+    bundle, report, oof = classifier.train(records, min_vol_mm3=min_vol_mm3, lo=lo, hi=hi)
+    classifier.save(bundle, out / "filter.joblib")
+    _dump(out / "report.json", report, indent=1)
+    tasks_path = gold_dir / "tasks.json"
+    if tasks_path.exists():
+        doc = json.loads(tasks_path.read_text())
+        for t in doc["tasks"]:
+            p = oof.get(t["id"])
+            t["p_keep"] = p
+            t["default"] = "?" if p is None else ("keep" if p >= 0.5 else "delete")
+        _dump(tasks_path, doc, indent=1)
+    typer.echo(json.dumps(_clean(report), indent=1))
+
+
+# --------------------------------------------------------------------------------------
+# unannotated logs
+# --------------------------------------------------------------------------------------
+def _write_final(case_dir: Path, case: str, final, affine, provenance, zooms) -> dict:
+    import numpy as np
+
+    from wood_seg import config
+    from wood_seg.annotation import volumes
+    from wood_seg.inference.slicer import to_slicer
+
+    path = volumes.save_labels(case_dir / "final" / f"{case}.nii.gz", final, affine)
+    to_slicer(path, case_dir / "final" / f"{case}.seg.nrrd")
+    voxel_mm3 = float(np.prod(zooms))
+    counts = np.bincount(final.ravel(), minlength=config.NUM_CLASSES)
+    volumes_mm3 = {config.CLASS_NAMES[c]: float(counts[c] * voxel_mm3) for c in range(config.NUM_CLASSES)}
+    doc = {"case": case, "class_volume_mm3": volumes_mm3, "decisions": provenance}
+    _dump(case_dir / "final" / "provenance.json", doc, indent=1)
+    return doc
+
+
+def _run_case(case: str, voter_paths: List[Path], ct_path: Path, filter_path: Optional[Path], out_root: Path,
+              min_vol_mm3: float, max_per_class: int, audit_rate: float, render_tasks: bool) -> dict:
+    import numpy as np
+
+    from wood_seg import config
+    from wood_seg.annotation import apply as apply_mod
+    from wood_seg.annotation import classifier, components, consensus, render, tasks, volumes
+
+    voters = [volumes.load(p, np.uint8).data for p in voter_paths]
+    ctv = volumes.load(ct_path)
+    ct, zooms, affine = ctv.data, ctv.zooms, ctv.affine
+    for p, v in zip(voter_paths, voters):
+        if v.shape != ct.shape:
+            raise RuntimeError(f"{p} has shape {v.shape}, CT has {ct.shape}")
+    case_dir = out_root / case
+    cons, agree = consensus.majority_vote(voters, config.NUM_CLASSES)
+    volumes.save_labels(case_dir / "consensus.nii.gz", cons, affine)
+    volumes.save_labels(case_dir / "agreement.nii.gz", agree, affine)
+
+    axis = volumes.infer_log_axis(ct.shape, zooms)
+    geom = volumes.LogGeometry.from_labels(cons, axis)
+    window = volumes.ct_window(ct, cons > 0)
+    wood = volumes.wood_stats(ct, cons == volumes.LABEL_WOOD)
+    records = []
+    for c in volumes.REVIEW_CLASSES:
+        recs, _ = components.extract(case, c, voters, cons, ct, zooms, geom, wood)
+        records.extend(recs)
+
+    bundle = classifier.load(filter_path) if filter_path and filter_path.exists() else None
+    probs = classifier.predict(bundle, records, n_voters=len(voters)) if bundle else None
+    lo, hi = (bundle["lo"], bundle["hi"]) if bundle else (0.15, 0.85)
+    task_list, defaults, summary = tasks.select(records, probs, lo=lo, hi=hi, min_vol_mm3=min_vol_mm3,
+                                                audit_rate=audit_rate, max_per_class=max_per_class)
+    by_id = {r["id"]: r for r in records}
+    if render_tasks:
+        for c in volumes.REVIEW_CLASSES:
+            todo = [t for t in task_list if t["cls"] == c]
+            if not todo:
+                continue
+            _, lab, _ = components.label_class(voters, c)
+            for t in todo:
+                name = render.image_name(t)
+                render.render(ct, cons, lab, by_id[t["id"]], zooms, axis, window, case_dir / "crops" / name)
+                t["image"] = f"crops/{name}"
+            del lab
+
+    _dump(case_dir / "components.json", records)
+    _dump(case_dir / "defaults.json", defaults)
+    _dump(case_dir / "tasks.json", {"set_id": case, "tasks": task_list}, indent=1)
+    meta = {"case": case, "voters": [str(p) for p in voter_paths], "ct": str(ct_path), "zooms": list(zooms),
+            "axis": axis, "window": window, "wood": wood, "n_voters": len(voters),
+            "filter": str(filter_path) if bundle else None, "lo": lo, "hi": hi,
+            "min_vol_mm3": min_vol_mm3, "summary": summary}
+    _dump(case_dir / "meta.json", meta, indent=1)
+    final, prov = apply_mod.build(voters, cons, records, defaults)
+    _write_final(case_dir, case, final, affine, prov, zooms)
+    return meta
+
+
+@app.command("case")
+def case_cmd(
+    case: str = typer.Option(...),
+    voter: List[Path] = typer.Option(..., help="Labelmaps of the same log from different models."),
+    ct: Path = typer.Option(...),
+    filter_path: Path = typer.Option(Path("data/annotation/filter/filter.joblib"), "--filter"),
+    out: Path = typer.Option(Path("data/annotation/cases")),
+    min_vol_mm3: float = typer.Option(1.0),
+    max_per_class: int = typer.Option(80),
+    audit_rate: float = typer.Option(0.03),
+    render_tasks: bool = typer.Option(True, "--render/--no-render"),
+) -> None:
+    """Consensus, components, filter, review tasks and a first final labelmap for one log."""
+    meta = _run_case(case, voter, ct, filter_path, out, min_vol_mm3, max_per_class, audit_rate, render_tasks)
+    typer.echo(json.dumps(_clean(meta["summary"]), indent=1))
+
+
+def _pairs(student: Path, teacher: Path) -> List[str]:
+    return sorted(d.name for d in student.iterdir()
+                  if (d / f"{d.name}.nii.gz").exists() and (teacher / d.name / f"{d.name}.nii.gz").exists())
+
+
+@app.command("cases")
+def cases_cmd(
+    index: Optional[int] = typer.Option(None, help="Process only the index-th log, e.g. $SLURM_ARRAY_TASK_ID."),
+    only: Optional[str] = typer.Option(None, help="Process only this log."),
+    list_only: bool = typer.Option(False, "--list", help="Print the logs and their indices."),
+    student: Path = typer.Option(Path("predictions/round2_student")),
+    teacher: Path = typer.Option(Path("data/pseudo")),
+    filter_path: Path = typer.Option(Path("data/annotation/filter/filter.joblib"), "--filter"),
+    out: Path = typer.Option(Path("data/annotation/cases")),
+    min_vol_mm3: float = typer.Option(1.0),
+    max_per_class: int = typer.Option(80),
+    audit_rate: float = typer.Option(0.03),
+) -> None:
+    """`case` over every log predicted by both the teacher and the student."""
+    names = _pairs(student, teacher)
+    if list_only:
+        for i, n in enumerate(names):
+            typer.echo(f"{i} {n}")
+        return
+    if only is not None:
+        names = [only]
+    elif index is not None:
+        names = [names[index]]
+    for n in names:
+        voters = [teacher / n / f"{n}.nii.gz", student / n / f"{n}.nii.gz"]
+        meta = _run_case(n, voters, student / n / "_input" / f"{n}_0000.nii.gz", filter_path, out,
+                         min_vol_mm3, max_per_class, audit_rate, True)
+        typer.echo(f"[cases] {n}: {json.dumps(_clean(meta['summary']['per_class']))}")
+
+
+def _read_jsonl(paths: List[Path]) -> List[dict]:
+    rows = []
+    for p in paths:
+        rows.extend(json.loads(line) for line in p.read_text().splitlines() if line.strip())
+    return rows
+
+
+@app.command("apply")
+def apply_cmd(
+    case_dir: Path = typer.Argument(...),
+    agent: List[Path] = typer.Option([], help="Agent decision JSONL files; later files win."),
+    human: List[Path] = typer.Option([], help="Decision files exported from the review page."),
+    min_agent_conf: float = typer.Option(0.7),
+) -> None:
+    """Rebuild the final labelmap of one log from defaults plus agent and human decisions."""
+    import numpy as np
+
+    from wood_seg.annotation import apply as apply_mod
+    from wood_seg.annotation import volumes
+
+    meta = json.loads((case_dir / "meta.json").read_text())
+    voters = [volumes.load(p, np.uint8).data for p in meta["voters"]]
+    cons = volumes.load(case_dir / "consensus.nii.gz", np.uint8)
+    records = json.loads((case_dir / "components.json").read_text())
+    defaults = json.loads((case_dir / "defaults.json").read_text())
+    human_d: Dict[str, dict] = {}
+    for p in human:
+        human_d.update(json.loads(p.read_text()).get("decisions", {}))
+    decisions = apply_mod.merge(defaults, _read_jsonl(agent), human_d, min_agent_conf,
+                                meta["lo"], meta["hi"])
+    final, prov = apply_mod.build(voters, cons.data, records, decisions)
+    _dump(case_dir / "decisions.json", decisions)
+    doc = _write_final(case_dir, meta["case"], final, cons.affine, prov, meta["zooms"])
+    conflicts = sum(1 for d in decisions.values() if "conflict" in d)
+    typer.echo(f"[apply] {meta['case']}: {len(decisions)} components, {conflicts} agent/filter conflicts")
+    typer.echo(json.dumps(_clean(doc["class_volume_mm3"]), indent=1))
+
+
+# --------------------------------------------------------------------------------------
+# human review queue
+# --------------------------------------------------------------------------------------
+def _latest_agent(case_dir: Path, pattern: str) -> Dict[str, dict]:
+    latest: Dict[str, dict] = {}
+    for row in _read_jsonl(sorted(case_dir.glob(pattern))):
+        latest[row["id"]] = row
+    return latest
+
+
+def _queue_reason(t: dict, a: Optional[dict], min_conf: float) -> Optional[str]:
+    if a is None:
+        return "no agent decision"
+    if a.get("verdict") not in ("keep", "delete", "relabel") or float(a.get("confidence", 0)) < min_conf:
+        return "agent unsure"
+    if a["verdict"] != t["default"]:
+        return "agent and filter disagree"
+    if t["why"] == "audit":
+        return "random audit"
+    return None
+
+
+@app.command("review-queue")
+def review_queue(
+    cases_root: Path = typer.Option(Path("data/annotation/cases")),
+    out: Path = typer.Option(Path("data/annotation/review")),
+    agent_glob: str = typer.Option("agent_*.jsonl"),
+    min_agent_conf: float = typer.Option(0.7),
+    set_id: Optional[str] = typer.Option(None),
+) -> None:
+    """Collect what still needs a human into one self-contained review page."""
+    queue = []
+    for case_dir in sorted(p for p in cases_root.iterdir() if (p / "tasks.json").exists()):
+        agent = _latest_agent(case_dir, agent_glob)
+        for t in json.loads((case_dir / "tasks.json").read_text())["tasks"]:
+            a = agent.get(t["id"])
+            reason = _queue_reason(t, a, min_agent_conf)
+            if reason is None or "image" not in t:
+                continue
+            dst = out / "crops" / case_dir.name / Path(t["image"]).name
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(case_dir / t["image"], dst)
+            queue.append({**t, "image": str(dst.relative_to(out)), "agent": a, "queued": reason})
+    sid = set_id or f"review-{len(queue)}"
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "tasks.js").write_text("window.REVIEW = " + json.dumps(_clean({"set_id": sid, "tasks": queue})) + ";\n")
+    shutil.copyfile(Path(__file__).with_name("review_page.html"), out / "index.html")
+    reasons: Dict[str, int] = {}
+    for q in queue:
+        reasons[q["queued"]] = reasons.get(q["queued"], 0) + 1
+    typer.echo(f"[review] {len(queue)} items -> {out / 'index.html'}  {reasons}")

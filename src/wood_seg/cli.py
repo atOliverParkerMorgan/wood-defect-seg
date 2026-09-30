@@ -10,6 +10,7 @@
     wood-seg evaluate --pred-dir ... --gt-dir ...     # Dice/IoU (+ HD95/ASSD)
     wood-seg register-trainer                          # install trainer into nnU-Net
     wood-seg smoke-test                                # tiny synthetic end-to-end check
+    wood-seg annotate ...                              # agent-reviewed annotation (docs/AGENTIC_ANNOTATION.md)
 """
 from __future__ import annotations
 
@@ -24,6 +25,10 @@ from wood_seg import config
 from wood_seg.env import ensure_env, nnunet_dirs
 
 app = typer.Typer(add_completion=False, help="nnU-Net pipeline for wood-defect CT segmentation.")
+
+from wood_seg.annotation.cli import app as _annotate_app  # noqa: E402
+
+app.add_typer(_annotate_app, name="annotate")
 
 
 # --------------------------------------------------------------------------------------

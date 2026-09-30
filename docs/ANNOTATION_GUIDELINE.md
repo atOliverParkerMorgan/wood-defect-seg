@@ -1,0 +1,71 @@
+# Annotation guideline (DRAFT — confirm against ČSN EN 1310 / 1311)
+
+Used by reviewers, human or agent, of candidate components in X-ray CT of oak logs. The
+agent reviewer receives this file verbatim, so keep it short and concrete.
+
+## What is labelled
+
+| id | class | what it is |
+|---:|---|---|
+| 0 | Background | Air around the log, the scanner bed and anything that is not the log. |
+| 1 | Healthy wood | Sound wood tissue. Whatever is inside the log and not one of the defects below. |
+| 2 | Knot | The part of a branch embedded in the stem, live or dead. |
+| 3 | Rot | Wood degraded by fungal decay. |
+| 4 | Bark | The bark on the outside of the log, and bark enclosed in the wood (ingrown bark). |
+| 5 | Crack | A separation of the wood fibres: radial checks and shakes from the pith, ring shakes along a growth ring, drying checks from the surface. |
+| 6 | Insect damage | Galleries and holes bored by insects. |
+
+## How each class looks in CT (brighter = denser)
+
+- **Healthy wood**: even mid grey with fine concentric growth rings. Oak's earlywood vessel
+  bands show as thin darker rings. Heartwood and sapwood may differ slightly in grey level.
+  Neither difference is a defect.
+- **Knot**: denser, so brighter, than the wood around it. It runs outward from near the pith
+  towards the surface and widens as it goes. In the cross-section it is a compact bright blob
+  or wedge; along the log it is a bright streak at an angle. A dead knot can have a thin dark
+  rim of bark or a gap around it.
+- **Rot**: an irregular region whose texture breaks the ring pattern. It is usually darker
+  (lower density) and mottled, and its edge is diffuse rather than a clean line. It often sits
+  in the central heartwood or spreads from a knot or wound. Wet decay can look brighter; the
+  cue is the destroyed ring structure, not the grey level alone.
+- **Bark**: the outer rind, with a texture and density different from the wood and a rough
+  outer edge. Ingrown bark is a thin band of bark texture inside the wood, usually next to a
+  knot or an old wound.
+- **Crack**: very dark (air), thin and sheet-like: sharp, one to a few voxels wide, and
+  continuing over many slices. Radial cracks point at the pith. Ring shakes follow a growth
+  ring. Drying checks start at the surface.
+- **Insect damage**: small dark tunnels, roughly round in cross-section (about 1–5 mm), that
+  meander through several slices. They are mostly in the sapwood not far below the bark. They
+  may be partly filled with bore dust, which looks mottled.
+
+## Conventions this dataset already follows
+
+These are applied automatically by the postprocessing. A reviewer should not undo them.
+
+- A dark gap hugging the bark belongs to the background, not to Crack.
+- Rot touching a crack is labelled Crack.
+- Small holes enclosed by a defect belong to that defect.
+- The log is one piece. Wood-like islands outside it are background.
+
+## Decisions for a reviewer
+
+You see one candidate component (outlined in yellow) and the class a model proposed for it.
+
+- **keep**: it is a real instance of the proposed class. The outline only has to be roughly
+  right; a slightly too large or small outline is still a keep.
+- **delete**: it is not a defect of that class and not another defect either. Examples: noise
+  specks, the normal ring pattern, reconstruction streaks or rings, anything outside the log,
+  or an outline that has drifted onto healthy wood.
+- **relabel**: it is a real defect but of another class. Give the class.
+- **unsure**: the views do not let you decide. Prefer this to guessing; an unsure item goes
+  to a human.
+
+Size matters. A single insect gallery is a few mm across, while a knot or a rot region is
+usually much larger. Something smaller than about 1 mm³ is almost always noise.
+
+## Open questions for the dataset owner
+
+- The ČSN EN 1310 / 1311 wording for each class, and whether sound and dead knots, or types of
+  crack, should be told apart.
+- Whether discoloration without decay counts as Rot.
+- Whether bark enclosed in a knot counts as Bark or as Knot.

@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wood CT Review</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --panel: #ffffff; --ink: #1d1c1a; --muted: #6b6760; --line: #e3e0da;
+    --accent: #2f6fdb; --keep: #1f8a4c; --delete: #c2382f; --unsure: #8a6d1f; --chip-ink: #fff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #141413; --panel: #1f1e1c; --ink: #ecebe7; --muted: #a29e96; --line: #33312d;
+      --accent: #6b9bf0; --keep: #4cc07c; --delete: #ef6a60; --unsure: #d6b24a;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #141413; --panel: #1f1e1c; --ink: #ecebe7; --muted: #a29e96; --line: #33312d;
+    --accent: #6b9bf0; --keep: #4cc07c; --delete: #ef6a60; --unsure: #d6b24a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+           padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel);
+           position: sticky; top: 0; z-index: 2; }
+  header h1 { font-size: 16px; margin: 0; }
+  .progress { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .bar { height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; width: 160px; }
+  .bar > div { height: 100%; background: var(--accent); width: 0; }
+  main { max-width: 1120px; margin: 0 auto; padding: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  .shot { width: 100%; height: auto; display: block; border-radius: 6px; background: #000; }
+  .meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px 18px; margin: 12px 0; }
+  .meta b { display: block; font-size: 12px; color: var(--muted); font-weight: 500; }
+  .chip { display: inline-block; padding: 1px 8px; border-radius: 999px; color: var(--chip-ink); font-size: 13px; }
+  .badge { display: inline-block; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line);
+           font-size: 13px; color: var(--muted); }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  button { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--ink);
+           border-radius: 8px; padding: 9px 14px; cursor: pointer; min-height: 44px; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--keep); border-color: var(--keep); color: #fff; }
+  button.danger { background: var(--delete); border-color: var(--delete); color: #fff; }
+  button.chosen { outline: 3px solid var(--accent); outline-offset: 1px; }
+  kbd { font: 12px ui-monospace, monospace; border: 1px solid var(--line); border-radius: 4px;
+        padding: 0 4px; margin-left: 6px; color: var(--muted); }
+  .current { margin-top: 10px; color: var(--muted); }
+  .spacer { flex: 1; }
+  .empty { text-align: center; padding: 60px 16px; color: var(--muted); }
+  input[type=file] { display: none; }
+  @media (max-width: 640px) { .bar { display: none; } button { flex: 1 1 auto; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Wood CT review <span id="setid" class="badge"></span></h1>
+  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+    <span class="progress" id="progress"></span>
+    <div class="bar"><div id="barfill"></div></div>
+    <label><input type="checkbox" id="undecided" checked> undecided only</label>
+    <button id="export">Export decisions</button>
+    <button id="importbtn">Import</button><input type="file" id="importfile" accept="application/json">
+  </div>
+</header>
+<main id="main"></main>
+<script src="tasks.js"></script>
+<script>
+(function () {
+  const REVIEW = window.REVIEW || { set_id: "empty", tasks: [] };
+  const CLASSES = { 2: ["Knot", "#ae3c1d"], 3: ["Rot", "#5f9e3f"], 4: ["Bark", "#267281"],
+                    5: ["Crack", "#c46f35"], 6: ["Insect damage", "#3f13cd"] };
+  const KEY = "woodseg-review:" + REVIEW.set_id;
+  const tasks = REVIEW.tasks;
+  let state = { decisions: {} };
+  try { state = JSON.parse(localStorage.getItem(KEY)) || state; } catch (e) {}
+  let pos = 0;
+  const history = [];
+
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
+  const decided = (t) => state.decisions[t.id] && state.decisions[t.id].decision !== "unsure";
+  const visible = () => {
+    const only = document.getElementById("undecided").checked;
+    return tasks.map((t, i) => i).filter((i) => !only || !decided(tasks[i]) || i === pos);
+  };
+  const fmt = (v, d = 1) => (v === null || v === undefined || Number.isNaN(v)) ? "–" : Number(v).toFixed(d);
+
+  function nextUndecided(from) {
+    for (let k = 1; k <= tasks.length; k++) {
+      const i = (from + k) % tasks.length;
+      if (!decided(tasks[i])) return i;
+    }
+    return from;
+  }
+
+  function decide(decision, cls) {
+    const t = tasks[pos];
+    if (!t) return;
+    history.push([t.id, state.decisions[t.id]]);
+    state.decisions[t.id] = { decision, cls: cls || null };
+    save();
+    pos = nextUndecided(pos);
+    render();
+  }
+
+  function undo() {
+    const last = history.pop();
+    if (!last) return;
+    const [id, prev] = last;
+    if (prev) state.decisions[id] = prev; else delete state.decisions[id];
+    pos = tasks.findIndex((t) => t.id === id);
+    save();
+    render();
+  }
+
+  function move(step) {
+    const vis = visible();
+    const at = vis.indexOf(pos);
+    const nxt = vis[(at + step + vis.length) % vis.length];
+    if (nxt !== undefined) { pos = nxt; render(); }
+  }
+
+  function render() {
+    document.getElementById("setid").textContent = REVIEW.set_id;
+    const n = tasks.filter(decided).length;
+    document.getElementById("progress").textContent = `${n} / ${tasks.length} decided`;
+    document.getElementById("barfill").style.width = tasks.length ? (100 * n / tasks.length) + "%" : "0";
+    const main = document.getElementById("main");
+    if (!tasks.length) { main.innerHTML = '<div class="empty">Nothing to review.</div>'; return; }
+    if (n === tasks.length && decided(tasks[pos])) {
+      main.innerHTML = '<div class="empty card">All items decided. Click <b>Export decisions</b> and put the file next to the pipeline outputs.</div>';
+      return;
+    }
+    const t = tasks[pos];
+    const [cname, ccolor] = CLASSES[t.cls] || [t.cls_name, "#777"];
+    const a = t.agent;
+    const agentTxt = a ? `${a.verdict}${a.verdict === "relabel" && a.new_class ? " → " + (CLASSES[a.new_class] || [a.new_class])[0] : ""} (${fmt(a.confidence, 2)}) — ${a.reason || ""}` : "no agent decision";
+    const cur = state.decisions[t.id];
+    const curTxt = cur ? (cur.decision + (cur.cls ? " → " + CLASSES[cur.cls][0] : "")) : "not decided";
+    const relabelButtons = Object.entries(CLASSES).filter(([k]) => Number(k) !== t.cls)
+      .map(([k, [nm]]) => `<button data-relabel="${k}" class="${cur && cur.decision === "relabel" && cur.cls == k ? "chosen" : ""}">${nm}<kbd>${k}</kbd></button>`).join("");
+    main.innerHTML = `
+      <div class="card">
+        <img class="shot" src="${t.image}" alt="Review views of ${t.id}">
+        <div class="meta">
+          <div><b>Is the yellow outline a real…</b><span class="chip" style="background:${ccolor}">${cname}</span></div>
+          <div><b>Size</b>${fmt(t.vol_mm3)} mm³ · ${fmt(t.along_log_mm)} mm along · ${fmt(t.cross_mm)} mm across</div>
+          <div><b>Why you see this</b><span class="badge">${t.queued || t.why}</span></div>
+          <div><b>Agent</b>${agentTxt}</div>
+          <div><b>Filter</b>p(real) = ${fmt(t.p_keep, 2)} → ${t.default}</div>
+          <div><b>Item</b>${pos + 1} of ${tasks.length} · ${t.case}</div>
+        </div>
+        <div class="actions">
+          <button class="primary ${cur && cur.decision === "keep" ? "chosen" : ""}" data-act="keep">Keep<kbd>K</kbd></button>
+          <button class="danger ${cur && cur.decision === "delete" ? "chosen" : ""}" data-act="delete">Delete<kbd>D</kbd></button>
+          ${relabelButtons}
+          <button data-act="unsure" class="${cur && cur.decision === "unsure" ? "chosen" : ""}">Unsure<kbd>U</kbd></button>
+          <span class="spacer"></span>
+          <button data-act="prev">Prev<kbd>←</kbd></button>
+          <button data-act="next">Next<kbd>→</kbd></button>
+          <button data-act="undo">Undo<kbd>Z</kbd></button>
+        </div>
+        <div class="current">Current decision: ${curTxt}</div>
+      </div>`;
+    main.querySelectorAll("[data-act]").forEach((b) => b.onclick = () => act(b.dataset.act));
+    main.querySelectorAll("[data-relabel]").forEach((b) => b.onclick = () => decide("relabel", Number(b.dataset.relabel)));
+  }
+
+  function act(a) {
+    if (a === "keep" || a === "delete" || a === "unsure") decide(a);
+    else if (a === "prev") move(-1);
+    else if (a === "next") move(1);
+    else if (a === "undo") undo();
+  }
+
+  document.addEventListener("keydown", (e) => {
+    if (e.target.tagName === "INPUT") return;
+    const k = e.key.toLowerCase();
+    if (k === "k") act("keep");
+    else if (k === "d") act("delete");
+    else if (k === "u") act("unsure");
+    else if (k === "z") act("undo");
+    else if (e.key === "ArrowLeft") act("prev");
+    else if (e.key === "ArrowRight") act("next");
+    else if (CLASSES[k] && tasks[pos] && Number(k) !== tasks[pos].cls) decide("relabel", Number(k));
+  });
+
+  document.getElementById("undecided").onchange = render;
+  document.getElementById("export").onclick = () => {
+    const blob = new Blob([JSON.stringify({ set_id: REVIEW.set_id, exported_at: new Date().toISOString(),
+                                            decisions: state.decisions }, null, 1)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `human_decisions_${REVIEW.set_id}.json`;
+    a.click();
+  };
+  document.getElementById("importbtn").onclick = () => document.getElementById("importfile").click();
+  document.getElementById("importfile").onchange = async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    const doc = JSON.parse(await f.text());
+    Object.assign(state.decisions, doc.decisions || {});
+    save();
+    render();
+  };
+
+  pos = tasks.findIndex((t) => !decided(t));
+  if (pos < 0) pos = 0;
+  render();
+})();
+</script>
+</body>
+</html>
