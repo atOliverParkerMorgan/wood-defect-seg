@@ -119,6 +119,12 @@ accuracy lever. `wood-seg pseudo-label` predicts a whole directory of raw logs
 (resumable), staging `images/` + `labels/` for Slicer correction *and* for a
 noisy-student self-training round (train on gold+pseudo → fine-tune on gold with
 `--pretrained-weights`). Full recipe: [docs/SELF_TRAINING.md](docs/SELF_TRAINING.md).
+
+**Agent-reviewed annotation of the unannotated logs** — `wood-seg annotate` turns the
+teacher and student predictions into complete labels for every log, then sends only the
+doubtful rot and insect-damage components to a vision agent (Claude or GLM) and, after
+that, to a keyboard review page for a human. Everything is benchmarked on the annotated
+logs first. See [docs/AGENTIC_ANNOTATION.md](docs/AGENTIC_ANNOTATION.md).
 ---
 slicer.mrmlScene.Clear(0)
 exec(open(r"C:\Users\olive\vscode\wood-defect-seg\slicer\load_prediction.py").read())
