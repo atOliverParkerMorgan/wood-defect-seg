@@ -131,6 +131,15 @@ def test_select_policy_uses_the_majority_vote_for_classes_the_filter_did_not_ear
     assert [t["id"] for t in task_list if t["why"] == "uncertain"] == [crack["id"]]
 
 
+def test_select_queues_only_review_classes_but_audits_every_class():
+    recs = [_rec(i, cls=KNOT) for i in range(1, 6)] + [_rec(i, cls=INSECT) for i in range(6, 9)]
+    task_list, defaults, summary = tasks.select(recs, None, review_classes=[INSECT], audit_min=1, audit_rate=0.0)
+    by = {(t["cls"], t["why"]) for t in task_list}
+    assert (INSECT, "uncertain") in by and (KNOT, "uncertain") not in by
+    assert sum(1 for t in task_list if t["cls"] == KNOT and t["why"] == "audit") == 1
+    assert all(r["id"] in defaults for r in recs)
+
+
 def test_use_filter_requires_beating_the_majority_vote():
     from wood_seg.annotation.classifier import use_filter_for
 

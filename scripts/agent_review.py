@@ -41,7 +41,8 @@ REPO = Path(__file__).resolve().parents[1]
 CLASSES = {2: "Knot", 3: "Rot", 4: "Bark", 5: "Crack", 6: "Insect damage"}
 NAME_TO_CLASS = {v.lower(): k for k, v in CLASSES.items()}
 NAME_TO_CLASS.update({"insect": 6, "insects": 6, "knots": 2, "cracks": 5})
-LIMIT_WORDS = ("usage limit", "rate limit", "limit reached", "quota", "overloaded")
+LIMIT_RE = re.compile(r"(usage|rate|weekly|daily|session|5-hour) limit|limit reached|hit your .*limit|"
+                      r"quota|overloaded", re.I)
 GLM_TOOL = "mcp__zai-mcp-server__image_analysis"
 
 PROMPT = """You are reviewing automatic segmentations of internal defects in X-ray CT scans of oak logs.
@@ -159,8 +160,7 @@ def run_agent(prompt: str, args, root: Path, env: dict, mcp_path) -> str:
         obj = {"is_error": True, "result": out or proc.stderr}
     text = str(obj.get("result", ""))
     if proc.returncode != 0 or obj.get("is_error"):
-        blob = (text + " " + proc.stderr).lower()
-        if any(w in blob for w in LIMIT_WORDS):
+        if LIMIT_RE.search(text + " " + proc.stderr):
             raise RuntimeError("LIMIT: " + text.strip()[:300])
         raise RuntimeError("agent error: " + (text or proc.stderr).strip()[:500])
     return text
@@ -280,7 +280,7 @@ def cmd_evaluate(args) -> int:
         a = rows[tid]
         s = per.setdefault(t["cls_name"], {"n": 0, "decided": 0, "agent_ok": 0, "filter_n": 0, "filter_ok": 0,
                                            "both": 0, "agree": 0, "agree_ok": 0, "relabel_targets": 0,
-                                           "relabel_ok": 0})
+                                           "relabel_ok": 0, "filter_ok_same": 0})
         s["n"] += 1
         real = target == "keep"
         decided = a["verdict"] in ("keep", "delete", "relabel") and a["confidence"] >= args.min_conf
@@ -298,6 +298,7 @@ def cmd_evaluate(args) -> int:
             s["filter_ok"] += int(filt_keep == real)
             if decided:
                 s["both"] += 1
+                s["filter_ok_same"] += int(filt_keep == real)
                 if filt_keep == agent_keep:
                     s["agree"] += 1
                     s["agree_ok"] += int(agent_keep == real)
@@ -310,13 +311,15 @@ def cmd_evaluate(args) -> int:
     def pct(a, b):
         return f"{100 * a / b:5.1f}%" if b else "   – "
 
-    print(f"{'class':<15}{'n':>5}{'agent decides':>15}{'agent acc':>11}{'filter acc':>12}"
-          f"{'agree':>9}{'acc if agree':>14}{'relabel ok':>12}")
+    print(f"{'class':<15}{'n':>5}{'agent decides':>15}{'agent acc':>11}{'filter, same':>14}"
+          f"{'filter, all':>13}{'agree':>9}{'acc if agree':>14}{'relabel ok':>12}")
     for name, s in per.items():
         print(f"{name:<15}{s['n']:>5}{pct(s['decided'], s['n']):>15}{pct(s['agent_ok'], s['decided']):>11}"
-              f"{pct(s['filter_ok'], s['filter_n']):>12}{pct(s['agree'], s['both']):>9}"
-              f"{pct(s['agree_ok'], s['agree']):>14}{pct(s['relabel_ok'], s['relabel_targets']):>12}")
-    print("\nacc = agreement with the old CVAT annotation (keep vs not), which is itself imperfect. "
+              f"{pct(s['filter_ok_same'], s['both']):>14}{pct(s['filter_ok'], s['filter_n']):>13}"
+              f"{pct(s['agree'], s['both']):>9}{pct(s['agree_ok'], s['agree']):>14}"
+              f"{pct(s['relabel_ok'], s['relabel_targets']):>12}")
+    print("\nacc = agreement with the old CVAT annotation (keep vs not), which is itself imperfect.\n"
+          "'filter, same' scores the filter on exactly the items the agent committed on.\n"
           "'acc if agree' is what auto-accepting agent+filter agreement would achieve.")
     return 0
 

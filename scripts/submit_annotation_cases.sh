@@ -24,5 +24,6 @@ export OMP_NUM_THREADS=2
 export MPLBACKEND=Agg
 
 poetry run wood-seg annotate cases --index "$SLURM_ARRAY_TASK_ID" \
-    --max-per-class "${MAX_PER_CLASS:-80}" --audit-rate "${AUDIT_RATE:-0.03}"
+    --review-classes "${REVIEW_CLASSES:-Rot,Insect damage}" --max-per-class "${MAX_PER_CLASS:-80}" \
+    --audit-rate "${AUDIT_RATE:-0.0}" --audit-min "${AUDIT_MIN:-1}"
 echo "== annotation case $SLURM_ARRAY_TASK_ID done =="

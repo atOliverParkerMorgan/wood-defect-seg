@@ -24,6 +24,7 @@ def select(
     max_per_class: int = 80,
     seed: int = 0,
     policy: Optional[Dict[int, bool]] = None,
+    review_classes: Optional[Sequence[int]] = None,
 ) -> Tuple[List[dict], Dict[str, dict], dict]:
     """Return (tasks, defaults, summary).
 
@@ -33,6 +34,9 @@ def select(
     Components without a confident decision are queued, largest and most uncertain first,
     up to *max_per_class* per class; a small random audit of confident ones is queued too,
     so the error rate of the automatic decisions can be measured rather than assumed.
+
+    Classes outside *review_classes* keep their defaults and only contribute audit items: on
+    the annotated logs, reviewing them changed Dice by under 0.015.
     """
     rng = random.Random(seed)
     defaults: Dict[str, dict] = {}
@@ -59,10 +63,15 @@ def select(
 
     tasks: List[dict] = []
     summary = {"components": len(records), "per_class": {}}
+    reviewed = set(REVIEW_CLASSES if review_classes is None else review_classes)
     for c in REVIEW_CLASSES:
         ranked = sorted(uncertain[c], key=lambda pr: -_priority(pr[0], pr[1]))
-        chosen = ranked[:max_per_class]
-        pool = confident[c]
+        if c in reviewed:
+            chosen = ranked[:max_per_class]
+            pool = confident[c]
+        else:
+            chosen = []
+            pool = confident[c] + uncertain[c]
         n_audit = min(len(pool), max(audit_min, round(audit_rate * len(pool)))) if pool else 0
         audit = rng.sample(pool, n_audit) if n_audit else []
         for why, group in (("uncertain", chosen), ("audit", audit)):

@@ -79,6 +79,31 @@ def _log_of(case: str) -> str:
     return case.rsplit("_part", 1)[0] if "_part" in case else case
 
 
+# On the annotated logs a perfect reviewer gained 0.37 Dice on insect damage and 0.03 on rot,
+# and under 0.015 on every other class; reviewing those others costs far more than it returns.
+DEFAULT_REVIEW = "Rot,Insect damage"
+
+
+def _classes(spec: str) -> Optional[List[int]]:
+    """'all', or class names / ids separated by commas."""
+    from wood_seg import config
+
+    if spec.strip().lower() == "all":
+        return None
+    names = {n.lower(): i for i, n in enumerate(config.CLASS_NAMES)}
+    names["insect"] = names["insect damage"]
+    out = []
+    for part in (p.strip() for p in spec.split(",")):
+        if part:
+            out.append(int(part) if part.isdigit() else names[part.lower()])
+    return out
+
+
+def _queue(review_classes: str, max_per_class: int, audit_rate: float, audit_min: int) -> dict:
+    return {"review_classes": _classes(review_classes), "max_per_class": max_per_class,
+            "audit_rate": audit_rate, "audit_min": audit_min}
+
+
 # --------------------------------------------------------------------------------------
 # gold benchmark
 # --------------------------------------------------------------------------------------
@@ -280,7 +305,7 @@ def _gold_final_case(job: dict) -> dict:
     probs = {r["id"]: job["oof"][r["id"]] for r in records if r["id"] in job["oof"]}
     task_list, defaults, _ = tasks.select(
         records, probs, lo=job["lo"], hi=job["hi"], min_vol_mm3=job["min_vol_mm3"],
-        audit_rate=job["audit_rate"], max_per_class=job["max_per_class"], policy=job["policy"])
+        policy=job["policy"], **job["queue"])
     queued = {t["id"] for t in task_list}
     reviewable = {r["id"] for r in records if not r["is_main"] and r["vol_mm3"] >= job["min_vol_mm3"]}
 
@@ -327,8 +352,10 @@ def gold_final(
     images: Path = typer.Option(Path("data/raw/images")),
     labels: Path = typer.Option(Path("data/raw/labels")),
     postprocess_voters: bool = typer.Option(True),
+    review_classes: str = typer.Option(DEFAULT_REVIEW, help="Classes queued for review, or 'all'."),
     max_per_class: int = typer.Option(80),
-    audit_rate: float = typer.Option(0.03),
+    audit_rate: float = typer.Option(0.0),
+    audit_min: int = typer.Option(1),
     min_agent_conf: float = typer.Option(0.7),
     render_queue: bool = typer.Option(False, help="Render the deployed review queue, for an agent run on it."),
     jobs: int = typer.Option(4),
@@ -349,7 +376,8 @@ def gold_final(
     job_list = [dict(case=c, label=str(labels / f"{c}.nii.gz"), image=str(images / f"{c}_0000.nii.gz"),
                      voters=list(voter), postprocess=postprocess_voters, records=recs, oof=oof,
                      lo=bundle["lo"], hi=bundle["hi"], min_vol_mm3=bundle["min_vol_mm3"],
-                     policy=bundle.get("use_filter"), audit_rate=audit_rate, max_per_class=max_per_class,
+                     policy=bundle.get("use_filter"),
+                     queue=_queue(review_classes, max_per_class, audit_rate, audit_min),
                      agent_rows=agent_rows, min_agent_conf=min_agent_conf,
                      render_dir=str(render_dir) if render_dir else None)
                 for c, recs in sorted(by_case.items())]
@@ -408,7 +436,7 @@ def _write_final(case_dir: Path, case: str, final, affine, provenance, zooms) ->
 
 
 def _run_case(case: str, voter_paths: List[Path], ct_path: Path, filter_path: Optional[Path], out_root: Path,
-              min_vol_mm3: float, max_per_class: int, audit_rate: float, render_tasks: bool) -> dict:
+              min_vol_mm3: float, queue: dict, render_tasks: bool) -> dict:
     import numpy as np
 
     from wood_seg import config
@@ -439,8 +467,7 @@ def _run_case(case: str, voter_paths: List[Path], ct_path: Path, filter_path: Op
     probs = classifier.predict(bundle, records, n_voters=len(voters)) if bundle else None
     lo, hi = (bundle["lo"], bundle["hi"]) if bundle else (0.15, 0.85)
     task_list, defaults, summary = tasks.select(records, probs, lo=lo, hi=hi, min_vol_mm3=min_vol_mm3,
-                                                audit_rate=audit_rate, max_per_class=max_per_class,
-                                                policy=bundle.get("use_filter") if bundle else None)
+                                                policy=bundle.get("use_filter") if bundle else None, **queue)
     by_id = {r["id"]: r for r in records}
     if render_tasks:
         for c in volumes.REVIEW_CLASSES:
@@ -475,12 +502,15 @@ def case_cmd(
     filter_path: Path = typer.Option(Path("data/annotation/filter/filter.joblib"), "--filter"),
     out: Path = typer.Option(Path("data/annotation/cases")),
     min_vol_mm3: float = typer.Option(1.0),
+    review_classes: str = typer.Option(DEFAULT_REVIEW, help="Classes queued for review, or 'all'."),
     max_per_class: int = typer.Option(80),
-    audit_rate: float = typer.Option(0.03),
+    audit_rate: float = typer.Option(0.0),
+    audit_min: int = typer.Option(1),
     render_tasks: bool = typer.Option(True, "--render/--no-render"),
 ) -> None:
     """Consensus, components, filter, review tasks and a first final labelmap for one log."""
-    meta = _run_case(case, voter, ct, filter_path, out, min_vol_mm3, max_per_class, audit_rate, render_tasks)
+    meta = _run_case(case, voter, ct, filter_path, out, min_vol_mm3,
+                     _queue(review_classes, max_per_class, audit_rate, audit_min), render_tasks)
     typer.echo(json.dumps(_clean(meta["summary"]), indent=1))
 
 
@@ -499,8 +529,10 @@ def cases_cmd(
     filter_path: Path = typer.Option(Path("data/annotation/filter/filter.joblib"), "--filter"),
     out: Path = typer.Option(Path("data/annotation/cases")),
     min_vol_mm3: float = typer.Option(1.0),
+    review_classes: str = typer.Option(DEFAULT_REVIEW, help="Classes queued for review, or 'all'."),
     max_per_class: int = typer.Option(80),
-    audit_rate: float = typer.Option(0.03),
+    audit_rate: float = typer.Option(0.0),
+    audit_min: int = typer.Option(1),
 ) -> None:
     """`case` over every log predicted by both the teacher and the student."""
     names = _pairs(student, teacher)
@@ -515,7 +547,7 @@ def cases_cmd(
     for n in names:
         voters = [teacher / n / f"{n}.nii.gz", student / n / f"{n}.nii.gz"]
         meta = _run_case(n, voters, student / n / "_input" / f"{n}_0000.nii.gz", filter_path, out,
-                         min_vol_mm3, max_per_class, audit_rate, True)
+                         min_vol_mm3, _queue(review_classes, max_per_class, audit_rate, audit_min), True)
         typer.echo(f"[cases] {n}: {json.dumps(_clean(meta['summary']['per_class']))}")
 
 
