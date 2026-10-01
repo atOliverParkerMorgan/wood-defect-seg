@@ -128,6 +128,87 @@ The only reference is the old CVAT annotation of five logs, and it is imperfect.
 accuracy below is agreement with that annotation, not with the truth. Where a model and the
 reference disagree, either can be wrong, and some disagreements are the model being right.
 
-## Results
+## Results on the annotated logs (2026-10-01)
 
-(Filled in by the gold benchmark and the pilot; see the end of this file.)
+All numbers come from held-out folds only: each log is predicted by the models that did not
+train on it. Dice is the mean over the five logs, measured against the old CVAT annotation.
+
+**Which models to combine.** Combining the teacher and student by vote is best for rot. It
+loses the student's gains on bark and insect damage, which the review recovers. Adding the
+other ten configurations does not help: they are near-copies of the teacher and outvote the
+student. So no extra GPU time is spent predicting with more models.
+
+| | teacher | student | 2-model vote | 12-model vote |
+|---|---:|---:|---:|---:|
+| Knot | 0.787 | 0.812 | 0.801 | 0.793 |
+| Rot | 0.679 | 0.593 | 0.700 | 0.702 |
+| Bark | 0.766 | 0.866 | 0.811 | 0.767 |
+| Crack | 0.668 | 0.688 | 0.688 | 0.678 |
+| Insect damage | 0.277 | 0.393 | 0.282 | 0.277 |
+
+**Real-vs-spurious filter.** The filter beats the plain vote only for knots (component
+accuracy 0.83 vs 0.79) and rot (0.78 vs 0.74). It is worse for cracks and insect damage, and
+useless for small bark fragments (AUC 0.32). The trained filter therefore records a per-class
+policy (`use_filter`), and the vote decides the other classes.
+
+**What review buys, end to end** (mean Dice over the 6 classes):
+
+| | insect | rot | mean |
+|---|---:|---:|---:|
+| zero labour (pipeline defaults) | 0.282 | 0.699 | 0.709 |
+| + Claude decisions from the 255-item test | 0.294 | 0.696 | 0.710 |
+| perfect review of the rot + insect queue | 0.644 | 0.707 | **0.771** |
+| perfect review of every component | 0.655 | 0.734 | 0.780 |
+
+- **Where the gain is.** Nearly all of it is insect damage. A reviewer keeps the real
+  tunnels only the student found, and deletes insect damage the models invent on logs that
+  have none. Part of the insect jump is the scoring convention: a log with no insect damage
+  scores NaN (not counted) once nothing is predicted there, instead of 0.
+- **Focused queue.** Reviewing only rot and insect damage costs 361 items on the five
+  annotated logs, against 1231 for every class, and keeps most of the gain.
+- **What review cannot fix.** Defects no model proposed: 22 % of insect-damage volume, 12 %
+  of rot, 8 % of cracks. Only a person looking for them (Slicer + nnInteractive) can add these.
+
+**Agent accuracy** (`scripts/agent_review.py evaluate`, 255 balanced test items, Claude CLI
+default model). When it commits (confidence ≥ 0.7), it agrees with the old annotation 84 %
+of the time, against 81 % for the filter on the same items. It commits on about 43 % of items
+and on only 14 % for rot. It is clearly better than the filter on insect damage (81 % vs 44 %
+on the same items) and worse on cracks.
+
+Its end-to-end effect is **not yet measured**: those 255 items were a random test sample,
+not the review queue. The next step is
+`wood-seg annotate gold-final --render-queue`, then an agent run on
+`gold_benchmark/queue_tasks.json`, then `gold-final --agent ...`.
+
+The 255-item test used up the rest of one Claude subscription's weekly limit. Budget agent
+runs accordingly: try `--model sonnet`, or GLM for the first pass.
+
+**Queue sizes on the unannotated logs.** 17–146 items per log, about 70 on average, so
+roughly 2,000 items in total, or about 3 hours of human review at ~5 s each if no agent
+helps. On logs with many candidate tunnels, insect damage reaches the 80-per-class cap.
+
+## What is left for you (manual)
+
+1. **Confirm the guideline.** Read `docs/ANNOTATION_GUIDELINE.md` (10 min). Fix the class
+   wording against ČSN EN 1310 / 1311 and answer its three open questions. The agent reads
+   this file, so corrections improve it.
+2. **Check your Claude billing.** Make sure "extra usage" is off, so a run stops at the limit
+   instead of billing you. The Claude CLI on this laptop uses whichever account Claude Code
+   is logged into.
+3. **Optional: second account.** Log the second subscription in once:
+   `CLAUDE_CONFIG_DIR=~/.claude-second <path to claude> /login`.
+4. **Optional: GLM key.** Put your Z.ai key in `~/.config/wood-seg/glm.env` (template under
+   Agent review) to use GLM for the first pass.
+5. **Run the agent rounds** after the weekly reset, in short sessions:
+   `scripts/agent_round.sh` (or `BACKEND=glm scripts/agent_round.sh`, then
+   `SECOND=claude scripts/agent_round.sh`). It stops cleanly at the limit; run it again later.
+6. **Review in short sessions.** Pull the page with `scripts/annotation_sync.sh pull review`,
+   open `data/annotation/review/index.html`, then **Export decisions** and push them with
+   `scripts/annotation_sync.sh push-human <file>`. Then rebuild the labels with
+   `ssh cluster ... sbatch scripts/submit_annotation_apply.sh`.
+7. **Re-export DUB_32.** Its zip is truncated; copy it again from the source, then run
+   pseudo-labelling and `wood-seg annotate case` for it.
+8. **Optional: spot-check in Slicer** with nnInteractive (see above). A few logs is enough,
+   ideally ones with insect damage, for the misses no model proposed.
+9. **Optional: method text for the paper.** Use `final/provenance.json` and the numbers
+   above. Describe the labels as model-generated, agent-reviewed and human-audited.
