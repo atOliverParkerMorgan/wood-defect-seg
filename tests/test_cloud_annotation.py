@@ -57,6 +57,8 @@ def _git(d, *args):
 
 class Args:
     def __init__(self, **kw):
+        self.gold_insect = 0
+        self.only = None
         self.__dict__.update(kw)
 
 
@@ -126,6 +128,65 @@ def test_export_adds_the_remote_to_an_existing_local_batch(ca, tmp_path):
 
 
 def test_status_and_prompt_run_on_an_empty_queue(ca, tmp_path, capsys):
-    ca.cmd_prompt(Args(sessions=3))
+    ca.cmd_prompt(Args(sessions=3, only="Insect damage", passes=2, calibration=["gold", "gold_insect"]))
     out = capsys.readouterr().out
-    assert "SESSION 1/3" in out and "SESSION 3/3" in out and "SHARD gold" in out
+    assert "SESSION 1/3. ONLY Insect damage." in out and "SESSION 3/3. ONLY Insect damage. PASS 2." in out
+    assert "SHARD gold." in out and "SHARD gold_insect. PASS 2." in out
+
+
+def test_combine_requires_every_pass_to_commit_to_the_same_verdict(ca):
+    def row(v, c=0.9, cls=None):
+        return {"id": "x", "verdict": v, "new_class": cls, "confidence": c, "reason": "r"}
+
+    agree = ca.combine({1: {"x": row("keep", 0.9)}, 2: {"x": row("keep", 0.8)}})["x"]
+    assert agree["verdict"] == "keep" and agree["confidence"] == 0.8
+    for other in (row("delete"), row("keep", 0.5), row("unsure")):
+        out = ca.combine({1: {"x": row("keep")}, 2: {"x": other}})["x"]
+        assert out["verdict"] == "unsure" and out["confidence"] == 0.0
+    assert ca.combine({1: {"x": row("relabel", cls="Rot")}, 2: {"x": row("relabel", cls="Crack")}})["x"][
+        "verdict"] == "unsure"
+    single = ca.combine({1: {"x": row("delete")}})["x"]
+    assert single["verdict"] == "delete"          # one pass passes through unchanged
+
+
+def test_gold_insect_shard_excludes_the_general_calibration_items(ca, tmp_path):
+    _tasks(tmp_path)
+    ann = tmp_path / "annotation"
+    gold = json.loads((ann / "gold_benchmark" / "tasks.json").read_text())
+    for k in range(10, 22):
+        name = f"gi_{k}.png"
+        _png(ann / "gold_benchmark" / "crops" / name)
+        gold["tasks"].append({"id": f"dub_1_part0|6|{k}", "case": "dub_1_part0", "cls": 6, "cls_name": "Insect damage",
+                              "vol_mm3": 9.0, "along_log_mm": 3.0, "cross_mm": 2.0, "r_norm": 0.4, "p_keep": 0.6,
+                              "default": "keep", "target": "keep" if k % 2 else "delete", "why": "gold",
+                              "image": f"crops/{name}"})
+    (ann / "gold_benchmark" / "tasks.json").write_text(json.dumps(gold))
+    shards = ca.build_shards(ca.load_local_tasks(), 3, 6, 0, gold_insect=8)
+    ins = {t["id"] for t in shards["gold_insect"]}
+    assert len(ins) == 8 and not ins & {t["id"] for t in shards["gold"]}
+    assert all(t["cls_name"] == "Insect damage" for t in shards["gold_insect"])
+
+
+def test_second_pass_files_are_read_as_pass_two_and_status_filters_by_class(ca, tmp_path, capsys):
+    _tasks(tmp_path)
+    remote = tmp_path / "remote.git"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(remote)], check=True)
+    batch = tmp_path / "annotation" / "cloud_batch"
+    ca.cmd_export(Args(repo=str(remote), dir=str(batch), shard_size=3, gold_sample=0, quality=70, seed=0,
+                       push=True, gold_insect=0))
+    clone = tmp_path / "c"
+    subprocess.run(["git", "clone", "-q", str(remote), str(clone)], check=True)
+    ids = [t["id"] for t in json.loads((clone / "shards" / "DUB_2_01" / "tasks.json").read_text())["tasks"]]
+    (clone / "decisions").mkdir(exist_ok=True)
+    for name, verdict in (("DUB_2_01.jsonl", "keep"), ("DUB_2_01.p2.jsonl", "delete")):
+        (clone / "decisions" / name).write_text("".join(
+            json.dumps({"id": i, "verdict": verdict, "new_class": None, "confidence": 0.9, "reason": "x"}) + "\n"
+            for i in ids))
+    _git(clone, "add", "decisions")
+    _git(clone, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "d")
+    _git(clone, "push", "-q", "origin", "HEAD:refs/heads/claude/s")
+    passes = ca.fetch_passes(batch)
+    assert sorted(passes) == [1, 2] and len(passes[2]) == 3
+    assert {r["verdict"] for r in ca.combine(passes).values()} == {"unsure"}
+    ca.cmd_status(Args(dir=str(batch), only="Insect damage"))
+    assert "passes found: {1: 3, 2: 3}" in capsys.readouterr().out

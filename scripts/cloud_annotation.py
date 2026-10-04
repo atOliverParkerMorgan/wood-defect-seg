@@ -53,14 +53,21 @@ Nothing about model confidence is drawn, on purpose.
 Your assignment is in the prompt that started this session. List the shard folders with
 `ls shards | sort`. `SHARD gold` (or any comma-separated shard names) means exactly those shards.
 `SESSION k/n` means the shards whose 0-based position in that list satisfies `position % n == k - 1`,
-excluding `gold`. With no assignment, handle all shards except `gold`.
+excluding the shards whose names start with `gold`. With no assignment, handle all shards except those.
+
+Two optional modifiers may follow:
+- `ONLY <class name>` (e.g. `ONLY Insect damage`): review only the tasks whose `cls_name` is that class.
+  Do not open the images of the other tasks and write no decisions for them.
+- `PASS n` (default 1): you are an independent second reviewer. Write to `decisions/<shard>.p<n>.jsonl`
+  instead of `decisions/<shard>.jsonl`, and do NOT read the earlier passes' decision files; your judgement
+  must be independent. Skip only ids already present in your own pass's file.
 
 For each assigned shard, in order:
-1. Read `shards/<shard>/tasks.json`. Skip ids that already have a line in `decisions/<shard>.jsonl`
+1. Read `shards/<shard>/tasks.json`. Skip ids that already have a line in your decisions file
    (an earlier session may have done part of it).
 2. Look at the remaining tasks in batches of 5. Open every image with the Read tool. Do not guess
    from the text fields. Keep your reasoning short; do not describe the pictures at length.
-3. Append one JSON line per task to `decisions/<shard>.jsonl` (create the file if needed):
+3. Append one JSON line per task to your decisions file (create it if needed):
    `{"id": "<task id>", "verdict": "keep"|"delete"|"relabel"|"unsure", "new_class": "<Knot|Rot|Bark|Crack|Insect damage, only for relabel, else null>", "confidence": 0.0-1.0, "reason": "<at most 20 words>"}`
    Write the lines with a shell command or a tiny script, one batch at a time, so progress is saved.
 4. After each shard: `git add decisions && git commit -m "decisions <shard>" && git push`.
@@ -129,7 +136,7 @@ def visible(t: dict, image: str) -> dict:
     return out
 
 
-def build_shards(tasks: dict, size: int, gold_sample: int, seed: int):
+def build_shards(tasks: dict, size: int, gold_sample: int, seed: int, gold_insect: int = 0):
     """{shard name: [task, ...]}. Queue shards are per log, chunked; 'gold' is the calibration set."""
     queue = sorted((t for t in tasks.values() if t["_dest"] == "cases"), key=lambda t: t["id"])
     by_case = {}
@@ -150,6 +157,16 @@ def build_shards(tasks: dict, size: int, gold_sample: int, seed: int):
             half = max(gold_sample // (2 * len({t["cls_name"] for t in gold})), 1)
             picked += rng.sample(real, min(half, len(real))) + rng.sample(fake, min(half, len(fake)))
         shards["gold"] = sorted(picked, key=lambda t: t["id"])
+    if gold_insect:
+        taken = {t["id"] for t in shards.get("gold", [])}
+        pool = sorted((t for t in gold if t["cls_name"] == "Insect damage" and t["id"] not in taken),
+                      key=lambda t: t["id"])
+        rng = random.Random(seed + 1)
+        real = [t for t in pool if t.get("target") == "keep"]
+        fake = [t for t in pool if t.get("target") != "keep"]
+        half = gold_insect // 2
+        shards["gold_insect"] = sorted(rng.sample(real, min(half, len(real))) +
+                                       rng.sample(fake, min(gold_insect - half, len(fake))), key=lambda t: t["id"])
     return shards
 
 
@@ -178,7 +195,7 @@ def cmd_export(a) -> int:
     tasks = load_local_tasks()
     if not tasks:
         sys.exit("no tasks found: pull the review page first (scripts/annotation_sync.sh pull review)")
-    shards = build_shards(tasks, a.shard_size, a.gold_sample, a.seed)
+    shards = build_shards(tasks, a.shard_size, a.gold_sample, a.seed, a.gold_insect)
     written = 0
     for name, items in shards.items():
         sdir = dest / "shards" / name
@@ -212,38 +229,85 @@ def cmd_export(a) -> int:
 
 def cmd_prompt(a) -> int:
     n = a.sessions
+    base = "Read ANNOTATION_TASK.md in this repository and carry out the review it describes."
+    only = f" ONLY {a.only}." if a.only else ""
     print(f"Each prompt starts one cloud session; start them in the cloud-batch repo "
           f"(`cd {DEFAULT_DIR}`).\n")
-    print("1) CALIBRATION FIRST (60 items). Check its accuracy with `import` before running the rest:")
-    print("Read ANNOTATION_TASK.md in this repository and carry out the review it describes. SHARD gold.\n")
-    print(f"2) THE QUEUE, in {n} parallel session{'s' if n > 1 else ''}:")
-    for k in range(1, n + 1):
-        s = f"SESSION {k}/{n}" if n > 1 else "ALL SHARDS"
-        print(f"Read ANNOTATION_TASK.md in this repository and carry out the review it describes. {s}.")
+    print("1) CALIBRATION FIRST. Run it, then `import` prints the accuracy before you spend on the queue:")
+    for shard in a.calibration:
+        print(f"{base} SHARD {shard}.")
+        for ps in range(2, a.passes + 1):
+            print(f"{base} SHARD {shard}. PASS {ps}.   (separate session: independent second reviewer)")
+    for ps in range(1, a.passes + 1):
+        tag = f" PASS {ps}." if ps > 1 else ""
+        print(f"\n{1 + ps}) THE QUEUE{f', pass {ps}' if a.passes > 1 else ''}, "
+              f"in {n} parallel session{'s' if n > 1 else ''}:")
+        for k in range(1, n + 1):
+            s = f"SESSION {k}/{n}" if n > 1 else "ALL SHARDS"
+            print(f"{base} {s}.{only}{tag}")
     print(f"\nCLI (untested here):  cd {DEFAULT_DIR} && claude --cloud \"<one of the prompts above>\"")
     print("Web:  claude.ai/code -> choose the queue repo -> paste one prompt per session.")
     return 0
 
 
-def fetch_decisions(d: Path) -> dict:
-    """id -> latest decision row, read from every branch of the queue repo (no checkout)."""
+def fetch_passes(d: Path) -> dict:
+    """{pass number: {id: latest row}} from every branch of the queue repo (no checkout).
+
+    decisions/<shard>.jsonl is pass 1; decisions/<shard>.p<n>.jsonl is pass n.
+    """
     git(d, "fetch", "--all", "--prune", "-q", check=False)
     refs = sorted(set(git(d, "for-each-ref", "--format=%(refname)", "refs/remotes", "refs/heads").split()))
-    rows = {}
+    passes: dict = {}
     for ref in refs:
         if ref.endswith("/HEAD"):
             continue
         for path in git(d, "ls-tree", "-r", "--name-only", ref, "--", "decisions/", check=False).split():
             if not path.endswith(".jsonl"):
                 continue
+            m = re.search(r"\.p(\d+)\.jsonl$", path)
+            num = int(m.group(1)) if m else 1
             for line in git(d, "show", f"{ref}:{path}", check=False).splitlines():
                 try:
                     r = json.loads(line)
                 except json.JSONDecodeError:
                     continue
                 if isinstance(r, dict) and r.get("id"):
-                    rows[str(r["id"])] = r
-    return rows
+                    passes.setdefault(num, {})[str(r["id"])] = r
+    return passes
+
+
+def fetch_decisions(d: Path) -> dict:
+    return fetch_passes(d).get(1, {})
+
+
+def committed(r: dict, min_conf: float = 0.7) -> bool:
+    try:
+        return r.get("verdict") in ("keep", "delete", "relabel") and float(r.get("confidence", 0)) >= min_conf
+    except (TypeError, ValueError):
+        return False
+
+
+def combine(passes: dict, min_conf: float = 0.7) -> dict:
+    """One row per id. With several passes a decision stands only if every pass committed to the
+    same verdict (and the same class for a relabel); otherwise it becomes `unsure`, which sends the
+    item to a human. Confidence is the lowest of the passes."""
+    ids = {i for rows in passes.values() for i in rows}
+    out = {}
+    for i in ids:
+        rs = [rows[i] for _, rows in sorted(passes.items()) if i in rows]
+        if len(rs) == 1:
+            out[i] = rs[0]
+            continue
+        first = rs[0]
+        same = (all(committed(r, min_conf) for r in rs) and len({r["verdict"] for r in rs}) == 1
+                and len({str(r.get("new_class")) for r in rs}) == 1)
+        row = dict(first)
+        if same:
+            row["confidence"] = min(float(r["confidence"]) for r in rs)
+        else:
+            row.update(verdict="unsure", new_class=None, confidence=0.0, reason="passes disagree or unsure")
+        out[i] = row
+    return out
 
 
 def shard_sizes(d: Path) -> dict:
@@ -255,8 +319,14 @@ def shard_sizes(d: Path) -> dict:
 
 def cmd_status(a) -> int:
     d = Path(a.dir)
-    rows = fetch_decisions(d)
+    passes = fetch_passes(d)
+    rows = combine(passes)
     sizes = shard_sizes(d)
+    if a.only:
+        local = load_local_tasks()
+        sizes = {s: [i for i in ids if local.get(i, {}).get("cls_name") == a.only] for s, ids in sizes.items()}
+        sizes = {s: ids for s, ids in sizes.items() if ids}
+    print("passes found:", {k: len(v) for k, v in sorted(passes.items())})
     done = {s: sum(1 for i in ids if i in rows) for s, ids in sizes.items()}
     total = sum(len(v) for v in sizes.values())
     got = sum(done.values())
@@ -272,10 +342,16 @@ def cmd_status(a) -> int:
     return 0
 
 
+def _write(dest: Path, rows) -> None:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text("".join(json.dumps(x) + "\n" for x in rows))
+
+
 def cmd_import(a) -> int:
     d = Path(a.dir)
-    rows = fetch_decisions(d)
+    passes = fetch_passes(d)
     local = load_local_tasks()
+    rows = combine(passes)
     out, unknown = {}, 0
     for tid, r in rows.items():
         t = local.get(tid)
@@ -287,17 +363,28 @@ def cmd_import(a) -> int:
             else ANN / "cases" / t["case"] / "agent_cloud.jsonl"
         out.setdefault(dest, []).append(norm)
     for dest, lines in out.items():
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_text("".join(json.dumps(x) + "\n" for x in lines))
-    cases = sorted(p.parent.name for p in out if p.parent.name not in ("gold_benchmark",))
-    print(f"[import] {len(rows) - unknown} decisions -> {len(cases)} logs"
-          f"{f' (+ calibration set)' if any('gold_benchmark' in str(p) for p in out) else ''}"
+        _write(dest, lines)
+    cases = sorted(p.parent.name for p in out if p.parent.name != "gold_benchmark")
+    has_gold = any(p.parent.name == "gold_benchmark" for p in out)
+    print(f"[import] {len(rows) - unknown} decisions from passes {sorted(passes)} -> {len(cases)} logs"
+          f"{' (+ calibration items)' if has_gold else ''}"
           f"{f', {unknown} ids not found locally' if unknown else ''}")
     gold = ANN / "gold_benchmark"
-    if (gold / "agent_cloud.jsonl").exists():
-        print("\nCALIBRATION (cloud agent vs old annotation; do this before trusting it):")
-        print(run([sys.executable, str(REPO / "scripts" / "agent_review.py"), "evaluate",
-                   str(gold / "tasks.json"), str(gold / "agent_cloud.jsonl")], check=False))
+    if has_gold:
+        gold_tasks = str(gold / "tasks.json")
+        evals = []
+        for num, prow in sorted(passes.items()):
+            rows_g = [ar.normalise(r, local[i], BACKEND, "") for i, r in prow.items()
+                      if i in local and local[i]["_dest"] == "gold"]
+            if rows_g:
+                f = gold / f"agent_cloud_p{num}.jsonl"
+                _write(f, rows_g)
+                evals.append((f"pass {num}", f))
+        evals.append(("combined (all passes must agree)" if len(passes) > 1 else "combined", gold / "agent_cloud.jsonl"))
+        for label, f in evals:
+            print(f"\nCALIBRATION, {label} (cloud agent vs old annotation):")
+            print(run([sys.executable, str(REPO / "scripts" / "agent_review.py"), "evaluate", gold_tasks, str(f)],
+                      check=False))
     if a.push and cases:
         for c in cases:
             run([str(REPO / "scripts" / "annotation_sync.sh"), "push", c])
@@ -317,16 +404,22 @@ def main() -> int:
     e.add_argument("--dir", default=str(DEFAULT_DIR))
     e.add_argument("--shard-size", type=int, default=40)
     e.add_argument("--gold-sample", type=int, default=60, help="calibration items from the annotated logs; 0 = none")
+    e.add_argument("--gold-insect", type=int, default=0, help="extra insect-damage calibration items (shard gold_insect)")
     e.add_argument("--quality", type=int, default=78)
     e.add_argument("--seed", type=int, default=0)
     e.add_argument("--push", action="store_true")
     p = sub.add_parser("prompt")
     p.add_argument("--sessions", type=int, default=1)
+    p.add_argument("--only", default=None, help='restrict to one class, e.g. "Insect damage"')
+    p.add_argument("--passes", type=int, default=1, help="independent reviews of every item")
+    p.add_argument("--calibration", nargs="*", default=["gold"], help="calibration shards to print prompts for")
     for name in ("status", "import"):
         s = sub.add_parser(name)
         s.add_argument("--dir", default=str(DEFAULT_DIR))
         if name == "import":
             s.add_argument("--push", action="store_true")
+        else:
+            s.add_argument("--only", default=None, help='count only one class, e.g. "Insect damage"')
     a = ap.parse_args()
     return {"export": cmd_export, "prompt": cmd_prompt, "status": cmd_status, "import": cmd_import}[a.cmd](a)
 
