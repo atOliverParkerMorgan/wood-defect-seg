@@ -96,6 +96,38 @@ scripts/annotation_sync.sh push DUB_10                       # decisions -> clus
   data/annotation/gold_benchmark/tasks.json <decisions.jsonl>` compares it with the old
   annotation and with the filter, on the same items.
 
+## Agent review in Claude Code cloud sessions (uses the cloud credits)
+
+The cloud credits only apply to cloud sessions, which cannot see this laptop or the cluster. So
+`scripts/cloud_annotation.py` packages the review queue into a separate **private** GitHub repo, a
+cloud agent works through it and commits its decisions, and `import` brings them back. The local
+`agent_review.py` route above is unchanged.
+
+What the cloud agent sees: the image (as ~80 KB JPEGs), the proposed class and the size. It does
+not see the filter probability, the default decision or any answer. The queue is split into 67
+shards of up to 40 items, plus a 60-item **calibration shard** taken from your annotated logs.
+
+```bash
+# once: create an EMPTY PRIVATE repo on GitHub, e.g. wood-annotation-queue, then
+scripts/annotation_sync.sh pull review                     # the queue pages/images (if not already local)
+scripts/cloud_annotation.py export --repo git@github.com:<you>/wood-annotation-queue.git --push
+scripts/cloud_annotation.py prompt --sessions 4            # prints the prompts to start sessions with
+```
+
+1. **Calibration first.** Start ONE cloud session on the queue repo with the `SHARD gold` prompt.
+   When it finishes: `scripts/cloud_annotation.py import`. It prints the agent's accuracy against
+   the old annotation, per class. Trust it only where it clearly beats the filter.
+2. **Then the queue.** Start up to 4 sessions with the `SESSION k/4` prompts (web: claude.ai/code,
+   pick the queue repo; CLI, untested here: `cd data/annotation/cloud_batch && claude --cloud "<prompt>"`).
+   A session that runs out of allowance simply stops; start a new one with the same prompt and it
+   skips what is done.
+3. **Bring the decisions back:** `scripts/cloud_annotation.py status` shows progress;
+   `scripts/cloud_annotation.py import --push` writes `agent_cloud.jsonl` into each log, sends them
+   to the cluster and queues the label rebuild. Then pull and open the review page as usual: only
+   what the agent left unsure or that conflicts with the filter remains.
+
+The images stay in the queue repo (private, ~185 MB). Delete the repo when you are done.
+
 ## Human review page
 
 `scripts/annotation_sync.sh pull review` fetches the page; open
