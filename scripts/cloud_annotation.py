@@ -165,7 +165,15 @@ def cmd_export(a) -> int:
             git(dest, "init", "-q", "-b", "main")
             print(f"[export] no --repo given: built a local repo at {dest} (add a remote before pushing)")
     else:
-        git(dest, "pull", "--ff-only", "-q", check=False)
+        if a.repo:
+            have = git(dest, "remote", "get-url", "origin", check=False).strip()
+            if not have:
+                git(dest, "remote", "add", "origin", a.repo)
+                print(f"[export] set origin to {a.repo}")
+            elif have != a.repo:
+                sys.exit(f"{dest} already points at {have}, not {a.repo}; remove the folder or fix --repo")
+        if git(dest, "remote", check=False).strip():
+            git(dest, "pull", "--ff-only", "-q", check=False)
 
     tasks = load_local_tasks()
     if not tasks:

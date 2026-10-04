@@ -111,6 +111,20 @@ def test_export_hides_answers_then_import_round_trips(ca, tmp_path):
     assert len(gold_file.read_text().splitlines()) == 4
 
 
+def test_export_adds_the_remote_to_an_existing_local_batch(ca, tmp_path):
+    _tasks(tmp_path)
+    batch = tmp_path / "annotation" / "cloud_batch"
+    ca.cmd_export(Args(repo=None, dir=str(batch), shard_size=3, gold_sample=4, quality=70, seed=0, push=False))
+    remote = tmp_path / "remote.git"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(remote)], check=True)
+    ca.cmd_export(Args(repo=str(remote), dir=str(batch), shard_size=3, gold_sample=4, quality=70, seed=0,
+                       push=True))
+    assert _git(remote, "log", "--oneline", "main").strip()
+    with pytest.raises(SystemExit):
+        ca.cmd_export(Args(repo="git@github.com:x/other.git", dir=str(batch), shard_size=3, gold_sample=4,
+                           quality=70, seed=0, push=False))
+
+
 def test_status_and_prompt_run_on_an_empty_queue(ca, tmp_path, capsys):
     ca.cmd_prompt(Args(sessions=3))
     out = capsys.readouterr().out
