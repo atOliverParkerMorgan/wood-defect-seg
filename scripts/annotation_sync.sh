@@ -28,11 +28,11 @@ case "${1:-}" in
   pull)
     d=$(dir_for "$2")
     mkdir -p "$d"
+    # one tar stream: copying ~1000 small images one by one over the VPN takes >10 min
     if [[ "$2" == review* ]]; then
-      scp -rq "$HOST:$REMOTE/$d/." "$d/"
+      ssh -o BatchMode=yes "$HOST" "tar -C $REMOTE/$d -cf - ." | tar -C "$d" -xf -
     else
-      scp -q "$HOST:$REMOTE/$d/tasks.json" "$d/"
-      scp -rq "$HOST:$REMOTE/$d/crops" "$d/"
+      ssh -o BatchMode=yes "$HOST" "tar -C $REMOTE/$d -cf - tasks.json crops" | tar -C "$d" -xf -
     fi
     echo "pulled $d"
     ;;
