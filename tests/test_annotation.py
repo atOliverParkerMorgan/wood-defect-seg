@@ -243,3 +243,10 @@ def test_case_and_apply_commands_end_to_end(tmp_path):
     assert r.exit_code == 0, r.output
     page = (tmp_path / "review" / "tasks.js").read_text()
     assert page.startswith("window.REVIEW = ") and "no agent decision" in page
+
+    r = CliRunner().invoke(app, ["review-queue", "--cases-root", str(out), "--out", str(tmp_path / "rv2"),
+                                 "--classes", "Insect damage"])
+    assert r.exit_code == 0, r.output
+    kept = json.loads((tmp_path / "rv2" / "tasks.js").read_text()[len("window.REVIEW = "):].rstrip().rstrip(";"))
+    assert {(t["cls"], t["why"]) for t in kept["tasks"]} <= {(INSECT, "uncertain"), (KNOT, "audit")}
+    assert any(t["cls"] == INSECT for t in kept["tasks"])

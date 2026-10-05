@@ -656,8 +656,10 @@ def review_queue(
     agent_glob: str = typer.Option("agent_*.jsonl"),
     min_agent_conf: float = typer.Option(0.7),
     set_id: Optional[str] = typer.Option(None),
+    classes: str = typer.Option("all", help="Classes to include, e.g. 'Insect damage'; audit items are always kept."),
 ) -> None:
     """Collect what still needs a human into one self-contained review page."""
+    wanted = _classes(classes)
     queue = []
     for case_dir in sorted(p for p in cases_root.iterdir() if (p / "tasks.json").exists()):
         agent = _latest_agent(case_dir, agent_glob)
@@ -665,6 +667,8 @@ def review_queue(
             a = agent.get(t["id"])
             reason = _queue_reason(t, a, min_agent_conf)
             if reason is None or "image" not in t:
+                continue
+            if wanted is not None and t["cls"] not in wanted and t["why"] != "audit":
                 continue
             dst = out / "crops" / case_dir.name / Path(t["image"]).name
             dst.parent.mkdir(parents=True, exist_ok=True)
