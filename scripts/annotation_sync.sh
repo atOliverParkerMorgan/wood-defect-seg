@@ -3,7 +3,7 @@
 #
 #   scripts/annotation_sync.sh pull gold            # gold tasks + images -> local
 #   scripts/annotation_sync.sh pull DUB_10          # one log's tasks + images -> local
-#   scripts/annotation_sync.sh pull review          # the human review page -> local
+#   scripts/annotation_sync.sh pull review          # the human review page -> local (or review_insect)
 #   scripts/annotation_sync.sh push gold|DUB_10     # agent decisions (agent_*.jsonl) -> cluster
 #   scripts/annotation_sync.sh push-human FILE      # an exported review file -> data/annotation/human/
 #   scripts/annotation_sync.sh pull-slicer DUB_10   # CT + final segmentation + agreement for Slicer
@@ -19,7 +19,7 @@ command -v nmcli >/dev/null && nmcli connection up fit-vpn >/dev/null 2>&1 || tr
 dir_for() {
   case "$1" in
     gold) echo "data/annotation/gold_benchmark" ;;
-    review) echo "data/annotation/review" ;;
+    review*) echo "data/annotation/$1" ;;
     *) echo "data/annotation/cases/$1" ;;
   esac
 }
@@ -28,7 +28,7 @@ case "${1:-}" in
   pull)
     d=$(dir_for "$2")
     mkdir -p "$d"
-    if [ "$2" = "review" ]; then
+    if [[ "$2" == review* ]]; then
       scp -rq "$HOST:$REMOTE/$d/." "$d/"
     else
       scp -q "$HOST:$REMOTE/$d/tasks.json" "$d/"
