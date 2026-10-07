@@ -132,6 +132,12 @@ RARE_LABEL_IDX = _DS["rare_label_idx"]
 # nnU-Net v2 label dict: {name: index} with "background": 0 first.
 LABELS = {("background" if i == 0 else CLASS_NAMES[i]): i for i in range(NUM_CLASSES)}
 
+# Partially scanned log ends in the unannotated logs. Deliberately not a class: adding it to
+# CLASS_NAMES would change the nnU-Net label set and every trainer.
+IGNORE_LABEL = 7
+IGNORE_NAME = "Ignore (partial scan)"
+IGNORE_COLOR = (128, 128, 128)
+
 
 # --------------------------------------------------------------------------------------
 # Loss / training settings (for the trainer)

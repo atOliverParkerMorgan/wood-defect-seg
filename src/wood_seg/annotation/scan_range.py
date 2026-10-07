@@ -1,0 +1,124 @@
+"""Find the slices of a scan that hold the full log cross-section, and mark the rest "ignore".
+
+At both ends of a whole-log scan the log enters or leaves the field of view: only part of the
+cross-section is there and the CT is blurred. The annotated logs contain no such slices, so the
+models never learned them and labels there are unreliable.
+"""
+from __future__ import annotations
+
+import json
+import math
+from pathlib import Path
+from typing import List, Optional, Sequence, Tuple
+
+import numpy as np
+from scipy import ndimage
+
+from wood_seg import config
+
+STRUCT8 = np.ones((3, 3), dtype=bool)
+
+
+def cross_section_areas(ct: np.ndarray, axis: int, max_samples: int = 2_000_000) -> np.ndarray:
+    """Per slice, the voxel count of the largest connected region above the Otsu threshold."""
+    from skimage.filters import threshold_otsu
+
+    slices = np.moveaxis(ct, axis, 0)
+    n = slices.shape[0]
+    flat = ct.reshape(-1)
+    sample = flat[:: max(flat.size // max_samples, 1)]
+    if sample.min() == sample.max():
+        return np.full(n, float(slices[0].size))
+    thr = threshold_otsu(sample)
+    areas = np.zeros(n)
+    for i in range(n):
+        lab, k = ndimage.label(slices[i] > thr, structure=STRUCT8)
+        if k:
+            areas[i] = np.bincount(lab.ravel())[1:].max()
+    return areas
+
+
+def _references(areas: np.ndarray) -> Tuple[float, float]:
+    """Median area 10-25 % of the length in from each end, so a tapering log is judged locally."""
+    n = len(areas)
+    lo, hi = max(1, int(0.10 * n)), max(2, int(0.25 * n))
+    return float(np.median(areas[lo:hi])), float(np.median(areas[n - hi:n - lo]))
+
+
+def valid_range(areas: np.ndarray, slice_mm: float, t: float = 0.9,
+                margin_mm: float = 5.0) -> Tuple[int, int]:
+    """Half-open ``[start, end)`` of slices whose cross-section is complete.
+
+    Only the ends are cut; an interior dip never shrinks the range. An end that had partial
+    slices loses a further *margin_mm* to the blurred transition.
+    """
+    areas = np.asarray(areas, dtype=float)
+    n = len(areas)
+    ref_start, ref_end = _references(areas)
+    ok_start = np.flatnonzero(areas >= t * ref_start)
+    ok_end = np.flatnonzero(areas >= t * ref_end)
+    if not ok_start.size or not ok_end.size:
+        raise ValueError("no valid slices")
+    start, end = int(ok_start[0]), int(ok_end[-1]) + 1
+    m = math.ceil(margin_mm / slice_mm)
+    if start > 0:
+        start += m
+    if end < n:
+        end -= m
+    if start >= end:
+        raise ValueError("no valid slices")
+    return start, end
+
+
+def range_doc(areas: np.ndarray, slice_mm: float, axis: int, t: float = 0.9,
+              margin_mm: float = 5.0) -> dict:
+    start, end = valid_range(areas, slice_mm, t, margin_mm)
+    ref_start, ref_end = _references(np.asarray(areas, dtype=float))
+    n = len(areas)
+    return {"axis": int(axis), "n_slices": int(n), "start": start, "end": end,
+            "cut_start": start, "cut_end": n - end, "slice_mm": float(slice_mm), "t": t,
+            "margin_mm": margin_mm, "ref_start": ref_start, "ref_end": ref_end,
+            "areas": [float(a) for a in areas]}
+
+
+def effective_range(doc: dict, case: str = "") -> Tuple[int, int]:
+    """The manual override when there is one, else the detected range."""
+    src = doc.get("override") or doc
+    start, end = int(src["start"]), int(src["end"])
+    n = int(doc["n_slices"])
+    if not 0 <= start < end <= n:
+        raise ValueError(f"{case}: invalid valid_range.json range [{start}, {end}) for {n} slices")
+    return start, end
+
+
+def apply_ignore(labels: np.ndarray, axis: int, start: int, end: int) -> np.ndarray:
+    out = labels.copy()
+    view = np.moveaxis(out, axis, 0)
+    view[:start] = config.IGNORE_LABEL
+    view[end:] = config.IGNORE_LABEL
+    return out
+
+
+def outside_fraction(bbox: Sequence[Sequence[int]], axis: int, start: int, end: int) -> float:
+    """Share of a component's extent along the log axis that lies outside ``[start, end)``."""
+    a, b = int(bbox[axis][0]), int(bbox[axis][1])
+    if b <= a:
+        return 0.0
+    inside = max(0, min(b, end) - max(a, start))
+    return 1.0 - inside / (b - a)
+
+
+def load_doc(case_dir: Path) -> Optional[dict]:
+    p = Path(case_dir) / "valid_range.json"
+    return json.loads(p.read_text()) if p.exists() else None
+
+
+def save_doc(case_dir: Path, doc: dict) -> Path:
+    """Write *doc*, keeping a manual override already in the file."""
+    p = Path(case_dir) / "valid_range.json"
+    old = load_doc(case_dir)
+    if old and old.get("override"):
+        doc = {**doc, "override": old["override"]}
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(doc))
+    return p
