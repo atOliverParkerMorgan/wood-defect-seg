@@ -17,6 +17,9 @@ from scipy import ndimage
 from wood_seg import config
 
 STRUCT8 = np.ones((3, 3), dtype=bool)
+# Clean ends of the annotated logs dip to 0.856 of their reference in CT area (label area
+# stays above 0.94), so 0.9 would cut them; 0.8 leaves headroom and moves real cuts 2-5 slices.
+DEFAULT_T = 0.8
 
 
 def cross_section_areas(ct: np.ndarray, axis: int, max_samples: int = 2_000_000) -> np.ndarray:
@@ -45,7 +48,7 @@ def _references(areas: np.ndarray) -> Tuple[float, float]:
     return float(np.median(areas[lo:hi])), float(np.median(areas[n - hi:n - lo]))
 
 
-def valid_range(areas: np.ndarray, slice_mm: float, t: float = 0.9,
+def valid_range(areas: np.ndarray, slice_mm: float, t: float = DEFAULT_T,
                 margin_mm: float = 5.0) -> Tuple[int, int]:
     """Half-open ``[start, end)`` of slices whose cross-section is complete.
 
@@ -70,7 +73,7 @@ def valid_range(areas: np.ndarray, slice_mm: float, t: float = 0.9,
     return start, end
 
 
-def range_doc(areas: np.ndarray, slice_mm: float, axis: int, t: float = 0.9,
+def range_doc(areas: np.ndarray, slice_mm: float, axis: int, t: float = DEFAULT_T,
               margin_mm: float = 5.0) -> dict:
     areas = np.asarray(areas, dtype=float)
     start, end = valid_range(areas, slice_mm, t, margin_mm)
@@ -84,6 +87,13 @@ def range_doc(areas: np.ndarray, slice_mm: float, axis: int, t: float = 0.9,
             "cut_start": start, "cut_end": n - end, "slice_mm": float(slice_mm), "t": t,
             "margin_mm": margin_mm, "ref_start": ref_start, "ref_end": ref_end, "warn": warn,
             "areas": [float(a) for a in areas]}
+
+
+def qa_picks(start: int, end: int, n: int) -> List[Tuple[int, str]]:
+    """Slices to show at each cut: the last ignored and first kept one, or the end slice if uncut."""
+    picks = [(start - 1, "ignored"), (start, "kept")] if start > 0 else [(0, "kept, start not cut")]
+    picks += [(end - 1, "kept"), (end, "ignored")] if end < n else [(n - 1, "kept, end not cut")]
+    return picks
 
 
 def render_qa(ct: np.ndarray, doc: dict, window: Sequence[float], out_path: Path, case: str = "") -> Path:
@@ -108,7 +118,7 @@ def render_qa(ct: np.ndarray, doc: dict, window: Sequence[float], out_path: Path
     top.set_title(f"{case}: kept slices [{start}, {end}) of {n}; grey = ignored{over}{flags}", fontsize=10)
     top.set_xlabel("slice along the log")
     top.set_ylabel("cross-section (voxels)")
-    picks = [(max(start - 1, 0), "outside"), (start, "inside"), (end - 1, "inside"), (min(end, n - 1), "outside")]
+    picks = qa_picks(start, end, n)
     lo, hi = window
     for k, (i, where) in enumerate(picks):
         ax = fig.add_subplot(2, 4, 5 + k)

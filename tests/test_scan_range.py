@@ -12,14 +12,22 @@ from wood_seg.annotation.scan_range import (
 
 def _log_profile(n=200, full=1000.0, ramp=12):
     a = np.full(n, full)
-    a[:ramp] = np.linspace(50, 0.8 * full, ramp)
-    a[-ramp:] = np.linspace(0.8 * full, 50, ramp)
+    a[:ramp] = np.linspace(50, 0.75 * full, ramp)
+    a[-ramp:] = np.linspace(0.75 * full, 50, ramp)
     return a
 
 
 def test_valid_range_cuts_partial_ends_plus_margin():
     # slice_mm=0.74 -> a 5 mm margin is 7 slices
     assert valid_range(_log_profile(), slice_mm=0.74) == (12 + 7, 200 - 12 - 7)
+
+
+def test_valid_range_keeps_clean_ends_measured_on_annotated_logs():
+    # lowest CT-area ratios seen on the clean ends of the annotated logs (dub_11 start, dub_5 end)
+    a = np.full(300, 1000.0)
+    a[:5] = [856, 882, 901, 920, 933]
+    a[-5:] = [939, 935, 930, 917, 874]
+    assert valid_range(a, slice_mm=0.4) == (0, 300)
 
 
 def test_valid_range_full_ends_untouched():
@@ -133,3 +141,11 @@ def test_scan_range_command_end_to_end(tmp_path):
     assert doc2["override"] == {"start": 6, "end": 30}
     final = volumes.load(cases / "T" / "final" / "T.nii.gz").data
     assert (final[..., 5] == 7).all() and not (final[..., 6:30] == 7).any()
+
+
+def test_qa_picks_never_call_a_kept_slice_ignored():
+    from wood_seg.annotation.scan_range import qa_picks
+
+    assert qa_picks(3, 8, 10) == [(2, "ignored"), (3, "kept"), (7, "kept"), (8, "ignored")]
+    assert qa_picks(0, 10, 10) == [(0, "kept, start not cut"), (9, "kept, end not cut")]
+    assert qa_picks(0, 7, 10) == [(0, "kept, start not cut"), (6, "kept"), (7, "ignored")]

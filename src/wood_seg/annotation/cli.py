@@ -658,7 +658,7 @@ def scan_range_cmd(
     index: Optional[int] = typer.Option(None, help="Process only the index-th log, e.g. $SLURM_ARRAY_TASK_ID."),
     only: Optional[str] = typer.Option(None, help="Process only this log."),
     cases_root: Path = typer.Option(Path("data/annotation/cases")),
-    t: float = typer.Option(0.9, help="Minimum cross-section, as a fraction of the end's reference."),
+    t: float = typer.Option(0.8, help="Minimum cross-section, as a fraction of the end's reference."),
     margin_mm: float = typer.Option(5.0, help="Extra cut at an end that had partial slices."),
     rebuild: bool = typer.Option(True, "--rebuild/--no-rebuild", help="Rebuild the final labels afterwards."),
 ) -> None:

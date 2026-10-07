@@ -90,8 +90,11 @@ def evaluate_pair(
     else:
         res = dice_iou_per_class(pred[keep], gt[keep], num_classes)
     if surface and spacing is not None:
+        # Blank the ignored voxels in both masks so the two surfaces are cut at the same plane.
+        pred_s = pred if keep.all() else np.where(keep, pred, 255)
+        gt_s = gt if keep.all() else np.where(keep, gt, 255)
         for c in range(num_classes):
-            res[c].update(surface_metrics(pred, gt, c, spacing))
+            res[c].update(surface_metrics(pred_s, gt_s, c, spacing))
     fg = [res[c]["dice"] for c in range(1, num_classes) if not math.isnan(res[c]["dice"])]
     return {
         "per_class": {config.CLASS_NAMES[c]: res[c] for c in range(num_classes)},

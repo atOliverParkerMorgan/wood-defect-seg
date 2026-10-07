@@ -22,5 +22,5 @@ export OMP_NUM_THREADS=2
 export MPLBACKEND=Agg
 
 poetry run wood-seg annotate scan-range --index "$SLURM_ARRAY_TASK_ID" \
-    --t "${T:-0.9}" --margin-mm "${MARGIN_MM:-5}"
+    --t "${T:-0.8}" --margin-mm "${MARGIN_MM:-5}"
 echo "== scan range $SLURM_ARRAY_TASK_ID done =="

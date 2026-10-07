@@ -147,8 +147,8 @@ final labels (a grey segment in Slicer). The CT is kept whole. Review queues ski
 there, evaluation does not score them, and `wood-seg prepare` crops them off a training case,
 because the trainer's losses do not handle an ignore label.
 
-How a slice is judged: the log's cross-section (the largest bright region) must reach 90 % of a
-reference. The reference is the median 10–25 % of the length in from that end, so a tapering log
+How a slice is judged: the log's cross-section (the largest bright region) must reach 80 % of a
+reference (the clean ends of the annotated logs dip to 86 % in CT area, so 90 % would cut them). The reference is the median 10–25 % of the length in from that end, so a tapering log
 is not cut. An end that had partial slices loses 5 mm more, for the blur. An end that starts on
 a full cross-section is not trimmed.
 

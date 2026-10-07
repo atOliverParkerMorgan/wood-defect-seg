@@ -142,3 +142,16 @@ def test_evaluate_pair_ignores_label_7():
     got = evaluate_pair(pred_noisy, gt_ign)
     assert got["mean_fg_dice"] == want["mean_fg_dice"]
     assert got["per_class"]["Knot"]["dice"] == want["per_class"]["Knot"]["dice"]
+
+
+def test_evaluate_pair_surface_metrics_ignore_label_7():
+    from wood_seg.evaluation.metrics import evaluate_pair
+
+    gt = np.zeros((20, 20, 60), np.uint8)
+    gt[4:16, 4:16, :] = 1
+    pred = gt.copy()
+    gt[..., :20] = np.where(gt[..., :20] > 0, 7, 0)
+    gt[..., 40:] = np.where(gt[..., 40:] > 0, 7, 0)
+    res = evaluate_pair(pred, gt, spacing=(1.0, 1.0, 1.0), surface=True)
+    wood = res["per_class"]["Healthy wood"]
+    assert wood["hd95"] == 0.0 and wood["assd"] == 0.0
