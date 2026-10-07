@@ -15,17 +15,19 @@ training, scoring and review skip them. Nothing is cropped from the released dat
 1. **Detect the valid range per log, from the CT, not from the predictions.** For each slice
    along the log axis, the log's cross-section area is the largest connected region above an
    intensity threshold (Otsu over a sample of the volume). A slice is valid when its area is at
-   least `T` × the median area of the central half of the log (default `T = 0.9`, matching the
-   annotated logs). The valid range runs from the first to the last valid slice, pulled in by a
-   margin of `M` mm on each side (default 5 mm) to drop the blurred transition. Interior dips
-   (e.g. a large crack) never shrink the range; only the ends are cut.
+   least `T` × a reference area (default `T = 0.9`, matching the annotated logs). Each end has its
+   own reference, the median area of the slices 10–25 % of the length in from that end, so a
+   tapering log is not cut at its thin end. The valid range runs from the first to the last valid
+   slice. An end that had partial slices is pulled in by a further `M` mm (default 5 mm) to drop
+   the blurred transition; an end that starts on a full cross-section is not trimmed. Interior
+   dips (e.g. a large crack) never shrink the range; only the ends are cut.
    Output: `data/annotation/cases/<log>/valid_range.json` (axis, start, end, slices cut at each
    end, the area profile).
 2. **Labels.** Final labelmaps get value **7 = ignore (partial scan)** outside the range. The
    Slicer `.seg.nrrd` gets a matching grey "Ignore (partial scan)" segment. The consensus and
    the component decisions are untouched; the ignore mask is applied last in `apply`.
-3. **Review queues.** Components whose voxels lie mostly (> 50 %) outside the valid range are
-   dropped from review queues and their decision is moot.
+3. **Review queues.** Components whose extent along the log axis (bounding box) lies mostly
+   (> 50 %) outside the valid range are dropped from review queues; their decision is moot.
 4. **Training and evaluation.** Our custom trainer's losses are not written for an ignore label,
    so a training set built from these labels is *cropped* to the valid range when it is staged
    (`wood-seg prepare` path for pseudo/benchmark labels). Evaluation excludes value-7 voxels.
