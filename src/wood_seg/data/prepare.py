@@ -86,6 +86,39 @@ def _as_dirs(value, what: str) -> List[Path]:
     return dirs
 
 
+def crop_ignored_ends(image_path: Path, label_path: Path) -> int:
+    """Crop an image/label pair to the slices without the ignore label; return slices removed.
+
+    The trainer's losses are not written for an ignore label, so partially scanned log ends
+    (label 7 on whole end slices) are cut out of a training case instead.
+    """
+    from wood_seg.annotation.volumes import infer_log_axis
+    from wood_seg.data.split_volumes import _shift_affine
+
+    lab_nii = nib.load(str(label_path))
+    lab = np.asarray(lab_nii.dataobj)
+    ignored = lab == config.IGNORE_LABEL
+    if not ignored.any():
+        return 0
+    axis = infer_log_axis(lab.shape, lab_nii.header.get_zooms()[:3])
+    other = tuple(i for i in range(3) if i != axis)
+    kept = np.flatnonzero(~ignored.any(axis=other))
+    if not kept.size:
+        raise ValueError(f"{label_path}: every slice carries the ignore label")
+    start, end = int(kept[0]), int(kept[-1]) + 1
+    sl = [slice(None)] * 3
+    sl[axis] = slice(start, end)
+    sl = tuple(sl)
+    if (lab[sl] == config.IGNORE_LABEL).any():
+        raise ValueError(f"{label_path}: ignore label inside the log, not only on its end slices")
+    img_nii = nib.load(str(image_path))
+    img = np.asarray(img_nii.dataobj)[sl]
+    new_affine = _shift_affine(lab_nii.affine, axis, start)
+    nib.save(nib.Nifti1Image(img, new_affine, img_nii.header), str(image_path))
+    nib.save(nib.Nifti1Image(lab[sl].astype(np.uint8), new_affine, lab_nii.header), str(label_path))
+    return lab.shape[axis] - (end - start)
+
+
 def prepare_dataset(
     images_dir: Union[PathLike, List[PathLike]],
     labels_dir: Union[PathLike, List[PathLike]],
@@ -150,6 +183,9 @@ def prepare_dataset(
             continue
 
         _write_label_as_nifti(label_path, out_lbl)
+        removed = crop_ignored_ends(out_img, out_lbl)
+        if removed:
+            print(f"[prepare] {case_id}: cropped {removed} partially scanned end slice(s)")
         prepared.append(PreparedCase(case_id, out_img, out_lbl))
         print(f"[prepare] {case_id}: image + label written")
 

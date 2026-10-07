@@ -84,7 +84,11 @@ def evaluate_pair(
     surface: bool = False,
 ) -> dict:
     num_classes = num_classes or config.NUM_CLASSES
-    res = dice_iou_per_class(pred, gt, num_classes)
+    keep = gt != config.IGNORE_LABEL
+    if keep.all():
+        res = dice_iou_per_class(pred, gt, num_classes)
+    else:
+        res = dice_iou_per_class(pred[keep], gt[keep], num_classes)
     if surface and spacing is not None:
         for c in range(num_classes):
             res[c].update(surface_metrics(pred, gt, c, spacing))

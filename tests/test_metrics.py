@@ -123,3 +123,22 @@ def test_surface_metrics_absent_class_is_nan():
     out = surface_metrics(pred, gt, c=1, spacing=(1.0, 1.0, 1.0))
     assert np.isnan(out["hd95"])
     assert np.isnan(out["assd"])
+
+
+def test_evaluate_pair_ignores_label_7():
+    from wood_seg.evaluation.metrics import evaluate_pair
+
+    gt = np.ones((6, 6, 10), np.uint8)
+    gt[2:4, 2:4, 3:7] = 2
+    pred = gt.copy()
+    pred[1:3, 1:3, 4:6] = 2                     # a real error inside the valid range
+    gt_ign = gt.copy()
+    gt_ign[..., :2] = 7
+    gt_ign[..., 8:] = 7
+    pred_noisy = pred.copy()
+    pred_noisy[..., :2] = 5                     # garbage in the ignored ends must not count
+    pred_noisy[..., 8:] = 3
+    want = evaluate_pair(pred[..., 2:8], gt[..., 2:8])
+    got = evaluate_pair(pred_noisy, gt_ign)
+    assert got["mean_fg_dice"] == want["mean_fg_dice"]
+    assert got["per_class"]["Knot"]["dice"] == want["per_class"]["Knot"]["dice"]
