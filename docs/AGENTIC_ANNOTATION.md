@@ -138,6 +138,32 @@ The images stay in the queue repo (private, ~185 MB). Delete the repo when you a
 - **Saving.** Progress is saved in the browser. When you are done, **Export decisions** and
   push the file with `scripts/annotation_sync.sh push-human <file> <log>`.
 
+## Partially scanned ends (label 7 = ignore)
+
+At both ends of a whole-log scan, the log is entering or leaving the field of view: only part of
+the cross-section is there and the CT is blurred. The annotated logs contain no such slices, so
+the models never learned them. Those slices are marked **7, "Ignore (partial scan)"** in the
+final labels (a grey segment in Slicer). The CT is kept whole. Review queues skip blobs that lie
+there, evaluation does not score them, and `wood-seg prepare` crops them off a training case,
+because the trainer's losses do not handle an ignore label.
+
+How a slice is judged: the log's cross-section (the largest bright region) must reach 90 % of a
+reference. The reference is the median 10–25 % of the length in from that end, so a tapering log
+is not cut. An end that had partial slices loses 5 mm more, for the blur. An end that starts on
+a full cross-section is not trimmed.
+
+```bash
+sbatch --array=0-30%6 scripts/submit_scan_range.sh          # per log: range, QA image, rebuilt labels
+poetry run wood-seg annotate scan-range-report               # data/annotation/scan_ranges/index.html
+```
+
+Scroll the report once. Logs marked **CHECK** have an end whose reference already looks partial
+(e.g. an obliquely cut end), so look at those first. To correct a cut, add
+`"override": {"start": s, "end": e}` (half-open slice range) to that log's
+`data/annotation/cases/<log>/valid_range.json`, then run
+`poetry run wood-seg annotate apply data/annotation/cases/<log>`. Re-running `scan-range` keeps
+the override.
+
 ## Corrections in 3D Slicer with nnInteractive (optional)
 
 ```bash

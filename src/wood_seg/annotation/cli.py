@@ -632,6 +632,81 @@ def _apply_case(case_dir: Path, agent: List[Path], human: List[Path], min_agent_
 
 
 # --------------------------------------------------------------------------------------
+# partially scanned log ends
+# --------------------------------------------------------------------------------------
+def _scan_range_case(case_dir: Path, t: float, margin_mm: float, rebuild: bool) -> dict:
+    from wood_seg.annotation import scan_range, volumes
+
+    meta = json.loads((case_dir / "meta.json").read_text())
+    ctv = volumes.load(meta["ct"])
+    axis = volumes.infer_log_axis(ctv.data.shape, ctv.zooms)
+    areas = scan_range.cross_section_areas(ctv.data, axis)
+    doc = scan_range.range_doc(areas, ctv.zooms[axis], axis, t, margin_mm)
+    scan_range.save_doc(case_dir, doc)
+    doc = scan_range.load_doc(case_dir)
+    scan_range.render_qa(ctv.data, doc, meta["window"], case_dir / "qa" / "scan_range.png", case_dir.name)
+    if rebuild:
+        _apply_case(case_dir, [], [], 0.7)
+    start, end = scan_range.effective_range(doc, case_dir.name)
+    typer.echo(f"[scan-range] {case_dir.name}: keep [{start}, {end}) of {doc['n_slices']}"
+               f"{' (override)' if doc.get('override') else ''}{'  CHECK ' + ','.join(doc['warn']) if doc['warn'] else ''}")
+    return doc
+
+
+@app.command("scan-range")
+def scan_range_cmd(
+    index: Optional[int] = typer.Option(None, help="Process only the index-th log, e.g. $SLURM_ARRAY_TASK_ID."),
+    only: Optional[str] = typer.Option(None, help="Process only this log."),
+    cases_root: Path = typer.Option(Path("data/annotation/cases")),
+    t: float = typer.Option(0.9, help="Minimum cross-section, as a fraction of the end's reference."),
+    margin_mm: float = typer.Option(5.0, help="Extra cut at an end that had partial slices."),
+    rebuild: bool = typer.Option(True, "--rebuild/--no-rebuild", help="Rebuild the final labels afterwards."),
+) -> None:
+    """Find each log's fully scanned slices, mark the ends 'ignore' and write a QA image."""
+    names = sorted(d.name for d in cases_root.iterdir() if (d / "meta.json").exists())
+    if only is not None:
+        names = [only]
+    elif index is not None:
+        names = [names[index]]
+    for name in names:
+        _scan_range_case(cases_root / name, t, margin_mm, rebuild)
+
+
+@app.command("scan-range-report")
+def scan_range_report(
+    cases_root: Path = typer.Option(Path("data/annotation/cases")),
+    out: Path = typer.Option(Path("data/annotation/scan_ranges")),
+) -> None:
+    """One page with every log's cut, to check by scrolling once."""
+    import html
+
+    from wood_seg.annotation import scan_range
+
+    rows = []
+    (out / "img").mkdir(parents=True, exist_ok=True)
+    for case_dir in sorted(p for p in cases_root.iterdir() if (p / "valid_range.json").exists()):
+        doc = scan_range.load_doc(case_dir)
+        start, end = scan_range.effective_range(doc, case_dir.name)
+        png = case_dir / "qa" / "scan_range.png"
+        if png.exists():
+            shutil.copyfile(png, out / "img" / f"{case_dir.name}.png")
+        mm = doc.get("slice_mm", 0.0)
+        note = "manual override" if doc.get("override") else ("CHECK " + ", ".join(doc["warn"]) if doc.get("warn") else "")
+        rows.append(f"<section><h2>{html.escape(case_dir.name)}</h2><p>cut {start} slices ({start * mm:.0f} mm) "
+                    f"at the start, {doc['n_slices'] - end} ({(doc['n_slices'] - end) * mm:.0f} mm) at the end "
+                    f"of {doc['n_slices']} <b>{html.escape(note)}</b></p>"
+                    f"<img src=\"img/{html.escape(case_dir.name)}.png\" loading=\"lazy\"></section>")
+    page = ("<!doctype html><meta charset=utf-8><title>Scan Range Check</title><style>"
+            "body{font:15px system-ui;margin:16px;max-width:1100px}img{width:100%;border:1px solid #ccc}"
+            "h2{margin:24px 0 4px}</style><h1>Partially scanned ends</h1><p>Grey in each plot is marked "
+            "ignore. If a cut looks wrong, set <code>\"override\": {\"start\": s, \"end\": e}</code> in that "
+            "log's <code>valid_range.json</code> and run <code>wood-seg annotate apply</code> on it.</p>"
+            + "".join(rows))
+    (out / "index.html").write_text(page)
+    typer.echo(f"[scan-range-report] {len(rows)} logs -> {out / 'index.html'}")
+
+
+# --------------------------------------------------------------------------------------
 # human review queue
 # --------------------------------------------------------------------------------------
 def _latest_agent(case_dir: Path, pattern: str) -> Dict[str, dict]:

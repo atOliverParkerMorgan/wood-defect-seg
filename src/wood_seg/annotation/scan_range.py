@@ -72,13 +72,56 @@ def valid_range(areas: np.ndarray, slice_mm: float, t: float = 0.9,
 
 def range_doc(areas: np.ndarray, slice_mm: float, axis: int, t: float = 0.9,
               margin_mm: float = 5.0) -> dict:
+    areas = np.asarray(areas, dtype=float)
     start, end = valid_range(areas, slice_mm, t, margin_mm)
-    ref_start, ref_end = _references(np.asarray(areas, dtype=float))
+    ref_start, ref_end = _references(areas)
     n = len(areas)
+    centre = float(np.median(areas[n // 4: n - n // 4])) if n >= 4 else float(np.median(areas))
+    # A reference well below the log's centre suggests the partial region reaches into the
+    # reference window (e.g. an obliquely cut end), so that end deserves a look on the QA page.
+    warn = [side for side, ref in (("start", ref_start), ("end", ref_end)) if ref < 0.85 * centre]
     return {"axis": int(axis), "n_slices": int(n), "start": start, "end": end,
             "cut_start": start, "cut_end": n - end, "slice_mm": float(slice_mm), "t": t,
-            "margin_mm": margin_mm, "ref_start": ref_start, "ref_end": ref_end,
+            "margin_mm": margin_mm, "ref_start": ref_start, "ref_end": ref_end, "warn": warn,
             "areas": [float(a) for a in areas]}
+
+
+def render_qa(ct: np.ndarray, doc: dict, window: Sequence[float], out_path: Path, case: str = "") -> Path:
+    """Area profile with the cut points, and the cross-sections just outside/inside each cut."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    axis, n = doc["axis"], doc["n_slices"]
+    start, end = effective_range(doc, case)
+    areas = np.asarray(doc["areas"])
+    fig = plt.figure(figsize=(13, 6.4), dpi=80)
+    top = fig.add_subplot(2, 1, 1)
+    top.plot(areas, color="black", lw=1)
+    top.axhline(doc["t"] * doc["ref_start"], color="tab:blue", ls=":", lw=1)
+    top.axhline(doc["t"] * doc["ref_end"], color="tab:orange", ls=":", lw=1)
+    top.axvspan(0, start, color="grey", alpha=0.35)
+    top.axvspan(end, n, color="grey", alpha=0.35)
+    flags = f"  CHECK: {', '.join(doc['warn'])}" if doc.get("warn") else ""
+    over = "  (manual override)" if doc.get("override") else ""
+    top.set_title(f"{case}: kept slices [{start}, {end}) of {n}; grey = ignored{over}{flags}", fontsize=10)
+    top.set_xlabel("slice along the log")
+    top.set_ylabel("cross-section (voxels)")
+    picks = [(max(start - 1, 0), "outside"), (start, "inside"), (end - 1, "inside"), (min(end, n - 1), "outside")]
+    lo, hi = window
+    for k, (i, where) in enumerate(picks):
+        ax = fig.add_subplot(2, 4, 5 + k)
+        ax.imshow(np.take(ct, i, axis=axis)[::2, ::2], cmap="gray", vmin=lo, vmax=hi)
+        ax.set_title(f"slice {i} ({where})", fontsize=9)
+        ax.set_xticks([])
+        ax.set_yticks([])
+    fig.tight_layout()
+    out_path = Path(out_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_path)
+    plt.close(fig)
+    return out_path
 
 
 def effective_range(doc: dict, case: str = "") -> Tuple[int, int]:
