@@ -250,3 +250,51 @@ def test_case_and_apply_commands_end_to_end(tmp_path):
     kept = json.loads((tmp_path / "rv2" / "tasks.js").read_text()[len("window.REVIEW = "):].rstrip().rstrip(";"))
     assert {(t["cls"], t["why"]) for t in kept["tasks"]} <= {(INSECT, "uncertain"), (KNOT, "audit")}
     assert any(t["cls"] == INSECT for t in kept["tasks"])
+
+
+def _case_fixture(tmp_path):
+    """The synthetic log of the end-to-end test, run through `case`; returns (runner, app, case_dir)."""
+    from typer.testing import CliRunner
+
+    from wood_seg.annotation.cli import app
+
+    teacher, student = _log(), _log()
+    teacher[5:9, 5:9, 4:8] = KNOT
+    student[5:9, 5:9, 4:8] = KNOT
+    student[14:18, 14:18, 4:8] = INSECT
+    ct = np.random.default_rng(1).normal(100, 10, teacher.shape).astype(np.int16)
+    paths = {}
+    for name, arr in (("teacher", teacher), ("student", student), ("ct", ct)):
+        paths[name] = tmp_path / f"{name}.nii.gz"
+        nib.save(nib.Nifti1Image(arr, np.diag([0.766, 0.766, 0.4, 1.0])), str(paths[name]))
+    runner = CliRunner()
+    r = runner.invoke(app, ["case", "--case", "T", "--voter", str(paths["teacher"]), "--voter",
+                            str(paths["student"]), "--ct", str(paths["ct"]), "--out", str(tmp_path / "cases"),
+                            "--filter", str(tmp_path / "missing.joblib")])
+    assert r.exit_code == 0, r.output
+    return runner, app, tmp_path / "cases" / "T"
+
+
+def test_final_labels_get_ignore_outside_valid_range(tmp_path):
+    pytest.importorskip("matplotlib")
+    runner, app, case_dir = _case_fixture(tmp_path)
+    (case_dir / "valid_range.json").write_text(json.dumps({"axis": 2, "n_slices": 16, "start": 3, "end": 13}))
+    r = runner.invoke(app, ["apply", str(case_dir)])
+    assert r.exit_code == 0, r.output
+    final = volumes.load(case_dir / "final" / "T.nii.gz").data
+    assert (final[..., :3] == 7).all() and (final[..., 13:] == 7).all()
+    assert not (final[..., 3:13] == 7).any()
+    prov = json.loads((case_dir / "final" / "provenance.json").read_text())
+    assert prov["class_volume_mm3"]["Ignore (partial scan)"] > 0
+
+
+def test_review_queue_skips_items_outside_range(tmp_path):
+    pytest.importorskip("matplotlib")
+    runner, app, case_dir = _case_fixture(tmp_path)
+    # the insect and knot components span z 4:8; a range starting at 10 puts them all outside
+    (case_dir / "valid_range.json").write_text(json.dumps({"axis": 2, "n_slices": 16, "start": 10, "end": 16}))
+    out = tmp_path / "review"
+    r = runner.invoke(app, ["review-queue", "--cases-root", str(case_dir.parent), "--out", str(out)])
+    assert r.exit_code == 0, r.output
+    page = json.loads((out / "tasks.js").read_text()[len("window.REVIEW = "):].rstrip().rstrip(";"))
+    assert page["tasks"] == []

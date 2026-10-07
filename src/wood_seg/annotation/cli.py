@@ -422,14 +422,18 @@ def _write_final(case_dir: Path, case: str, final, affine, provenance, zooms) ->
     import numpy as np
 
     from wood_seg import config
-    from wood_seg.annotation import volumes
+    from wood_seg.annotation import scan_range, volumes
     from wood_seg.inference.slicer import to_slicer
 
+    rng = scan_range.load_doc(case_dir)
+    if rng is not None:
+        final = scan_range.apply_ignore(final, rng["axis"], *scan_range.effective_range(rng, case))
     path = volumes.save_labels(case_dir / "final" / f"{case}.nii.gz", final, affine)
     to_slicer(path, case_dir / "final" / f"{case}.seg.nrrd")
     voxel_mm3 = float(np.prod(zooms))
-    counts = np.bincount(final.ravel(), minlength=config.NUM_CLASSES)
+    counts = np.bincount(final.ravel(), minlength=config.IGNORE_LABEL + 1)
     volumes_mm3 = {config.CLASS_NAMES[c]: float(counts[c] * voxel_mm3) for c in range(config.NUM_CLASSES)}
+    volumes_mm3[config.IGNORE_NAME] = float(counts[config.IGNORE_LABEL] * voxel_mm3)
     doc = {"case": case, "class_volume_mm3": volumes_mm3, "decisions": provenance}
     _dump(case_dir / "final" / "provenance.json", doc, indent=1)
     return doc
@@ -649,6 +653,19 @@ def _queue_reason(t: dict, a: Optional[dict], min_conf: float) -> Optional[str]:
     return None
 
 
+def _outside_range(case_dir: Path) -> set:
+    """Ids of components lying mostly in the ignored (partially scanned) ends of the log."""
+    from wood_seg.annotation import scan_range
+
+    rng = scan_range.load_doc(case_dir)
+    comps = case_dir / "components.json"
+    if rng is None or not comps.exists():
+        return set()
+    start, end = scan_range.effective_range(rng, case_dir.name)
+    return {r["id"] for r in json.loads(comps.read_text())
+            if scan_range.outside_fraction(r["bbox"], rng["axis"], start, end) > 0.5}
+
+
 @app.command("review-queue")
 def review_queue(
     cases_root: Path = typer.Option(Path("data/annotation/cases")),
@@ -663,7 +680,10 @@ def review_queue(
     queue = []
     for case_dir in sorted(p for p in cases_root.iterdir() if (p / "tasks.json").exists()):
         agent = _latest_agent(case_dir, agent_glob)
+        outside = _outside_range(case_dir)
         for t in json.loads((case_dir / "tasks.json").read_text())["tasks"]:
+            if t["id"] in outside:
+                continue
             a = agent.get(t["id"])
             reason = _queue_reason(t, a, min_agent_conf)
             if reason is None or "image" not in t:

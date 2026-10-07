@@ -30,3 +30,19 @@ def test_from_slicer_reads_nifti_labelmap(tmp_path):
     nib.save(nib.Nifti1Image(lbl, np.eye(4)), str(p))
     back, _ = from_slicer(p)
     assert np.array_equal(back, lbl)
+
+
+def test_seg_nrrd_writes_ignore_segment(tmp_path):
+    import nrrd
+
+    lbl = np.ones((6, 6, 10), np.uint8)
+    lbl[..., :2] = 7
+    lbl[2:4, 2:4, 4:6] = 2
+    lbl_path = tmp_path / "case.nii.gz"
+    nib.save(nib.Nifti1Image(lbl, np.eye(4)), str(lbl_path))
+    seg_path = to_slicer(lbl_path, tmp_path / "case.seg.nrrd")
+    _, header = nrrd.read(str(seg_path))
+    names = {v for k, v in header.items() if k.endswith("_Name")}
+    assert "Ignore (partial scan)" in names
+    back, _ = from_slicer(seg_path)
+    assert np.array_equal(back, lbl)
