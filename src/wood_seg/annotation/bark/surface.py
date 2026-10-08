@@ -116,6 +116,37 @@ def profiles(sl: np.ndarray, geom: SliceGeometry, spacing, depth_mm: float = 30.
     return P.astype(np.float32), valid
 
 
+def ring_profiles(sl: np.ndarray, geom: SliceGeometry, spacing, depth_mm: float = 30.0, dt_mm: float = 0.25,
+                  sigma_mm: float = 0.5, rho_mm: float = 1.0) -> np.ndarray:
+    """Ring evidence along the profiles: log of gradient energy across the outline over energy along it.
+
+    Taken from the structure tensor of the image, not from the profiles: the outer surface is rough,
+    so a fixed depth below it wanders across growth rings. Growth rings run parallel to the surface,
+    so in wood the gradient points along the normal (large values); rough bark has no such order
+    (about 0). Air is filled with the median grey of the outer 2 mm so the surface edge itself does
+    not look like a ring.
+    """
+    spacing = np.asarray(spacing, dtype=float)
+    img = np.asarray(sl, dtype=float)
+    shell = geom.log & (geom.edt < 2.0)
+    fill = float(np.median(img[shell])) if shell.any() else float(np.median(img[geom.log]))
+    img = np.where(geom.log | geom.fragments, img, fill)
+    sig = sigma_mm / spacing
+    gy = ndimage.gaussian_filter(img, sig, order=(1, 0)) / spacing[0]
+    gx = ndimage.gaussian_filter(img, sig, order=(0, 1)) / spacing[1]
+    J = [ndimage.gaussian_filter(a, rho_mm / spacing) for a in (gy * gy, gy * gx, gx * gx)]
+    t = np.arange(int(round(depth_mm / dt_mm)) + 1) * dt_mm
+    pts = geom.outline * spacing
+    coords = (pts[:, None, :] + t[None, :, None] * geom.normals[:, None, :]) / spacing
+    cr = [coords[..., 0], coords[..., 1]]
+    jyy, jyx, jxx = [ndimage.map_coordinates(a, cr, order=1, mode="nearest") for a in J]
+    ny, nx = geom.normals[:, :1], geom.normals[:, 1:]
+    jnn = ny * ny * jyy + 2 * ny * nx * jyx + nx * nx * jxx
+    jtt = nx * nx * jyy - 2 * ny * nx * jyx + ny * ny * jxx
+    eps = 1e-6 * float(np.mean(jnn + jtt)) + 1e-12
+    return np.log((jnn + eps) / (jtt + eps)).astype(np.float32)
+
+
 def layer_mask(geom: SliceGeometry, depth_mm: np.ndarray, spacing, max_depth_mm: float = 20.0) -> np.ndarray:
     """Log voxels no deeper than the bark depth of their nearest outline point, plus all fragments."""
     from scipy.spatial import cKDTree

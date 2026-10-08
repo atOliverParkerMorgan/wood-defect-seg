@@ -35,21 +35,26 @@ def wood_stats(P: np.ndarray, valid: np.ndarray, dt_mm: float = 0.25) -> Tuple[f
 
 
 def features(P: np.ndarray, valid: np.ndarray, wood_median: float, wood_iqr: float, step_mm: float = 0.5,
-             dt_mm: float = 0.25) -> np.ndarray:
-    """N x T x 3: grey level, local roughness, ring coherence (all relative to the log's wood)."""
+             dt_mm: float = 0.25, rings: Optional[np.ndarray] = None) -> np.ndarray:
+    """N x T x 3: grey level, local roughness, ring coherence (all relative to the log's wood).
+
+    *rings* is `surface.ring_profiles` of the slice; without it ring coherence is estimated from the
+    profiles alone, which only works when the outline is smooth (synthetic profiles)."""
     P = (np.asarray(P, dtype=np.float64) - wood_median) / wood_iqr
     modes = ["wrap", "nearest"]                                    # the outline is closed
-    rough_win = (_odd(1.5 / step_mm), _odd(1.5 / dt_mm))
-    m1 = ndimage.uniform_filter(P, rough_win, mode=modes)
-    m2 = ndimage.uniform_filter(P * P, rough_win, mode=modes)
+    # Roughness along the outline only: a window that also spans depth would see the bark/wood
+    # boundary itself (a step parallel to the surface) as rough and push the boundary deeper.
+    w = _odd(1.5 / step_mm)
+    m1 = ndimage.uniform_filter1d(P, w, axis=0, mode="wrap")
+    m2 = ndimage.uniform_filter1d(P * P, w, axis=0, mode="wrap")
     rough = np.sqrt(np.maximum(m2 - m1 * m1, 0.0))
-    ring_win = (_odd(2.0 / step_mm), _odd(2.0 / dt_mm))
-    dt = np.diff(P, axis=1, append=P[:, -1:])
-    ds = np.roll(P, -1, axis=0) - P
-    e_t = ndimage.uniform_filter(dt * dt, ring_win, mode=modes)
-    e_s = ndimage.uniform_filter(ds * ds, ring_win, mode=modes)
-    eps = 1e-4
-    rings = np.log((e_t + eps) / (e_s + eps))
+    if rings is None:
+        ring_win = (_odd(2.0 / step_mm), _odd(2.0 / dt_mm))
+        dt = np.diff(P, axis=1, append=P[:, -1:])
+        ds = np.roll(P, -1, axis=0) - P
+        e_t = ndimage.uniform_filter(dt * dt, ring_win, mode=modes)
+        e_s = ndimage.uniform_filter(ds * ds, ring_win, mode=modes)
+        rings = np.log((e_t + 1e-4) / (e_s + 1e-4))
     return np.stack([P, rough, rings], axis=-1).astype(np.float32)
 
 
@@ -93,10 +98,13 @@ def _subsample(X: np.ndarray, y: np.ndarray, max_per_class: int, seed: int) -> T
 def fit_scorer(X: np.ndarray, y: np.ndarray, cols: Tuple[int, ...] = (0, 1, 2),
                pool: Optional[Tuple[np.ndarray, np.ndarray]] = None, case: str = "",
                max_per_class: int = 200_000, seed: int = 0) -> Scorer:
-    """Balanced logistic regression; a log with too few bark examples uses the pooled ones."""
-    from sklearn.linear_model import LogisticRegression
-    from sklearn.pipeline import make_pipeline
-    from sklearn.preprocessing import StandardScaler
+    """Gaussian naive Bayes with equal class priors; a log with too few bark examples uses the pool.
+
+    Naive Bayes, not logistic regression: the examples are bark next to heartwood, which grey level
+    alone separates, so a discriminative model puts all its weight on grey and then calls a darker
+    sapwood band bark. Naive Bayes adds up each feature's evidence, so ring evidence still counts.
+    """
+    from sklearn.naive_bayes import GaussianNB
 
     pooled = False
     n_bark = int((np.asarray(y) == 1).sum())
@@ -109,6 +117,5 @@ def fit_scorer(X: np.ndarray, y: np.ndarray, cols: Tuple[int, ...] = (0, 1, 2),
     X, y = _subsample(np.asarray(X), np.asarray(y), max_per_class, seed)
     if len(np.unique(y)) < 2:
         raise ValueError(f"{case}: bark and wood examples are both needed")
-    model = make_pipeline(StandardScaler(), LogisticRegression(class_weight="balanced", max_iter=500))
-    model.fit(X[:, list(cols)], y)
+    model = GaussianNB(priors=[0.5, 0.5]).fit(X[:, list(cols)], y)
     return Scorer(model, tuple(cols), pooled)

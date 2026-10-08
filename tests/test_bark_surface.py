@@ -80,3 +80,21 @@ def test_layer_mask_includes_fragments_whole():
 
 def test_air_threshold_constant_volume():
     assert air_threshold(np.ones((4, 4, 4))) is None
+
+
+def test_ring_profiles_separate_rings_from_rough_bark():
+    from wood_seg.annotation.bark.surface import ring_profiles
+
+    yy, xx = np.indices((160, 160))
+    c = 79.5
+    r = np.hypot((yy - c) * SP[0], (xx - c) * SP[1])
+    rng = np.random.default_rng(0)
+    sl = np.where(r <= 50, 1000 + 150 * np.sin(2 * np.pi * r / 3.0), 0.0)
+    bark = (r <= 50) & (r > 42)
+    sl[bark] = 600 + rng.normal(0, 120, bark.sum())
+    sl += rng.normal(0, 20, sl.shape)
+    g = slice_geometry(sl, air_threshold(sl), SP)
+    R = ring_profiles(sl, g, SP)
+    assert R.shape == (len(g.outline), 121)
+    assert np.median(R[:, 8:24]) < 0.7          # 2-6 mm: inside the rough bark
+    assert np.median(R[:, 48:100]) > 2.0        # 12-25 mm: ringed wood
