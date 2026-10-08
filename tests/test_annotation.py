@@ -298,3 +298,20 @@ def test_review_queue_skips_items_outside_range(tmp_path):
     assert r.exit_code == 0, r.output
     page = json.loads((out / "tasks.js").read_text()[len("window.REVIEW = "):].rstrip().rstrip(";"))
     assert page["tasks"] == []
+    # positive control: a range that contains the components keeps them
+    (case_dir / "valid_range.json").write_text(json.dumps({"axis": 2, "n_slices": 16, "start": 2, "end": 14}))
+    r = runner.invoke(app, ["review-queue", "--cases-root", str(case_dir.parent), "--out", str(out)])
+    page = json.loads((out / "tasks.js").read_text()[len("window.REVIEW = "):].rstrip().rstrip(";"))
+    assert {t["cls"] for t in page["tasks"]} >= {INSECT}
+
+
+def test_apply_reads_a_case_local_human_file(tmp_path):
+    pytest.importorskip("matplotlib")
+    runner, app, case_dir = _case_fixture(tmp_path)
+    tasks_doc = json.loads((case_dir / "tasks.json").read_text())
+    insect = next(t for t in tasks_doc["tasks"] if t["cls"] == INSECT)
+    (case_dir / "human_decisions.json").write_text(json.dumps({"decisions": {insect["id"]: {"decision": "keep"}}}))
+    r = runner.invoke(app, ["apply", str(case_dir)])
+    assert r.exit_code == 0, r.output
+    final = volumes.load(case_dir / "final" / "T.nii.gz").data
+    assert (final[14:18, 14:18, 4:8] == INSECT).all()

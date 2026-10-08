@@ -46,3 +46,10 @@ def test_seg_nrrd_writes_ignore_segment(tmp_path):
     assert "Ignore (partial scan)" in names
     back, _ = from_slicer(seg_path)
     assert np.array_equal(back, lbl)
+
+
+def test_color_table_includes_ignore(tmp_path):
+    from wood_seg.inference.slicer import write_color_table
+
+    text = write_color_table(tmp_path / "t.ctbl").read_text()
+    assert any(line.startswith("7 ") for line in text.splitlines())

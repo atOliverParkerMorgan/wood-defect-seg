@@ -149,3 +149,26 @@ def test_qa_picks_never_call_a_kept_slice_ignored():
     assert qa_picks(3, 8, 10) == [(2, "ignored"), (3, "kept"), (7, "kept"), (8, "ignored")]
     assert qa_picks(0, 10, 10) == [(0, "kept, start not cut"), (9, "kept, end not cut")]
     assert qa_picks(0, 7, 10) == [(0, "kept, start not cut"), (6, "kept"), (7, "ignored")]
+
+
+def test_load_doc_names_the_log_on_broken_json(tmp_path):
+    from wood_seg.annotation.scan_range import load_doc
+
+    d = tmp_path / "DUB_X"
+    d.mkdir()
+    (d / "valid_range.json").write_text('{"start": 3, "end": ')
+    with pytest.raises(ValueError, match="DUB_X"):
+        load_doc(d)
+
+
+def test_effective_range_names_the_log_on_incomplete_override():
+    with pytest.raises(ValueError, match="DUB_X"):
+        effective_range({"n_slices": 100, "start": 5, "end": 95, "override": {"start": 10}}, case="DUB_X")
+
+
+def test_check_shape_rejects_a_stale_range():
+    from wood_seg.annotation.scan_range import check_shape
+
+    check_shape({"axis": 2, "n_slices": 10}, (4, 4, 10), "DUB_X")
+    with pytest.raises(ValueError, match="DUB_X"):
+        check_shape({"axis": 2, "n_slices": 12}, (4, 4, 10), "DUB_X")

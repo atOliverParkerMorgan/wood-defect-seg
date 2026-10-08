@@ -84,4 +84,5 @@ def test_prepare_crops_labels_with_ignore(tmp_path, monkeypatch):
     ds_dir = nnunet_dirs(tmp_path / "data")["nnUNet_raw"] / config.DATASET_FOLDER
     lab = nib.load(str(ds_dir / "labelsTr" / "log9.nii.gz"))
     assert lab.shape == (6, 6, 8)
+    assert nib.load(str(ds_dir / "imagesTr" / "log9_0000.nii.gz")).shape == (6, 6, 8)
     assert not (np.asarray(lab.dataobj) == config.IGNORE_LABEL).any()

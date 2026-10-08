@@ -28,7 +28,7 @@ def cross_section_areas(ct: np.ndarray, axis: int, max_samples: int = 2_000_000)
 
     slices = np.moveaxis(ct, axis, 0)
     n = slices.shape[0]
-    flat = ct.reshape(-1)
+    flat = ct.ravel(order="K")
     sample = flat[:: max(flat.size // max_samples, 1)]
     if sample.min() == sample.max():
         return np.full(n, float(slices[0].size))
@@ -137,11 +137,22 @@ def render_qa(ct: np.ndarray, doc: dict, window: Sequence[float], out_path: Path
 def effective_range(doc: dict, case: str = "") -> Tuple[int, int]:
     """The manual override when there is one, else the detected range."""
     src = doc.get("override") or doc
-    start, end = int(src["start"]), int(src["end"])
-    n = int(doc["n_slices"])
+    try:
+        start, end = int(src["start"]), int(src["end"])
+        n = int(doc["n_slices"])
+    except (KeyError, TypeError, ValueError) as e:
+        raise ValueError(f"{case}: valid_range.json needs integer start, end and n_slices ({e!r})") from e
     if not 0 <= start < end <= n:
         raise ValueError(f"{case}: invalid valid_range.json range [{start}, {end}) for {n} slices")
     return start, end
+
+
+def check_shape(doc: dict, shape: Sequence[int], case: str = "") -> None:
+    """Refuse a valid_range.json written for a different volume than the labels it is applied to."""
+    axis, n = int(doc["axis"]), int(doc["n_slices"])
+    if not 0 <= axis < len(shape) or shape[axis] != n:
+        raise ValueError(f"{case}: valid_range.json is for {n} slices on axis {axis}, labels are {tuple(shape)}; "
+                         "rerun scan-range")
 
 
 def apply_ignore(labels: np.ndarray, axis: int, start: int, end: int) -> np.ndarray:
@@ -163,7 +174,12 @@ def outside_fraction(bbox: Sequence[Sequence[int]], axis: int, start: int, end: 
 
 def load_doc(case_dir: Path) -> Optional[dict]:
     p = Path(case_dir) / "valid_range.json"
-    return json.loads(p.read_text()) if p.exists() else None
+    if not p.exists():
+        return None
+    try:
+        return json.loads(p.read_text())
+    except json.JSONDecodeError as e:
+        raise ValueError(f"{Path(case_dir).name}: broken {p}: {e}") from e
 
 
 def save_doc(case_dir: Path, doc: dict) -> Path:

@@ -123,6 +123,8 @@ def write_color_table(out_path: PathLike) -> Path:
         name = config.CLASS_NAMES[idx].replace(" ", "_")
         r, g, b = config.CLASS_COLORS[idx]
         lines.append(f"{idx} {name} {r} {g} {b} 255")
+    r, g, b = config.IGNORE_COLOR
+    lines.append(f"{config.IGNORE_LABEL} {config.IGNORE_NAME.replace(' ', '_')} {r} {g} {b} 255")
     out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return out_path
 

@@ -427,6 +427,7 @@ def _write_final(case_dir: Path, case: str, final, affine, provenance, zooms) ->
 
     rng = scan_range.load_doc(case_dir)
     if rng is not None:
+        scan_range.check_shape(rng, final.shape, case)
         final = scan_range.apply_ignore(final, rng["axis"], *scan_range.effective_range(rng, case))
     path = volumes.save_labels(case_dir / "final" / f"{case}.nii.gz", final, affine)
     to_slicer(path, case_dir / "final" / f"{case}.seg.nrrd")
@@ -592,8 +593,11 @@ def apply_all(
 HUMAN_ROOT = Path("data/annotation/human")
 
 
-def _human_files(extra: List[Path]) -> List[Path]:
-    """Exported review files, oldest export first, so a later decision on the same item wins."""
+def _human_files(extra: List[Path], case_dir: Optional[Path] = None) -> List[Path]:
+    """Exported review files, oldest export first, so a later decision on the same item wins.
+
+    A case's own ``human_decisions.json`` comes after the shared exports, explicit files last.
+    """
     files = list(HUMAN_ROOT.glob("*.json")) if HUMAN_ROOT.is_dir() else []
 
     def exported(p: Path) -> str:
@@ -602,7 +606,8 @@ def _human_files(extra: List[Path]) -> List[Path]:
         except (OSError, json.JSONDecodeError):
             return ""
 
-    return sorted(files, key=exported) + list(extra)
+    local = [case_dir / "human_decisions.json"] if case_dir is not None else []
+    return sorted(files, key=exported) + [p for p in local if p.exists()] + list(extra)
 
 
 def _apply_case(case_dir: Path, agent: List[Path], human: List[Path], min_agent_conf: float) -> None:
@@ -612,7 +617,7 @@ def _apply_case(case_dir: Path, agent: List[Path], human: List[Path], min_agent_
     from wood_seg.annotation import volumes
 
     agent = list(agent) or sorted(case_dir.glob("agent_*.jsonl"))
-    human = _human_files(human)
+    human = _human_files(human, case_dir)
     meta = json.loads((case_dir / "meta.json").read_text())
     voters = [volumes.load(p, np.uint8).data for p in meta["voters"]]
     cons = volumes.load(case_dir / "consensus.nii.gz", np.uint8)
