@@ -99,3 +99,13 @@ def test_sectors_flag_disagreement():
     assert any(not x["disputed"] and x["options"] == ["A"] for x in s)
     assert all(x["id"].startswith("T:a") and ":z0" in x["id"] for x in s)
     assert sum(x["n_points"] for x in s) == 400
+
+
+def test_slice_of_is_a_view_of_fortran_volumes():
+    from wood_seg.annotation.bark.pipeline import slice_of
+
+    vol = np.asfortranarray(np.arange(4 * 5 * 6).reshape(4, 5, 6))
+    for axis in range(3):
+        for z in (0, 3):
+            s = slice_of(vol, axis, z)
+            assert np.array_equal(s, np.take(vol, z, axis=axis)) and np.shares_memory(s, vol)

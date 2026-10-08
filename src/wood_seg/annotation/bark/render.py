@@ -6,7 +6,7 @@ from typing import Sequence
 
 import numpy as np
 
-from wood_seg.annotation.bark.pipeline import CANDIDATES, BarkResult
+from wood_seg.annotation.bark.pipeline import CANDIDATES, BarkResult, slice_of
 
 COLORS = {"A": "red", "B": "cyan", "C": "yellow"}
 
@@ -43,7 +43,7 @@ def qa_image(ct: np.ndarray, result: BarkResult, out_path: Path, case: str, wind
             continue
         i = picks[k]
         z = int(result.slices[i])
-        sl = np.take(ct, z, axis=result.axis)
+        sl = slice_of(ct, result.axis, z)
         ax.imshow(sl, cmap="gray", vmin=lo, vmax=hi, interpolation="nearest")
         for c in reversed(CANDIDATES):              # A, the default, on top
             line = boundary_line(result, i, result.depth[c])

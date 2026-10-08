@@ -53,13 +53,21 @@ class BarkResult:
                    tuple(float(s) for s in z["spacing"]), bool(z["pooled"]))
 
 
+def slice_of(vol: np.ndarray, axis: int, z: int) -> np.ndarray:
+    """Slice z along *axis* as a view. `np.take` copies a whole Fortran-ordered NIfTI volume per
+    call (11 s for a 512 x 512 x 1811 log)."""
+    idx = [slice(None)] * vol.ndim
+    idx[axis] = int(z)
+    return vol[tuple(idx)]
+
+
 def _inplane(spacing, axis) -> Tuple[float, float]:
     return tuple(float(s) for i, s in enumerate(spacing) if i != axis)
 
 
 def _slice_data(ct, voters, axis, z, thr, sp):
     """Geometry, profiles and the both-voters-say-Bark mask of one slice; None if it has no log."""
-    sl = np.take(ct, z, axis=axis)
+    sl = slice_of(ct, axis, z)
     g = surface.slice_geometry(sl, thr, sp, step_mm=STEP_MM)
     if g is None:
         return None
@@ -68,7 +76,7 @@ def _slice_data(ct, voters, axis, z, thr, sp):
     rings = surface.ring_profiles(sl, g, sp, dt_mm=DT_MM)
     votes = np.ones_like(valid)
     for v in voters:
-        lab, _ = surface.profiles(np.take(v, z, axis=axis), g, sp, dt_mm=DT_MM, order=0)
+        lab, _ = surface.profiles(slice_of(v, axis, z), g, sp, dt_mm=DT_MM, order=0)
         votes &= np.rint(lab) == 4
     return g, P, valid, votes, rings
 
@@ -238,7 +246,7 @@ def bark_mask(ct: np.ndarray, result: BarkResult, depth: np.ndarray, case: str =
     thr = surface.air_threshold(ct)
     out = np.zeros(ct.shape, dtype=bool)
     for i, z in enumerate(result.slices):
-        g = surface.slice_geometry(np.take(ct, int(z), axis=result.axis), thr, sp, step_mm=STEP_MM)
+        g = surface.slice_geometry(slice_of(ct, result.axis, z), thr, sp, step_mm=STEP_MM)
         part = result.part(i)
         if g is None or len(g.outline) != part.stop - part.start:
             raise ValueError(f"{case}: slice {int(z)} no longer matches boundary.npz; rerun `annotate bark`")
