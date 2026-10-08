@@ -782,3 +782,8 @@ def review_queue(
     for q in queue:
         reasons[q["queued"]] = reasons.get(q["queued"], 0) + 1
     typer.echo(f"[review] {len(queue)} items -> {out / 'index.html'}  {reasons}")
+
+
+from wood_seg.annotation.bark import commands as _bark  # noqa: E402
+
+_bark.register(app)
