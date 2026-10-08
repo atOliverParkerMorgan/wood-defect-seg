@@ -1,0 +1,114 @@
+"""Bark-vs-wood probability for every profile sample, learned per log from that log's own examples.
+
+Wood examples come from 20-30 mm below the surface (deeper than any bark); bark examples from the
+outermost 1.5 mm where both voters say Bark. Depth is not a feature: the examples are chosen by
+depth, so a classifier given it would learn nothing else.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Optional, Tuple
+
+import numpy as np
+from scipy import ndimage
+
+FEATURES = ("grey", "rough", "rings")
+MIN_BARK_EXAMPLES = 5000
+WOOD_MM = (20.0, 30.0)
+BARK_MM = 1.5
+VOTE_MM = 2.0
+
+
+def _odd(n: float) -> int:
+    n = max(int(round(n)), 1)
+    return n if n % 2 else n + 1
+
+
+def wood_stats(P: np.ndarray, valid: np.ndarray, dt_mm: float = 0.25) -> Tuple[float, float]:
+    """Median and IQR of the valid samples 20-30 mm deep."""
+    t = np.arange(P.shape[1]) * dt_mm
+    v = P[:, (t >= WOOD_MM[0]) & (t <= WOOD_MM[1])][valid[:, (t >= WOOD_MM[0]) & (t <= WOOD_MM[1])]]
+    if v.size == 0:
+        raise ValueError("no valid samples 20-30 mm deep")
+    q25, med, q75 = np.percentile(v, [25, 50, 75])
+    return float(med), float(max(q75 - q25, 1e-6))
+
+
+def features(P: np.ndarray, valid: np.ndarray, wood_median: float, wood_iqr: float, step_mm: float = 0.5,
+             dt_mm: float = 0.25) -> np.ndarray:
+    """N x T x 3: grey level, local roughness, ring coherence (all relative to the log's wood)."""
+    P = (np.asarray(P, dtype=np.float64) - wood_median) / wood_iqr
+    modes = ["wrap", "nearest"]                                    # the outline is closed
+    rough_win = (_odd(1.5 / step_mm), _odd(1.5 / dt_mm))
+    m1 = ndimage.uniform_filter(P, rough_win, mode=modes)
+    m2 = ndimage.uniform_filter(P * P, rough_win, mode=modes)
+    rough = np.sqrt(np.maximum(m2 - m1 * m1, 0.0))
+    ring_win = (_odd(2.0 / step_mm), _odd(2.0 / dt_mm))
+    dt = np.diff(P, axis=1, append=P[:, -1:])
+    ds = np.roll(P, -1, axis=0) - P
+    e_t = ndimage.uniform_filter(dt * dt, ring_win, mode=modes)
+    e_s = ndimage.uniform_filter(ds * ds, ring_win, mode=modes)
+    eps = 1e-4
+    rings = np.log((e_t + eps) / (e_s + eps))
+    return np.stack([P, rough, rings], axis=-1).astype(np.float32)
+
+
+def examples(feats: np.ndarray, valid: np.ndarray, bark_votes: np.ndarray,
+             dt_mm: float = 0.25) -> Tuple[np.ndarray, np.ndarray]:
+    """(X, y): wood = valid samples 20-30 mm deep; bark = valid samples <= 1.5 mm deep on outline
+    points whose first 2 mm both voters label Bark."""
+    t = np.arange(feats.shape[1]) * dt_mm
+    wood = valid & ((t >= WOOD_MM[0]) & (t <= WOOD_MM[1]))[None, :]
+    rows = np.asarray(bark_votes)[:, t <= VOTE_MM + 1e-9].all(axis=1)
+    bark = valid & rows[:, None] & (t <= BARK_MM + 1e-9)[None, :]
+    X = np.concatenate([feats[bark], feats[wood]])
+    y = np.r_[np.ones(int(bark.sum())), np.zeros(int(wood.sum()))]
+    return X, y
+
+
+@dataclass
+class Scorer:
+    model: object
+    cols: Tuple[int, ...]
+    pooled: bool
+
+    def predict(self, feats: np.ndarray) -> np.ndarray:
+        shape = feats.shape[:-1]
+        X = feats.reshape(-1, feats.shape[-1])[:, list(self.cols)]
+        return self.model.predict_proba(X)[:, 1].reshape(shape).astype(np.float32)
+
+
+def _subsample(X: np.ndarray, y: np.ndarray, max_per_class: int, seed: int) -> Tuple[np.ndarray, np.ndarray]:
+    rng = np.random.default_rng(seed)
+    keep = []
+    for c in (0, 1):
+        idx = np.flatnonzero(y == c)
+        if idx.size > max_per_class:
+            idx = rng.choice(idx, max_per_class, replace=False)
+        keep.append(idx)
+    keep = np.concatenate(keep)
+    return X[keep], y[keep]
+
+
+def fit_scorer(X: np.ndarray, y: np.ndarray, cols: Tuple[int, ...] = (0, 1, 2),
+               pool: Optional[Tuple[np.ndarray, np.ndarray]] = None, case: str = "",
+               max_per_class: int = 200_000, seed: int = 0) -> Scorer:
+    """Balanced logistic regression; a log with too few bark examples uses the pooled ones."""
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.pipeline import make_pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    pooled = False
+    n_bark = int((np.asarray(y) == 1).sum())
+    if n_bark < MIN_BARK_EXAMPLES:
+        if pool is None:
+            raise ValueError(f"{case}: only {n_bark} bark examples (< {MIN_BARK_EXAMPLES}) and no pool of "
+                             "other logs' examples; rerun this log after the others have finished")
+        X, y = pool
+        pooled = True
+    X, y = _subsample(np.asarray(X), np.asarray(y), max_per_class, seed)
+    if len(np.unique(y)) < 2:
+        raise ValueError(f"{case}: bark and wood examples are both needed")
+    model = make_pipeline(StandardScaler(), LogisticRegression(class_weight="balanced", max_iter=500))
+    model.fit(X[:, list(cols)], y)
+    return Scorer(model, tuple(cols), pooled)
