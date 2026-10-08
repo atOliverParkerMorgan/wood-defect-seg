@@ -24,15 +24,13 @@ DEFAULT_T = 0.8
 
 def cross_section_areas(ct: np.ndarray, axis: int, max_samples: int = 2_000_000) -> np.ndarray:
     """Per slice, the voxel count of the largest connected region above the Otsu threshold."""
-    from skimage.filters import threshold_otsu
+    from wood_seg.annotation.bark.surface import air_threshold
 
     slices = np.moveaxis(ct, axis, 0)
     n = slices.shape[0]
-    flat = ct.ravel(order="K")
-    sample = flat[:: max(flat.size // max_samples, 1)]
-    if sample.min() == sample.max():
+    thr = air_threshold(ct, max_samples)
+    if thr is None:
         return np.full(n, float(slices[0].size))
-    thr = threshold_otsu(sample)
     areas = np.zeros(n)
     for i in range(n):
         lab, k = ndimage.label(slices[i] > thr, structure=STRUCT8)
