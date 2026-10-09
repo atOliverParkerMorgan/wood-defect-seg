@@ -10,7 +10,12 @@ import typer
 GOLD_ROOT = Path("data/annotation/gold_bark")
 
 
-def jobs(cases_root: Path, gold: bool, images: Path, labels: Path) -> List[dict]:
+QUEUE = Path("data/annotation/bark_queue")
+HUMAN = Path("data/annotation/human_bark")
+GOLD_V2 = Path("data/raw/labels_bark_v2")
+
+
+def jobs(cases_root: Path, gold: bool, images: Path, labels: Path, with_voters: bool = True) -> List[dict]:
     """One job per log (or annotated part), sorted by name."""
     from wood_seg.annotation import scan_range
 
@@ -21,7 +26,8 @@ def jobs(cases_root: Path, gold: bool, images: Path, labels: Path) -> List[dict]
         for p in sorted(Path(labels).glob("*.nii.gz")):
             case = p.name[: -len(".nii.gz")]
             out.append({"case": case, "ct": str(Path(images) / f"{case}_0000.nii.gz"),
-                        "voters": [str(_held_out_prediction(s, case)) for s in PAIR], "out": str(GOLD_ROOT / case),
+                        "voters": [str(_held_out_prediction(s, case)) for s in PAIR] if with_voters else [],
+                        "out": str(GOLD_ROOT / case),
                         "label": str(p), "range": None, "window": None})
         return out
     for d in sorted(p for p in Path(cases_root).iterdir() if (p / "meta.json").exists()):
@@ -104,6 +110,62 @@ def _bark_job(job: dict, pool_root: Path, qa: bool) -> None:
                f"{', pooled' if res.pooled else ''}{extra}")
 
 
+def read_agent_rows(queue: Path, case: str) -> List[dict]:
+    p = Path(queue) / "agent_bark.jsonl"
+    if not p.exists():
+        return []
+    rows = [json.loads(line) for line in p.read_text().splitlines() if line.strip()]
+    return [r for r in rows if str(r.get("id", "")).startswith(f"{case}:")]
+
+
+def read_human_docs(human: Path) -> List[dict]:
+    docs = []
+    for p in sorted(Path(human).glob("*.json")) if Path(human).is_dir() else []:
+        d = json.loads(p.read_text())
+        if d.get("kind") == "bark":
+            docs.append(d)
+    return sorted(docs, key=lambda d: str(d.get("exported_at", "")))
+
+
+def approved(docs: List[dict], case: str) -> bool:
+    state = None
+    for d in docs:
+        state = (d.get("logs") or {}).get(case, state)
+    return state == "approved"
+
+
+def _apply_job(job: dict, queue: Path, human: Path, gold_out: Path, rebuild: bool) -> None:
+    import numpy as np
+
+    from wood_seg.annotation import volumes
+    from wood_seg.annotation.bark import layer
+    from wood_seg.annotation.bark.pipeline import BarkResult
+
+    case = job["case"]
+    out = Path(job["out"]) / "bark"
+    if not (out / "boundary.npz").exists():
+        raise typer.BadParameter(f"{case}: no bark/boundary.npz; run `annotate bark` first")
+    res = BarkResult.load(out / "boundary.npz")
+    secs = json.loads((out / "sectors.json").read_text())
+    docs = read_human_docs(human)
+    choices = layer.choose(secs, read_agent_rows(queue, case), docs)
+    ctv = volumes.load(job["ct"])
+    vol = layer.layer_volume(ctv.data, res, layer.chosen_depths(res, secs, choices), case)
+    volumes.save_labels(out / "layer.nii.gz", vol, ctv.affine)
+    counts = {c: sum(1 for v in choices.values() if v == c) for c in layer.CHOICES}
+    status = {"approved": approved(docs, case), "choices": counts}
+    (out / "status.json").write_text(json.dumps(status))
+    if job["label"]:
+        dest = layer.write_gold_v2(Path(job["label"]), vol, ctv.affine, gold_out)
+        typer.echo(f"[bark-apply] {case}: {counts} -> {dest}")
+        return
+    if rebuild:
+        from wood_seg.annotation.cli import _apply_case
+
+        _apply_case(Path(job["out"]), [], [], 0.7)
+    typer.echo(f"[bark-apply] {case}: {counts}{', approved' if status['approved'] else ''}")
+
+
 def register(app: typer.Typer) -> None:
     @app.command("bark")
     def bark(
@@ -121,3 +183,20 @@ def register(app: typer.Typer) -> None:
         root = pool_root or (GOLD_ROOT if gold else cases_root)
         for job in selected:
             _bark_job(job, root, qa)
+
+    @app.command("bark-apply")
+    def bark_apply(
+        index: Optional[int] = typer.Option(None, help="Only the log at this position (Slurm array index)."),
+        only: Optional[str] = typer.Option(None, help="Only this log."),
+        gold: bool = typer.Option(False, help="The annotated parts: writes gold v2 labels."),
+        cases_root: Path = typer.Option(Path("data/annotation/cases")),
+        images: Path = typer.Option(Path("data/raw/images")),
+        labels: Path = typer.Option(Path("data/raw/labels")),
+        queue: Path = typer.Option(QUEUE, help="Holds agent_bark.jsonl (agent decisions)."),
+        human: Path = typer.Option(HUMAN, help="Exported bark review files."),
+        gold_out: Path = typer.Option(GOLD_V2, help="Where gold v2 labels go (data/raw/labels is never written)."),
+        rebuild: bool = typer.Option(True, "--rebuild/--no-rebuild", help="Rebuild final labels afterwards."),
+    ) -> None:
+        """Merge decisions per sector, write bark/layer.nii.gz, and rebuild the labels with it."""
+        for job in _select(jobs(cases_root, gold, images, labels, with_voters=False), index, only):
+            _apply_job(job, queue, human, gold_out, rebuild)

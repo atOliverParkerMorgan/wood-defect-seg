@@ -212,12 +212,20 @@ def run_log(ct: np.ndarray, axis: int, spacing: Tuple[float, float, float], vote
     return res, (keep_X, keep_y)
 
 
-def sectors(result: BarkResult, case: str, dispute_mm: float = 2.0, dispute_frac: float = 0.2) -> List[dict]:
-    """45-degree x 100 mm sectors; disputed when the candidates disagree on many of its points."""
+def point_sectors(result: BarkResult) -> Tuple[np.ndarray, np.ndarray]:
+    """Per outline point: its 45-degree angle bin and its 100 mm bin along the log."""
     counts = np.diff(result.offsets)
     z_mm = np.repeat(result.slices, counts) * result.spacing[result.axis]
-    ai = (np.degrees(result.angle) % 360 // 45).astype(int)
-    zi = (z_mm // 100).astype(int)
+    return (np.degrees(result.angle) % 360 // 45).astype(int), (z_mm // 100).astype(int)
+
+
+def sector_id(case: str, a: int, z: int) -> str:
+    return f"{case}:a{a}:z{z}"
+
+
+def sectors(result: BarkResult, case: str, dispute_mm: float = 2.0, dispute_frac: float = 0.2) -> List[dict]:
+    """45-degree x 100 mm sectors; disputed when the candidates disagree on many of its points."""
+    ai, zi = point_sectors(result)
     D = np.stack([result.depth[c] for c in CANDIDATES])
     out = []
     for a, zz in sorted(set(zip(ai.tolist(), zi.tolist())), key=lambda t: (t[1], t[0])):
@@ -232,7 +240,7 @@ def sectors(result: BarkResult, case: str, dispute_mm: float = 2.0, dispute_frac
             same = any(np.mean(np.abs(d[ci] - d[CANDIDATES.index(o)]) <= dispute_mm) >= 0.8 for o in options)
             if not same:
                 options.append(c)
-        out.append({"id": f"{case}:a{a}:z{zz}", "case": case, "a": int(a), "z": int(zz), "n_points": int(idx.size),
+        out.append({"id": sector_id(case, a, zz), "case": case, "a": int(a), "z": int(zz), "n_points": int(idx.size),
                     "disagree": round(disagree, 4), "disputed": bool(disagree > dispute_frac and len(options) > 1),
                     "options": options})
     return out

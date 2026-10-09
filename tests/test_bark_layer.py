@@ -1,0 +1,87 @@
+"""Writing the chosen bark layer into labels."""
+import hashlib
+import json
+
+import nibabel as nib
+import numpy as np
+import pytest
+
+pytest.importorskip("sklearn")
+
+from bark_phantom import phantom_case, toy_result  # noqa: E402
+from wood_seg.annotation import volumes  # noqa: E402
+from wood_seg.annotation.bark.layer import (  # noqa: E402
+    BARK, OUTSIDE, WOOD, apply_layer, chosen_depths, choose, write_gold_v2,
+)
+from wood_seg.annotation.bark.pipeline import sectors  # noqa: E402
+
+
+def test_apply_layer_rules():
+    labels = np.array([4, 4, 2, 3, 4, 1], np.uint8)
+    layer = np.array([BARK, BARK, BARK, WOOD, WOOD, OUTSIDE], np.uint8)
+    assert apply_layer(labels, layer).tolist() == [4, 4, 4, 3, 1, 1]
+    assert apply_layer(np.array([4], np.uint8), np.array([OUTSIDE], np.uint8)).tolist() == [0]
+
+
+def test_apply_rejects_layer_of_other_shape():
+    with pytest.raises(ValueError, match="DUB_X"):
+        apply_layer(np.zeros((4, 4, 4), np.uint8), np.zeros((4, 4, 5), np.uint8), "DUB_X")
+
+
+def test_choose_precedence():
+    secs = [{"id": "T:a0:z0", "options": ["A", "B"]}, {"id": "T:a1:z0", "options": ["A", "C"]},
+            {"id": "T:a2:z0", "options": ["A"]}]
+    agent = [{"id": "T:a0:z0", "choice": "B", "confidence": 0.9},
+             {"id": "T:a1:z0", "choice": "C", "confidence": 0.5}]
+    human = [{"kind": "bark", "exported_at": "2", "sectors": {"T:a1:z0": "C"}},
+             {"kind": "bark", "exported_at": "1", "sectors": {"T:a0:z0": "no bark", "T:a1:z0": "B"}}]
+    assert choose(secs, agent, human) == {"T:a0:z0": "no bark", "T:a1:z0": "C", "T:a2:z0": "A"}
+    assert choose(secs, agent, [])["T:a0:z0"] == "B"
+    assert choose(secs, [{"id": "T:a0:z0", "choice": "none", "confidence": 0.99}], [])["T:a0:z0"] == "A"
+
+
+def test_chosen_depths_follow_sector_choices():
+    res = toy_result(depth_A=np.full(400, 5.0), depth_B=np.full(400, 9.0))
+    secs = sectors(res, "T")
+    d = chosen_depths(res, secs, {"T:a0:z0": "B", "T:a1:z0": "no bark"})
+    deg = np.degrees(res.angle) % 360
+    assert np.allclose(d[deg < 45], 9.0) and np.allclose(d[(deg >= 45) & (deg < 90)], 0.0)
+    assert np.allclose(d[deg >= 90], 5.0)
+
+
+def test_write_gold_v2_keeps_other_classes(tmp_path):
+    raw = tmp_path / "labels" / "p.nii.gz"
+    raw.parent.mkdir()
+    lab = np.zeros((6, 6, 4), np.uint8)
+    lab[1:3, 1:3] = 2                                    # a knot, inside the wood
+    lab[0, :] = 4                                        # old bark along one edge
+    nib.save(nib.Nifti1Image(lab, np.eye(4)), str(raw))
+    before = hashlib.sha256(raw.read_bytes()).hexdigest()
+    layer = np.full(lab.shape, WOOD, np.uint8)
+    layer[5, :] = BARK
+    out = write_gold_v2(raw, layer, np.eye(4), tmp_path / "v2")
+    v2 = volumes.load(out, np.uint8).data
+    assert (v2[1:3, 1:3] == 2).all() and (v2[0, :] == 1).all() and (v2[5, :] == 4).all()
+    assert hashlib.sha256(raw.read_bytes()).hexdigest() == before and out.parent == tmp_path / "v2"
+
+
+def test_bark_apply_rebuilds_final(tmp_path):
+    pytest.importorskip("matplotlib")
+    from typer.testing import CliRunner
+
+    from wood_seg.annotation.cli import app
+
+    case_dir = phantom_case(tmp_path, with_annotation=True)
+    runner = CliRunner()
+    r = runner.invoke(app, ["bark", "--only", "T", "--cases-root", str(case_dir.parent)])
+    assert r.exit_code == 0, r.output
+    r = runner.invoke(app, ["bark-apply", "--only", "T", "--cases-root", str(case_dir.parent),
+                            "--queue", str(tmp_path / "queue"), "--human", str(tmp_path / "human")])
+    assert r.exit_code == 0, r.output
+    final = volumes.load(case_dir / "final" / "T.nii.gz").data
+    layer = volumes.load(case_dir / "bark" / "layer.nii.gz").data
+    inside = layer == BARK
+    assert inside.any() and ((final[inside] == 4) | (final[inside] == 7)).all()
+    assert not ((final == 4) & (layer != BARK)).any()
+    status = json.loads((case_dir / "bark" / "status.json").read_text())
+    assert status["approved"] is False and status["choices"]["A"] > 0
