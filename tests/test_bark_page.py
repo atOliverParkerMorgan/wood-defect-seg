@@ -1,0 +1,41 @@
+"""The user's bark review page."""
+import json
+
+import pytest
+
+pytest.importorskip("sklearn")
+pytest.importorskip("matplotlib")
+
+from bark_phantom import phantom_case  # noqa: E402
+from wood_seg.annotation.bark.layer import choose  # noqa: E402
+
+
+def test_report_lists_sectors_without_agent_decision(tmp_path):
+    from typer.testing import CliRunner
+
+    from wood_seg.annotation.cli import app
+
+    case_dir = phantom_case(tmp_path)
+    runner = CliRunner()
+    assert runner.invoke(app, ["bark", "--only", "T", "--cases-root", str(case_dir.parent)]).exit_code == 0
+    disputed = [s for s in json.loads((case_dir / "bark" / "sectors.json").read_text()) if s["disputed"]]
+    assert len(disputed) >= 2
+    q = tmp_path / "queue"
+    q.mkdir()
+    (q / "agent_bark.jsonl").write_text(json.dumps({"id": disputed[0]["id"], "choice": "A", "confidence": 0.9}) + "\n")
+    r = runner.invoke(app, ["bark-report", "--cases-root", str(case_dir.parent), "--gold-root", str(tmp_path / "none"),
+                            "--out", str(tmp_path / "rv"), "--queue", str(q), "--human", str(tmp_path / "human")])
+    assert r.exit_code == 0, r.output
+    page = json.loads((tmp_path / "rv" / "tasks.js").read_text()[len("window.BARK = "):].rstrip().rstrip(";"))
+    log = page["logs"][0]
+    ids = {s["id"] for s in log["sectors"]}
+    assert disputed[0]["id"] not in ids and ids == {s["id"] for s in disputed[1:]}
+    assert all((tmp_path / "rv" / s["image"]).exists() for s in log["sectors"])
+    assert (tmp_path / "rv" / log["map"]).exists() and (tmp_path / "rv" / log["overview"]).exists()
+    assert log["status"] == "open" and (tmp_path / "rv" / "index.html").exists()
+
+
+def test_page_export_format_is_read_by_choose():
+    doc = {"kind": "bark", "exported_at": "2026-10-09T10:00:00Z", "logs": {"T": "approved"},
+           "sectors": {"T:a0:z0": "no bark"}}
+    assert choose([{"id": "T:a0:z0", "options": ["A", "B"]}], [], [doc]) == {"T:a0:z0": "no bark"}

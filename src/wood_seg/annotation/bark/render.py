@@ -149,3 +149,61 @@ def sector_task(ct: np.ndarray, result: BarkResult, sector: dict, out_path: Path
     fig.savefig(out_path)
     plt.close(fig)
     return out_path
+
+
+def thickness_map(result: BarkResult, depth: np.ndarray, out_path: Path, case: str) -> Path:
+    """Bark thickness by polar angle (1-degree bins) and position along the log; white = no bark."""
+    plt = _plt()
+    n = len(result.slices)
+    grid = np.full((360, max(n, 1)), np.nan)
+    for i in range(n):
+        part = result.part(i)
+        b = (np.degrees(result.angle[part]) % 360).astype(int)
+        s = np.bincount(b, weights=depth[part], minlength=360)
+        c = np.bincount(b, minlength=360)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            grid[:, i] = np.where(c > 0, s / np.maximum(c, 1), np.nan)
+    z0 = float(result.slices[0]) * result.spacing[result.axis] if n else 0.0
+    z1 = float(result.slices[-1]) * result.spacing[result.axis] if n else 1.0
+    cmap = plt.get_cmap("viridis").copy()
+    cmap.set_under("white")
+    fig, ax = plt.subplots(figsize=(12, 3.2), dpi=80)
+    im = ax.imshow(grid, aspect="auto", origin="lower", cmap=cmap, vmin=0.01, vmax=15,
+                   extent=(z0, z1, 0, 360), interpolation="nearest")
+    fig.colorbar(im, ax=ax, label="bark thickness (mm)")
+    ax.set_xlabel("position along the log (mm)")
+    ax.set_ylabel("angle (deg)")
+    ax.set_title(f"{case}: chosen bark thickness (white = no bark)", fontsize=10)
+    fig.tight_layout()
+    out_path = Path(out_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_path)
+    plt.close(fig)
+    return out_path
+
+
+def overview(ct: np.ndarray, result: BarkResult, depth: np.ndarray, out_path: Path, case: str,
+             window: Sequence[float]) -> Path:
+    """Six cross-sections along the log with the chosen boundary (red) and the outer surface (white)."""
+    plt = _plt()
+    n = len(result.slices)
+    picks = sorted(set(np.linspace(0, n - 1, min(6, n)).round().astype(int).tolist())) if n else []
+    fig, axes = plt.subplots(2, 3, figsize=(12, 8), dpi=80)
+    lo, hi = window
+    for ax in axes.ravel():
+        ax.axis("off")
+    for ax, i in zip(axes.ravel(), picks):
+        z = int(result.slices[i])
+        ax.imshow(slice_of(ct, result.axis, z), cmap="gray", vmin=lo, vmax=hi, interpolation="nearest")
+        line = boundary_line(result, i, depth)
+        ax.plot(line[:, 1], line[:, 0], color="red", lw=0.7)
+        outline = np.vstack([result.outline[result.part(i)], result.outline[result.part(i)][:1]])
+        ax.plot(outline[:, 1], outline[:, 0], color="white", lw=0.4)
+        ax.set_title(f"slice {z}", fontsize=9)
+    fig.suptitle(f"{case}: chosen bark/wood boundary (red) under the outer surface (white)", fontsize=11)
+    fig.tight_layout()
+    out_path = Path(out_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_path)
+    plt.close(fig)
+    return out_path

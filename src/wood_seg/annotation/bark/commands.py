@@ -241,3 +241,69 @@ def register(app: typer.Typer) -> None:
         Path(out).mkdir(parents=True, exist_ok=True)
         (Path(out) / "tasks.json").write_text(json.dumps({"set_id": "bark", "tasks": tasks}, indent=1))
         typer.echo(f"[bark-tasks] {len(tasks)} tasks -> {Path(out) / 'tasks.json'}")
+
+    @app.command("bark-report")
+    def bark_report(
+        cases_root: Path = typer.Option(Path("data/annotation/cases")),
+        gold_root: Path = typer.Option(GOLD_ROOT),
+        images: Path = typer.Option(Path("data/raw/images")),
+        labels: Path = typer.Option(Path("data/raw/labels")),
+        queue: Path = typer.Option(QUEUE, help="Holds agent_bark.jsonl and the rendered sector images."),
+        human: Path = typer.Option(HUMAN),
+        out: Path = typer.Option(Path("data/annotation/bark_review")),
+    ) -> None:
+        """The review page: per log a thickness map, six cross-sections, and the sectors left for you."""
+        import shutil
+
+        import numpy as np
+
+        from wood_seg.annotation import volumes
+        from wood_seg.annotation.bark import layer, render
+        from wood_seg.annotation.bark.pipeline import BarkResult
+
+        all_jobs = jobs(cases_root, False, images, labels)
+        if Path(gold_root).is_dir():
+            all_jobs += [dict(j, out=str(Path(gold_root) / j["case"]))
+                         for j in jobs(cases_root, True, images, labels, with_voters=False)
+                         if (Path(gold_root) / j["case"] / "bark" / "sectors.json").exists()]
+        docs = read_human_docs(human)
+        logs = []
+        for job in all_jobs:
+            case = job["case"]
+            bdir = Path(job["out"]) / "bark"
+            if not (bdir / "sectors.json").exists():
+                continue
+            secs = json.loads((bdir / "sectors.json").read_text())
+            rows = read_agent_rows(queue, case)
+            choices = layer.choose(secs, rows, docs)
+            res = BarkResult.load(bdir / "boundary.npz")
+            ct = volumes.load(job["ct"]).data
+            window = job["window"] or np.percentile(ct[::4, ::4, ::4], [1, 99.5]).tolist()
+            depth = layer.chosen_depths(res, secs, choices)
+            render.thickness_map(res, depth, Path(out) / "img" / f"{case}_map.png", case)
+            render.overview(ct, res, depth, Path(out) / "img" / f"{case}_overview.png", case, window)
+            agent = {r["id"]: r for r in rows}
+            left = []
+            for s in secs:
+                if not s["disputed"]:
+                    continue
+                a = agent.get(s["id"])
+                decided = a is not None and a.get("choice") in layer.CHOICES and float(a.get("confidence", 0) or 0) >= 0.7
+                if decided:
+                    continue
+                img = f"img/{s['id'].replace(':', '_')}.png"
+                src = Path(queue) / img
+                if src.exists():
+                    (Path(out) / "img").mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(src, Path(out) / img)
+                else:
+                    render.sector_task(ct, res, s, Path(out) / img, window)
+                left.append({"id": s["id"], "options": s["options"], "image": img,
+                             "agent": a.get("choice") if a else None})
+            logs.append({"case": case, "map": f"img/{case}_map.png", "overview": f"img/{case}_overview.png",
+                         "status": "approved" if approved(docs, case) else "open", "sectors": left})
+            typer.echo(f"[bark-report] {case}: {len(left)} sectors for you")
+        Path(out).mkdir(parents=True, exist_ok=True)
+        (Path(out) / "tasks.js").write_text("window.BARK = " + json.dumps({"logs": logs}) + ";\n")
+        shutil.copyfile(Path(__file__).with_name("bark_page.html"), Path(out) / "index.html")
+        typer.echo(f"[bark-report] {len(logs)} logs -> {Path(out) / 'index.html'}")
