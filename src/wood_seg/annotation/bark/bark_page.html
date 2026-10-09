@@ -60,10 +60,10 @@
 </header>
 <main>
   <p class="intro">For each log: check the thickness map and the six cross-sections (red = bark/wood
-  boundary under the white outer surface). Pick a line for every sector listed below a log (the
-  numbers match the lines in its picture), then approve the log. Sectors you leave open keep the
-  agent's choice, or candidate A. Export when done and send the file with
-  <code>scripts/annotation_sync.sh push-bark FILE</code>.</p>
+  boundary under the white outer surface). The sectors listed under a log are the disputed ones
+  without a confident agent decision: pick a line for each (the numbers match the lines in its
+  picture), then approve the log. Leaving a listed sector open applies line 1 (candidate A).
+  Export when done and send the file with <code>scripts/annotation_sync.sh push-bark FILE</code>.</p>
   <div id="logs"></div>
 </main>
 <script src="tasks.js"></script>
@@ -128,7 +128,10 @@
   }
 
   document.getElementById("exportBtn").addEventListener("click", function () {
-    var doc = { kind: "bark", exported_at: new Date().toISOString(), logs: state.logs, sectors: state.sectors };
+    var revs = {};
+    data.forEach(function (log) { revs[log.case] = log.rev; });
+    var doc = { kind: "bark", exported_at: new Date().toISOString(), revs: revs, logs: state.logs,
+                sectors: state.sectors };
     var blob = new Blob([JSON.stringify(doc, null, 1)], { type: "application/json" });
     var a = document.createElement("a");
     a.href = URL.createObjectURL(blob);

@@ -45,7 +45,33 @@ def test_import_maps_numbers_to_options():
     assert cb.normalise({"id": "T:a0:z0", "choice": "none correct", "confidence": 0.9}, local)["choice"] == "none"
     assert cb.normalise({"id": "T:a0:z0", "choice": "7", "confidence": 0.9}, local)["choice"] == "none"
     assert cb.normalise({"id": "T:a0:z0", "choice": 1, "confidence": "0.8"}, local) == \
-        {"id": "T:a0:z0", "case": "T", "choice": "A", "confidence": 0.8, "reason": ""}
+        {"id": "T:a0:z0", "case": "T", "choice": "A", "confidence": 0.8, "reason": "", "rev": ""}
+
+
+def test_import_uses_the_options_the_agent_saw(tmp_path):
+    cb = _cloud_bark()
+    shard = tmp_path / "shards" / "T_01"
+    shard.mkdir(parents=True)
+    (shard / "key.json").write_text(json.dumps({"T:a0:z0": {"options": ["A", "B"], "case": "T", "rev": "r1"}}))
+    keys = cb.load_keys(tmp_path)
+    row = cb.normalise({"id": "T:a0:z0", "choice": "2", "confidence": 0.9}, keys)
+    assert row["choice"] == "B" and row["rev"] == "r1"
+
+
+def test_bark_tasks_carry_the_boundary_revision(tmp_path):
+    from typer.testing import CliRunner
+
+    from wood_seg.annotation.bark.commands import rev_of
+    from wood_seg.annotation.cli import app
+
+    case_dir = phantom_case(tmp_path)
+    runner = CliRunner()
+    runner.invoke(app, ["bark", "--only", "T", "--cases-root", str(case_dir.parent)])
+    runner.invoke(app, ["bark-tasks", "--cases-root", str(case_dir.parent), "--gold-root", str(tmp_path / "x"),
+                        "--out", str(tmp_path / "q")])
+    tasks = json.loads((tmp_path / "q" / "tasks.json").read_text())["tasks"]
+    rev = rev_of(case_dir / "bark")
+    assert tasks and all(t["rev"] == rev for t in tasks) and len(rev) == 12
 
 
 def test_shards_are_per_log_and_bounded():

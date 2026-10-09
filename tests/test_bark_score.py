@@ -71,3 +71,10 @@ def test_grey_only_scorer_uses_one_column():
     F = features(P, valid, *wood_stats(P, valid))
     s = fit_scorer(*examples(F, valid, votes), cols=(0,))
     assert s.cols == (0,) and s.predict(F).shape == (800, 121)
+
+
+def test_too_small_pool_raises():
+    rng = np.random.default_rng(0)
+    pool = (rng.random((30, 3)), np.r_[np.ones(3), np.zeros(27)])
+    with pytest.raises(ValueError, match="DUB_X"):
+        fit_scorer(rng.random((100, 3)), np.r_[np.ones(10), np.zeros(90)], pool=pool, case="DUB_X")

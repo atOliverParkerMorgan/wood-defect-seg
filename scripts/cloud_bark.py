@@ -105,7 +105,15 @@ def normalise(row: dict, local: dict) -> dict:
     except (TypeError, ValueError):
         conf = 0.0
     return {"id": str(row.get("id")), "case": t.get("case", ""), "choice": choice, "confidence": conf,
-            "reason": str(row.get("reason", ""))}
+            "reason": str(row.get("reason", "")), "rev": t.get("rev", "")}
+
+
+def load_keys(d: Path) -> dict:
+    """id -> {"options", "case", "rev"} as exported: what the agent's numbered lines meant."""
+    keys = {}
+    for p in sorted(Path(d).glob("shards/*/key.json")):
+        keys.update(json.loads(p.read_text()))
+    return keys
 
 
 def cmd_export(a) -> int:
@@ -126,12 +134,14 @@ def cmd_export(a) -> int:
         sdir = dest / "shards" / name
         if (sdir / "tasks.json").exists():
             continue
-        vis = []
+        vis, key = [], {}
         for t in items:
             img = f"img/{Path(t['image']).stem}.jpg"
             ca.to_jpeg(t["_src"], sdir / img, a.quality)
             vis.append({"id": t["id"], "n_options": len(t["options"]), "image": img})
+            key[t["id"]] = {"options": t["options"], "case": t["case"], "rev": t.get("rev", "")}
         (sdir / "tasks.json").write_text(json.dumps({"shard": name, "tasks": vis}, indent=1))
+        (sdir / "key.json").write_text(json.dumps(key))
     (dest / "ANNOTATION_TASK.md").write_text(TASK_MD)
     (dest / "README.md").write_text(README_MD)
     (dest / "decisions").mkdir(exist_ok=True)
@@ -159,7 +169,7 @@ def cmd_prompt(a) -> int:
 
 def cmd_status(a) -> int:
     rows = ca.fetch_passes(Path(a.dir)).get(1, {})
-    local = load_local_tasks(Path(a.queue))
+    local = load_keys(Path(a.dir))
     done = sum(1 for i in local if i in rows)
     counts: dict = {}
     for r in rows.values():
@@ -171,7 +181,7 @@ def cmd_status(a) -> int:
 
 def cmd_import(a) -> int:
     rows = ca.fetch_passes(Path(a.dir)).get(1, {})
-    local = load_local_tasks(Path(a.queue))
+    local = load_keys(Path(a.dir))                  # the options the agent saw, not today's queue
     out = [normalise(r, local) for i, r in sorted(rows.items()) if i in local]
     dest = Path(a.queue) / "agent_bark.jsonl"
     dest.write_text("".join(json.dumps(x) + "\n" for x in out))

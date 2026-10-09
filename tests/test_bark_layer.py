@@ -85,3 +85,30 @@ def test_bark_apply_rebuilds_final(tmp_path):
     assert not ((final == 4) & (layer != BARK)).any()
     status = json.loads((case_dir / "bark" / "status.json").read_text())
     assert status["approved"] is False and status["choices"]["A"] > 0
+
+
+def test_unprocessed_slices_leave_labels_alone():
+    from bark_phantom import make_log
+    from wood_seg.annotation.bark.layer import UNTOUCHED, layer_volume
+    from wood_seg.annotation.bark.pipeline import run_log
+
+    log = make_log()
+    res, _ = run_log(log["ct"], 2, log["spacing"], log["voters"], start=4, end=20)
+    vol = layer_volume(log["ct"], res, res.depth["A"], "T")
+    assert (vol[..., :4] == UNTOUCHED).all() and (vol[..., 20:] == UNTOUCHED).all()
+    assert not (vol[..., 4:20] == UNTOUCHED).any()
+    labels = log["voters"][0].copy()                      # old bark everywhere, also in slices 0-3
+    out = apply_layer(labels, vol, "T")
+    assert (out[..., :4] == labels[..., :4]).all() and (out[..., :4] == 4).any()
+
+
+def test_choose_ignores_decisions_for_another_boundary():
+    secs = [{"id": "T:a0:z0", "case": "T", "options": ["A", "B"]}]
+    stale = [{"id": "T:a0:z0", "choice": "B", "confidence": 0.9, "rev": "old"}]
+    fresh = [{"id": "T:a0:z0", "choice": "B", "confidence": 0.9, "rev": "new"}]
+    assert choose(secs, stale, [], rev="new")["T:a0:z0"] == "A"
+    assert choose(secs, fresh, [], rev="new")["T:a0:z0"] == "B"
+    doc_old = {"kind": "bark", "exported_at": "1", "revs": {"T": "old"}, "sectors": {"T:a0:z0": "no bark"}}
+    doc_new = dict(doc_old, revs={"T": "new"})
+    assert choose(secs, [], [doc_old], rev="new")["T:a0:z0"] == "A"
+    assert choose(secs, [], [doc_new], rev="new")["T:a0:z0"] == "no bark"

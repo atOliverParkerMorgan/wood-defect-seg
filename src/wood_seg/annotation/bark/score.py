@@ -115,6 +115,10 @@ def fit_scorer(X: np.ndarray, y: np.ndarray, cols: Tuple[int, ...] = (0, 1, 2),
                              "other logs' examples; rerun this log after the others have finished")
         X, y = pool
         pooled = True
+        n_pool = int((np.asarray(y) == 1).sum())
+        if n_pool < MIN_BARK_EXAMPLES:
+            raise ValueError(f"{case}: only {n_bark} bark examples and the pool of other logs holds only "
+                             f"{n_pool} (< {MIN_BARK_EXAMPLES}); rerun after more logs have finished")
     X, y = _subsample(np.asarray(X), np.asarray(y), max_per_class, seed)
     if len(np.unique(y)) < 2:
         raise ValueError(f"{case}: bark and wood examples are both needed")

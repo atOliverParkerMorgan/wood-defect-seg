@@ -55,11 +55,15 @@ def _select(all_jobs: List[dict], index: Optional[int], only: Optional[str]) -> 
 def _pool(root: Path, case: str):
     import numpy as np
 
+    from wood_seg.annotation.bark.score import MIN_BARK_EXAMPLES
+
     Xs, ys = [], []
     for p in sorted(Path(root).glob("*/bark/examples.npz")):
         if p.parent.parent.name == case:
             continue
         z = np.load(p)
+        if int((z["y"] == 1).sum()) < MIN_BARK_EXAMPLES:      # a pooled log's own few examples
+            continue
         Xs.append(z["X"])
         ys.append(z["y"])
     return (np.concatenate(Xs), np.concatenate(ys)) if Xs else None
@@ -110,6 +114,13 @@ def _bark_job(job: dict, pool_root: Path, qa: bool) -> None:
                f"{', pooled' if res.pooled else ''}{extra}")
 
 
+def rev_of(bark_dir: Path) -> str:
+    """Revision of a log's candidate boundaries: decisions only count for the revision they saw."""
+    import hashlib
+
+    return hashlib.sha1((Path(bark_dir) / "boundary.npz").read_bytes()).hexdigest()[:12]
+
+
 def read_agent_rows(queue: Path, case: str) -> List[dict]:
     p = Path(queue) / "agent_bark.jsonl"
     if not p.exists():
@@ -148,7 +159,7 @@ def _apply_job(job: dict, queue: Path, human: Path, gold_out: Path, rebuild: boo
     res = BarkResult.load(out / "boundary.npz")
     secs = json.loads((out / "sectors.json").read_text())
     docs = read_human_docs(human)
-    choices = layer.choose(secs, read_agent_rows(queue, case), docs)
+    choices = layer.choose(secs, read_agent_rows(queue, case), docs, rev=rev_of(out))
     ctv = volumes.load(job["ct"])
     vol = layer.layer_volume(ctv.data, res, layer.chosen_depths(res, secs, choices), case)
     volumes.save_labels(out / "layer.nii.gz", vol, ctv.affine)
@@ -230,13 +241,14 @@ def register(app: typer.Typer) -> None:
             if not disputed:
                 continue
             res = BarkResult.load(bdir / "boundary.npz")
+            rev = rev_of(bdir)
             ct = volumes.load(job["ct"]).data
             window = job["window"] or np.percentile(ct[::4, ::4, ::4], [1, 99.5]).tolist()
             for s in disputed:
                 img = f"img/{s['id'].replace(':', '_')}.png"
                 render.sector_task(ct, res, s, Path(out) / img, window)
                 tasks.append({"id": s["id"], "case": job["case"], "options": s["options"], "image": img,
-                              "a": s["a"], "z": s["z"]})
+                              "a": s["a"], "z": s["z"], "rev": rev})
             typer.echo(f"[bark-tasks] {job['case']}: {len(disputed)} disputed sectors")
         Path(out).mkdir(parents=True, exist_ok=True)
         (Path(out) / "tasks.json").write_text(json.dumps({"set_id": "bark", "tasks": tasks}, indent=1))
@@ -267,6 +279,8 @@ def register(app: typer.Typer) -> None:
                          for j in jobs(cases_root, True, images, labels, with_voters=False)
                          if (Path(gold_root) / j["case"] / "bark" / "sectors.json").exists()]
         docs = read_human_docs(human)
+        qfile = Path(queue) / "tasks.json"
+        queued = {t["id"]: t for t in json.loads(qfile.read_text())["tasks"]} if qfile.exists() else {}
         logs = []
         for job in all_jobs:
             case = job["case"]
@@ -274,8 +288,9 @@ def register(app: typer.Typer) -> None:
             if not (bdir / "sectors.json").exists():
                 continue
             secs = json.loads((bdir / "sectors.json").read_text())
+            rev = rev_of(bdir)
             rows = read_agent_rows(queue, case)
-            choices = layer.choose(secs, rows, docs)
+            choices = layer.choose(secs, rows, docs, rev=rev)
             res = BarkResult.load(bdir / "boundary.npz")
             ct = volumes.load(job["ct"]).data
             window = job["window"] or np.percentile(ct[::4, ::4, ::4], [1, 99.5]).tolist()
@@ -288,19 +303,21 @@ def register(app: typer.Typer) -> None:
                 if not s["disputed"]:
                     continue
                 a = agent.get(s["id"])
-                decided = a is not None and a.get("choice") in layer.CHOICES and float(a.get("confidence", 0) or 0) >= 0.7
-                if decided:
+                if a is not None and layer.agent_choice(a, rev=rev) is not None:
                     continue
                 img = f"img/{s['id'].replace(':', '_')}.png"
                 src = Path(queue) / img
-                if src.exists():
+                if src.exists() and queued.get(s["id"], {}).get("rev") == rev:
                     (Path(out) / "img").mkdir(parents=True, exist_ok=True)
                     shutil.copyfile(src, Path(out) / img)
                 else:
                     render.sector_task(ct, res, s, Path(out) / img, window)
-                left.append({"id": s["id"], "options": s["options"], "image": img,
-                             "agent": a.get("choice") if a else None})
-            logs.append({"case": case, "map": f"img/{case}_map.png", "overview": f"img/{case}_overview.png",
+                note = None
+                if a is not None:
+                    note = f"{a.get('choice')} (confidence {a.get('confidence')}, not applied)"
+                left.append({"id": s["id"], "options": s["options"], "image": img, "agent": note})
+            logs.append({"case": case, "rev": rev, "map": f"img/{case}_map.png",
+                         "overview": f"img/{case}_overview.png",
                          "status": "approved" if approved(docs, case) else "open", "sectors": left})
             typer.echo(f"[bark-report] {case}: {len(left)} sectors for you")
         Path(out).mkdir(parents=True, exist_ok=True)
