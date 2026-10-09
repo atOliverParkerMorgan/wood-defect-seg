@@ -43,7 +43,8 @@ def test_examples_need_both_votes_over_first_2mm():
     P, valid, votes = ringed_profiles(n=10)
     votes[:5, 4] = False
     _, y = examples(features(P, valid, *wood_stats(P, valid)), valid, votes)
-    assert (y == 1).sum() == 5 * 7
+    # 5 rows qualify; bark examples run down to 1 mm above the end of the voted bark (6 mm): 0-5 mm
+    assert np.isin(y, (1, 3)).sum() == 5 * 21
 
 
 def test_wood_examples_are_20_to_30mm():
@@ -101,3 +102,29 @@ def test_bare_rows_teach_that_outer_sapwood_is_wood():
     p = fit_scorer(*examples(F, valid, votes, bare_rows=bare)).predict(F)
     assert p[bark_rows][:, 4:20].mean() > 0.8          # 1-5 mm of real bark
     assert p[bare][:, 4:36].mean() < 0.3               # 1-9 mm of surface sapwood
+
+
+def test_inner_bark_is_learned_from_the_full_voted_depth():
+    """Rough outer bark (0-2 mm) over smooth inner bark (2-7 mm) over ringed wood: the inner bark,
+    which looks nothing like the outer 1.5 mm, must still come out as bark."""
+    rng = np.random.default_rng(2)
+    t = np.arange(121) * 0.25
+    n = 900
+    heart = 1000 + 150 * np.sin(2 * np.pi * t / 3.0)
+    inner = 850 + 60 * np.sin(2 * np.pi * t / 2.0)     # brighter than outer bark, faintly layered
+    P = np.where(t < 2, 600.0, np.where(t < 7, inner, heart)) + rng.normal(0, 20, (n, 121))
+    P[:, t < 2] += rng.normal(0, 120, (n, int((t < 2).sum())))
+    valid = np.ones_like(P, dtype=bool)
+    votes = np.tile(t < 7, (n, 1))
+    F = features(P, valid, *wood_stats(P, valid))
+    p = fit_scorer(*examples(F, valid, votes)).predict(F)
+    assert p[:, 12:24].mean() > 0.8          # 3-6 mm: inner bark
+    assert p[:, 36:].mean() < 0.2            # 9 mm and deeper: wood
+
+
+def test_bark_examples_stop_above_the_voted_depth_and_the_cap():
+    P, valid, votes = ringed_profiles(n=10)
+    votes[:] = np.arange(121) * 0.25 < 20                # voters: bark down to 20 mm
+    _, y = examples(features(P, valid, *wood_stats(P, valid)), valid, votes)
+    from wood_seg.annotation.bark.score import BARK_DEEP_MAX_MM
+    assert np.isin(y, (1, 3)).sum() == 10 * (int(BARK_DEEP_MAX_MM / 0.25) + 1)

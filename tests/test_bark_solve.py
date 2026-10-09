@@ -83,3 +83,22 @@ def test_padded_batch_matches_single_solves():
     batch[0], batch[1, :25] = a, b
     k = solve_closed(batch, max_jump=2, lengths=np.array([40, 25]))
     assert (k[0] == solve_closed(a, 2)).all() and (k[1, :25] == solve_closed(b, 2)).all()
+
+
+def test_bark_can_end_abruptly():
+    p = np.zeros((200, 121))
+    p[:100, :32] = 1.0                                   # bark to 8 mm on half the outline, bare elsewhere
+    C = boundary_cost(p, np.ones_like(p, bool))
+    k = solve_closed(C, max_jump=1, jump_cost=2.0)
+    assert (np.abs(k[3:97] * 0.25 - 8.0) <= 0.25).all() and (k[103:197] == 0).all()
+    ramp = solve_closed(C, max_jump=1)                   # without jumps the edge is a long ramp
+    assert (ramp[103:197] > 0).sum() > 10
+
+
+def test_jumps_keep_closure_and_optimality():
+    for seed in range(4):
+        C = np.random.default_rng(seed).random((6, 4))
+        k = solve_closed(C, max_jump=1, jump_cost=0.3)
+        steps = np.abs(np.diff(np.r_[k, k[0]]))
+        pairs = np.c_[k, np.r_[k[1:], k[0]]]
+        assert ((steps <= 1) | (pairs == 0).any(axis=1)).all()

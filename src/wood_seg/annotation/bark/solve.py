@@ -33,10 +33,12 @@ def boundary_cost(p_bark: np.ndarray, valid: np.ndarray, dt_mm: float = 0.25, ma
     return C
 
 
-def _dp(C: np.ndarray, J: int, lengths: np.ndarray, start: Optional[np.ndarray] = None) -> np.ndarray:
+def _dp(C: np.ndarray, J: int, lengths: np.ndarray, start: Optional[np.ndarray] = None,
+        jump: Optional[float] = None) -> np.ndarray:
     """Banded min-plus DP over B sequences at once. Rows at or past a sequence's length are padding:
     zero cost and no change of state. With *start*, the first state is fixed and the last state
-    must lie within J of it (the closure of an outline)."""
+    must lie within J of it (the closure of an outline). With *jump*, the path may also step from any
+    depth straight to 0 or from 0 to any depth at that cost: bark ends abruptly where it fell off."""
     B, L, K = C.shape
     ks = np.arange(K)
     if start is None:
@@ -57,13 +59,28 @@ def _dp(C: np.ndarray, J: int, lengths: np.ndarray, start: Optional[np.ndarray] 
                 better = cand < best
                 best = np.where(better, cand, best)
                 arg[better] = dd
+        if jump is not None:
+            to0 = acc.min(axis=1) + jump                    # any depth -> no bark
+            better = to0 < best[:, 0]
+            best[better, 0] = to0[better]
+            arg[better, 0] = acc.argmin(axis=1)[better]
+            from0 = acc[:, :1] + jump                       # no bark -> any depth
+            better = from0 < best
+            better[:, 0] = False
+            best = np.where(better, from0, best)
+            arg = np.where(better, -ks[None, :], arg).astype(np.int8)
         pad = s >= lengths
         best[pad] = acc[pad]
         arg[pad] = 0
         acc = best + np.where(pad[:, None], 0.0, C[:, s, :])
         back[s] = arg
     if start is not None:
-        acc = np.where(np.abs(ks[None, :] - start[:, None]) <= J, acc, np.inf)
+        band = np.abs(ks[None, :] - start[:, None]) <= J
+        if jump is not None:
+            via0 = (ks[None, :] == 0) | (start[:, None] == 0)
+            acc = np.where(band, acc, np.where(via0, acc + jump, np.inf))
+        else:
+            acc = np.where(band, acc, np.inf)
     path = np.zeros((B, L), dtype=int)
     path[:, -1] = acc.argmin(axis=1)
     bi = np.arange(B)
@@ -73,7 +90,8 @@ def _dp(C: np.ndarray, J: int, lengths: np.ndarray, start: Optional[np.ndarray] 
 
 
 def solve_closed(C: np.ndarray, max_jump: int, prior: Optional[np.ndarray] = None, mu: float = 0.0,
-                 dt_mm: float = 0.25, lengths: Optional[np.ndarray] = None) -> np.ndarray:
+                 dt_mm: float = 0.25, lengths: Optional[np.ndarray] = None,
+                 jump_cost: Optional[float] = None) -> np.ndarray:
     """Minimum-cost closed path of depth indices.
 
     The start state comes from a DP over the outline repeated three times (the state where the
@@ -95,8 +113,8 @@ def solve_closed(C: np.ndarray, max_jump: int, prior: Optional[np.ndarray] = Non
     for b in range(B):
         n = lengths[b]
         tripled[b, :3 * n] = np.tile(C[b, :n], (3, 1))
-    k0 = _dp(tripled, J, 3 * lengths)[np.arange(B), lengths]
-    path = _dp(C, J, lengths, start=k0)
+    k0 = _dp(tripled, J, 3 * lengths, jump=jump_cost)[np.arange(B), lengths]
+    path = _dp(C, J, lengths, start=k0, jump=jump_cost)
     return path[0] if single else path
 
 

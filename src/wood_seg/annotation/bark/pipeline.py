@@ -17,6 +17,7 @@ CANDIDATES = ("A", "B", "C")
 DT_MM = 0.25
 STEP_MM = 0.5
 BATCH = 32
+JUMP_COST = None        # cost of bark ending abruptly (None: depth changes gradually only)
 SURFACE_MM = 0.5        # samples this close to the outline are part air: no evidence either way
 POOL_PER_CLASS = 20_000
 
@@ -172,7 +173,7 @@ def _solve_pass(ct, voters, axis, zs, thr, sp, stats, scorers, priors: Optional[
             if priors is not None:
                 P[3 * i:3 * i + 3, :n] = prior[i]
         k = solve.solve_closed(C, jump, prior=P if priors is not None else None, mu=1.0 if priors is not None else 0.0,
-                               dt_mm=DT_MM, lengths=lengths)
+                               dt_mm=DT_MM, lengths=lengths, jump_cost=JUMP_COST)
         for i, (z, g) in enumerate(geoms):
             n = lengths[3 * i]
             out[z] = (g, k[3 * i:3 * i + 3, :n])

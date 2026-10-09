@@ -17,7 +17,9 @@ MIN_BARK_EXAMPLES = 5000
 WOOD_MM = (20.0, 30.0)
 BARK_MM = 1.5
 VOTE_MM = 2.0
-WOOD, BARK, OUTER = 0, 1, 2   # example classes; OUTER = outer wood on bare stretches (its own class:
+INNER_MIN_P = 0.2          # inner-bark examples a first model calls wood (p_bark below this) are dropped
+BARK_DEEP_MAX_MM = 12.0    # bark examples never deeper (guards models that call a sapwood band bark)
+WOOD, BARK, OUTER, INNER = 0, 1, 2, 3   # INNER: bark deeper than 1.5 mm (brighter than the skin)   # example classes; OUTER = outer wood on bare stretches (its own class:
                               # one Gaussian cannot cover bright heartwood and a dark sapwood band)
 BARE_MM = (0.5, 10.0)     # outer wood where no voter sees bark: wood examples too
 VAR_SMOOTHING = 0.01       # chosen on the 21 annotated parts (0.01 vs 0.2: Dice vs CVAT 0.594 vs 0.591)
@@ -64,8 +66,9 @@ def features(P: np.ndarray, valid: np.ndarray, wood_median: float, wood_iqr: flo
 
 def examples(feats: np.ndarray, valid: np.ndarray, bark_votes: np.ndarray, dt_mm: float = 0.25,
              bare_rows: Optional[np.ndarray] = None) -> Tuple[np.ndarray, np.ndarray]:
-    """(X, y): wood = valid samples 20-30 mm deep; bark = valid samples <= 1.5 mm deep on outline
-    points whose first 2 mm both voters label Bark.
+    """(X, y): wood = valid samples 20-30 mm deep; bark = valid samples on outline points whose first
+    2 mm both voters label Bark, down to 1 mm above the end of that voted bark (at least 1.5 mm, at
+    most BARK_DEEP_MAX_MM).
 
     *bare_rows* marks outline points where no voter sees bark in the outer 10 mm: their samples
     0.5-10 mm deep are wood too. Without them the classifier knows only heartwood, and an outer
@@ -77,10 +80,20 @@ def examples(feats: np.ndarray, valid: np.ndarray, bark_votes: np.ndarray, dt_mm
     if bare_rows is not None:
         sel = (t >= BARE_MM[0]) & (t <= BARE_MM[1])
         outer = valid & np.asarray(bare_rows, dtype=bool)[:, None] & sel[None, :] & ~wood
-    rows = np.asarray(bark_votes)[:, t <= VOTE_MM + 1e-9].all(axis=1)
-    bark = valid & rows[:, None] & (t <= BARK_MM + 1e-9)[None, :]
-    X = np.concatenate([feats[bark], feats[wood], feats[outer]])
-    y = np.r_[np.full(int(bark.sum()), BARK), np.full(int(wood.sum()), WOOD), np.full(int(outer.sum()), OUTER)]
+    votes = np.asarray(bark_votes, dtype=bool)
+    rows = votes[:, t <= VOTE_MM + 1e-9].all(axis=1)
+    # Bark examples cover the whole voted bark, not just its rough outer skin: the inner bark is
+    # brighter (on real logs grey rises through the bark to the wood level, while roughness and
+    # ring evidence stay flat), and examples from 1.5 mm alone put the boundary half-way down it.
+    first_off = np.where(votes.all(axis=1), votes.shape[1], np.argmin(votes, axis=1))
+    run_mm = first_off * dt_mm
+    stop = np.clip(run_mm - 1.0, BARK_MM, BARK_DEEP_MAX_MM)
+    voted = valid & rows[:, None] & (t[None, :] <= stop[:, None] + 1e-9)
+    bark = voted & (t <= BARK_MM + 1e-9)[None, :]
+    inner = voted & ~bark
+    X = np.concatenate([feats[bark], feats[wood], feats[outer], feats[inner]])
+    y = np.r_[np.full(int(bark.sum()), BARK), np.full(int(wood.sum()), WOOD), np.full(int(outer.sum()), OUTER),
+              np.full(int(inner.sum()), INNER)]
     return X, y
 
 
@@ -93,8 +106,9 @@ class Scorer:
     def predict(self, feats: np.ndarray) -> np.ndarray:
         shape = feats.shape[:-1]
         X = feats.reshape(-1, feats.shape[-1])[:, list(self.cols)]
-        col = list(self.model.classes_).index(BARK)
-        return self.model.predict_proba(X)[:, col].reshape(shape).astype(np.float32)
+        proba = self.model.predict_proba(X)
+        cols = [i for i, c in enumerate(self.model.classes_) if c in (BARK, INNER)]
+        return proba[:, cols].sum(axis=1).reshape(shape).astype(np.float32)
 
 
 def _subsample(X: np.ndarray, y: np.ndarray, max_per_class: int, seed: int) -> Tuple[np.ndarray, np.ndarray]:
@@ -138,6 +152,21 @@ def fit_scorer(X: np.ndarray, y: np.ndarray, cols: Tuple[int, ...] = (0, 1, 2),
         raise ValueError(f"{case}: bark and wood examples are both needed")
     # Variance floor: a feature that is very narrow in the examples (wood roughness) would otherwise
     # turn any small deviation into overwhelming evidence.
-    priors = np.full(len(classes), 1.0 / len(classes))
-    model = GaussianNB(priors=priors, var_smoothing=VAR_SMOOTHING).fit(X[:, list(cols)], y)
-    return Scorer(model, tuple(cols), pooled)
+    def fit(Xf, yf):
+        # Balanced bark vs not-bark: each side gets half the prior, split among its classes.
+        cl = np.unique(yf)
+        is_bark = np.isin(cl, (BARK, INNER))
+        pri = np.where(is_bark, 0.5 / max(is_bark.sum(), 1), 0.5 / max((~is_bark).sum(), 1))
+        return GaussianNB(priors=pri / pri.sum(), var_smoothing=VAR_SMOOTHING).fit(Xf[:, list(cols)], yf)
+
+    if INNER in classes:
+        # Inner-bark examples come from the models' bark depth, which sometimes runs into a sapwood
+        # band. Keep only those a first model (without them) does not already call wood.
+        first = Scorer(fit(X[y != INNER], y[y != INNER]), tuple(cols), pooled)
+        inner = np.flatnonzero(y == INNER)
+        p0 = first.predict(X[inner][:, None, :])[:, 0]
+        drop = inner[p0 < INNER_MIN_P]
+        keep = np.ones(len(y), dtype=bool)
+        keep[drop] = False
+        X, y = X[keep], y[keep]
+    return Scorer(fit(X, y), tuple(cols), pooled)

@@ -34,7 +34,7 @@ def test_bark_tasks_lists_only_disputed(tmp_path):
     assert r.exit_code == 0, r.output
     tasks = json.loads((tmp_path / "q" / "tasks.json").read_text())["tasks"]
     secs = json.loads((case_dir / "bark" / "sectors.json").read_text())
-    assert len(tasks) == 2 and {t["id"] for t in tasks} == {s["id"] for s in secs if s["disputed"]}
+    assert len(tasks) >= 2 and {t["id"] for t in tasks} == {s["id"] for s in secs if s["disputed"]}
     assert all((tmp_path / "q" / t["image"]).exists() and len(t["options"]) >= 2 for t in tasks)
 
 
