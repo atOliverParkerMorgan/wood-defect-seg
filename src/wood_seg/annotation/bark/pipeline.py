@@ -77,10 +77,14 @@ def _slice_data(ct, voters, axis, z, thr, sp):
     valid &= solid > 0.5                     # air inside the envelope (fissures, cracks): no evidence
     rings = surface.ring_profiles(sl, g, sp, dt_mm=DT_MM)
     votes = np.ones_like(valid)
+    any_bark = np.zeros_like(valid)
     for v in voters:
         lab, _ = surface.profiles(slice_of(v, axis, z), g, sp, dt_mm=DT_MM, order=0)
         votes &= np.rint(lab) == 4
-    return g, P, valid, votes, rings
+        any_bark |= np.rint(lab) == 4
+    t = np.arange(P.shape[1]) * DT_MM
+    bare = ~any_bark[:, t <= score.BARE_MM[1]].any(axis=1)
+    return g, P, valid, votes, rings, bare
 
 
 def _angles(g: surface.SliceGeometry, sp) -> np.ndarray:
@@ -98,7 +102,7 @@ def _examples(ct, voters, axis, zs, thr, sp, case, seed=0):
         d = _slice_data(ct, voters, axis, z, thr, sp)
         if d is None:
             continue
-        _, P, valid, _, _ = d
+        _, P, valid, _, _, _ = d
         t = np.arange(P.shape[1]) * DT_MM
         sel = (t >= score.WOOD_MM[0]) & (t <= score.WOOD_MM[1])
         v = P[:, sel][valid[:, sel]]
@@ -114,9 +118,10 @@ def _examples(ct, voters, axis, zs, thr, sp, case, seed=0):
         d = _slice_data(ct, voters, axis, z, thr, sp)
         if d is None:
             continue
-        _, P, valid, votes, rings = d
-        X, y = score.examples(score.features(P, valid, *stats, STEP_MM, DT_MM, rings), valid, votes, DT_MM)
-        for c in (0, 1):
+        _, P, valid, votes, rings, bare = d
+        X, y = score.examples(score.features(P, valid, *stats, STEP_MM, DT_MM, rings), valid, votes, DT_MM,
+                              bare_rows=bare)
+        for c in np.unique(y):                      # every example class (bark, wood, outer wood)
             idx = np.flatnonzero(y == c)
             if idx.size > cap:
                 idx = rng.choice(idx, cap, replace=False)
@@ -126,7 +131,7 @@ def _examples(ct, voters, axis, zs, thr, sp, case, seed=0):
 
 
 def _costs(d, stats, full: score.Scorer, grey: score.Scorer) -> np.ndarray:
-    g, P, valid, votes, rings = d
+    g, P, valid, votes, rings, _ = d
     F = score.features(P, valid, *stats, STEP_MM, DT_MM, rings)
     p_full, p_grey = full.predict(F), grey.predict(F)
     return np.stack([solve.boundary_cost(p_full, valid, DT_MM, votes=votes, lam=solve.LAMBDA_MODEL),

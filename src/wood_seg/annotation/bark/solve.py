@@ -11,7 +11,7 @@ from typing import List, Optional
 import numpy as np
 
 MAX_DEPTH_MM = 20.0
-MIN_DEPTH_MM = 0.75
+MIN_DEPTH_MM = 1.5        # thinner is the partial-volume rim of a bare surface, not bark
 STEP_LIMIT_MM = 0.5
 LAMBDA_MODEL = 0.2
 

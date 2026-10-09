@@ -111,3 +111,21 @@ def test_outline_bridges_fissures_and_open_cracks():
     assert np.abs(r - 40.0).max() < 1.5                       # the outline does not run into the crack
     m = layer_mask(g, np.full(len(g.outline), 5.0), SP)
     assert not (m & crack).any()                              # air is never bark
+
+
+def test_layer_mask_fills_porous_specks_but_not_gaps():
+    sl = disc(40.0)
+    yy, xx = np.indices(sl.shape)
+    c = (np.array(sl.shape) - 1) / 2
+    r = np.hypot((yy - c[0]) * SP[0], (xx - c[1]) * SP[1])
+    specks = (r > 36) & (r < 39) & ((yy + xx) % 7 == 0)        # single dark pixels inside the bark
+    sl[specks] = 0.0
+    gap = (r > 35) & (r < 37) & (yy < c[0])                      # a long 2 mm air gap under the bark (top half)
+    sl[gap] = 0.0
+    g = slice_geometry(sl, air_threshold(sl), SP)
+    m = layer_mask(g, np.full(len(g.outline), 6.0), SP)
+    from scipy import ndimage
+
+    clear = specks & ~ndimage.binary_dilation(gap, iterations=2)   # specks touching the gap join that hole
+    assert clear.sum() > 50 and m[clear].all()
+    assert not m[gap].any()

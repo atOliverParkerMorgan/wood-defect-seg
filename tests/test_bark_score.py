@@ -78,3 +78,26 @@ def test_too_small_pool_raises():
     pool = (rng.random((30, 3)), np.r_[np.ones(3), np.zeros(27)])
     with pytest.raises(ValueError, match="DUB_X"):
         fit_scorer(rng.random((100, 3)), np.r_[np.ones(10), np.zeros(90)], pool=pool, case="DUB_X")
+
+
+def test_bare_rows_teach_that_outer_sapwood_is_wood():
+    """Bark rows: rough bark over heartwood. Bare rows: a dark, weakly ringed sapwood band at the
+    surface. With wood examples from the bare rows' outer 10 mm the band must not look like bark."""
+    rng = np.random.default_rng(1)
+    t = np.arange(121) * 0.25
+    n = 1100
+    P = np.empty((n, 121))
+    bark_rows = np.arange(n) < 800
+    heart = 1000 + 150 * np.sin(2 * np.pi * t / 3.0)
+    sap = 650 + 40 * np.sin(2 * np.pi * t / 3.0)
+    P[bark_rows] = np.where(t < 6, 600.0, heart) + rng.normal(0, 20, (800, 121))
+    P[bark_rows, :24] += rng.normal(0, 120, (800, 24))
+    P[~bark_rows] = np.where(t < 10, sap, heart) + rng.normal(0, 20, (300, 121))
+    valid = np.ones_like(P, dtype=bool)
+    votes = np.zeros_like(valid)
+    votes[bark_rows] = t < 6
+    bare = ~bark_rows
+    F = features(P, valid, *wood_stats(P, valid))
+    p = fit_scorer(*examples(F, valid, votes, bare_rows=bare)).predict(F)
+    assert p[bark_rows][:, 4:20].mean() > 0.8          # 1-5 mm of real bark
+    assert p[bare][:, 4:36].mean() < 0.3               # 1-9 mm of surface sapwood

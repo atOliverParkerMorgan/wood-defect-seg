@@ -43,7 +43,8 @@ def test_solve_is_optimal_on_small_case():
 
 
 def test_thin_depths_become_zero():
-    assert depths_mm(np.array([0, 2, 3, 8])).tolist() == [0.0, 0.0, 0.75, 2.0]
+    # under 1.5 mm is the partial-volume rim of a bare surface, not bark (dub_11, 2026-10-10)
+    assert depths_mm(np.array([0, 3, 5, 6, 8])).tolist() == [0.0, 0.0, 0.0, 1.5, 2.0]
 
 
 def test_z_prior_is_the_median_of_neighbours():

@@ -15,7 +15,8 @@ HUMAN = Path("data/annotation/human_bark")
 GOLD_V2 = Path("data/raw/labels_bark_v2")
 
 
-def jobs(cases_root: Path, gold: bool, images: Path, labels: Path, with_voters: bool = True) -> List[dict]:
+def jobs(cases_root: Path, gold: bool, images: Path, labels: Path, with_voters: bool = True,
+         gold_root: Path = GOLD_ROOT) -> List[dict]:
     """One job per log (or annotated part), sorted by name."""
     from wood_seg.annotation import scan_range
 
@@ -27,7 +28,7 @@ def jobs(cases_root: Path, gold: bool, images: Path, labels: Path, with_voters: 
             case = p.name[: -len(".nii.gz")]
             out.append({"case": case, "ct": str(Path(images) / f"{case}_0000.nii.gz"),
                         "voters": [str(_held_out_prediction(s, case)) for s in PAIR] if with_voters else [],
-                        "out": str(GOLD_ROOT / case),
+                        "out": str(Path(gold_root) / case),
                         "label": str(p), "range": None, "window": None})
         return out
     for d in sorted(p for p in Path(cases_root).iterdir() if (p / "meta.json").exists()):
@@ -188,10 +189,11 @@ def register(app: typer.Typer) -> None:
         labels: Path = typer.Option(Path("data/raw/labels")),
         pool_root: Optional[Path] = typer.Option(None, help="Where other logs' bark/examples.npz live (default: the same root)."),
         qa: bool = typer.Option(True, "--qa/--no-qa", help="Write bark/qa.png."),
+        gold_root: Path = typer.Option(GOLD_ROOT, help="Where the annotated parts' bark/ folders go."),
     ) -> None:
         """Candidate bark/wood boundaries per log, the sectors where they disagree, and a QA image."""
-        selected = _select(jobs(cases_root, gold, images, labels), index, only)
-        root = pool_root or (GOLD_ROOT if gold else cases_root)
+        selected = _select(jobs(cases_root, gold, images, labels, gold_root=gold_root), index, only)
+        root = pool_root or (gold_root if gold else cases_root)
         for job in selected:
             _bark_job(job, root, qa)
 

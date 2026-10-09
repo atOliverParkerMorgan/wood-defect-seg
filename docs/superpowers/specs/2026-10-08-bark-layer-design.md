@@ -138,3 +138,32 @@ On dub_3_part0, dub_37_part2, DUB_28 and DUB_36, render candidate A on 6 slices 
 - Retraining nnU-Net on the new bark (gold v2 + pseudo). A follow-up the user decides on after
   approving the logs; GPU time.
 - Rot, knots, cracks: a separate design.
+
+## Amendments made while building it (2026-10-09/10)
+Each was forced by real data; the ledger of the plan holds the evidence.
+- **Outline:** from the log's *envelope* (mask closed with a 5 mm disc), not the raw material mask:
+  real rinds are fissured and drying cracks open to the air, and a raw outline sent the depth
+  profiles in every direction. Air inside the envelope is never bark; dark specks smaller than
+  4 mm² inside it are (porous bark), larger holes stay air (gaps under bark plates: background,
+  as the guideline already says).
+- **Features:** ring evidence from the image's structure tensor (gradient energy across vs along
+  the outline), not from profile differences; roughness measured along the outline only, so the
+  bark/wood step itself does not count as rough; samples within 0.5 mm of the surface and air
+  samples carry no evidence.
+- **Classifier:** Gaussian naive Bayes, not logistic regression: bark next to heartwood is
+  separable by grey level alone, so logistic regression ignored the rings and called dark sapwood
+  bark. Three example classes: bark (outer 1.5 mm where both models say bark), heartwood
+  (20-30 mm) and **outer wood** (0.5-10 mm deep where no model sees bark: bare stretches). Without
+  the third class a darker sapwood band at a bare surface was labelled bark all round (dub_11).
+  Variance floor 0.01.
+- **Minimum bark thickness 1.5 mm** (spec: 0.75 mm): thinner layers were the partial-volume rim of
+  bare wood.
+- **Slices without a boundary** (outside the valid range when `bark` ran) leave the labels as they
+  are, so widening the valid range later never strips bark.
+- **Decisions are tied to the boundary revision** (hash of `boundary.npz`); agent and user
+  decisions made on another revision are ignored.
+
+Result on the 21 annotated parts, mean Dice of candidate A against the old CVAT bark (which the
+user judges wrong in places): 0.553 as first built -> 0.594 with the amendments (dub_1 0.81,
+dub_3 0.78, dub_5 0.78, dub_11 0.46, dub_37 0.30). The low two are logs where the old annotation
+labels air gaps under loose bark as bark (dub_37) or where bark plates are partly missed (dub_11).

@@ -17,7 +17,10 @@ MIN_BARK_EXAMPLES = 5000
 WOOD_MM = (20.0, 30.0)
 BARK_MM = 1.5
 VOTE_MM = 2.0
-VAR_SMOOTHING = 0.2
+WOOD, BARK, OUTER = 0, 1, 2   # example classes; OUTER = outer wood on bare stretches (its own class:
+                              # one Gaussian cannot cover bright heartwood and a dark sapwood band)
+BARE_MM = (0.5, 10.0)     # outer wood where no voter sees bark: wood examples too
+VAR_SMOOTHING = 0.01       # chosen on the 21 annotated parts (0.01 vs 0.2: Dice vs CVAT 0.594 vs 0.591)
 
 
 def _odd(n: float) -> int:
@@ -59,16 +62,25 @@ def features(P: np.ndarray, valid: np.ndarray, wood_median: float, wood_iqr: flo
     return np.stack([P, rough, rings], axis=-1).astype(np.float32)
 
 
-def examples(feats: np.ndarray, valid: np.ndarray, bark_votes: np.ndarray,
-             dt_mm: float = 0.25) -> Tuple[np.ndarray, np.ndarray]:
+def examples(feats: np.ndarray, valid: np.ndarray, bark_votes: np.ndarray, dt_mm: float = 0.25,
+             bare_rows: Optional[np.ndarray] = None) -> Tuple[np.ndarray, np.ndarray]:
     """(X, y): wood = valid samples 20-30 mm deep; bark = valid samples <= 1.5 mm deep on outline
-    points whose first 2 mm both voters label Bark."""
+    points whose first 2 mm both voters label Bark.
+
+    *bare_rows* marks outline points where no voter sees bark in the outer 10 mm: their samples
+    0.5-10 mm deep are wood too. Without them the classifier knows only heartwood, and an outer
+    sapwood band, darker than heartwood, reads as bark on every bare stretch of the log.
+    """
     t = np.arange(feats.shape[1]) * dt_mm
     wood = valid & ((t >= WOOD_MM[0]) & (t <= WOOD_MM[1]))[None, :]
+    outer = np.zeros_like(wood)
+    if bare_rows is not None:
+        sel = (t >= BARE_MM[0]) & (t <= BARE_MM[1])
+        outer = valid & np.asarray(bare_rows, dtype=bool)[:, None] & sel[None, :] & ~wood
     rows = np.asarray(bark_votes)[:, t <= VOTE_MM + 1e-9].all(axis=1)
     bark = valid & rows[:, None] & (t <= BARK_MM + 1e-9)[None, :]
-    X = np.concatenate([feats[bark], feats[wood]])
-    y = np.r_[np.ones(int(bark.sum())), np.zeros(int(wood.sum()))]
+    X = np.concatenate([feats[bark], feats[wood], feats[outer]])
+    y = np.r_[np.full(int(bark.sum()), BARK), np.full(int(wood.sum()), WOOD), np.full(int(outer.sum()), OUTER)]
     return X, y
 
 
@@ -81,13 +93,14 @@ class Scorer:
     def predict(self, feats: np.ndarray) -> np.ndarray:
         shape = feats.shape[:-1]
         X = feats.reshape(-1, feats.shape[-1])[:, list(self.cols)]
-        return self.model.predict_proba(X)[:, 1].reshape(shape).astype(np.float32)
+        col = list(self.model.classes_).index(BARK)
+        return self.model.predict_proba(X)[:, col].reshape(shape).astype(np.float32)
 
 
 def _subsample(X: np.ndarray, y: np.ndarray, max_per_class: int, seed: int) -> Tuple[np.ndarray, np.ndarray]:
     rng = np.random.default_rng(seed)
     keep = []
-    for c in (0, 1):
+    for c in np.unique(y):
         idx = np.flatnonzero(y == c)
         if idx.size > max_per_class:
             idx = rng.choice(idx, max_per_class, replace=False)
@@ -120,9 +133,11 @@ def fit_scorer(X: np.ndarray, y: np.ndarray, cols: Tuple[int, ...] = (0, 1, 2),
             raise ValueError(f"{case}: only {n_bark} bark examples and the pool of other logs holds only "
                              f"{n_pool} (< {MIN_BARK_EXAMPLES}); rerun after more logs have finished")
     X, y = _subsample(np.asarray(X), np.asarray(y), max_per_class, seed)
-    if len(np.unique(y)) < 2:
+    classes = np.unique(y)
+    if BARK not in classes or WOOD not in classes:
         raise ValueError(f"{case}: bark and wood examples are both needed")
     # Variance floor: a feature that is very narrow in the examples (wood roughness) would otherwise
     # turn any small deviation into overwhelming evidence.
-    model = GaussianNB(priors=[0.5, 0.5], var_smoothing=VAR_SMOOTHING).fit(X[:, list(cols)], y)
+    priors = np.full(len(classes), 1.0 / len(classes))
+    model = GaussianNB(priors=priors, var_smoothing=VAR_SMOOTHING).fit(X[:, list(cols)], y)
     return Scorer(model, tuple(cols), pooled)

@@ -210,10 +210,13 @@ six slices), `layer.nii.gz` (0 outside, 1 wood, 2 bark) and `status.json`. Prece
 you > agent (confidence >= 0.7) > candidate A. Inside the layer every class becomes Bark; outside it,
 old Bark becomes Healthy wood or Background. `data/raw/labels/` is never written.
 
-Known limits: on a synthetic log whose sapwood ring troughs are as dark as its bark, A sits about
-0.7 mm too deep; at 0.77 mm voxels even a perfect classifier puts only 91 % of the boundary within
-1 mm. On logs with a dark sapwood band (DUB_36) grey-only C takes the band, so nearly every sector
-there is disputed and goes to review. Ingrown bark is not labelled.
+Known limits: candidate A against the old CVAT bark on the 21 annotated parts: mean Dice 0.594
+(dub_1 0.81, dub_3 0.78, dub_5 0.78, dub_11 0.46, dub_37 0.30). On dub_37 the old annotation
+labels air gaps under loose bark as bark, which the guideline calls background; on dub_11 some bark
+plates are partly missed. Sectors where all candidates agree are not reviewed, so the QA sheets
+and the review page's overview images are where such misses show. Bark thinner than 1.5 mm is not
+labelled. Ingrown bark is not labelled. The deviations from the original design are listed at the
+end of the spec.
 
 ## Corrections in 3D Slicer with nnInteractive (optional)
 

@@ -13,6 +13,18 @@ from scipy import ndimage
 
 STRUCT8 = np.ones((3, 3), dtype=bool)
 MIN_LOG_VOXELS = 100
+HOLE_MM2 = 4.0          # dark specks in porous bark smaller than this are bark, larger holes are air
+
+
+def _skimage_new() -> bool:
+    import inspect
+
+    from skimage.morphology import remove_small_holes
+
+    return "max_size" in inspect.signature(remove_small_holes).parameters
+
+
+_NEW_SKIMAGE = _skimage_new()
 
 
 def air_threshold(ct: np.ndarray, max_samples: int = 2_000_000) -> Optional[float]:
@@ -182,5 +194,12 @@ def layer_mask(geom: SliceGeometry, depth_mm: np.ndarray, spacing, max_depth_mm:
     keep = (d > 0) & (geom.edt[cand] <= d)
     m[rc[keep, 0], rc[keep, 1]] = True
     if geom.material is not None:
-        m &= geom.material | geom.fragments                # air inside the envelope is never bark
+        # Air inside the envelope (fissures, gaps under bark plates) is never bark, but porous bark
+        # has specks darker than the air threshold: holes under HOLE_MM2 count as material.
+        from skimage.morphology import remove_small_holes
+
+        px = max(int(np.ceil(HOLE_MM2 / float(np.prod(spacing)))), 1)
+        solid = remove_small_holes(geom.material, max_size=px) if _NEW_SKIMAGE else \
+            remove_small_holes(geom.material, area_threshold=px)
+        m &= solid | geom.fragments
     return m

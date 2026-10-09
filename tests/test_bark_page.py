@@ -6,7 +6,7 @@ import pytest
 pytest.importorskip("sklearn")
 pytest.importorskip("matplotlib")
 
-from bark_phantom import phantom_case  # noqa: E402
+from bark_phantom import dispute_sectors as _dispute, phantom_case  # noqa: E402
 from wood_seg.annotation.bark.layer import choose  # noqa: E402
 
 
@@ -18,8 +18,7 @@ def test_report_lists_sectors_without_agent_decision(tmp_path):
     case_dir = phantom_case(tmp_path)
     runner = CliRunner()
     assert runner.invoke(app, ["bark", "--only", "T", "--cases-root", str(case_dir.parent)]).exit_code == 0
-    disputed = [s for s in json.loads((case_dir / "bark" / "sectors.json").read_text()) if s["disputed"]]
-    assert len(disputed) >= 2
+    disputed = _dispute(case_dir, 3)
     q = tmp_path / "queue"
     q.mkdir()
     (q / "agent_bark.jsonl").write_text(json.dumps({"id": disputed[0]["id"], "choice": "A", "confidence": 0.9}) + "\n")
@@ -49,7 +48,7 @@ def test_report_shows_unapplied_agent_choice_and_correct_instructions(tmp_path):
     case_dir = phantom_case(tmp_path)
     runner = CliRunner()
     runner.invoke(app, ["bark", "--only", "T", "--cases-root", str(case_dir.parent)])
-    disputed = [s for s in json.loads((case_dir / "bark" / "sectors.json").read_text()) if s["disputed"]]
+    disputed = _dispute(case_dir, 2)
     q = tmp_path / "queue"
     q.mkdir()
     (q / "agent_bark.jsonl").write_text(json.dumps({"id": disputed[0]["id"], "choice": "B", "confidence": 0.5}) + "\n")

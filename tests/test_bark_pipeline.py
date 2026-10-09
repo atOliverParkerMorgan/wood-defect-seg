@@ -9,10 +9,9 @@ from wood_seg.annotation.bark.pipeline import BarkResult, run_log, sectors  # no
 
 # The smoothness limit (0.5 mm per 0.5 mm of outline) turns the bare sector's abrupt edges
 # (jumps of 6 and 9.5 mm) into ramps; points within 10 degrees of those edges are not scored.
-# Thresholds sit just under what the method reaches here: at 0.766 mm voxels even a perfect
-# bark probability gets only 91 % of points within 1 mm, and this phantom's sapwood ring troughs
-# (650) are nearly as dark as its bark (600), which costs about +0.7 mm. The real-log check
-# (plan Task 6) is the binding test.
+# Thresholds sit just under what the method reaches here (2026-10-10: 95.3 % within 1 mm, bias
+# -0.12 mm, sapwood in layer 3.1 %, bare sector 100 %). The 21 annotated parts against CVAT are
+# the real-data check (docs/AGENTIC_ANNOTATION.md, "Bark as a layer").
 EDGES = [0.0, 60.0]
 
 
@@ -32,34 +31,37 @@ def test_phantom_thickness_recovered(disc):
     th = _truth(log, res)
     keep = ~near(res.angle, log["notch_angles"], deg=10) & ~near(res.angle, EDGES, deg=10)
     err = res.depth["A"][keep] - th[keep]
-    assert np.mean(np.abs(err) <= 1.5) >= 0.80
-    assert abs(err.mean()) <= 1.0
+    assert np.mean(np.abs(err) <= 1.0) >= 0.93
+    assert abs(err.mean()) <= 0.5
 
 
 def test_phantom_sapwood_band_not_bark(disc):
     log, res, _ = disc
     layer = layer_volume_for_test(log["ct"], res, "A")
     sap = log["masks"]["sapwood"]
-    assert (layer & sap).sum() <= 0.20 * sap.sum()
+    assert (layer & sap).sum() <= 0.06 * sap.sum()
     # where the voters wrongly call the sapwood band bark (120-180 deg), A does not follow them
     deg = np.degrees(res.angle) % 360
     voted = (deg >= 125) & (deg < 175)
     th = _truth(log, res)
-    assert np.mean(res.depth["A"][voted] <= th[voted] + 1.5) >= 0.80
+    assert np.mean(res.depth["A"][voted] <= th[voted] + 1.5) >= 0.95
 
 
 def test_phantom_bare_sector_and_fragment(disc):
     log, res, _ = disc
     deg = np.degrees(res.angle) % 360
     bare = (deg >= 10) & (deg < 50)
-    assert np.mean(res.depth["A"][bare] == 0) >= 0.90
+    assert np.mean(res.depth["A"][bare] == 0) >= 0.95
     # fragment voxels whose noise drops them below the air threshold are air, not bark
     assert layer_volume_for_test(log["ct"], res, "A")[log["masks"]["fragment"]].mean() >= 0.80
 
 
 def test_examples_returned_for_the_pool(disc):
+    from wood_seg.annotation.bark.score import BARK, OUTER, WOOD
+
     _, res, (X, y) = disc
-    assert X.shape[1] == 3 and 0 < (y == 1).sum() <= 20000 and (y == 0).sum() <= 20000
+    assert X.shape[1] == 3 and 0 < (y == BARK).sum() <= 20000 and (y == WOOD).sum() <= 20000
+    assert 0 < (y == OUTER).sum() <= 20000          # outer wood from the bare sector reaches the classifier
     assert not res.pooled
 
 

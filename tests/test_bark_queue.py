@@ -8,7 +8,7 @@ import pytest
 pytest.importorskip("sklearn")
 pytest.importorskip("matplotlib")
 
-from bark_phantom import phantom_case  # noqa: E402
+from bark_phantom import dispute_sectors, phantom_case  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -28,12 +28,13 @@ def test_bark_tasks_lists_only_disputed(tmp_path):
     case_dir = phantom_case(tmp_path)
     runner = CliRunner()
     assert runner.invoke(app, ["bark", "--only", "T", "--cases-root", str(case_dir.parent)]).exit_code == 0
+    dispute_sectors(case_dir, 2)
     r = runner.invoke(app, ["bark-tasks", "--cases-root", str(case_dir.parent), "--gold-root", str(tmp_path / "nogold"),
                             "--out", str(tmp_path / "q")])
     assert r.exit_code == 0, r.output
     tasks = json.loads((tmp_path / "q" / "tasks.json").read_text())["tasks"]
     secs = json.loads((case_dir / "bark" / "sectors.json").read_text())
-    assert {t["id"] for t in tasks} == {s["id"] for s in secs if s["disputed"]}
+    assert len(tasks) == 2 and {t["id"] for t in tasks} == {s["id"] for s in secs if s["disputed"]}
     assert all((tmp_path / "q" / t["image"]).exists() and len(t["options"]) >= 2 for t in tasks)
 
 
@@ -67,6 +68,7 @@ def test_bark_tasks_carry_the_boundary_revision(tmp_path):
     case_dir = phantom_case(tmp_path)
     runner = CliRunner()
     runner.invoke(app, ["bark", "--only", "T", "--cases-root", str(case_dir.parent)])
+    dispute_sectors(case_dir, 2)
     runner.invoke(app, ["bark-tasks", "--cases-root", str(case_dir.parent), "--gold-root", str(tmp_path / "x"),
                         "--out", str(tmp_path / "q")])
     tasks = json.loads((tmp_path / "q" / "tasks.json").read_text())["tasks"]

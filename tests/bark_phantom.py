@@ -138,3 +138,14 @@ def phantom_case(tmp_path, name="T", with_annotation=False) -> Path:
         (case_dir / "meta.json").write_text(json.dumps(meta))
     (case_dir / "valid_range.json").write_text(json.dumps({"axis": 2, "n_slices": 24, "start": 3, "end": 21}))
     return case_dir
+
+
+def dispute_sectors(case_dir, n):
+    """Mark the first n sectors of a case disputed with options A/B (how many the phantom disputes on
+    its own depends on the classifier). Returns the disputed sectors."""
+    p = Path(case_dir) / "bark" / "sectors.json"
+    secs = json.loads(p.read_text())
+    for s in secs[:n]:
+        s.update(disputed=True, options=["A", "B"])
+    p.write_text(json.dumps(secs))
+    return [s for s in secs if s["disputed"]]
