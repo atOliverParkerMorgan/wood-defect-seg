@@ -164,6 +164,57 @@ Scroll the report once. Logs marked **CHECK** have an end whose reference alread
 `poetry run wood-seg annotate apply data/annotation/cases/<log>`. Re-running `scan-range` keeps
 the override.
 
+## Bark as a layer
+
+Bark is relabelled on every log, the annotated ones included, as the layer between the log's outer
+surface and the bark/wood boundary (definition in `ANNOTATION_GUIDELINE.md`). Per log, classical
+image analysis proposes three candidate boundaries (A: grey level, roughness and ring evidence plus
+a weak pull towards the models' bark; B: the same without that pull; C: grey level only). Where they
+disagree, an agent and then you choose per sector (45 degrees x 100 mm). Design and the decisions
+taken while building it: `docs/superpowers/specs/2026-10-08-bark-layer-design.md` and the plan.
+
+On the cluster:
+
+```bash
+sbatch --array=0-30%6 scripts/submit_bark.sh            # candidates + QA image per log (~25 min each)
+GOLD=1 sbatch --array=0-20%6 scripts/submit_bark.sh     # the 21 annotated parts
+# a log that stops for lack of bark examples: rerun it once the others are done
+sbatch --partition=cpu --time=04:00:00 --mem=32G --wrap "poetry run wood-seg annotate bark-tasks"
+```
+
+Agent review (cloud credits), on the laptop:
+
+```bash
+scripts/annotation_sync.sh pull bark_queue
+scripts/cloud_bark.py export --repo git@github.com:<you>/wood-bark-queue.git   # prints item count + MB
+scripts/cloud_bark.py prompt --sessions 4        # start the sessions with these
+scripts/cloud_bark.py status
+scripts/cloud_bark.py import --push              # -> bark_queue/agent_bark.jsonl on the cluster
+```
+
+Your review, then writing the bark into the labels:
+
+```bash
+# cluster
+sbatch --partition=cpu --time=04:00:00 --mem=32G --wrap "poetry run wood-seg annotate bark-report"
+# laptop
+scripts/annotation_sync.sh pull bark_review      # open data/annotation/bark_review/index.html
+scripts/annotation_sync.sh push-bark ~/Downloads/human_bark_<date>.json
+# cluster
+APPLY=1 sbatch --array=0-30%6 scripts/submit_bark.sh            # final labels of the 31 logs
+APPLY=1 GOLD=1 sbatch --array=0-20%6 scripts/submit_bark.sh     # gold v2 -> data/raw/labels_bark_v2/
+```
+
+Per log, `bark/` holds `boundary.npz` (candidates), `sectors.json`, `qa.png` (the three candidates on
+six slices), `layer.nii.gz` (0 outside, 1 wood, 2 bark) and `status.json`. Precedence per sector:
+you > agent (confidence >= 0.7) > candidate A. Inside the layer every class becomes Bark; outside it,
+old Bark becomes Healthy wood or Background. `data/raw/labels/` is never written.
+
+Known limits: on a synthetic log whose sapwood ring troughs are as dark as its bark, A sits about
+0.7 mm too deep; at 0.77 mm voxels even a perfect classifier puts only 91 % of the boundary within
+1 mm. On logs with a dark sapwood band (DUB_36) grey-only C takes the band, so nearly every sector
+there is disputed and goes to review. Ingrown bark is not labelled.
+
 ## Corrections in 3D Slicer with nnInteractive (optional)
 
 ```bash
