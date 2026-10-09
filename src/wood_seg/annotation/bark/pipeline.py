@@ -1,6 +1,9 @@
-"""One log: three candidate bark/wood boundaries on every slice, and the sectors where they disagree.
+"""One log: three candidate bark/wood boundaries on every slice, and the sectors that need review.
 
-A: all features plus the weak model term. B: all features, no model term. C: grey level only.
+A: the nnU-Net models' inner bark edge (mean of the voters), smoothed. The user confirmed on real
+crops (2026-10-10) that this edge, where ringed wood begins, is the bark/wood boundary; the
+classical lines ran through the middle of the bark. B: classical, all image features. C: classical,
+grey level only. B and C are the alternatives for where the models miss bark.
 """
 from __future__ import annotations
 
@@ -17,6 +20,9 @@ CANDIDATES = ("A", "B", "C")
 DT_MM = 0.25
 STEP_MM = 0.5
 BATCH = 32
+JUMP_COST = 2.0         # cost of bark ending abruptly (in mm of depth mismatch)
+SPLIT_MM = 3.0          # the two models' bark depths differ by more than this: review
+GAP_MM = 1.0            # gaps in a model's bark shorter than this do not end the bark
 SURFACE_MM = 0.5        # samples this close to the outline are part air: no evidence either way
 POOL_PER_CLASS = 20_000
 
@@ -32,6 +38,7 @@ class BarkResult:
     axis: int
     spacing: Tuple[float, float, float]
     pooled: bool
+    spread: Optional[np.ndarray] = None    # M: difference between the voters' bark depths (mm)
 
     def part(self, i: int) -> slice:
         return slice(int(self.offsets[i]), int(self.offsets[i + 1]))
@@ -42,6 +49,7 @@ class BarkResult:
         np.savez_compressed(path, slices=self.slices, offsets=self.offsets, outline=self.outline,
                             normal=self.normal, angle=self.angle, axis=self.axis,
                             spacing=np.asarray(self.spacing), pooled=self.pooled,
+                            **({"spread": self.spread} if self.spread is not None else {}),
                             **{f"depth_{c}": d for c, d in self.depth.items()})
         return path
 
@@ -50,7 +58,8 @@ class BarkResult:
         z = np.load(path)
         depth = {k[len("depth_"):]: z[k] for k in z.files if k.startswith("depth_")}
         return cls(z["slices"], z["offsets"], z["outline"], z["normal"], z["angle"], depth, int(z["axis"]),
-                   tuple(float(s) for s in z["spacing"]), bool(z["pooled"]))
+                   tuple(float(s) for s in z["spacing"]), bool(z["pooled"]),
+                   z["spread"] if "spread" in z.files else None)
 
 
 def slice_of(vol: np.ndarray, axis: int, z: int) -> np.ndarray:
@@ -63,6 +72,23 @@ def slice_of(vol: np.ndarray, axis: int, z: int) -> np.ndarray:
 
 def _inplane(spacing, axis) -> Tuple[float, float]:
     return tuple(float(s) for i, s in enumerate(spacing) if i != axis)
+
+
+def voter_depth(lab: np.ndarray, dt_mm: float = DT_MM, start_mm: float = 2.0, gap_mm: float = GAP_MM) -> np.ndarray:
+    """Per profile: depth (mm) of a voter's bark that starts within *start_mm* of the surface, read
+    down to where it stops; gaps shorter than *gap_mm* do not stop it. 0 where there is no such bark."""
+    from scipy import ndimage
+
+    b = np.rint(lab) == 4
+    L = max(int(round(gap_mm / dt_mm)), 1)
+    closed = ndimage.binary_closing(np.pad(b, ((0, 0), (L, L))), structure=np.ones((1, L), bool))[:, L:-L] | b
+    T = b.shape[1]
+    first = np.where(closed.any(axis=1), closed.argmax(axis=1), T)
+    starts = first <= int(round(start_mm / dt_mm))
+    after = np.arange(T)[None, :] >= first[:, None]
+    off = ~closed & after
+    end = np.where(off.any(axis=1), off.argmax(axis=1), T)
+    return np.where(starts, end * dt_mm, 0.0)
 
 
 def _slice_data(ct, voters, axis, z, thr, sp):
@@ -78,13 +104,19 @@ def _slice_data(ct, voters, axis, z, thr, sp):
     rings = surface.ring_profiles(sl, g, sp, dt_mm=DT_MM)
     votes = np.ones_like(valid)
     any_bark = np.zeros_like(valid)
+    depths = []
     for v in voters:
         lab, _ = surface.profiles(slice_of(v, axis, z), g, sp, dt_mm=DT_MM, order=0)
         votes &= np.rint(lab) == 4
         any_bark |= np.rint(lab) == 4
+        depths.append(voter_depth(lab))
     t = np.arange(P.shape[1]) * DT_MM
     bare = ~any_bark[:, t <= score.BARE_MM[1]].any(axis=1)
-    return g, P, valid, votes, rings, bare
+    D = np.stack(depths) if depths else np.zeros((1, len(P)))
+    has = D >= solve.MIN_DEPTH_MM
+    model = np.where(has.any(axis=0), (D * has).sum(axis=0) / np.maximum(has.sum(axis=0), 1), 0.0)
+    spread = D.max(axis=0) - D.min(axis=0)
+    return g, P, valid, votes, rings, bare, model, spread
 
 
 def _angles(g: surface.SliceGeometry, sp) -> np.ndarray:
@@ -102,7 +134,7 @@ def _examples(ct, voters, axis, zs, thr, sp, case, seed=0):
         d = _slice_data(ct, voters, axis, z, thr, sp)
         if d is None:
             continue
-        _, P, valid, _, _, _ = d
+        _, P, valid, _, _, _, _, _ = d
         t = np.arange(P.shape[1]) * DT_MM
         sel = (t >= score.WOOD_MM[0]) & (t <= score.WOOD_MM[1])
         v = P[:, sel][valid[:, sel]]
@@ -118,7 +150,7 @@ def _examples(ct, voters, axis, zs, thr, sp, case, seed=0):
         d = _slice_data(ct, voters, axis, z, thr, sp)
         if d is None:
             continue
-        _, P, valid, votes, rings, bare = d
+        _, P, valid, votes, rings, bare, _, _ = d
         X, y = score.examples(score.features(P, valid, *stats, STEP_MM, DT_MM, rings), valid, votes, DT_MM,
                               bare_rows=bare)
         for c in np.unique(y):                      # every example class (bark, wood, outer wood)
@@ -131,12 +163,12 @@ def _examples(ct, voters, axis, zs, thr, sp, case, seed=0):
 
 
 def _costs(d, stats, full: score.Scorer, grey: score.Scorer) -> np.ndarray:
-    g, P, valid, votes, rings, _ = d
+    g, P, valid, votes, rings, _, model, _ = d
     F = score.features(P, valid, *stats, STEP_MM, DT_MM, rings)
     p_full, p_grey = full.predict(F), grey.predict(F)
-    return np.stack([solve.boundary_cost(p_full, valid, DT_MM, votes=votes, lam=solve.LAMBDA_MODEL),
-                     solve.boundary_cost(p_full, valid, DT_MM),
-                     solve.boundary_cost(p_grey, valid, DT_MM)])
+    b = solve.boundary_cost(p_full, valid, DT_MM)
+    k_mm = np.arange(b.shape[1]) * DT_MM
+    return np.stack([np.abs(k_mm[None, :] - model[:, None]), b, solve.boundary_cost(p_grey, valid, DT_MM)])
 
 
 def _batches(zs: List[int]) -> Iterator[List[int]]:
@@ -154,7 +186,7 @@ def _solve_pass(ct, voters, axis, zs, thr, sp, stats, scorers, priors: Optional[
             d = _slice_data(ct, voters, axis, z, thr, sp)
             if d is None:
                 continue
-            geoms.append((z, d[0]))
+            geoms.append((z, d[0], d[7]))
             costs.append(_costs(d, stats, *scorers))
             if priors is not None:
                 prior.append(priors[z])
@@ -172,10 +204,10 @@ def _solve_pass(ct, voters, axis, zs, thr, sp, stats, scorers, priors: Optional[
             if priors is not None:
                 P[3 * i:3 * i + 3, :n] = prior[i]
         k = solve.solve_closed(C, jump, prior=P if priors is not None else None, mu=1.0 if priors is not None else 0.0,
-                               dt_mm=DT_MM, lengths=lengths)
-        for i, (z, g) in enumerate(geoms):
+                               dt_mm=DT_MM, lengths=lengths, jump_cost=JUMP_COST)
+        for i, (z, g, spread) in enumerate(geoms):
             n = lengths[3 * i]
-            out[z] = (g, k[3 * i:3 * i + 3, :n])
+            out[z] = (g, k[3 * i:3 * i + 3, :n], spread)
     return out
 
 
@@ -212,7 +244,7 @@ def run_log(ct: np.ndarray, axis: int, spacing: Tuple[float, float, float], vote
                           if done else np.zeros((0, w) if w else 0, np.float32))
     res = BarkResult(np.array(done, dtype=int), offsets, cat(lambda z: second[z][0].outline),
                      cat(lambda z: second[z][0].normals), cat(lambda z: angles[z], 0), depth, int(axis),
-                     tuple(float(s) for s in spacing), full.pooled)
+                     tuple(float(s) for s in spacing), full.pooled, cat(lambda z: second[z][2], 0))
     keep_X, keep_y = score._subsample(X, y, POOL_PER_CLASS, 0)
     return res, (keep_X, keep_y)
 
@@ -229,43 +261,27 @@ def sector_id(case: str, a: int, z: int) -> str:
 
 
 def sectors(result: BarkResult, case: str, dispute_mm: float = 2.0, dispute_frac: float = 0.2) -> List[dict]:
-    """45-degree x 100 mm sectors; disputed when the candidates disagree on many of its points."""
+    """45-degree x 100 mm sectors. Disputed when, on more than *dispute_frac* of its points, the
+    models see no bark while both classical candidates do, or the two models' depths differ by more
+    than SPLIT_MM. Options: A, then each classical candidate not within *dispute_mm* of an earlier
+    option on 80 % of the points."""
     ai, zi = point_sectors(result)
     D = np.stack([result.depth[c] for c in CANDIDATES])
+    spread = result.spread if result.spread is not None else np.zeros(D.shape[1])
+    m = solve.MIN_DEPTH_MM
+    flag = ((D[0] == 0) & (D[1] >= m) & (D[2] >= m)) | (spread > SPLIT_MM)
     out = []
     for a, zz in sorted(set(zip(ai.tolist(), zi.tolist())), key=lambda t: (t[1], t[0])):
         idx = np.flatnonzero((ai == a) & (zi == zz))
         if not idx.size:
             continue
         d = D[:, idx]
-        spread = d.max(axis=0) - d.min(axis=0)
-        disagree = float(np.mean(spread > dispute_mm))
         options = ["A"]
         for ci, c in enumerate(CANDIDATES[1:], start=1):
             same = any(np.mean(np.abs(d[ci] - d[CANDIDATES.index(o)]) <= dispute_mm) >= 0.8 for o in options)
             if not same:
                 options.append(c)
+        frac = float(np.mean(flag[idx]))
         out.append({"id": sector_id(case, a, zz), "case": case, "a": int(a), "z": int(zz), "n_points": int(idx.size),
-                    "disagree": round(disagree, 4), "disputed": bool(disagree > dispute_frac and len(options) > 1),
-                    "options": options})
-    return out
-
-
-def bark_mask(ct: np.ndarray, result: BarkResult, depth: np.ndarray, case: str = "") -> np.ndarray:
-    """The bark layer for per-point *depth* (mm): `surface.layer_mask` on every processed slice.
-
-    The slice geometry is recomputed from the CT; it must reproduce the saved outline, otherwise the
-    boundary file was made from another volume.
-    """
-    sp = _inplane(result.spacing, result.axis)
-    thr = surface.air_threshold(ct)
-    out = np.zeros(ct.shape, dtype=bool)
-    for i, z in enumerate(result.slices):
-        g = surface.slice_geometry(slice_of(ct, result.axis, z), thr, sp, step_mm=STEP_MM)
-        part = result.part(i)
-        if g is None or len(g.outline) != part.stop - part.start:
-            raise ValueError(f"{case}: slice {int(z)} no longer matches boundary.npz; rerun `annotate bark`")
-        idx = [slice(None)] * 3
-        idx[result.axis] = int(z)
-        out[tuple(idx)] = surface.layer_mask(g, depth[part], sp)
+                    "disagree": round(frac, 4), "disputed": bool(frac > dispute_frac), "options": options})
     return out

@@ -30,28 +30,31 @@ def test_phantom_thickness_recovered(disc):
     log, res, _ = disc
     th = _truth(log, res)
     keep = ~near(res.angle, log["notch_angles"], deg=10) & ~near(res.angle, EDGES, deg=10)
-    err = res.depth["A"][keep] - th[keep]
-    assert np.mean(np.abs(err) <= 1.0) >= 0.93
-    assert abs(err.mean()) <= 0.5
+    deg = np.degrees(res.angle) % 360
+    keep_a = keep & ~((deg >= 115) & (deg < 185))          # where the phantom's models call sapwood bark
+    for cand, sel in (("B", keep), ("A", keep_a)):
+        err = res.depth[cand][sel] - th[sel]
+        assert np.mean(np.abs(err) <= 1.0) >= 0.90, cand
+        assert abs(err.mean()) <= 0.5, cand
 
 
 def test_phantom_sapwood_band_not_bark(disc):
     log, res, _ = disc
-    layer = layer_volume_for_test(log["ct"], res, "A")
+    layer = layer_volume_for_test(log["ct"], res, "B")         # the classical candidate
     sap = log["masks"]["sapwood"]
     assert (layer & sap).sum() <= 0.06 * sap.sum()
     # where the voters wrongly call the sapwood band bark (120-180 deg), A does not follow them
     deg = np.degrees(res.angle) % 360
     voted = (deg >= 125) & (deg < 175)
     th = _truth(log, res)
-    assert np.mean(res.depth["A"][voted] <= th[voted] + 1.5) >= 0.95
+    assert np.mean(res.depth["B"][voted] <= th[voted] + 1.5) >= 0.95
 
 
 def test_phantom_bare_sector_and_fragment(disc):
     log, res, _ = disc
     deg = np.degrees(res.angle) % 360
     bare = (deg >= 10) & (deg < 50)
-    assert np.mean(res.depth["A"][bare] == 0) >= 0.95
+    assert np.mean(res.depth["A"][bare] == 0) >= 0.95 and np.mean(res.depth["B"][bare] == 0) >= 0.95
     # fragment voxels whose noise drops them below the air threshold are air, not bark
     assert layer_volume_for_test(log["ct"], res, "A")[log["masks"]["fragment"]].mean() >= 0.80
 
@@ -94,11 +97,12 @@ def test_peanut_section_keeps_accuracy():
     assert np.mean(np.abs(res.depth["A"][convex] - th[convex]) <= 1.0) >= 0.9
 
 
-def test_sectors_flag_disagreement():
+def test_sectors_list_distinct_options():
     res = toy_result(depth_A=np.full(400, 5.0), depth_B=np.r_[np.full(200, 5.0), np.full(200, 9.0)])
     s = sectors(res, "T")
-    assert any(x["disputed"] and x["options"] == ["A", "B"] for x in s)
-    assert any(not x["disputed"] and x["options"] == ["A"] for x in s)
+    # a classical line that differs from the models is an option, but not by itself a dispute
+    assert any(x["options"] == ["A", "B"] and not x["disputed"] for x in s)
+    assert any(x["options"] == ["A"] for x in s)
     assert all(x["id"].startswith("T:a") and ":z0" in x["id"] for x in s)
     assert sum(x["n_points"] for x in s) == 400
 
@@ -111,3 +115,36 @@ def test_slice_of_is_a_view_of_fortran_volumes():
         for z in (0, 3):
             s = slice_of(vol, axis, z)
             assert np.array_equal(s, np.take(vol, z, axis=axis)) and np.shares_memory(s, vol)
+
+
+def test_candidate_a_follows_the_models(disc):
+    log, res, _ = disc
+    deg = np.degrees(res.angle) % 360
+    voted = (deg >= 125) & (deg < 175)                     # models say bark down to the sapwood band's end
+    th = _truth(log, res)
+    assert np.mean(res.depth["A"][voted] >= th[voted] + 6.0) >= 0.9
+    assert res.spread is not None and len(res.spread) == len(res.angle)
+
+
+def test_voter_depth_tolerates_small_gaps():
+    from wood_seg.annotation.bark.pipeline import voter_depth
+
+    t = np.arange(121) * 0.25
+    lab = np.zeros((4, 121))
+    lab[0, t < 8] = 4
+    lab[0, (t >= 4) & (t < 4.5)] = 1                       # a 0.5 mm gap inside the bark
+    lab[1, (t >= 3) & (t < 8)] = 4                          # starts too deep: not surface bark
+    lab[3, t < 5] = 4
+    lab[3, (t >= 5) & (t < 7)] = 1                          # a 2 mm gap ends the bark
+    lab[3, (t >= 7) & (t < 9)] = 4
+    assert voter_depth(lab).tolist() == [8.0, 0.0, 0.0, 5.0]
+
+
+def test_sectors_dispute_missed_bark_and_model_split():
+    res = toy_result(depth_A=np.r_[np.zeros(100), np.full(300, 5.0)], depth_B=np.full(400, 6.0))
+    res.depth["C"] = np.full(400, 4.0, np.float32)
+    res.spread = np.r_[np.zeros(200), np.full(100, 4.0), np.zeros(100)].astype(np.float32)
+    s = {x["a"]: x for x in sectors(res, "T")}
+    assert s[0]["disputed"] and s[1]["disputed"]            # models see no bark, both classical lines do
+    assert s[4]["disputed"] and s[5]["disputed"]            # the two models disagree by 4 mm
+    assert not s[2]["disputed"] and not s[3]["disputed"] and not s[7]["disputed"]

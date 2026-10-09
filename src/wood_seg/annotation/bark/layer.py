@@ -48,10 +48,10 @@ def choose(sector_list: List[dict], agent_rows: List[dict], human_docs: List[dic
             out[r["id"]] = choice
     for doc in sorted(human_docs, key=lambda d: str(d.get("exported_at", ""))):
         seen = (doc.get("revs") or {}).get(case)
-        if rev is not None and seen and seen != rev:
-            continue
+        stale = rev is not None and seen and seen != rev
         for sid, choice in (doc.get("sectors") or {}).items():
-            if sid in out and choice in CHOICES:
+            # "no bark" holds whatever the candidate lines are; a line choice only for its revision
+            if sid in out and choice in CHOICES and (not stale or choice == "no bark"):
                 out[sid] = choice
     return out
 

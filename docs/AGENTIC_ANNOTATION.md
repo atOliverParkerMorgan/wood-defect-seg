@@ -167,10 +167,11 @@ the override.
 ## Bark as a layer
 
 Bark is relabelled on every log, the annotated ones included, as the layer between the log's outer
-surface and the bark/wood boundary (definition in `ANNOTATION_GUIDELINE.md`). Per log, classical
-image analysis proposes three candidate boundaries (A: grey level, roughness and ring evidence plus
-a weak pull towards the models' bark; B: the same without that pull; C: grey level only). Where they
-disagree, an agent and then you choose per sector (45 degrees x 100 mm). Design and the decisions
+surface and the bark/wood boundary (definition in `ANNOTATION_GUIDELINE.md`). Per log there are three
+candidate boundaries: A, the default, is the nnU-Net models' inner bark edge, smoothed (you confirmed
+on real crops that this is where bark ends and ringed wood begins); B and C are classical image
+analysis (all features / grey level only). A sector (45 degrees x 100 mm) goes to review where the
+models see no bark but both classical lines do, or the two models disagree by more than 3 mm. Design and the decisions
 taken while building it: `docs/superpowers/specs/2026-10-08-bark-layer-design.md` and the plan.
 
 On the cluster:

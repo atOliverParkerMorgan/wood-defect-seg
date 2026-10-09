@@ -167,3 +167,18 @@ Result on the 21 annotated parts, mean Dice of candidate A against the old CVAT 
 user judges wrong in places): 0.553 as first built -> 0.594 with the amendments (dub_1 0.81,
 dub_3 0.78, dub_5 0.78, dub_11 0.46, dub_37 0.30). The low two are logs where the old annotation
 labels air gaps under loose bark as bark (dub_37) or where bark plates are partly missed (dub_11).
+
+## Amendment 2 (2026-10-10): the default line is the models' inner bark edge
+The user reviewed 264 sectors and reported the classical lines as too shallow: they ran through the
+middle of the bark and continued onto bare wood where bark ended. Measured against the old CVAT
+inner edge on the annotated parts, candidate A sat 2-6.5 mm too shallow on dub_5 and dub_11. On
+real logs grey level rises gradually through the bark and texture features stay flat, so no
+grey-based rule (classifier, inner-bark class, "knee" of the grey rise) found the edge. On zoomed
+crops of four logs the user confirmed that the nnU-Net models' inner bark edge (where ringed wood
+begins) is the boundary.
+- **A** is now the mean of the voters' bark depths (bark starting within 2 mm of the surface, gaps
+  under 1 mm bridged), smoothed by the same solver with abrupt bark ends allowed (jump cost 2 mm).
+- **B, C** remain the classical candidates (all features / grey only).
+- **Review** is asked where the models see no bark but both classical candidates do (>20 % of a
+  sector's points), or the two models' depths differ by more than 3 mm.
+- A user's "no bark" decision carries over to a new revision of the boundaries; line choices do not.

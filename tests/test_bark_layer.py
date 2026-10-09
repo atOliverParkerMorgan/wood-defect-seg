@@ -108,7 +108,14 @@ def test_choose_ignores_decisions_for_another_boundary():
     fresh = [{"id": "T:a0:z0", "choice": "B", "confidence": 0.9, "rev": "new"}]
     assert choose(secs, stale, [], rev="new")["T:a0:z0"] == "A"
     assert choose(secs, fresh, [], rev="new")["T:a0:z0"] == "B"
-    doc_old = {"kind": "bark", "exported_at": "1", "revs": {"T": "old"}, "sectors": {"T:a0:z0": "no bark"}}
+    doc_old = {"kind": "bark", "exported_at": "1", "revs": {"T": "old"}, "sectors": {"T:a0:z0": "B"}}
     doc_new = dict(doc_old, revs={"T": "new"})
-    assert choose(secs, [], [doc_old], rev="new")["T:a0:z0"] == "A"
-    assert choose(secs, [], [doc_new], rev="new")["T:a0:z0"] == "no bark"
+    assert choose(secs, [], [doc_old], rev="new")["T:a0:z0"] == "A"      # a line choice is per revision
+    assert choose(secs, [], [doc_new], rev="new")["T:a0:z0"] == "B"
+
+
+def test_no_bark_decisions_survive_a_new_boundary():
+    secs = [{"id": "T:a0:z0", "case": "T", "options": ["A", "B"]}, {"id": "T:a1:z0", "case": "T", "options": ["A", "B"]}]
+    doc_old = {"kind": "bark", "exported_at": "1", "revs": {"T": "old"},
+               "sectors": {"T:a0:z0": "no bark", "T:a1:z0": "B"}}
+    assert choose(secs, [], [doc_old], rev="new") == {"T:a0:z0": "no bark", "T:a1:z0": "A"}
