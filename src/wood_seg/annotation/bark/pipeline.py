@@ -73,6 +73,8 @@ def _slice_data(ct, voters, axis, z, thr, sp):
         return None
     P, valid = surface.profiles(sl, g, sp, dt_mm=DT_MM)
     valid[:, :int(round(SURFACE_MM / DT_MM))] = False
+    solid, _ = surface.profiles(g.material.astype(np.float32), g, sp, dt_mm=DT_MM, order=0)
+    valid &= solid > 0.5                     # air inside the envelope (fissures, cracks): no evidence
     rings = surface.ring_profiles(sl, g, sp, dt_mm=DT_MM)
     votes = np.ones_like(valid)
     for v in voters:

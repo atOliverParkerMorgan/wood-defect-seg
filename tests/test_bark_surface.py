@@ -98,3 +98,16 @@ def test_ring_profiles_separate_rings_from_rough_bark():
     assert R.shape == (len(g.outline), 121)
     assert np.median(R[:, 8:24]) < 0.7          # 2-6 mm: inside the rough bark
     assert np.median(R[:, 48:100]) > 2.0        # 12-25 mm: ringed wood
+
+
+def test_outline_bridges_fissures_and_open_cracks():
+    sl = disc(40.0)
+    yy, xx = np.indices(sl.shape)
+    c = (np.array(sl.shape) - 1) / 2
+    crack = (np.abs((yy - c[0]) * SP[0]) <= 1.0) & ((xx - c[1]) * SP[1] > 25)   # 2 mm wide, 15 mm deep
+    sl[crack] = 0.0
+    g = slice_geometry(sl, air_threshold(sl), SP)
+    r = np.hypot(*((g.outline - c) * SP).T)
+    assert np.abs(r - 40.0).max() < 1.5                       # the outline does not run into the crack
+    m = layer_mask(g, np.full(len(g.outline), 5.0), SP)
+    assert not (m & crack).any()                              # air is never bark

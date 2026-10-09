@@ -33,6 +33,7 @@ class SliceGeometry:
     outline: np.ndarray    # N x 2 (row, col) voxel coordinates, closed, spaced step_mm apart
     normals: np.ndarray    # N x 2 unit inward normals, in mm space (row, col)
     edt: np.ndarray        # depth below the outline in mm, inside `log`
+    material: Optional[np.ndarray] = None   # bool, CT above the air threshold
 
 
 def _outline(log: np.ndarray, spacing: Sequence[float], step_mm: float) -> Optional[np.ndarray]:
@@ -66,9 +67,24 @@ def _inward_normals(pts_mm: np.ndarray, log: np.ndarray, spacing, step_mm: float
     return normal
 
 
+def _envelope(log: np.ndarray, spacing: np.ndarray, close_mm: float) -> np.ndarray:
+    """The log closed with a disc of radius *close_mm*: bridges rind fissures and crack mouths."""
+    r = np.maximum(np.round(close_mm / spacing).astype(int), 1)
+    yy, xx = np.ogrid[-r[0]:r[0] + 1, -r[1]:r[1] + 1]
+    disc = (yy * spacing[0]) ** 2 + (xx * spacing[1]) ** 2 <= close_mm ** 2
+    pad = int(r.max()) + 1
+    closed = ndimage.binary_closing(np.pad(log, pad), structure=disc)[pad:-pad, pad:-pad]
+    return ndimage.binary_fill_holes(closed | log)
+
+
 def slice_geometry(sl: np.ndarray, thr: float, spacing: Tuple[float, float], step_mm: float = 0.5,
-                   frag_mm: float = 10.0) -> Optional[SliceGeometry]:
-    """Main log, loose fragments and the outer outline of one cross-section; None if there is no log."""
+                   frag_mm: float = 10.0, close_mm: float = 5.0) -> Optional[SliceGeometry]:
+    """Main log, loose fragments and the outer outline of one cross-section; None if there is no log.
+
+    The outline is that of the log's envelope (closed with a *close_mm* disc): a real rind is full
+    of fissures and drying cracks open to the air, and an outline that follows them sends the
+    depth profiles in every direction. Bark is still only ever material (see `layer_mask`).
+    """
     spacing = np.asarray(spacing, dtype=float)
     mat = sl > thr
     lab, k = ndimage.label(mat, structure=STRUCT8)
@@ -79,6 +95,7 @@ def slice_geometry(sl: np.ndarray, thr: float, spacing: Tuple[float, float], ste
     log = ndimage.binary_fill_holes(lab == int(np.argmax(sizes)))
     if log.sum() < MIN_LOG_VOXELS:
         return None
+    log = _envelope(log, spacing, close_mm) if close_mm > 0 else log
     pts = _outline(log, spacing, step_mm)
     if pts is None:
         return None
@@ -95,7 +112,7 @@ def slice_geometry(sl: np.ndarray, thr: float, spacing: Tuple[float, float], ste
 
     edt = ndimage.distance_transform_edt(log, sampling=spacing)
     edt = np.where(log, np.maximum(edt - spacing.mean() / 2, 0.0), 0.0)
-    return SliceGeometry(log, fragments, pts / spacing, normals, edt)
+    return SliceGeometry(log, fragments, pts / spacing, normals, edt, mat)
 
 
 def profiles(sl: np.ndarray, geom: SliceGeometry, spacing, depth_mm: float = 30.0, dt_mm: float = 0.25,
@@ -130,7 +147,8 @@ def ring_profiles(sl: np.ndarray, geom: SliceGeometry, spacing, depth_mm: float 
     img = np.asarray(sl, dtype=float)
     shell = geom.log & (geom.edt < 2.0)
     fill = float(np.median(img[shell])) if shell.any() else float(np.median(img[geom.log]))
-    img = np.where(geom.log | geom.fragments, img, fill)
+    solid = geom.material if geom.material is not None else geom.log | geom.fragments
+    img = np.where(solid | geom.fragments, img, fill)
     sig = sigma_mm / spacing
     gy = ndimage.gaussian_filter(img, sig, order=(1, 0)) / spacing[0]
     gx = ndimage.gaussian_filter(img, sig, order=(0, 1)) / spacing[1]
@@ -163,4 +181,6 @@ def layer_mask(geom: SliceGeometry, depth_mm: np.ndarray, spacing, max_depth_mm:
     d = depth_mm[idx]
     keep = (d > 0) & (geom.edt[cand] <= d)
     m[rc[keep, 0], rc[keep, 1]] = True
+    if geom.material is not None:
+        m &= geom.material | geom.fragments                # air inside the envelope is never bark
     return m

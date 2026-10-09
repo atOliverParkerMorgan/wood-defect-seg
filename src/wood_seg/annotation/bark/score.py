@@ -17,6 +17,7 @@ MIN_BARK_EXAMPLES = 5000
 WOOD_MM = (20.0, 30.0)
 BARK_MM = 1.5
 VOTE_MM = 2.0
+VAR_SMOOTHING = 0.2
 
 
 def _odd(n: float) -> int:
@@ -117,5 +118,7 @@ def fit_scorer(X: np.ndarray, y: np.ndarray, cols: Tuple[int, ...] = (0, 1, 2),
     X, y = _subsample(np.asarray(X), np.asarray(y), max_per_class, seed)
     if len(np.unique(y)) < 2:
         raise ValueError(f"{case}: bark and wood examples are both needed")
-    model = GaussianNB(priors=[0.5, 0.5]).fit(X[:, list(cols)], y)
+    # Variance floor: a feature that is very narrow in the examples (wood roughness) would otherwise
+    # turn any small deviation into overwhelming evidence.
+    model = GaussianNB(priors=[0.5, 0.5], var_smoothing=VAR_SMOOTHING).fit(X[:, list(cols)], y)
     return Scorer(model, tuple(cols), pooled)
