@@ -69,3 +69,83 @@ def qa_image(ct: np.ndarray, result: BarkResult, out_path: Path, case: str, wind
     fig.savefig(out_path)
     plt.close(fig)
     return out_path
+
+
+OPTION_COLORS = ("red", "cyan", "yellow")
+
+
+def _sector_rows(result: BarkResult, sector: dict):
+    """{slice index i: point rows of the sector on slice i, ordered by angle}."""
+    from wood_seg.annotation.bark.pipeline import point_sectors
+
+    ai, zi = point_sectors(result)
+    sel = np.flatnonzero((ai == sector["a"]) & (zi == sector["z"]))
+    out = {}
+    for i in range(len(result.slices)):
+        part = result.part(i)
+        rows = sel[(sel >= part.start) & (sel < part.stop)]
+        if rows.size:
+            out[i] = rows[np.argsort(result.angle[rows])]
+    return out
+
+
+def sector_task(ct: np.ndarray, result: BarkResult, sector: dict, out_path: Path, window: Sequence[float]) -> Path:
+    """Agent task image: the unwrapped bark ribbon at three slices and a cross-section crop, with the
+    candidate boundaries drawn as numbered lines (1..n in the sector's option order)."""
+    from wood_seg.annotation.bark import surface
+    from wood_seg.annotation.bark.pipeline import DT_MM, STEP_MM, _inplane
+
+    plt = _plt()
+    sp = np.array(_inplane(result.spacing, result.axis))
+    rows = _sector_rows(result, sector)
+    keys = sorted(rows)
+    picks = [keys[0], keys[len(keys) // 2], keys[-1]] if keys else []
+    thr = surface.air_threshold(ct)
+    opts = sector["options"]
+    lo, hi = window
+    fig = plt.figure(figsize=(12, 9), dpi=80)
+    for k, i in enumerate(picks):
+        ax = fig.add_subplot(2, 3, k + 1)
+        z = int(result.slices[i])
+        sl = slice_of(ct, result.axis, z)
+        g = surface.slice_geometry(sl, thr, tuple(sp), step_mm=STEP_MM)
+        P, _ = surface.profiles(sl, g, tuple(sp), dt_mm=DT_MM)
+        r = rows[i] - result.part(i).start
+        ax.imshow(P[r].T, cmap="gray", vmin=lo, vmax=hi, aspect="auto", interpolation="nearest",
+                  extent=(0, len(r) * STEP_MM, P.shape[1] * DT_MM, 0))
+        x = (np.arange(len(r)) + 0.5) * STEP_MM
+        for n, c in enumerate(opts):
+            ax.plot(x, result.depth[c][rows[i]], color=OPTION_COLORS[n], lw=1.2)
+            ax.text(x[-1], result.depth[c][rows[i]][-1], f" {n + 1}", color=OPTION_COLORS[n], fontsize=10,
+                    va="center", fontweight="bold")
+        ax.set_title(f"slice {z}: unwrapped (top = outer surface)", fontsize=9)
+        ax.set_xlabel("along the surface (mm)", fontsize=8)
+        ax.set_ylabel("depth (mm)", fontsize=8)
+    if picks:
+        i = picks[len(picks) // 2]
+        z = int(result.slices[i])
+        ax = fig.add_subplot(2, 1, 2)
+        ax.imshow(slice_of(ct, result.axis, z), cmap="gray", vmin=lo, vmax=hi, interpolation="nearest")
+        pts = result.outline[rows[i]]
+        for n, c in enumerate(opts):
+            line = pts + result.depth[c][rows[i], None] * result.normal[rows[i]] / sp
+            ax.plot(line[:, 1], line[:, 0], color=OPTION_COLORS[n], lw=1.2)
+            ax.text(line[-1, 1], line[-1, 0], f" {n + 1}", color=OPTION_COLORS[n], fontsize=11, fontweight="bold")
+        margin = 30.0 / sp
+        shape = slice_of(ct, result.axis, z).shape
+        r0, c0 = np.maximum(pts.min(axis=0) - margin, 0)
+        r1, c1 = np.minimum(pts.max(axis=0) + margin, np.array(shape) - 1)
+        ax.set_xlim(c0, c1)
+        ax.set_ylim(r1, r0)
+        bar = 5.0 / sp[1]
+        ax.plot([c0 + 3, c0 + 3 + bar], [r1 - 3, r1 - 3], color="white", lw=3)
+        ax.set_title(f"cross-section at slice {z} (white bar = 5 mm)", fontsize=9)
+        ax.set_xticks([])
+        ax.set_yticks([])
+    fig.suptitle(f"Which numbered line is the bark/wood boundary? options 1-{len(opts)}, or 'no bark'", fontsize=11)
+    fig.tight_layout()
+    out_path = Path(out_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_path)
+    plt.close(fig)
+    return out_path

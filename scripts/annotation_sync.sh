@@ -6,6 +6,9 @@
 #   scripts/annotation_sync.sh pull review          # the human review page -> local (or review_insect)
 #   scripts/annotation_sync.sh push gold|DUB_10     # agent decisions (agent_*.jsonl) -> cluster
 #   scripts/annotation_sync.sh push-human FILE      # an exported review file -> data/annotation/human/
+#   scripts/annotation_sync.sh pull bark_queue      # disputed bark sectors (agent tasks) -> local (or bark_review)
+#   scripts/annotation_sync.sh push-bark-agent      # bark_queue/agent_bark.jsonl -> cluster
+#   scripts/annotation_sync.sh push-bark FILE       # an exported bark review file -> data/annotation/human_bark/
 #   scripts/annotation_sync.sh pull-slicer DUB_10   # CT + final segmentation + agreement for Slicer
 #   scripts/annotation_sync.sh push-corrected FILE DUB_10  # your Slicer-corrected labelmap -> cluster
 set -euo pipefail
@@ -19,7 +22,7 @@ command -v nmcli >/dev/null && nmcli connection up fit-vpn >/dev/null 2>&1 || tr
 dir_for() {
   case "$1" in
     gold) echo "data/annotation/gold_benchmark" ;;
-    review*) echo "data/annotation/$1" ;;
+    review*|bark*) echo "data/annotation/$1" ;;
     *) echo "data/annotation/cases/$1" ;;
   esac
 }
@@ -29,7 +32,7 @@ case "${1:-}" in
     d=$(dir_for "$2")
     mkdir -p "$d"
     # one tar stream: copying ~1000 small images one by one over the VPN takes >10 min
-    if [[ "$2" == review* ]]; then
+    if [[ "$2" == review* || "$2" == bark* ]]; then
       ssh -o BatchMode=yes "$HOST" "tar -C $REMOTE/$d -cf - ." | tar -C "$d" -xf -
     else
       ssh -o BatchMode=yes "$HOST" "tar -C $REMOTE/$d -cf - tasks.json crops" | tar -C "$d" -xf -
@@ -48,6 +51,16 @@ case "${1:-}" in
     ssh -o BatchMode=yes "$HOST" "mkdir -p $REMOTE/data/annotation/human"
     scp -q "$2" "$HOST:$REMOTE/data/annotation/human/$(basename "$2")"
     echo "pushed $2 -> data/annotation/human/$(basename "$2")"
+    ;;
+  push-bark-agent)
+    ssh -o BatchMode=yes "$HOST" "mkdir -p $REMOTE/data/annotation/bark_queue"
+    scp -q data/annotation/bark_queue/agent_bark.jsonl "$HOST:$REMOTE/data/annotation/bark_queue/"
+    echo "pushed data/annotation/bark_queue/agent_bark.jsonl"
+    ;;
+  push-bark)
+    ssh -o BatchMode=yes "$HOST" "mkdir -p $REMOTE/data/annotation/human_bark"
+    scp -q "$2" "$HOST:$REMOTE/data/annotation/human_bark/$(basename "$2")"
+    echo "pushed $2 -> data/annotation/human_bark/$(basename "$2")"
     ;;
   pull-slicer)
     c="$2"

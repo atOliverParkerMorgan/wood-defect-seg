@@ -5,6 +5,8 @@
 # Usage (from repo root):
 #   sbatch --array=0-30%6 scripts/submit_bark.sh            # the 31 unannotated logs
 #   GOLD=1 sbatch --array=0-20%6 scripts/submit_bark.sh     # the 21 annotated parts (gold v2)
+#   APPLY=1 sbatch --array=0-30%6 scripts/submit_bark.sh    # after review: write the chosen bark
+#                                                           # into the final labels (GOLD=1: gold v2)
 # A log with too few confident bark examples stops with a message; rerun it after the others.
 #SBATCH --job-name=wood-bark
 #SBATCH --partition=cpu
@@ -21,5 +23,7 @@ export WOODSEG_DATA_ROOT="${WOODSEG_DATA_ROOT:-$PWD/data}"
 export OMP_NUM_THREADS=2
 export MPLBACKEND=Agg
 
-poetry run wood-seg annotate bark --index "$SLURM_ARRAY_TASK_ID" ${GOLD:+--gold}
+CMD=bark
+[ -n "${APPLY:-}" ] && CMD=bark-apply
+poetry run wood-seg annotate "$CMD" --index "$SLURM_ARRAY_TASK_ID" ${GOLD:+--gold}
 echo "== bark $SLURM_ARRAY_TASK_ID done =="

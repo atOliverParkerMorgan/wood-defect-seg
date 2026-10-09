@@ -1,0 +1,56 @@
+"""Agent queue for disputed bark sectors."""
+import importlib.util
+import json
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("sklearn")
+pytest.importorskip("matplotlib")
+
+from bark_phantom import phantom_case  # noqa: E402
+
+REPO = Path(__file__).resolve().parents[1]
+
+
+def _cloud_bark():
+    spec = importlib.util.spec_from_file_location("cloud_bark", REPO / "scripts" / "cloud_bark.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_bark_tasks_lists_only_disputed(tmp_path):
+    from typer.testing import CliRunner
+
+    from wood_seg.annotation.cli import app
+
+    case_dir = phantom_case(tmp_path)
+    runner = CliRunner()
+    assert runner.invoke(app, ["bark", "--only", "T", "--cases-root", str(case_dir.parent)]).exit_code == 0
+    r = runner.invoke(app, ["bark-tasks", "--cases-root", str(case_dir.parent), "--gold-root", str(tmp_path / "nogold"),
+                            "--out", str(tmp_path / "q")])
+    assert r.exit_code == 0, r.output
+    tasks = json.loads((tmp_path / "q" / "tasks.json").read_text())["tasks"]
+    secs = json.loads((case_dir / "bark" / "sectors.json").read_text())
+    assert {t["id"] for t in tasks} == {s["id"] for s in secs if s["disputed"]}
+    assert all((tmp_path / "q" / t["image"]).exists() and len(t["options"]) >= 2 for t in tasks)
+
+
+def test_import_maps_numbers_to_options():
+    cb = _cloud_bark()
+    local = {"T:a0:z0": {"options": ["A", "C"], "case": "T"}}
+    assert cb.normalise({"id": "T:a0:z0", "choice": "2", "confidence": 0.9}, local)["choice"] == "C"
+    assert cb.normalise({"id": "T:a0:z0", "choice": "no bark", "confidence": 0.9}, local)["choice"] == "no bark"
+    assert cb.normalise({"id": "T:a0:z0", "choice": "none correct", "confidence": 0.9}, local)["choice"] == "none"
+    assert cb.normalise({"id": "T:a0:z0", "choice": "7", "confidence": 0.9}, local)["choice"] == "none"
+    assert cb.normalise({"id": "T:a0:z0", "choice": 1, "confidence": "0.8"}, local) == \
+        {"id": "T:a0:z0", "case": "T", "choice": "A", "confidence": 0.8, "reason": ""}
+
+
+def test_shards_are_per_log_and_bounded():
+    cb = _cloud_bark()
+    tasks = {f"L{c}:a{i}:z0": {"id": f"L{c}:a{i}:z0", "case": f"L{c}"} for c in (1, 2) for i in range(7)}
+    shards = cb.build_shards(tasks, size=5)
+    assert sorted(shards) == ["L1_01", "L1_02", "L2_01", "L2_02"]
+    assert all(len(v) <= 5 and len({t["case"] for t in v}) == 1 for v in shards.values())

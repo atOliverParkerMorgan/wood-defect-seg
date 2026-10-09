@@ -200,3 +200,44 @@ def register(app: typer.Typer) -> None:
         """Merge decisions per sector, write bark/layer.nii.gz, and rebuild the labels with it."""
         for job in _select(jobs(cases_root, gold, images, labels, with_voters=False), index, only):
             _apply_job(job, queue, human, gold_out, rebuild)
+
+    @app.command("bark-tasks")
+    def bark_tasks(
+        cases_root: Path = typer.Option(Path("data/annotation/cases")),
+        gold_root: Path = typer.Option(GOLD_ROOT),
+        images: Path = typer.Option(Path("data/raw/images")),
+        labels: Path = typer.Option(Path("data/raw/labels")),
+        out: Path = typer.Option(QUEUE),
+    ) -> None:
+        """Render every disputed sector as an agent task (out/tasks.json + out/img/)."""
+        import numpy as np
+
+        from wood_seg.annotation import volumes
+        from wood_seg.annotation.bark import render
+        from wood_seg.annotation.bark.pipeline import BarkResult
+
+        all_jobs = jobs(cases_root, False, images, labels)
+        if Path(gold_root).is_dir():
+            all_jobs += [dict(j, out=str(Path(gold_root) / j["case"]))
+                         for j in jobs(cases_root, True, images, labels, with_voters=False)
+                         if (Path(gold_root) / j["case"] / "bark" / "sectors.json").exists()]
+        tasks = []
+        for job in all_jobs:
+            bdir = Path(job["out"]) / "bark"
+            if not (bdir / "sectors.json").exists():
+                continue
+            disputed = [s for s in json.loads((bdir / "sectors.json").read_text()) if s["disputed"]]
+            if not disputed:
+                continue
+            res = BarkResult.load(bdir / "boundary.npz")
+            ct = volumes.load(job["ct"]).data
+            window = job["window"] or np.percentile(ct[::4, ::4, ::4], [1, 99.5]).tolist()
+            for s in disputed:
+                img = f"img/{s['id'].replace(':', '_')}.png"
+                render.sector_task(ct, res, s, Path(out) / img, window)
+                tasks.append({"id": s["id"], "case": job["case"], "options": s["options"], "image": img,
+                              "a": s["a"], "z": s["z"]})
+            typer.echo(f"[bark-tasks] {job['case']}: {len(disputed)} disputed sectors")
+        Path(out).mkdir(parents=True, exist_ok=True)
+        (Path(out) / "tasks.json").write_text(json.dumps({"set_id": "bark", "tasks": tasks}, indent=1))
+        typer.echo(f"[bark-tasks] {len(tasks)} tasks -> {Path(out) / 'tasks.json'}")

@@ -11,7 +11,7 @@ agent reviewer receives this file verbatim, so keep it short and concrete.
 | 1 | Healthy wood | Sound wood tissue. Whatever is inside the log and not one of the defects below. |
 | 2 | Knot | The part of a branch embedded in the stem, live or dead. |
 | 3 | Rot | Wood degraded by fungal decay. |
-| 4 | Bark | The bark on the outside of the log, and bark enclosed in the wood (ingrown bark). |
+| 4 | Bark | The layer between the log's outer surface and the bark/wood boundary (see below). Ingrown bark is not labelled. |
 | 5 | Crack | A separation of the wood fibres: radial checks and shakes from the pith, ring shakes along a growth ring, drying checks from the surface. |
 | 6 | Insect damage | Galleries and holes bored by insects. |
 
@@ -28,9 +28,11 @@ agent reviewer receives this file verbatim, so keep it short and concrete.
   (lower density) and mottled, and its edge is diffuse rather than a clean line. It often sits
   in the central heartwood or spreads from a knot or wound. Wet decay can look brighter; the
   cue is the destroyed ring structure, not the grey level alone.
-- **Bark**: the outer rind, with a texture and density different from the wood and a rough
-  outer edge. Ingrown bark is a thin band of bark texture inside the wood, usually next to a
-  knot or an old wound.
+- **Bark**: the layer between the log's outer surface (air to material) and the bark/wood
+  boundary, where rough, ringless rind meets wood with growth rings. A sapwood band under the bark
+  has rings: it is wood. Where the bark has fallen off, the layer has zero thickness: no bark.
+  A loose bark fragment within 10 mm of the log is bark. Air in rind fissures is background.
+  Ingrown bark (inside the wood) is not labelled; this dataset's annotation never had it.
 - **Crack**: very dark (air), thin and sheet-like: sharp, one to a few voxels wide, and
   continuing over many slices. Radial cracks point at the pith. Ring shakes follow a growth
   ring. Drying checks start at the surface.
