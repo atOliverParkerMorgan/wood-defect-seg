@@ -285,3 +285,23 @@ def sectors(result: BarkResult, case: str, dispute_mm: float = 2.0, dispute_frac
         out.append({"id": sector_id(case, a, zz), "case": case, "a": int(a), "z": int(zz), "n_points": int(idx.size),
                     "disagree": round(frac, 4), "disputed": bool(frac > dispute_frac), "options": options})
     return out
+
+
+def bark_mask(ct: np.ndarray, result: BarkResult, depth: np.ndarray, case: str = "") -> np.ndarray:
+    """The bark layer for per-point *depth* (mm): `surface.layer_mask` on every processed slice.
+
+    The slice geometry is recomputed from the CT; it must reproduce the saved outline, otherwise the
+    boundary file was made from another volume.
+    """
+    sp = _inplane(result.spacing, result.axis)
+    thr = surface.air_threshold(ct)
+    out = np.zeros(ct.shape, dtype=bool)
+    for i, z in enumerate(result.slices):
+        g = surface.slice_geometry(slice_of(ct, result.axis, z), thr, sp, step_mm=STEP_MM)
+        part = result.part(i)
+        if g is None or len(g.outline) != part.stop - part.start:
+            raise ValueError(f"{case}: slice {int(z)} no longer matches boundary.npz; rerun `annotate bark`")
+        idx = [slice(None)] * 3
+        idx[result.axis] = int(z)
+        out[tuple(idx)] = surface.layer_mask(g, depth[part], sp)
+    return out

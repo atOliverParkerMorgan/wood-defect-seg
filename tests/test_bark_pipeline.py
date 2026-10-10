@@ -148,3 +148,12 @@ def test_sectors_dispute_missed_bark_and_model_split():
     assert s[0]["disputed"] and s[1]["disputed"]            # models see no bark, both classical lines do
     assert s[4]["disputed"] and s[5]["disputed"]            # the two models disagree by 4 mm
     assert not s[2]["disputed"] and not s[3]["disputed"] and not s[7]["disputed"]
+
+
+def test_bark_mask_matches_the_layer_volume(disc):
+    from wood_seg.annotation.bark.layer import BARK as LAYER_BARK, layer_volume
+    from wood_seg.annotation.bark.pipeline import bark_mask
+
+    log, res, _ = disc
+    m = bark_mask(log["ct"], res, res.depth["A"], "T")
+    assert m.any() and (m == (layer_volume(log["ct"], res, res.depth["A"], "T") == LAYER_BARK)).all()
