@@ -18,7 +18,8 @@ from wood_seg.annotation.bark import surface
 from wood_seg.annotation.bark.pipeline import STEP_MM, BarkResult, _inplane, point_sectors, sector_id, slice_of
 
 OUTSIDE, WOOD, BARK, UNTOUCHED = 0, 1, 2, 3
-CHOICES = ("A", "B", "C", "no bark")
+CHOICES = ("D", "A", "B", "no bark")
+LOG_DEFAULTS = ("D", "A")
 
 
 def agent_choice(row: dict, min_conf: float = 0.7, rev: Optional[str] = None) -> Optional[str]:
@@ -33,14 +34,29 @@ def agent_choice(row: dict, min_conf: float = 0.7, rev: Optional[str] = None) ->
     return choice if choice in CHOICES and conf >= min_conf else None
 
 
+def log_default(human_docs: List[dict], case: str, proposed: str = "D", rev: Optional[str] = None) -> str:
+    """The line that applies to a log's sectors unless one is decided: the user's latest choice for
+    this revision, otherwise the proposal."""
+    out = proposed
+    for doc in sorted(human_docs, key=lambda d: str(d.get("exported_at", ""))):
+        seen = (doc.get("revs") or {}).get(case)
+        if rev is not None and seen and seen != rev:
+            continue
+        choice = (doc.get("defaults") or {}).get(case)
+        if choice in LOG_DEFAULTS:
+            out = choice
+    return out
+
+
 def choose(sector_list: List[dict], agent_rows: List[dict], human_docs: List[dict],
-           min_conf: float = 0.7, rev: Optional[str] = None) -> Dict[str, str]:
-    """Sector id -> chosen candidate or "no bark". The user beats the agent beats candidate A.
+           min_conf: float = 0.7, rev: Optional[str] = None, default: str = "D") -> Dict[str, str]:
+    """Sector id -> chosen candidate or "no bark". The user beats the agent beats the log's default
+    line (*default*, see `log_default`).
 
     With *rev* (the boundary file's revision), decisions recorded for another revision are ignored:
     a rerun of `annotate bark` changes what the numbered lines and the candidates mean.
     """
-    out = {s["id"]: "A" for s in sector_list}
+    out = {s["id"]: default for s in sector_list}
     case = sector_list[0].get("case", "") if sector_list else ""
     for r in agent_rows:
         choice = agent_choice(r, min_conf, rev)
@@ -60,9 +76,9 @@ def chosen_depths(result: BarkResult, sector_list: List[dict], choices: Dict[str
     """Per outline point, the depth (mm) of the candidate chosen for its sector; 0 for "no bark"."""
     case = sector_list[0]["case"] if sector_list else ""
     ai, zi = point_sectors(result)
-    depth = result.depth["A"].astype(np.float32).copy()
+    depth = result.depth["D"].astype(np.float32).copy()
     for a, z in set(zip(ai.tolist(), zi.tolist())):
-        choice = choices.get(sector_id(case, a, z), "A")
+        choice = choices.get(sector_id(case, a, z), "D")
         sel = (ai == a) & (zi == z)
         depth[sel] = 0.0 if choice == "no bark" else result.depth[choice][sel]
     return depth

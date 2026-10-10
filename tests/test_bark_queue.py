@@ -40,13 +40,13 @@ def test_bark_tasks_lists_only_disputed(tmp_path):
 
 def test_import_maps_numbers_to_options():
     cb = _cloud_bark()
-    local = {"T:a0:z0": {"options": ["A", "C"], "case": "T"}}
-    assert cb.normalise({"id": "T:a0:z0", "choice": "2", "confidence": 0.9}, local)["choice"] == "C"
+    local = {"T:a0:z0": {"options": ["D", "B"], "case": "T"}}
+    assert cb.normalise({"id": "T:a0:z0", "choice": "2", "confidence": 0.9}, local)["choice"] == "B"
     assert cb.normalise({"id": "T:a0:z0", "choice": "no bark", "confidence": 0.9}, local)["choice"] == "no bark"
     assert cb.normalise({"id": "T:a0:z0", "choice": "none correct", "confidence": 0.9}, local)["choice"] == "none"
     assert cb.normalise({"id": "T:a0:z0", "choice": "7", "confidence": 0.9}, local)["choice"] == "none"
     assert cb.normalise({"id": "T:a0:z0", "choice": 1, "confidence": "0.8"}, local) == \
-        {"id": "T:a0:z0", "case": "T", "choice": "A", "confidence": 0.8, "reason": "", "rev": ""}
+        {"id": "T:a0:z0", "case": "T", "choice": "D", "confidence": 0.8, "reason": "", "rev": ""}
 
 
 def test_import_uses_the_options_the_agent_saw(tmp_path):

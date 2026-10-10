@@ -1,9 +1,12 @@
 """One log: three candidate bark/wood boundaries on every slice, and the sectors that need review.
 
-A: the nnU-Net models' inner bark edge (mean of the voters), smoothed. The user confirmed on real
-crops (2026-10-10) that this edge, where ringed wood begins, is the bark/wood boundary; the
-classical lines ran through the middle of the bark. B: classical, all image features. C: classical,
-grey level only. B and C are the alternatives for where the models miss bark.
+D, the default: a smooth curve under the bark at its grey step, solved in a polar frame (`polar`).
+It follows the physics the user pointed at on DUB_14 (2026-10-11): furrowed bark means bark, and the
+boundary runs under the furrows, parallel to the rings. A: the nnU-Net models' inner bark edge (mean
+of the voters), smoothed; right where the bark has a wood-grey inner layer (dub_11), wrong where the
+models do not know the bark (bright bark over dried, dark sapwood: DUB_14/16/18/22/40). Per log, the
+line that applies by default is proposed (`default_line`) and the user confirms it. B: classical,
+all image features, an alternative where both miss.
 """
 from __future__ import annotations
 
@@ -14,15 +17,19 @@ from typing import Dict, Iterator, List, Optional, Tuple
 
 import numpy as np
 
-from wood_seg.annotation.bark import score, solve, surface
+from wood_seg.annotation.bark import polar, score, solve, surface
 
-CANDIDATES = ("A", "B", "C")
+CANDIDATES = ("D", "A", "B")
+SOLVED = ("A", "B")      # candidates solved on the envelope profiles; D is solved in the polar frame
 DT_MM = 0.25
 STEP_MM = 0.5
 BATCH = 32
 JUMP_COST = 2.0         # cost of bark ending abruptly (in mm of depth mismatch)
 SPLIT_MM = 3.0          # the two models' bark depths differ by more than this: review
 GAP_MM = 1.0            # gaps in a model's bark shorter than this do not end the bark
+SLAB_HALF = 2            # D is solved on the mean of 2 * SLAB_HALF + 1 neighbouring slices (noise)
+D_Z_MM = 3.0            # D: median over +-D_Z_MM along the log, by angle
+A_MISSES = 0.3          # A misses more than this share of D's bark: D is this log's default line
 SURFACE_MM = 0.5        # samples this close to the outline are part air: no evidence either way
 POOL_PER_CLASS = 20_000
 
@@ -162,13 +169,12 @@ def _examples(ct, voters, axis, zs, thr, sp, case, seed=0):
     return stats, np.concatenate(Xs), np.concatenate(ys)
 
 
-def _costs(d, stats, full: score.Scorer, grey: score.Scorer) -> np.ndarray:
+def _costs(d, stats, full: score.Scorer) -> np.ndarray:
     g, P, valid, votes, rings, _, model, _ = d
     F = score.features(P, valid, *stats, STEP_MM, DT_MM, rings)
-    p_full, p_grey = full.predict(F), grey.predict(F)
-    b = solve.boundary_cost(p_full, valid, DT_MM)
+    b = solve.boundary_cost(full.predict(F), valid, DT_MM)
     k_mm = np.arange(b.shape[1]) * DT_MM
-    return np.stack([np.abs(k_mm[None, :] - model[:, None]), b, solve.boundary_cost(p_grey, valid, DT_MM)])
+    return np.stack([np.abs(k_mm[None, :] - model[:, None]), b])
 
 
 def _batches(zs: List[int]) -> Iterator[List[int]]:
@@ -176,9 +182,10 @@ def _batches(zs: List[int]) -> Iterator[List[int]]:
         yield zs[i:i + BATCH]
 
 
-def _solve_pass(ct, voters, axis, zs, thr, sp, stats, scorers, priors: Optional[Dict[int, np.ndarray]]):
-    """{z: (geometry, 3 x N depth indices)} for every slice with a log."""
+def _solve_pass(ct, voters, axis, zs, thr, sp, stats, scorer, priors: Optional[Dict[int, np.ndarray]]):
+    """{z: (geometry, len(SOLVED) x N depth indices, voter spread, models' depth mm)} for every slice with a log."""
     jump = int(round(solve.STEP_LIMIT_MM / DT_MM))
+    nc = len(SOLVED)
     out = {}
     for batch in _batches(zs):
         geoms, costs, prior = [], [], []
@@ -187,35 +194,53 @@ def _solve_pass(ct, voters, axis, zs, thr, sp, stats, scorers, priors: Optional[
             if d is None:
                 continue
             geoms.append((z, d[0], d[7]))
-            costs.append(_costs(d, stats, *scorers))
+            costs.append(_costs(d, stats, scorer))
             if priors is not None:
                 prior.append(priors[z])
         if not costs:
             continue
         n_max = max(c.shape[1] for c in costs)
         K = costs[0].shape[2]
-        C = np.zeros((3 * len(costs), n_max, K))
-        P = np.zeros((3 * len(costs), n_max))
-        lengths = np.zeros(3 * len(costs), dtype=int)
+        C = np.zeros((nc * len(costs), n_max, K))
+        P = np.zeros((nc * len(costs), n_max))
+        lengths = np.zeros(nc * len(costs), dtype=int)
         for i, c in enumerate(costs):
             n = c.shape[1]
-            C[3 * i:3 * i + 3, :n] = c
-            lengths[3 * i:3 * i + 3] = n
+            C[nc * i:nc * i + nc, :n] = c
+            lengths[nc * i:nc * i + nc] = n
             if priors is not None:
-                P[3 * i:3 * i + 3, :n] = prior[i]
+                P[nc * i:nc * i + nc, :n] = prior[i]
         k = solve.solve_closed(C, jump, prior=P if priors is not None else None, mu=1.0 if priors is not None else 0.0,
                                dt_mm=DT_MM, lengths=lengths,
-                               jump_cost=np.tile([JUMP_COST, np.inf, np.inf], len(costs)))   # only A jumps
+                               jump_cost=np.tile([JUMP_COST, np.inf], len(costs)))   # only A jumps
         for i, (z, g, spread) in enumerate(geoms):
-            n = lengths[3 * i]
-            out[z] = (g, k[3 * i:3 * i + 3, :n], spread)
+            n = lengths[nc * i]
+            out[z] = (g, k[nc * i:nc * i + nc, :n], spread)
+    return out
+
+
+def _slab(ct, axis, z, lo, hi) -> np.ndarray:
+    """Mean of the slices within SLAB_HALF of z, inside [lo, hi]."""
+    ks = range(max(lo, z - SLAB_HALF), min(hi, z + SLAB_HALF) + 1)
+    return np.mean([np.asarray(slice_of(ct, axis, k), np.float32) for k in ks], axis=0)
+
+
+def _polar_pass(ct, axis, zs, thr, sp, geoms: Dict[int, surface.SliceGeometry],
+                models: Dict[int, np.ndarray], lo: int, hi: int) -> Dict[int, np.ndarray]:
+    """Candidate D per slice: depth (mm) along each outline point's normal, 0 where no bark."""
+    out = {}
+    for batch in _batches(zs):
+        costs = [polar.slice_costs(_slab(ct, axis, z, lo, hi), thr, geoms[z].outline, sp, model_mm=models[z])
+                 for z in batch]
+        for z, pb in zip(batch, polar.solve_slices(costs)):
+            out[z] = polar.outline_depths(pb, geoms[z].outline, geoms[z].normals, sp).astype(np.float32)
     return out
 
 
 def run_log(ct: np.ndarray, axis: int, spacing: Tuple[float, float, float], voters: List[np.ndarray],
             start: int = 0, end: Optional[int] = None, pool: Optional[Tuple[np.ndarray, np.ndarray]] = None,
             case: str = "", example_stride: int = 4) -> Tuple[BarkResult, Tuple[np.ndarray, np.ndarray]]:
-    """Candidate boundaries A/B/C on every slice of [start, end), and this log's own examples."""
+    """Candidate boundaries D/A/B on every slice of [start, end), and this log's own examples."""
     end = ct.shape[axis] if end is None else end
     sp = _inplane(spacing, axis)
     thr = surface.air_threshold(ct)
@@ -224,30 +249,46 @@ def run_log(ct: np.ndarray, axis: int, spacing: Tuple[float, float, float], vote
     zs = list(range(start, end))
     stats, X, y = _examples(ct, voters, axis, zs[::example_stride], thr, sp, case)
     full = score.fit_scorer(X, y, (0, 1, 2), pool=pool, case=case)
-    grey = score.fit_scorer(X, y, (0,), pool=pool, case=case)
 
-    first = _solve_pass(ct, voters, axis, zs, thr, sp, stats, (full, grey), None)
+    first = _solve_pass(ct, voters, axis, zs, thr, sp, stats, full, None)
     done = [z for z in zs if z in first]
     angles = {z: _angles(first[z][0], sp) for z in done}
     w = max(int(round(2.0 / spacing[axis])), 1)
-    priors = {z: np.zeros((3, len(angles[z]))) for z in done}
-    for c in range(3):
+    priors = {z: np.zeros((len(SOLVED), len(angles[z]))) for z in done}
+    for c in range(len(SOLVED)):
         pr = solve.z_prior([angles[z] for z in done], [solve.depths_mm(first[z][1][c], DT_MM) for z in done], w)
         for z, p in zip(done, pr):
             priors[z][c] = p / DT_MM
-    second = _solve_pass(ct, voters, axis, done, thr, sp, stats, (full, grey), priors)
+    second = _solve_pass(ct, voters, axis, done, thr, sp, stats, full, priors)
 
     done = [z for z in done if z in second]
+    depth = {c: {z: solve.depths_mm(second[z][1][i], DT_MM).astype(np.float32) for z in done}
+             for i, c in enumerate(SOLVED)}
+    if done:
+        raw = _polar_pass(ct, axis, done, thr, sp, {z: second[z][0] for z in done}, depth["A"], done[0], done[-1])
+        wd = max(int(round(D_Z_MM / spacing[axis])), 1)
+        med = solve.z_prior([angles[z] for z in done], [raw[z] for z in done], wd)
+        depth["D"] = {z: np.where(m < solve.MIN_DEPTH_MM, 0.0, m).astype(np.float32) for z, m in zip(done, med)}
     offsets = np.r_[0, np.cumsum([len(second[z][0].outline) for z in done])].astype(int)
-    depth = {c: np.concatenate([solve.depths_mm(second[z][1][i], DT_MM) for z in done]).astype(np.float32)
-             if done else np.zeros(0, np.float32) for i, c in enumerate(CANDIDATES)}
+    flat = {c: np.concatenate([depth[c][z] for z in done]).astype(np.float32) if done else np.zeros(0, np.float32)
+            for c in CANDIDATES}
     cat = lambda f, w=2: (np.concatenate([f(z) for z in done]).astype(np.float32)  # noqa: E731
                           if done else np.zeros((0, w) if w else 0, np.float32))
     res = BarkResult(np.array(done, dtype=int), offsets, cat(lambda z: second[z][0].outline),
-                     cat(lambda z: second[z][0].normals), cat(lambda z: angles[z], 0), depth, int(axis),
+                     cat(lambda z: second[z][0].normals), cat(lambda z: angles[z], 0), flat, int(axis),
                      tuple(float(s) for s in spacing), full.pooled, cat(lambda z: second[z][2], 0))
     keep_X, keep_y = score._subsample(X, y, POOL_PER_CLASS, 0)
     return res, (keep_X, keep_y)
+
+
+def default_line(result: BarkResult) -> str:
+    """The candidate proposed for a whole log: D where the models miss much of the bark D finds
+    (they do not know this log's bark), otherwise A (the models; right on two-layer bark)."""
+    D, A = result.depth["D"], result.depth["A"]
+    has = D > 0
+    if not has.any():
+        return "A"
+    return "D" if float(np.mean(A[has] == 0)) > A_MISSES else "A"
 
 
 def point_sectors(result: BarkResult) -> Tuple[np.ndarray, np.ndarray]:
@@ -262,22 +303,19 @@ def sector_id(case: str, a: int, z: int) -> str:
 
 
 def sectors(result: BarkResult, case: str, dispute_mm: float = 2.0, dispute_frac: float = 0.2) -> List[dict]:
-    """45-degree x 100 mm sectors. Disputed when, on more than *dispute_frac* of its points, the
-    models see no bark while both classical candidates do, or the two models' depths differ by more
-    than SPLIT_MM. Options: A, then each classical candidate not within *dispute_mm* of an earlier
-    option on 80 % of the points."""
+    """45-degree x 100 mm sectors. Disputed when D and A differ by more than SPLIT_MM on more than
+    *dispute_frac* of its points. Options: D, then each other candidate not within *dispute_mm* of an
+    earlier option on 80 % of the points."""
     ai, zi = point_sectors(result)
-    D = np.stack([result.depth[c] for c in CANDIDATES])
-    spread = result.spread if result.spread is not None else np.zeros(D.shape[1])
-    m = solve.MIN_DEPTH_MM
-    flag = ((D[0] == 0) & (D[1] >= m) & (D[2] >= m)) | (spread > SPLIT_MM)
+    Dp = np.stack([result.depth[c] for c in CANDIDATES])
+    flag = np.abs(result.depth["D"] - result.depth["A"]) > SPLIT_MM
     out = []
     for a, zz in sorted(set(zip(ai.tolist(), zi.tolist())), key=lambda t: (t[1], t[0])):
         idx = np.flatnonzero((ai == a) & (zi == zz))
         if not idx.size:
             continue
-        d = D[:, idx]
-        options = ["A"]
+        d = Dp[:, idx]
+        options = [CANDIDATES[0]]
         for ci, c in enumerate(CANDIDATES[1:], start=1):
             same = any(np.mean(np.abs(d[ci] - d[CANDIDATES.index(o)]) <= dispute_mm) >= 0.8 for o in options)
             if not same:

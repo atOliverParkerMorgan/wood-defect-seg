@@ -59,11 +59,13 @@
   <button class="primary" id="exportBtn">Export decisions</button>
 </header>
 <main>
-  <p class="intro">For each log: check the thickness map and the six cross-sections (red = bark/wood
-  boundary under the white outer surface). The sectors listed under a log are the disputed ones
-  without a confident agent decision: pick a line for each (the numbers match the lines in its
-  picture), then approve the log. Leaving a listed sector open applies line 1 (candidate A).
-  Export when done and send the file with <code>scripts/annotation_sync.sh push-bark FILE</code>.</p>
+  <p class="intro">For each log, first the unwrapped strips: bark on top, rings level. Orange <b>D</b>
+  runs under the bark at its grey step (under the furrows, parallel to the rings); red <b>A</b> is
+  the models' inner bark edge. Pick the line that is this log's bark/wood boundary (the proposal is
+  preselected). Then check the thickness map and the six cross-sections (red there = the boundary
+  that will be written). The sectors under a log are where D and A disagree: open them only for
+  exceptions; a sector left open gets the log's line. Approve the log, export when done, and send
+  the file with <code>scripts/annotation_sync.sh push-bark FILE</code>.</p>
   <div id="logs"></div>
 </main>
 <script src="tasks.js"></script>
@@ -76,11 +78,12 @@
   var h = 0;
   for (var i = 0; i < revKey.length; i++) { h = (h * 31 + revKey.charCodeAt(i)) | 0; }
   var KEY = "bark-review-" + (h >>> 0).toString(16);
-  var state = { logs: {}, sectors: {} };
+  var state = { logs: {}, sectors: {}, defaults: {} };
   try {
     var saved = JSON.parse(localStorage.getItem(KEY) || "null");
-    if (saved && saved.logs && saved.sectors) state = saved;
+    if (saved && saved.logs && saved.sectors) { state = saved; state.defaults = saved.defaults || {}; }
   } catch (e) { /* storage unavailable: start empty */ }
+  var NAMES = { D: "D (orange)", A: "A (red)", B: "B (cyan)" };
   function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
 
   function el(tag, attrs, text) {
@@ -102,14 +105,32 @@
       head.appendChild(el("h2", {}, log.case));
       head.appendChild(el("span", { "class": "chip " + (ok ? "approved" : "open") }, ok ? "approved" : "open"));
       card.appendChild(head);
+      if (log.strips) card.appendChild(el("img", { "class": "shot", src: log.strips, alt: log.case + " unwrapped strips", loading: "lazy" }));
+      var line = state.defaults[log.case] || log.default || "D";
+      var pick = el("div", { "class": "actions" });
+      pick.appendChild(el("span", {}, "Line for this log" + (log.proposed ? " (proposed: " + log.proposed + "): " : ": ")));
+      ["D", "A"].forEach(function (c) {
+        var b = el("button", { type: "button", "class": line === c ? "chosen" : "" }, NAMES[c]);
+        b.addEventListener("click", function () { state.defaults[log.case] = c; save(); render(); });
+        pick.appendChild(b);
+      });
+      card.appendChild(pick);
       card.appendChild(el("img", { "class": "shot", src: log.map, alt: log.case + " bark thickness map", loading: "lazy" }));
       card.appendChild(el("img", { "class": "shot", src: log.overview, alt: log.case + " cross-sections", loading: "lazy" }));
+      var holder = card;
+      if (log.sectors.length) {
+        holder = el("details", {});
+        var open = log.sectors.filter(function (s) { return !state.sectors[s.id]; }).length;
+        holder.appendChild(el("summary", {}, log.sectors.length + " sectors where D and A disagree (" +
+          open + " open: they get line " + line + ")"));
+        card.appendChild(holder);
+      }
       log.sectors.forEach(function (s) {
         var box = el("div", { "class": "sector" });
         box.appendChild(el("p", {}, s.id + (s.agent ? "  (agent: " + s.agent + ")" : "  (agent: no decision)")));
         box.appendChild(el("img", { "class": "shot", src: s.image, alt: "sector " + s.id, loading: "lazy" }));
         var acts = el("div", { "class": "actions" });
-        var choices = s.options.map(function (o, i) { return [o, "Line " + (i + 1)]; }).concat([["no bark", "No bark"]]);
+        var choices = s.options.map(function (o, i) { return [o, "Line " + (i + 1) + ": " + (NAMES[o] || o)]; }).concat([["no bark", "No bark"]]);
         choices.forEach(function (c) {
           var b = el("button", { type: "button" }, c[1]);
           if (state.sectors[s.id] === c[0]) b.className = "chosen";
@@ -117,7 +138,7 @@
           acts.appendChild(b);
         });
         box.appendChild(acts);
-        card.appendChild(box);
+        holder.appendChild(box);
       });
       var acts = el("div", { "class": "actions" });
       var appr = el("button", { type: "button", "class": ok ? "chosen" : "primary" }, ok ? "Approved (click to reopen)" : "Approve log");
@@ -134,8 +155,10 @@
   document.getElementById("exportBtn").addEventListener("click", function () {
     var revs = {};
     data.forEach(function (log) { revs[log.case] = log.rev; });
+    var defaults = {};
+    data.forEach(function (log) { defaults[log.case] = state.defaults[log.case] || log.default || "D"; });
     var doc = { kind: "bark", exported_at: new Date().toISOString(), revs: revs, logs: state.logs,
-                sectors: state.sectors };
+                sectors: state.sectors, defaults: defaults };
     var blob = new Blob([JSON.stringify(doc, null, 1)], { type: "application/json" });
     var a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -150,6 +173,7 @@
       if (doc.kind !== "bark") { alert("Not a bark review export."); return; }
       Object.assign(state.logs, doc.logs || {});
       Object.assign(state.sectors, doc.sectors || {});
+      Object.assign(state.defaults, doc.defaults || {});
       save(); render();
     });
   });

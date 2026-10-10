@@ -8,7 +8,7 @@ import numpy as np
 
 from wood_seg.annotation.bark.pipeline import CANDIDATES, BarkResult, slice_of
 
-COLORS = {"A": "red", "B": "cyan", "C": "yellow"}
+COLORS = {"D": "orange", "A": "red", "B": "cyan"}
 
 
 def _plt():
@@ -45,7 +45,7 @@ def qa_image(ct: np.ndarray, result: BarkResult, out_path: Path, case: str, wind
         z = int(result.slices[i])
         sl = slice_of(ct, result.axis, z)
         ax.imshow(sl, cmap="gray", vmin=lo, vmax=hi, interpolation="nearest")
-        for c in reversed(CANDIDATES):              # A, the default, on top
+        for c in reversed(CANDIDATES):              # D, the default, on top
             line = boundary_line(result, i, result.depth[c])
             ax.plot(line[:, 1], line[:, 0], color=COLORS[c], lw=0.8, label=c)
         outline = np.vstack([result.outline[result.part(i)], result.outline[result.part(i)][:1]])
@@ -62,7 +62,7 @@ def qa_image(ct: np.ndarray, result: BarkResult, out_path: Path, case: str, wind
             ax.set_xlim(centre[1] - half[1], centre[1] + half[1])
             ax.set_ylim(centre[0] + half[0], centre[0] - half[0])
             ax.set_title(f"slice {z}, 50 mm zoom (largest disagreement)", fontsize=9)
-    fig.suptitle(f"{case}: bark boundary candidates (white = outer surface; red A, cyan B, yellow C)", fontsize=11)
+    fig.suptitle(f"{case}: bark boundary candidates (white = outer surface; orange D, red A, cyan B)", fontsize=11)
     fig.tight_layout()
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -71,7 +71,6 @@ def qa_image(ct: np.ndarray, result: BarkResult, out_path: Path, case: str, wind
     return out_path
 
 
-OPTION_COLORS = ("red", "cyan", "yellow")
 
 
 def _sector_rows(result: BarkResult, sector: dict):
@@ -115,8 +114,8 @@ def sector_task(ct: np.ndarray, result: BarkResult, sector: dict, out_path: Path
                   extent=(0, len(r) * STEP_MM, P.shape[1] * DT_MM, 0))
         x = (np.arange(len(r)) + 0.5) * STEP_MM
         for n, c in enumerate(opts):
-            ax.plot(x, result.depth[c][rows[i]], color=OPTION_COLORS[n], lw=1.2)
-            ax.text(x[-1], result.depth[c][rows[i]][-1], f" {n + 1}", color=OPTION_COLORS[n], fontsize=10,
+            ax.plot(x, result.depth[c][rows[i]], color=COLORS[c], lw=1.2)
+            ax.text(x[-1], result.depth[c][rows[i]][-1], f" {n + 1}", color=COLORS[c], fontsize=10,
                     va="center", fontweight="bold")
         ax.set_title(f"slice {z}: unwrapped (top = outer surface)", fontsize=9)
         ax.set_xlabel("along the surface (mm)", fontsize=8)
@@ -129,8 +128,8 @@ def sector_task(ct: np.ndarray, result: BarkResult, sector: dict, out_path: Path
         pts = result.outline[rows[i]]
         for n, c in enumerate(opts):
             line = pts + result.depth[c][rows[i], None] * result.normal[rows[i]] / sp
-            ax.plot(line[:, 1], line[:, 0], color=OPTION_COLORS[n], lw=1.2)
-            ax.text(line[-1, 1], line[-1, 0], f" {n + 1}", color=OPTION_COLORS[n], fontsize=11, fontweight="bold")
+            ax.plot(line[:, 1], line[:, 0], color=COLORS[c], lw=1.2)
+            ax.text(line[-1, 1], line[-1, 0], f" {n + 1}", color=COLORS[c], fontsize=11, fontweight="bold")
         margin = 30.0 / sp
         shape = slice_of(ct, result.axis, z).shape
         r0, c0 = np.maximum(pts.min(axis=0) - margin, 0)
@@ -201,6 +200,49 @@ def overview(ct: np.ndarray, result: BarkResult, depth: np.ndarray, out_path: Pa
         ax.plot(outline[:, 1], outline[:, 0], color="white", lw=0.4)
         ax.set_title(f"slice {z}", fontsize=9)
     fig.suptitle(f"{case}: chosen bark/wood boundary (red) under the outer surface (white)", fontsize=11)
+    fig.tight_layout()
+    out_path = Path(out_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_path)
+    plt.close(fig)
+    return out_path
+
+
+def polar_strips(ct: np.ndarray, result: BarkResult, out_path: Path, case: str, window: Sequence[float]) -> Path:
+    """Three slices unwrapped around the log (rings run level, the bark is on top) with D (orange)
+    and A (red): which of the two is this log's bark/wood boundary?"""
+    from wood_seg.annotation.bark import polar
+
+    plt = _plt()
+    n = len(result.slices)
+    picks = sorted(set(np.linspace(0, n - 1, 5).round().astype(int)[1:4].tolist())) if n else []
+    sp = np.array([s for k, s in enumerate(result.spacing) if k != result.axis])
+    lo, hi = window
+    fig, axes = plt.subplots(2 * max(len(picks), 1), 1, figsize=(16, 2.6 * 2 * max(len(picks), 1)), dpi=70)
+    axes = np.atleast_1d(axes)
+    for j, i in enumerate(picks):
+        z = int(result.slices[i])
+        part = result.part(i)
+        fr = polar.frame(result.outline[part], sp)
+        off, U = polar.unwrap(slice_of(ct, result.axis, z), sp, fr, 6.0, 30.0)
+        deg = np.degrees(fr.theta)
+        lines = {}
+        for c in ("D", "A"):
+            p = result.outline[part] * sp + result.normal[part] * result.depth[c][part, None] - fr.centre
+            th = np.arctan2(p[:, 0], p[:, 1]) % (2 * np.pi)
+            o = np.argsort(th)
+            lines[c] = np.interp(fr.theta, th[o], np.hypot(p[:, 0], p[:, 1])[o], period=2 * np.pi) - fr.rref
+        for h in range(2):
+            ax = axes[2 * j + h]
+            sel = slice(h * len(deg) // 2, (h + 1) * len(deg) // 2)
+            ax.imshow(U[:, sel], cmap="gray", vmin=lo, vmax=hi, aspect="auto",
+                      extent=(deg[sel][0], deg[sel][-1] + deg[1], off[-1], off[0]))
+            for c in ("A", "D"):
+                ax.plot(deg[sel], lines[c][sel], color=COLORS[c], lw=0.9)
+            ax.set_ylabel("mm", fontsize=8)
+            ax.set_title(f"slice {z}, {int(deg[sel][0])}-{int(deg[sel][-1] + 1)} degrees", fontsize=9)
+    fig.suptitle(f"{case}: unwrapped (bark on top, rings level). Orange D = under the bark at its grey step, "
+                 f"red A = the models", fontsize=11)
     fig.tight_layout()
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)

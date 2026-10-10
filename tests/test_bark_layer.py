@@ -29,15 +29,27 @@ def test_apply_rejects_layer_of_other_shape():
 
 
 def test_choose_precedence():
-    secs = [{"id": "T:a0:z0", "options": ["A", "B"]}, {"id": "T:a1:z0", "options": ["A", "C"]},
-            {"id": "T:a2:z0", "options": ["A"]}]
-    agent = [{"id": "T:a0:z0", "choice": "B", "confidence": 0.9},
-             {"id": "T:a1:z0", "choice": "C", "confidence": 0.5}]
-    human = [{"kind": "bark", "exported_at": "2", "sectors": {"T:a1:z0": "C"}},
-             {"kind": "bark", "exported_at": "1", "sectors": {"T:a0:z0": "no bark", "T:a1:z0": "B"}}]
-    assert choose(secs, agent, human) == {"T:a0:z0": "no bark", "T:a1:z0": "C", "T:a2:z0": "A"}
-    assert choose(secs, agent, [])["T:a0:z0"] == "B"
-    assert choose(secs, [{"id": "T:a0:z0", "choice": "none", "confidence": 0.99}], [])["T:a0:z0"] == "A"
+    secs = [{"id": "T:a0:z0", "options": ["D", "A"]}, {"id": "T:a1:z0", "options": ["D", "B"]},
+            {"id": "T:a2:z0", "options": ["D"]}]
+    agent = [{"id": "T:a0:z0", "choice": "A", "confidence": 0.9},
+             {"id": "T:a1:z0", "choice": "B", "confidence": 0.5}]
+    human = [{"kind": "bark", "exported_at": "2", "sectors": {"T:a1:z0": "B"}},
+             {"kind": "bark", "exported_at": "1", "sectors": {"T:a0:z0": "no bark", "T:a1:z0": "A"}}]
+    assert choose(secs, agent, human) == {"T:a0:z0": "no bark", "T:a1:z0": "B", "T:a2:z0": "D"}
+    assert choose(secs, agent, [])["T:a0:z0"] == "A"
+    assert choose(secs, [{"id": "T:a0:z0", "choice": "none", "confidence": 0.99}], [])["T:a0:z0"] == "D"
+    assert choose(secs, [], [], default="A") == {"T:a0:z0": "A", "T:a1:z0": "A", "T:a2:z0": "A"}
+
+
+def test_log_default_is_the_users_latest_choice_for_this_revision():
+    from wood_seg.annotation.bark.layer import log_default
+
+    docs = [{"kind": "bark", "exported_at": "1", "revs": {"T": "r1"}, "defaults": {"T": "A"}},
+            {"kind": "bark", "exported_at": "2", "revs": {"T": "r1"}, "defaults": {"T": "B"}},     # not a log line
+            {"kind": "bark", "exported_at": "3", "revs": {"T": "r0"}, "defaults": {"T": "D"}}]     # stale
+    assert log_default(docs, "T", "D", rev="r1") == "A"
+    assert log_default(docs, "T", "D", rev="r2") == "D"                 # another revision: the proposal
+    assert log_default([], "T", "A") == "A"
 
 
 def test_chosen_depths_follow_sector_choices():
@@ -84,7 +96,7 @@ def test_bark_apply_rebuilds_final(tmp_path):
     assert inside.any() and ((final[inside] == 4) | (final[inside] == 7)).all()
     assert not ((final == 4) & (layer != BARK)).any()
     status = json.loads((case_dir / "bark" / "status.json").read_text())
-    assert status["approved"] is False and status["choices"]["A"] > 0
+    assert status["approved"] is False and status["choices"][status["default"]] > 0
 
 
 def test_unprocessed_slices_leave_labels_alone():
@@ -103,19 +115,19 @@ def test_unprocessed_slices_leave_labels_alone():
 
 
 def test_choose_ignores_decisions_for_another_boundary():
-    secs = [{"id": "T:a0:z0", "case": "T", "options": ["A", "B"]}]
+    secs = [{"id": "T:a0:z0", "case": "T", "options": ["D", "B"]}]
     stale = [{"id": "T:a0:z0", "choice": "B", "confidence": 0.9, "rev": "old"}]
     fresh = [{"id": "T:a0:z0", "choice": "B", "confidence": 0.9, "rev": "new"}]
-    assert choose(secs, stale, [], rev="new")["T:a0:z0"] == "A"
+    assert choose(secs, stale, [], rev="new")["T:a0:z0"] == "D"
     assert choose(secs, fresh, [], rev="new")["T:a0:z0"] == "B"
     doc_old = {"kind": "bark", "exported_at": "1", "revs": {"T": "old"}, "sectors": {"T:a0:z0": "B"}}
     doc_new = dict(doc_old, revs={"T": "new"})
-    assert choose(secs, [], [doc_old], rev="new")["T:a0:z0"] == "A"      # a line choice is per revision
+    assert choose(secs, [], [doc_old], rev="new")["T:a0:z0"] == "D"      # a line choice is per revision
     assert choose(secs, [], [doc_new], rev="new")["T:a0:z0"] == "B"
 
 
 def test_no_bark_decisions_survive_a_new_boundary():
-    secs = [{"id": "T:a0:z0", "case": "T", "options": ["A", "B"]}, {"id": "T:a1:z0", "case": "T", "options": ["A", "B"]}]
+    secs = [{"id": "T:a0:z0", "case": "T", "options": ["D", "B"]}, {"id": "T:a1:z0", "case": "T", "options": ["D", "B"]}]
     doc_old = {"kind": "bark", "exported_at": "1", "revs": {"T": "old"},
                "sectors": {"T:a0:z0": "no bark", "T:a1:z0": "B"}}
-    assert choose(secs, [], [doc_old], rev="new") == {"T:a0:z0": "no bark", "T:a1:z0": "A"}
+    assert choose(secs, [], [doc_old], rev="new") == {"T:a0:z0": "no bark", "T:a1:z0": "D"}

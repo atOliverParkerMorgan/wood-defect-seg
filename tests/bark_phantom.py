@@ -96,15 +96,15 @@ def layer_volume_for_test(ct, res, cand) -> np.ndarray:
     return out
 
 
-def toy_result(depth_A, depth_B):
+def toy_result(depth_A, depth_B, depth_D=None):
     from wood_seg.annotation.bark.pipeline import BarkResult
 
     m = len(depth_A)
     ang = np.linspace(0, 2 * np.pi, m, endpoint=False).astype(np.float32)
     outline = np.stack([np.sin(ang), np.cos(ang)], axis=1) * 60 / 0.766 + 100
     normal = -np.stack([np.sin(ang), np.cos(ang)], axis=1)
-    depth = {"A": np.asarray(depth_A, np.float32), "B": np.asarray(depth_B, np.float32),
-             "C": np.asarray(depth_A, np.float32)}
+    depth = {"D": np.asarray(depth_A if depth_D is None else depth_D, np.float32),
+             "A": np.asarray(depth_A, np.float32), "B": np.asarray(depth_B, np.float32)}
     return BarkResult(np.array([0]), np.array([0, m]), outline.astype(np.float32), normal.astype(np.float32),
                       ang, depth, 2, SPACING, False)
 
@@ -141,11 +141,40 @@ def phantom_case(tmp_path, name="T", with_annotation=False) -> Path:
 
 
 def dispute_sectors(case_dir, n):
-    """Mark the first n sectors of a case disputed with options A/B (how many the phantom disputes on
-    its own depends on the classifier). Returns the disputed sectors."""
+    """Mark exactly the first n sectors of a case disputed, with options D/A (how many the phantom
+    disputes on its own depends on the candidates). Returns the disputed sectors."""
     p = Path(case_dir) / "bark" / "sectors.json"
     secs = json.loads(p.read_text())
-    for s in secs[:n]:
-        s.update(disputed=True, options=["A", "B"])
+    for i, s in enumerate(secs):
+        s.update(disputed=i < n)
+        if i < n:
+            s.update(options=["D", "A"])
     p.write_text(json.dumps(secs))
     return [s for s in secs if s["disputed"]]
+
+
+def furrowed_slice(shape=(260, 260), sp=0.8, seed=0) -> dict:
+    """One cross-section like DUB_14: bright furrowed bark (10 mm) over dark sapwood (12 mm) over ringed
+    heartwood; bare and smooth on [0, 60) degrees; an air sheet under the bark on [200, 215); a radial
+    crack at 300 degrees. Returns the image, the true cambium radius by angle and the masks."""
+    rng = np.random.default_rng(seed)
+    dy, dx = _polar(shape, (sp, sp))
+    r, theta = np.hypot(dy, dx), np.arctan2(dy, dx) % (2 * np.pi)
+    deg = np.degrees(theta)
+    cambium = lambda t: 80.0 + 3.0 * np.cos(2 * t)  # noqa: E731
+    rc = cambium(theta)
+    bare = deg < 60
+    phase = (deg % 8.0) / 8.0                                   # furrows every 8 degrees, 5 mm deep
+    furrow = np.where(phase < 0.35, 5.0 * (1 - np.abs(phase - 0.175) / 0.175), 0.0)
+    rs = np.where(bare, rc, rc + 10.0 - furrow)
+    gap = (deg >= 200) & (deg < 215) & (r > rc) & (r < rc + 1.5)
+    crack = (np.abs(deg - 300) < 0.4) & (r > rc - 25)
+    log = (r <= rs) & ~gap & ~crack
+    bark = log & (r > rc)
+    sap = log & ~bark & (r > rc - 12)
+    img = np.where(log, 800.0 + 100 * np.sin(2 * np.pi * r / 3.0), 0.0)
+    img = np.where(sap, 500.0 + 40 * np.sin(2 * np.pi * r / 3.0), img)
+    img = np.where(bark, 900.0 + rng.normal(0, 60, shape), img)
+    img = img + rng.normal(0, 25, shape)
+    return {"img": img.astype(np.float32), "cambium": cambium, "sp": (sp, sp), "log": log,
+            "bare_deg": (0.0, 60.0), "gap_deg": (200.0, 215.0), "crack_deg": 300.0}

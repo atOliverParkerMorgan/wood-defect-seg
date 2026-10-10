@@ -30,7 +30,11 @@ agent reviewer receives this file verbatim, so keep it short and concrete.
   cue is the destroyed ring structure, not the grey level alone.
 - **Bark**: the layer between the log's outer surface (air to material) and the bark/wood
   boundary, where rough, ringless rind meets wood with growth rings. A sapwood band under the bark
-  has rings: it is wood. Where the bark has fallen off, the layer has zero thickness: no bark.
+  has rings: it is wood. The boundary is the cambium: smooth, parallel to the growth rings, and
+  under the bottoms of the bark's furrows (a bumpy, notched surface means bark is there; the
+  boundary does not follow the bumps). Bark may be brighter than the wood under it (bright bark
+  over a dark, dried sapwood band, e.g. DUB_14) or darker. Under an air gap between lifting bark and
+  wood, the wood starts below the gap. Where the bark has fallen off, the layer has zero thickness: no bark.
   A loose bark fragment within 10 mm of the log is bark. Air in rind fissures is background.
   Ingrown bark (inside the wood) is not labelled; this dataset's annotation never had it.
 - **Crack**: very dark (air), thin and sheet-like: sharp, one to a few voxels wide, and

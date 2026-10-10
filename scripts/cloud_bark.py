@@ -11,7 +11,7 @@ cloud agents commit their decisions there, and `import` brings them back.
     scripts/cloud_bark.py import --push                         # -> bark_queue/agent_bark.jsonl on the cluster
 
 The agent sees only the image and the number of options. Its answer is a line number, "no bark",
-or "none correct"; `import` maps the number back to the candidate (A/B/C) through the local queue.
+or "none correct"; `import` maps the number back to the candidate (D/A/B) through the local queue.
 """
 from __future__ import annotations
 
@@ -38,6 +38,11 @@ numbered candidate lines for the boundary between bark and wood.
   where rough, ringless rind meets wood with growth rings.
 - A sapwood band (a darker or lighter band of wood under the bark) HAS growth rings: it is WOOD.
   The boundary is above it, not below it.
+- The boundary is smooth and runs parallel to the growth rings, UNDER the furrows of the bark: a
+  bumpy, notched outer surface means bark is there, and the boundary lies below the deepest notches,
+  usually several mm below them. A line that follows the bumps is wrong.
+- Bark can be brighter than the wood under it (DUB_14: bright furrowed bark over a dark, dried
+  sapwood band) or darker. Under an air gap between loose bark and wood, the wood starts below the gap.
 - Where the bark has fallen off, there is no bark: answer "no bark".
 - Loose bark fragments near the log are bark; they are handled automatically, ignore them.
 
@@ -90,7 +95,7 @@ def build_shards(tasks: dict, size: int = 40) -> dict:
 
 
 def normalise(row: dict, local: dict) -> dict:
-    """Agent row -> {"id", "case", "choice": A|B|C|"no bark"|"none", "confidence", "reason"}."""
+    """Agent row -> {"id", "case", "choice": D|A|B|"no bark"|"none", "confidence", "reason"}."""
     t = local.get(str(row.get("id")), {})
     opts = t.get("options", [])
     raw = str(row.get("choice", "")).strip().lower()

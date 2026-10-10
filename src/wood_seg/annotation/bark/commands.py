@@ -103,16 +103,18 @@ def _bark_job(job: dict, pool_root: Path, qa: bool) -> None:
     extra = ""
     if job["label"]:
         gold = volumes.load(job["label"], np.uint8).data == 4
-        mask = pipeline.bark_mask(ctv.data, res, res.depth["A"], case)
         sel = [slice(None)] * 3
         sel[axis] = res.slices
-        a, g = mask[tuple(sel)], gold[tuple(sel)]
-        dice = float(2 * (a & g).sum() / max(a.sum() + g.sum(), 1))
-        (out / "sanity.json").write_text(json.dumps({"dice_A_vs_cvat": round(dice, 4)}))
-        extra = f", Dice A vs CVAT {dice:.3f}"
+        g = gold[tuple(sel)]
+        dice = {}
+        for c in ("D", "A"):
+            m = pipeline.bark_mask(ctv.data, res, res.depth[c], case)[tuple(sel)]
+            dice[c] = float(2 * (m & g).sum() / max(m.sum() + g.sum(), 1))
+        (out / "sanity.json").write_text(json.dumps({f"dice_{c}_vs_cvat": round(v, 4) for c, v in dice.items()}))
+        extra = f", Dice vs CVAT D {dice['D']:.3f} A {dice['A']:.3f}"
     disputed = sum(s["disputed"] for s in secs)
-    typer.echo(f"[bark] {case}: {len(res.slices)} slices, {len(secs)} sectors, {disputed} disputed"
-               f"{', pooled' if res.pooled else ''}{extra}")
+    typer.echo(f"[bark] {case}: {len(res.slices)} slices, {len(secs)} sectors, {disputed} disputed, "
+               f"proposed line {pipeline.default_line(res)}{', pooled' if res.pooled else ''}{extra}")
 
 
 def rev_of(bark_dir: Path) -> str:
@@ -155,7 +157,7 @@ def _apply_job(job: dict, queue: Path, human: Path, gold_out: Path, rebuild: boo
 
     from wood_seg.annotation import volumes
     from wood_seg.annotation.bark import layer
-    from wood_seg.annotation.bark.pipeline import BarkResult
+    from wood_seg.annotation.bark.pipeline import BarkResult, default_line
 
     case = job["case"]
     out = Path(job["out"]) / "bark"
@@ -164,12 +166,14 @@ def _apply_job(job: dict, queue: Path, human: Path, gold_out: Path, rebuild: boo
     res = BarkResult.load(out / "boundary.npz")
     secs = json.loads((out / "sectors.json").read_text())
     docs = read_human_docs(human)
-    choices = layer.choose(secs, read_agent_rows(queue, case), docs, rev=rev_of(out))
+    rev = rev_of(out)
+    line = layer.log_default(docs, case, default_line(res), rev=rev)
+    choices = layer.choose(secs, read_agent_rows(queue, case), docs, rev=rev, default=line)
     ctv = volumes.load(job["ct"])
     vol = layer.layer_volume(ctv.data, res, layer.chosen_depths(res, secs, choices), case)
     volumes.save_labels(out / "layer.nii.gz", vol, ctv.affine)
     counts = {c: sum(1 for v in choices.values() if v == c) for c in layer.CHOICES}
-    status = {"approved": approved(docs, case, rev=rev_of(out)), "choices": counts}
+    status = {"approved": approved(docs, case, rev=rev), "default": line, "choices": counts}
     (out / "status.json").write_text(json.dumps(status))
     if job["label"]:
         dest = layer.write_gold_v2(Path(job["label"]), vol, ctv.affine, gold_out)
@@ -277,7 +281,7 @@ def register(app: typer.Typer) -> None:
 
         from wood_seg.annotation import volumes
         from wood_seg.annotation.bark import layer, render
-        from wood_seg.annotation.bark.pipeline import BarkResult
+        from wood_seg.annotation.bark.pipeline import BarkResult, default_line
 
         all_jobs = jobs(cases_root, False, images, labels)
         if Path(gold_root).is_dir():
@@ -296,13 +300,16 @@ def register(app: typer.Typer) -> None:
             secs = json.loads((bdir / "sectors.json").read_text())
             rev = rev_of(bdir)
             rows = read_agent_rows(queue, case)
-            choices = layer.choose(secs, rows, docs, rev=rev)
             res = BarkResult.load(bdir / "boundary.npz")
+            proposed = default_line(res)
+            line = layer.log_default(docs, case, proposed, rev=rev)
+            choices = layer.choose(secs, rows, docs, rev=rev, default=line)
             ct = volumes.load(job["ct"]).data
             window = job["window"] or np.percentile(ct[::4, ::4, ::4], [1, 99.5]).tolist()
             depth = layer.chosen_depths(res, secs, choices)
             render.thickness_map(res, depth, Path(out) / "img" / f"{case}_map.png", case)
             render.overview(ct, res, depth, Path(out) / "img" / f"{case}_overview.png", case, window)
+            render.polar_strips(ct, res, Path(out) / "img" / f"{case}_strips.png", case, window)
             agent = {r["id"]: r for r in rows}
             left = []
             for s in secs:
@@ -323,7 +330,8 @@ def register(app: typer.Typer) -> None:
                     note = f"{a.get('choice')} (confidence {a.get('confidence')}, not applied)"
                 left.append({"id": s["id"], "options": s["options"], "image": img, "agent": note})
             logs.append({"case": case, "rev": rev, "map": f"img/{case}_map.png",
-                         "overview": f"img/{case}_overview.png",
+                         "overview": f"img/{case}_overview.png", "strips": f"img/{case}_strips.png",
+                         "proposed": proposed, "default": line,
                          "status": "approved" if approved(docs, case, rev=rev) else "open", "sectors": left})
             typer.echo(f"[bark-report] {case}: {len(left)} sectors for you")
         Path(out).mkdir(parents=True, exist_ok=True)

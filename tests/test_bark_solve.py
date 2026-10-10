@@ -111,3 +111,12 @@ def test_jump_cost_per_row():
     k = solve_closed(np.stack([C, C]), max_jump=1, jump_cost=np.array([2.0, np.inf]))
     assert (k[0, 103:197] == 0).all()                      # row 0 may end its bark abruptly
     assert (k[1, 103:197] > 0).sum() > 10                  # row 1 may not: a ramp
+
+
+def test_jumps_with_many_depth_states():
+    # back-pointers once overflowed int8 when a jump spanned more than 127 states (polar candidate D)
+    C = np.full((60, 200), 5.0)
+    C[:30, 180] = 0.0                                     # deep boundary on half the outline
+    C[30:, 0] = 0.0                                       # no bark on the other half
+    k = solve_closed(C, max_jump=2, jump_cost=1.0)
+    assert (k[2:28] == 180).all() and (k[32:58] == 0).all()

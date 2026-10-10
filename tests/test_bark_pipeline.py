@@ -100,9 +100,9 @@ def test_peanut_section_keeps_accuracy():
 def test_sectors_list_distinct_options():
     res = toy_result(depth_A=np.full(400, 5.0), depth_B=np.r_[np.full(200, 5.0), np.full(200, 9.0)])
     s = sectors(res, "T")
-    # a classical line that differs from the models is an option, but not by itself a dispute
-    assert any(x["options"] == ["A", "B"] and not x["disputed"] for x in s)
-    assert any(x["options"] == ["A"] for x in s)
+    # D first; a classical line that differs from D is an option, but not by itself a dispute
+    assert any(x["options"] == ["D", "B"] and not x["disputed"] for x in s)
+    assert any(x["options"] == ["D"] for x in s)
     assert all(x["id"].startswith("T:a") and ":z0" in x["id"] for x in s)
     assert sum(x["n_points"] for x in s) == 400
 
@@ -140,14 +140,32 @@ def test_voter_depth_tolerates_small_gaps():
     assert voter_depth(lab).tolist() == [8.0, 0.0, 0.0, 5.0]
 
 
-def test_sectors_dispute_missed_bark_and_model_split():
-    res = toy_result(depth_A=np.r_[np.zeros(100), np.full(300, 5.0)], depth_B=np.full(400, 6.0))
-    res.depth["C"] = np.full(400, 4.0, np.float32)
-    res.spread = np.r_[np.zeros(200), np.full(100, 4.0), np.zeros(100)].astype(np.float32)
-    s = {x["a"]: x for x in sectors(res, "T")}
-    assert s[0]["disputed"] and s[1]["disputed"]            # models see no bark, both classical lines do
-    assert s[4]["disputed"] and s[5]["disputed"]            # the two models disagree by 4 mm
+def test_sectors_dispute_where_d_and_a_differ():
+    A = np.r_[np.zeros(100), np.full(300, 5.0)]
+    D = np.r_[np.full(100, 9.0), np.full(100, 5.0), np.full(100, 9.0), np.full(100, 6.0)]
+    s = {x["a"]: x for x in sectors(toy_result(depth_A=A, depth_B=np.full(400, 6.0), depth_D=D), "T")}
+    assert s[0]["disputed"] and s[1]["disputed"]            # the models see no bark where D does
+    assert s[4]["disputed"] and s[5]["disputed"]            # D is 4 mm deeper than the models
     assert not s[2]["disputed"] and not s[3]["disputed"] and not s[7]["disputed"]
+    assert all(x["options"][0] == "D" for x in s.values())
+
+
+def test_default_line_follows_how_much_bark_the_models_miss():
+    from wood_seg.annotation.bark.pipeline import default_line
+
+    D = np.full(400, 9.0)
+    assert default_line(toy_result(depth_A=np.r_[np.zeros(200), np.full(200, 9.0)], depth_B=D, depth_D=D)) == "D"
+    assert default_line(toy_result(depth_A=np.r_[np.zeros(40), np.full(360, 14.0)], depth_B=D, depth_D=D)) == "A"
+
+
+def test_candidate_d_recovers_the_phantom_bark(disc):
+    log, res, _ = disc
+    th = _truth(log, res)
+    keep = ~near(res.angle, log["notch_angles"], deg=10) & ~near(res.angle, EDGES, deg=10)
+    err = res.depth["D"][keep] - th[keep]
+    assert np.mean(np.abs(err) <= 1.0) >= 0.85 and abs(np.median(err)) <= 0.5
+    deg = np.degrees(res.angle) % 360
+    assert np.mean(res.depth["D"][(deg >= 10) & (deg < 50)] == 0) >= 0.9     # bare, smooth, models agree
 
 
 def test_bark_mask_matches_the_layer_volume(disc):

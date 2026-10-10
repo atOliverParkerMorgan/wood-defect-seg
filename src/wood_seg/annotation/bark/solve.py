@@ -47,10 +47,10 @@ def _dp(C: np.ndarray, J: int, lengths: np.ndarray, start: Optional[np.ndarray] 
         acc = C[:, 0, :].copy()
     else:
         acc = np.where(ks[None, :] == start[:, None], C[np.arange(B), 0, start][:, None], np.inf)
-    back = np.zeros((L, B, K), dtype=np.int8)
+    back = np.zeros((L, B, K), dtype=np.int16)
     for s in range(1, L):
         best = acc.copy()
-        arg = np.zeros((B, K), dtype=np.int8)
+        arg = np.zeros((B, K), dtype=np.int16)
         for d in range(1, J + 1):                        # previous state = current state + d
             for dd in (d, -d):
                 cand = np.full_like(acc, np.inf)
@@ -70,7 +70,7 @@ def _dp(C: np.ndarray, J: int, lengths: np.ndarray, start: Optional[np.ndarray] 
             better = from0 < best
             better[:, 0] = False
             best = np.where(better, from0, best)
-            arg = np.where(better, -ks[None, :], arg).astype(np.int8)
+            arg = np.where(better, -ks[None, :], arg).astype(np.int16)
         pad = s >= lengths
         best[pad] = acc[pad]
         arg[pad] = 0
