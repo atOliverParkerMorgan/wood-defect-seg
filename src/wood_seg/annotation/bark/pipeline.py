@@ -204,7 +204,8 @@ def _solve_pass(ct, voters, axis, zs, thr, sp, stats, scorers, priors: Optional[
             if priors is not None:
                 P[3 * i:3 * i + 3, :n] = prior[i]
         k = solve.solve_closed(C, jump, prior=P if priors is not None else None, mu=1.0 if priors is not None else 0.0,
-                               dt_mm=DT_MM, lengths=lengths, jump_cost=JUMP_COST)
+                               dt_mm=DT_MM, lengths=lengths,
+                               jump_cost=np.tile([JUMP_COST, np.inf, np.inf], len(costs)))   # only A jumps
         for i, (z, g, spread) in enumerate(geoms):
             n = lengths[3 * i]
             out[z] = (g, k[3 * i:3 * i + 3, :n], spread)

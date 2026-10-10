@@ -41,6 +41,8 @@ def _dp(C: np.ndarray, J: int, lengths: np.ndarray, start: Optional[np.ndarray] 
     depth straight to 0 or from 0 to any depth at that cost: bark ends abruptly where it fell off."""
     B, L, K = C.shape
     ks = np.arange(K)
+    if jump is not None:
+        jump = np.broadcast_to(np.asarray(jump, dtype=float), (B,))   # np.inf: this row never jumps
     if start is None:
         acc = C[:, 0, :].copy()
     else:
@@ -60,11 +62,11 @@ def _dp(C: np.ndarray, J: int, lengths: np.ndarray, start: Optional[np.ndarray] 
                 best = np.where(better, cand, best)
                 arg[better] = dd
         if jump is not None:
-            to0 = acc.min(axis=1) + jump                    # any depth -> no bark
+            to0 = acc.min(axis=1) + jump                    # any depth -> no bark (jump: per row)
             better = to0 < best[:, 0]
             best[better, 0] = to0[better]
             arg[better, 0] = acc.argmin(axis=1)[better]
-            from0 = acc[:, :1] + jump                       # no bark -> any depth
+            from0 = acc[:, :1] + jump[:, None]              # no bark -> any depth
             better = from0 < best
             better[:, 0] = False
             best = np.where(better, from0, best)
@@ -78,7 +80,7 @@ def _dp(C: np.ndarray, J: int, lengths: np.ndarray, start: Optional[np.ndarray] 
         band = np.abs(ks[None, :] - start[:, None]) <= J
         if jump is not None:
             via0 = (ks[None, :] == 0) | (start[:, None] == 0)
-            acc = np.where(band, acc, np.where(via0, acc + jump, np.inf))
+            acc = np.where(band, acc, np.where(via0, acc + jump[:, None], np.inf))
         else:
             acc = np.where(band, acc, np.inf)
     path = np.zeros((B, L), dtype=int)
@@ -91,7 +93,7 @@ def _dp(C: np.ndarray, J: int, lengths: np.ndarray, start: Optional[np.ndarray] 
 
 def solve_closed(C: np.ndarray, max_jump: int, prior: Optional[np.ndarray] = None, mu: float = 0.0,
                  dt_mm: float = 0.25, lengths: Optional[np.ndarray] = None,
-                 jump_cost: Optional[float] = None) -> np.ndarray:
+                 jump_cost=None) -> np.ndarray:
     """Minimum-cost closed path of depth indices.
 
     The start state comes from a DP over the outline repeated three times (the state where the

@@ -102,3 +102,12 @@ def test_jumps_keep_closure_and_optimality():
         steps = np.abs(np.diff(np.r_[k, k[0]]))
         pairs = np.c_[k, np.r_[k[1:], k[0]]]
         assert ((steps <= 1) | (pairs == 0).any(axis=1)).all()
+
+
+def test_jump_cost_per_row():
+    p = np.zeros((200, 121))
+    p[:100, :32] = 1.0
+    C = boundary_cost(p, np.ones_like(p, bool))
+    k = solve_closed(np.stack([C, C]), max_jump=1, jump_cost=np.array([2.0, np.inf]))
+    assert (k[0, 103:197] == 0).all()                      # row 0 may end its bark abruptly
+    assert (k[1, 103:197] > 0).sum() > 10                  # row 1 may not: a ramp
