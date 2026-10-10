@@ -156,6 +156,11 @@ def test_default_line_follows_how_much_bark_the_models_miss():
     D = np.full(400, 9.0)
     assert default_line(toy_result(depth_A=np.r_[np.zeros(200), np.full(200, 9.0)], depth_B=D, depth_D=D)) == "D"
     assert default_line(toy_result(depth_A=np.r_[np.zeros(40), np.full(360, 14.0)], depth_B=D, depth_D=D)) == "A"
+    # the models see bark but at erratic depths (into the dark sapwood band, DUB_16): D
+    erratic = np.tile([3.0, 20.0], 200)
+    assert default_line(toy_result(depth_A=erratic, depth_B=D, depth_D=D)) == "D"
+    steady = np.full(400, 13.0)                               # a steady offset (two-layer bark, dub_11): A
+    assert default_line(toy_result(depth_A=steady, depth_B=D, depth_D=D)) == "A"
 
 
 def test_candidate_d_recovers_the_phantom_bark(disc):

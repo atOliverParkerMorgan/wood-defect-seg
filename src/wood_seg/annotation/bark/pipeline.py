@@ -30,6 +30,7 @@ GAP_MM = 1.0            # gaps in a model's bark shorter than this do not end th
 SLAB_HALF = 2            # D is solved on the mean of 2 * SLAB_HALF + 1 neighbouring slices (noise)
 D_Z_MM = 3.0            # D: median over +-D_Z_MM along the log, by angle
 A_MISSES = 0.3          # A misses more than this share of D's bark: D is this log's default line
+A_SPREAD_MM = 6.0       # or A - D scatters wider than this (IQR) where both see bark: A is erratic, D
 SURFACE_MM = 0.5        # samples this close to the outline are part air: no evidence either way
 POOL_PER_CLASS = 20_000
 
@@ -282,13 +283,18 @@ def run_log(ct: np.ndarray, axis: int, spacing: Tuple[float, float, float], vote
 
 
 def default_line(result: BarkResult) -> str:
-    """The candidate proposed for a whole log: D where the models miss much of the bark D finds
-    (they do not know this log's bark), otherwise A (the models; right on two-layer bark)."""
+    """The candidate proposed for a whole log: D where the models miss much of the bark D finds, or
+    put it at erratic depths (they do not know this log's bark: bright bark over dark sapwood),
+    otherwise A (the models; a steady offset from D is two-layer bark, where A is right)."""
     D, A = result.depth["D"], result.depth["A"]
     has = D > 0
     if not has.any():
         return "A"
-    return "D" if float(np.mean(A[has] == 0)) > A_MISSES else "A"
+    if float(np.mean(A[has] == 0)) > A_MISSES:
+        return "D"
+    both = has & (A > 0)
+    q25, q75 = np.percentile(A[both] - D[both], [25, 75]) if both.any() else (0.0, 0.0)
+    return "D" if q75 - q25 > A_SPREAD_MM else "A"
 
 
 def point_sectors(result: BarkResult) -> Tuple[np.ndarray, np.ndarray]:
