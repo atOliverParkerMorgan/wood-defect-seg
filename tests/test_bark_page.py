@@ -60,3 +60,14 @@ def test_report_shows_unapplied_agent_choice_and_correct_instructions(tmp_path):
     assert "not applied" in first["agent"] and page["logs"][0]["rev"]
     html = (tmp_path / "rv" / "index.html").read_text()
     assert "applies line 1" in html and "keep the agent's choice" not in html and "revs:" in html
+
+
+def test_approval_and_saved_page_state_belong_to_one_revision():
+    from pathlib import Path
+
+    from wood_seg.annotation.bark.commands import approved
+
+    docs = [{"kind": "bark", "exported_at": "1", "revs": {"T": "old"}, "logs": {"T": "approved"}}]
+    assert approved(docs, "T", rev="old") and not approved(docs, "T", rev="new")
+    html = (Path(__file__).resolve().parents[1] / "src/wood_seg/annotation/bark/bark_page.html").read_text()
+    assert "revKey" in html                                   # browser storage is keyed by the revisions

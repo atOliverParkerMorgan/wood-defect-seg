@@ -139,9 +139,13 @@ def read_human_docs(human: Path) -> List[dict]:
     return sorted(docs, key=lambda d: str(d.get("exported_at", "")))
 
 
-def approved(docs: List[dict], case: str) -> bool:
+def approved(docs: List[dict], case: str, rev: Optional[str] = None) -> bool:
+    """The latest approval state of *case*; an approval given for another revision does not count."""
     state = None
     for d in docs:
+        seen = (d.get("revs") or {}).get(case)
+        if rev is not None and seen and seen != rev:
+            continue
         state = (d.get("logs") or {}).get(case, state)
     return state == "approved"
 
@@ -165,7 +169,7 @@ def _apply_job(job: dict, queue: Path, human: Path, gold_out: Path, rebuild: boo
     vol = layer.layer_volume(ctv.data, res, layer.chosen_depths(res, secs, choices), case)
     volumes.save_labels(out / "layer.nii.gz", vol, ctv.affine)
     counts = {c: sum(1 for v in choices.values() if v == c) for c in layer.CHOICES}
-    status = {"approved": approved(docs, case), "choices": counts}
+    status = {"approved": approved(docs, case, rev=rev_of(out)), "choices": counts}
     (out / "status.json").write_text(json.dumps(status))
     if job["label"]:
         dest = layer.write_gold_v2(Path(job["label"]), vol, ctv.affine, gold_out)
@@ -320,7 +324,7 @@ def register(app: typer.Typer) -> None:
                 left.append({"id": s["id"], "options": s["options"], "image": img, "agent": note})
             logs.append({"case": case, "rev": rev, "map": f"img/{case}_map.png",
                          "overview": f"img/{case}_overview.png",
-                         "status": "approved" if approved(docs, case) else "open", "sectors": left})
+                         "status": "approved" if approved(docs, case, rev=rev) else "open", "sectors": left})
             typer.echo(f"[bark-report] {case}: {len(left)} sectors for you")
         Path(out).mkdir(parents=True, exist_ok=True)
         (Path(out) / "tasks.js").write_text("window.BARK = " + json.dumps({"logs": logs}) + ";\n")

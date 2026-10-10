@@ -70,8 +70,12 @@
 <script>
 (function () {
   "use strict";
-  var KEY = "bark-review-v1";
   var data = (window.BARK && window.BARK.logs) || [];
+  // Saved decisions belong to one set of boundaries: new boundaries start a fresh page state.
+  var revKey = data.map(function (l) { return l.case + "=" + l.rev; }).join(",");
+  var h = 0;
+  for (var i = 0; i < revKey.length; i++) { h = (h * 31 + revKey.charCodeAt(i)) | 0; }
+  var KEY = "bark-review-" + (h >>> 0).toString(16);
   var state = { logs: {}, sectors: {} };
   try {
     var saved = JSON.parse(localStorage.getItem(KEY) || "null");
