@@ -168,11 +168,23 @@ the override.
 
 Bark is relabelled on every log, the annotated ones included, as the layer between the log's outer
 surface and the bark/wood boundary (definition in `ANNOTATION_GUIDELINE.md`). Per log there are three
-candidate boundaries: A, the default, is the nnU-Net models' inner bark edge, smoothed (you confirmed
-on real crops that this is where bark ends and ringed wood begins); B and C are classical image
-analysis (all features / grey level only). A sector (45 degrees x 100 mm) goes to review where the
-models see no bark but both classical lines do, or the two models disagree by more than 3 mm. Design and the decisions
-taken while building it: `docs/superpowers/specs/2026-10-08-bark-layer-design.md` and the plan.
+candidate boundaries:
+
+- **D**, the default, is a smooth curve under the bark at its grey step. It is solved in a polar
+  frame where the rings run level, lies below the furrows, and goes under air gaps of lifting bark
+  (`bark/polar.py`).
+- **A** is the nnU-Net models' inner bark edge, smoothed.
+- **B** is classical image analysis.
+
+D is right on bright furrowed bark over dark sapwood (DUB_14/16/18/22/40), where the models miss
+about half the bark. A is right on two-layer bark (dub_11), where D stops at the first grey step,
+about 5 mm too shallow. Each log gets a proposed line, D where A misses more than 30 % of D's bark
+and A otherwise, and you confirm it on the review page next to unwrapped strips of the log.
+
+A sector (45 degrees x 100 mm) is listed where D and A differ by more than 3 mm. You open it only
+to make an exception; otherwise it gets the log's line. What was learned on real data is in
+`AGENT_NOTES.md`. The design and the decisions taken while building it are in
+`docs/superpowers/specs/2026-10-08-bark-layer-design.md` and the plan.
 
 On the cluster:
 
@@ -206,9 +218,16 @@ APPLY=1 sbatch --array=0-30%6 scripts/submit_bark.sh            # final labels o
 APPLY=1 GOLD=1 sbatch --array=0-20%6 scripts/submit_bark.sh     # gold v2 -> data/raw/labels_bark_v2/
 ```
 
-Per log, `bark/` holds `boundary.npz` (candidates), `sectors.json`, `qa.png` (the three candidates on
-six slices), `layer.nii.gz` (0 outside, 1 wood, 2 bark) and `status.json`. Precedence per sector:
-you > agent (confidence >= 0.7) > candidate A. Inside the layer every class becomes Bark; outside it,
+Per log, `bark/` holds:
+
+- `boundary.npz` (candidates);
+- `sectors.json`;
+- `qa.png` (the three candidates on six slices);
+- `layer.nii.gz` (0 outside, 1 wood, 2 bark);
+- `status.json`, with the applied default line.
+
+Precedence per sector: you > agent (confidence >= 0.7) > the log's line (yours, otherwise the
+proposal). Inside the layer every class becomes Bark; outside it,
 old Bark becomes Healthy wood or Background. `data/raw/labels/` is never written.
 
 Known limits: candidate A against the old CVAT bark on the 21 annotated parts: mean Dice 0.594

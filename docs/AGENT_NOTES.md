@@ -1,0 +1,119 @@
+# Notes for agents working on this repo
+
+What earlier sessions learned the hard way, about the environment, the data and the annotation
+work. The reference docs remain `CLUSTER.md`, `AGENTIC_ANNOTATION.md`, `ANNOTATION_GUIDELINE.md`
+and the specs and plans under `docs/superpowers/`. This file is the short version, plus the
+things they do not say.
+
+## Working with the user
+
+- The user, the thesis author, wants autonomous work and results reported back. They will not paint
+  voxels. Review pages with a few clicks per item are fine.
+- Be careful with cluster compute. Never run heavy work on the login node; use `sbatch`.
+- Before any agent run that uses the user's Claude subscription or cloud credits, say so and give
+  the item count and an estimate. One earlier test used up a whole week of one subscription.
+- Push back when the evidence says so. Show crops or numbers, not opinions.
+- Merges into `master` are the user's decision. Ask.
+
+## Environment
+
+- **Cluster** (`morgaoli@cluster.in.fit.cvut.cz`):
+  - Connect the VPN first: `nmcli connection up fit-vpn >/dev/null`. It drops when idle, so run
+    it again before each ssh batch. Use `ssh -o BatchMode=yes -o ConnectTimeout=8`.
+  - Repo: `~/wood-defect-seg`. `poetry` is in `~/.local/bin`, which a non-login shell does not
+    have on PATH.
+  - Partitions, limits and memory are in `CLAUDE.md`.
+- **Moving code:** push a branch from the laptop (`git push -u origin <branch>`), then on the
+  cluster run `git fetch && git checkout <branch>`. The cluster repo has untracked clutter
+  (`campaign.csv`, `predictions/`, …); leave it alone.
+- **Moving data:** use `scripts/annotation_sync.sh` (`pull <dir>`, `push-human`, `push-bark FILE`,
+  `push-bark-agent`). For ad-hoc diagnostics, `scp` small `.npz` dumps. Do not copy whole CT
+  volumes: a single slice dump is about 1 MB, a volume is gigabytes.
+- **Local tests** need no poetry and no GPU. Use a scratch venv:
+  ```
+  python -m venv $SCRATCH/venv && $SCRATCH/venv/bin/pip install numpy scipy scikit-image scikit-learn \
+      matplotlib nibabel SimpleITK pynrrd pydicom PyYAML "typer>=0.16" pytest pillow joblib
+  PYTHONPATH=src $SCRATCH/venv/bin/python -m pytest tests -q -p no:cacheprovider \
+      --ignore=tests/test_smoke_pipeline.py --ignore=tests/test_losses.py
+  ```
+  The scratch directory is wiped on reboot.
+- **Volumes:** NIfTI volumes load Fortran-ordered. `np.take(vol, z, axis)` copies the whole volume
+  (11 s per slice). Use `bark.pipeline.slice_of`, which returns a view.
+- **Scans:**
+  - In-plane spacing is about 0.8 mm; slices along the log are 0.4 mm apart.
+  - Oak growth rings are 1–4 mm wide, so they are only 1–5 voxels across and noisy in a single
+    slice.
+  - Averaging a few slices along the log is a cheap 2–3× noise reduction for anything that varies
+    slowly along the log, as bark does.
+
+## Data
+
+- `data/raw/{images,labels}`: the 21 annotated parts (`dub_<n>_part<k>`). They are never written;
+  gold v2 labels go to `data/raw/labels_bark_v2/`.
+- `data/annotation/cases/<log>/`: the 31 unannotated logs. Per log:
+  - `meta.json` (CT and voter paths);
+  - `valid_range.json` (scan ends, label 7 = ignore);
+  - `bark/` (`boundary.npz`, `sectors.json`, `qa.png`, `layer.nii.gz`, `status.json`);
+  - `final/` (labels).
+- The voters are the nnU-Net teacher (`d2:e02_baseline`) and student (`d11:e02_baseline`), the
+  same models that pseudo-labelled the logs. On the annotated parts, use held-out predictions
+  (`cli._held_out_prediction`), never the fold that trained on the part.
+- The old CVAT bark labels are unreliable at the inner edge, and on dub_37 they count air gaps as
+  bark. The models learned from them, so "Dice vs CVAT" measures likeness to that annotation style,
+  not correctness.
+
+## Bark: what is known (2026-10-11)
+
+The physics, on which the current method (candidate D, `bark/polar.py`) rests:
+
+- **The boundary is the cambium.** It is smooth and parallel to the growth rings. The outer
+  surface of furrowed oak bark is not. Solve the boundary as one depth per angle below a heavily
+  smoothed outline (a Fourier low-pass with 12 harmonics). In that polar frame the rings run level
+  and the boundary is a near-level edge. Solving for a depth below the bumpy outline, with a weak
+  slope limit, made every line follow the bumps, which is the user's complaint on DUB_14.
+- **Under the furrows.** Bark furrows end inside the bark, so the boundary lies below every
+  nearby furrow bottom. On DUB_14 it lies about 5 mm below them. "Just under the bumps" is a lower
+  bound, not the answer.
+  - Notches more than 12 mm deep are cracks.
+  - Tangential air sheets just under the bark are bark lifting off, and the wood starts below them.
+- **Roughness means bark is there.** Measured as the mean |surface − running mean|: bare dub_11
+  has a median of 0.21 mm, bark has 0.75–1.17 mm, and the threshold is 0.45 mm. A smooth surface
+  does not mean bare wood, since bark can be smooth.
+- **Two families of logs.**
+  - DUB_14/16/18/22/40: bright furrowed bark (CT about −300) over a dark band, about 12 mm thick,
+    of dried sapwood (about −450). The band has rings, so it is wood. Below it lies wetter wood
+    (about −220).
+  - The others, and the annotated parts: bark darker than the wood.
+  - In both, the bark/wood boundary is the first clear grey step under the bark.
+  - The step after that is sapwood/heartwood. Prefer the shallowest clear step.
+- **Two-layer bark** (dub_11): dark outer bark over a mid-grey inner layer without rings. The
+  boundary is where the rings begin, about 5 mm below the first grey step. D stops at the first
+  step and is too shallow there. A (the models) is right there.
+- **Ring-onset detectors fail at this resolution.** Three were tried and none separated bark from
+  wood at 0.8 mm: angular-coherence energy, an oriented ridge-filter bank (±25°), and ring
+  continuity (correlation 3 mm along the ring). The cause is noise, oak's broad rays, and layering
+  inside the bark. Don't retry without a new idea, such as averaging many slices along the log, or
+  a learned model on corrected labels.
+- **Which line where.**
+  - A misses 38–60 % of D's bark on the bright-bark logs, and its offset from D is erratic there.
+  - On the other logs A misses 17 % or less.
+  - Hence the per-log proposal (`pipeline.default_line`): D if A misses more than 30 %, else A.
+    The user confirms it per log on the review page.
+- **Diagnostics that worked:**
+  - dump slices on the cluster (CT, the voters' slices, CVAT) to `.npz`;
+  - analyse locally in the polar frame;
+  - plot local-contrast unwrapped strips (subtract a 4 mm × 6° running mean, divide by the local
+    standard deviation). The rings then show clearly to the eye.
+
+  The review page now shows unwrapped strips per log (`render.polar_strips`).
+
+## Lessons from building the pipelines
+
+- Synthetic phantoms pass while real data fails. Every bark fix since the first run came from
+  looking at real crops. Check real slices before running all logs.
+- Per-slice example caps silently dropped a class once. Diagnose real data class by class.
+- Human and agent decisions are tied to a boundary revision (`rev_of` = sha1 of `boundary.npz`).
+  Rerunning `annotate bark` invalidates line choices, approvals and per-log lines. Only "no bark"
+  carries over. The page's browser storage key is derived from the revisions.
+- Agents in cloud sessions were rarely confident on bark sectors (confidence 0.4–0.6). Only 2 of
+  them passed the 0.7 threshold. Bark review has been the user's job so far.
