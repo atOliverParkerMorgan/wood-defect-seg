@@ -230,3 +230,22 @@ def test_apply_codes_protects_rot_insect():
 
     out = apply_codes(np.array([1, 3, 6, 5, 5, 2], np.uint8), np.array([1, 1, 1, 4, 3, 1], np.uint8))
     assert out.tolist() == [5, 3, 6, 1, 0, 5]
+
+
+def test_scores_identical_masks():
+    from wood_seg.annotation.crack.metrics import scores, summarize
+
+    m = np.zeros((40, 40, 20), bool)
+    m[19:22, 5:35, :] = True
+    s = summarize([scores(m, m, SP, 2)])
+    assert s["dice"] == 1.0 and s["nsd1"] == 1.0 and s["cldice"] == 1.0
+
+
+def test_scores_one_voxel_shift():
+    from wood_seg.annotation.crack.metrics import scores, summarize
+
+    g = np.zeros((40, 40, 20), bool)
+    g[19:22, 5:35, :] = True
+    p = np.roll(g, 1, axis=0)
+    s = summarize([scores(p, g, SP, 2)])
+    assert s["nsd1"] == 1.0 and s["dice"] < 0.8
