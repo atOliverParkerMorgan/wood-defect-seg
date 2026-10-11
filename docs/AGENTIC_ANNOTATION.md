@@ -230,10 +230,18 @@ Precedence per sector: you > agent (confidence >= 0.7) > the log's line (yours, 
 proposal). Inside the layer every class becomes Bark; outside it,
 old Bark becomes Healthy wood or Background. `data/raw/labels/` is never written.
 
-Known limits: candidate A against the old CVAT bark on the 21 annotated parts: mean Dice 0.594
-(dub_1 0.81, dub_3 0.78, dub_5 0.78, dub_11 0.46, dub_37 0.30). On dub_37 the old annotation
-labels air gaps under loose bark as bark, which the guideline calls background; on dub_11 some bark
-plates are partly missed. Sectors where all candidates agree are not reviewed, so the QA sheets
+Known limits. Dice against the old CVAT bark on the 21 annotated parts (2026-10-11):
+
+| | dub_1 | dub_3 | dub_5 | dub_11 | dub_37 | mean |
+|---|---|---|---|---|---|---|
+| D | 0.80 | 0.77 | 0.81 | 0.68 | 0.26 | 0.643 |
+| A | 0.80 | 0.76 | 0.84 | 0.81 | 0.26 | 0.682 |
+
+All 21 parts are proposed A. The models were trained on this annotation, so it favours A. On
+dub_37 the old annotation labels air gaps under loose bark as bark, which the guideline calls
+background. The bright-bark logs, where D is right and A is not, have no CVAT labels at all.
+
+The review page shows at most 6 spot-check sectors per log (229 of 940 disputed). Sectors where all candidates agree are not reviewed, so the QA sheets
 and the review page's overview images are where such misses show. Bark thinner than 1.5 mm is not
 labelled. Ingrown bark is not labelled. The deviations from the original design are listed at the
 end of the spec.
