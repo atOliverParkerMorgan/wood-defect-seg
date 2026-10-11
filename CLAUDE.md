@@ -1,3 +1,16 @@
+# For agents: read first
+
+- **Notes from earlier sessions:** [docs/AGENT_NOTES.md](docs/AGENT_NOTES.md). It covers the
+  environment, data layout, bark physics, failed approaches and what the user expects.
+- **Cluster:** `nmcli connection up fit-vpn` before every ssh batch. Heavy work goes through
+  `sbatch`, never the login node. `poetry` is in `~/.local/bin`.
+- **Agent runs:** ask before any run that spends the user's Claude subscription or cloud credits,
+  and give the item count. Merges into `master` are the user's decision.
+- **Local tests:** use a scratch venv. `PYTHONPATH=src python -m pytest tests -q
+  --ignore=tests/test_smoke_pipeline.py --ignore=tests/test_losses.py`.
+- **Volumes:** NIfTI loads Fortran-ordered. Take slices with `bark.pipeline.slice_of` (a view),
+  never `np.take`.
+
 # ClusterFIT (Slurm) reference
 
 Hard facts about `cf-frontend01-prod.cls.in.fit.cvut.cz` (and `02`), discovered the hard
