@@ -1,0 +1,222 @@
+# Improving the crack, rot and knot annotations: a guide for agents
+
+This is for a Claude session whose task is better Crack (5), Rot (3) or Knot (2) labels on the
+31 unannotated logs, and on the 21 annotated parts where that is needed. It collects what earlier
+sessions learned, mostly on bark and insect damage, and says what carries over and what does not.
+
+Read `AGENT_NOTES.md` first (environment, data, how the user works). This guide does not
+repeat it.
+
+## 1. Where things stand (2026-10-11)
+
+**Pipeline.** `wood-seg annotate` covers the case folders, consensus, components, filter, review
+queue and `apply`. It is described in `AGENTIC_ANNOTATION.md`.
+
+**Label ids:**
+
+| id | class |
+|---:|---|
+| 0 | background |
+| 1 | healthy wood |
+| 2 | knot |
+| 3 | rot |
+| 4 | bark |
+| 5 | crack |
+| 6 | insect |
+| 7 | ignore (partial scan ends) |
+
+**How `final/<log>.nii.gz` is built, in this order:**
+1. Component decisions are merged and applied: human > agent (confidence ≥ 0.7) > default.
+2. The bark layer is applied (`bark/layer.nii.gz`). Every class inside the layer becomes Bark;
+   outside it, old Bark becomes wood or background.
+3. Label 7 is written outside the valid slice range.
+
+Anything you produce has to fit into this order, or change it on purpose.
+
+**Human decisions that must survive.** `data/annotation/human/human_decisions_insect1.json`
+(exported 2026-10-07) holds 1,004 decisions on all 31 logs:
+- 880 on insect damage: 830 keep, 37 relabelled to crack, 8 to rot, 5 delete;
+- about 30 random audit items per class for knot, rot, bark and crack.
+
+The file lives only on the cluster. `scripts/annotation_sync.sh pull <log>` fetches just a log's
+`tasks.json` and crops, not `final/` and not `data/annotation/human/`. Read those on the cluster,
+or `scp` them explicitly. Item keys are `<log>|<class>|<component id>`. If you change consensus or components, those ids
+stop matching, and the user's work is silently lost. Any redesign must carry these decisions over,
+for example by voxel overlap. Do not drop them.
+
+**How good the classes are on the 5 annotated logs** (held-out folds, Dice against the old CVAT
+annotation, 2-model vote):
+
+| class | Dice |
+|---|---:|
+| knot | 0.801 |
+| rot | 0.700 |
+| crack | 0.688 |
+| insect | 0.282 |
+
+- Adding 10 more model configurations did not help: they are near-copies of the teacher.
+- The real-vs-spurious filter beats the vote only on knots and rot. It is worse on cracks.
+- Perfect keep/delete review of every component lifts the mean only from 0.771 to 0.780. No
+  model proposed 12 % of rot volume and 8 % of crack volume.
+- So **the remaining crack, rot and knot error is mostly in boundaries, extent and misses, not in
+  wrong components.** Component triage, by agent or human, is the wrong main lever for these
+  classes. It worked for insect damage because insect errors are whole wrong or missed tunnels.
+
+**Precision on the unannotated logs**, from the user's random audit (keep / delete / relabel):
+
+| class | keep | delete | relabel | kept |
+|---|---:|---:|---:|---:|
+| knot | 24 | 6 | 1 | 77 % |
+| rot | 26 | 4 | 1 | 84 % |
+| crack | 21 | 7 | 3 | 68 % |
+| bark | 17 | 11 | 3 | 55 % (the reason bark was redone) |
+
+The samples are small (about 30 each), but they are the only human-checked numbers on these logs.
+
+**Agents:**
+- The Claude CLI on 255 gold items agreed with CVAT 84 % of the time when it committed, but
+  committed on only 43 % of items, 14 % for rot, and was worse than the filter on cracks.
+- Cloud agents were rarely confident on bark sectors.
+- The 255-item test used up a week of one subscription.
+- Do not plan on agents deciding rot, crack or knot boundaries. Measure on a calibration shard
+  first, and give the user the item count and cost before any run.
+
+## 2. What each defect is, physically, and how it looks at this resolution
+
+Voxels are about 0.8 mm in-plane and 0.4 mm along the log. Brighter means denser. Oak is
+ring-porous with broad rays, which show as bright radial lines.
+
+**Cracks** are air.
+- *Radial checks and heart shakes* start at the pith and often follow the rays, which are planes
+  of weakness.
+- *Ring shakes* follow a growth ring and are common in oak.
+- *Surface drying checks* are wedge-shaped, open at the surface, and taper inward.
+- They are continuous along the log, so in a longitudinal view they are long lines.
+- A crack narrower than a voxel is not black but only partly darkened (partial volume). A plain
+  air threshold misses thin cracks and makes wide ones too wide. Expect the label width to be a
+  convention, and ask the user what it should be (air gap only, or a band).
+- *Polar frame* (from the bark work, `bark/polar.py`): radial cracks become vertical lines and
+  ring shakes horizontal ones. That makes orientation an easy feature and a good diagnostic view.
+- Things that look like cracks:
+  - reconstruction streaks;
+  - the gap between lifting bark and wood, which is background by convention;
+  - furrows in bark, which are air inside the bark layer and are notches, not cracks;
+  - insect galleries cut lengthwise (the user relabelled 37 insect components as cracks);
+  - oak's dark earlywood vessel bands, which mimic ring shakes.
+
+  Bright rays crossing a radial crack can break it into pieces.
+- Conventions in `postprocessing/rules.py`:
+  - a gap hugging the bark is background;
+  - rot touching a crack becomes crack.
+
+  Both rules depend on the bark mask, which has just been redefined as a layer, so re-check them.
+
+**Knots** are embedded branch bases.
+- They are cones from the pith outward, the axis roughly across the stem and tilted upward,
+  widening outward.
+- *Sound (intergrown) knots* are continuous with the rings. *Dead (encased) knots* have a thin bark
+  rim or a gap around them.
+- They are usually denser than the wood, so brighter. In wet sapwood the contrast can be small.
+- Near the surface, an overgrown branch stub shows as a bulge in the outline. It can also break
+  up the bark layer.
+- Rot often enters through dead branch stubs, so knot and rot touch.
+- Their boundary errors dominate their Dice. A knot is a 3-D object with an axis, which is the
+  structure to exploit: one axis per knot, a radius per (distance along the axis, angle), smooth.
+  This is the knot counterpart of the bark solver. It is an idea, not tested.
+
+**Rot** is fungal decay.
+- *Heart rot* runs as columns along the log in the central heartwood. Other rot spreads from
+  knots and wounds.
+- *Incipient decay* barely changes density, so CT shows little.
+- *Advanced decay* is darker, mottled, breaks the ring pattern, has diffuse edges, and may hold
+  cavities. Small holes inside a defect belong to it by convention.
+- Wet decay can be brighter.
+- The diffuse edge means annotators disagree most on rot. Its Dice ceiling is lower, and it is
+  the class where a choice of outline levels (presented to the user) makes most sense.
+- **Things that look like rot:**
+  - the dark, dried sapwood band on stored logs (DUB_14/16/17/18/22/23/36/40, about 12 mm thick
+    under the bark, CT about −450 against wood at about −220). It keeps its rings, so it is wood.
+    A "darker than wood" rule will fire on it;
+  - discoloured but sound heartwood. Whether that counts as rot is an open question for the user.
+
+**Open questions only the user can answer.** Ask them early and in one message:
+- Does discoloration without decay count as rot?
+- Should sound and dead knots, or types of crack, be told apart (ČSN EN 1310/1311)?
+- Is bark around a dead knot Knot or Bark?
+- How wide should a crack label be?
+- Are surface checks through the bark Crack or Bark? Today the bark layer turns them into Bark.
+
+## 3. What carries over from the bark work, and what does not
+
+**Carries over:**
+- **Look at real crops before designing anything.** Every useful bark fix came from looking at
+  real slices. The synthetic phantoms passed while real data failed. Dump slices on the cluster
+  (CT, the voters, CVAT) to `.npz`, `scp` them, and analyse locally. A slice is about 1 MB.
+- **Use the right view.** For bark, the polar strips and local-contrast views (subtract a
+  4 mm × 6° running mean, divide by the local standard deviation) showed the answer at once. For
+  cracks and knots, also look along the log (longitudinal planes) and at oblique planes along a
+  knot's axis.
+- **Physics before features.** For bark, the boundary is the cambium: smooth, parallel to the
+  rings, under the furrows. The method that worked used that structure. A per-pixel classifier
+  trained on the models' own labels only learned the models' habits.
+- **Logs come in families.** The bark work found bright-bark logs, where the models failed, and
+  dark-bark logs, where the models were fine. Expect the same for other classes, for example dried
+  sapwood that fakes rot. Measure per log, not just the mean.
+- **CVAT is a style, not the truth.** The models learned it. "Dice against CVAT" rewards the
+  models' habits. A method that is right where CVAT is wrong will score lower, as D did on dub_11.
+  Use real crops and the user's judgment, for example a blind A/B on outlines.
+- **Make the user choose, not paint.**
+  - Offer candidates (outline levels, model vs refined) and propose a default per log or per
+    object.
+  - Let the user confirm it on one page with images that make the difference obvious.
+  - Show a spread sample of spot checks, not every disagreement.
+
+  The bark page went from about 1,200 disputed sectors to 52 choices plus 229 spot checks.
+- **Bind decisions to a revision.** If you regenerate candidates, earlier choices refer to
+  different lines or outlines. Key decisions to a hash of the candidate file, as `rev_of` does for
+  bark. Carry over only decisions that stay true, like "no bark".
+- **Solvers.** Dynamic programming in a frame where the target is smooth worked well and fast:
+  0.04 s per slice. `solve.solve_closed` supports batches, per-row jump costs and a "no object"
+  state.
+
+**Does not carry over:**
+- Bark is one closed layer per slice: a 1-D boundary per slice, solvable by dynamic programming.
+  Cracks are thin sheets, knots are cones and rot is a diffuse 3-D region. They are many objects of
+  varying number, so the layer formulation and its review unit (45° × 100 mm sectors) do not fit
+  them.
+- Bark's presence could be read from the surface (roughness). Internal defects have no such cue.
+  Their misses (8–12 % of volume) need detection, such as a classical crack detector or
+  low-probability model blobs, and then a review queue.
+- Thin cracks make Dice unstable: a 1-voxel shift changes it a lot. Report surface Dice or a
+  centreline measure alongside Dice.
+
+## 4. Measuring progress
+
+- Use held-out predictions only (`cli._held_out_prediction`). Compare against the same parts per
+  class: Dataset011 folds 31–35 vs Dataset002 folds 0–4. Never report Dataset011 fold 0: it holds
+  out a pseudo-labelled log, so its score is circular.
+- There are n = 5 logs and a large spread between folds, so report per log and per class, not
+  only the mean.
+- A log annotated without a class scores NaN for that class once nothing is predicted there,
+  instead of 0. Check the convention before comparing numbers.
+- Exclude label 7 from scoring. The trainer cannot handle an ignore label, so `wood-seg prepare`
+  crops it off.
+- The root-level `summary.json` (untracked) scores every class 0. It came from an evaluation of
+  empty predictions. Do not use it.
+
+## 5. Process and etiquette
+
+- The user approves each stage: design, then spec, then plan. Earlier sub-projects used the
+  superpowers brainstorming, writing-plans and executing-plans skills, with specs in
+  `docs/superpowers/specs/`.
+- Show the user crops and numbers, and push back with evidence. They respond well to a clear
+  recommendation.
+- Ask before:
+  - spending subscription quota or cloud credits on agents;
+  - any GPU retraining round (a full LOLO campaign is days of GPU time);
+  - merging into master.
+- Do heavy work as CPU arrays on the `cpu` partition (63 GB RAM), never on the login node. Bark
+  runs took about 25 min per log, six at a time.
+- Order of operations: bark is finished first, and every other class is applied before it. If you
+  change components, rerun `apply`, which re-applies the bark layer and label 7 automatically.
+  Then check that the insect decisions still apply.

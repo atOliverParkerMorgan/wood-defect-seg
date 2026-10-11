@@ -2,6 +2,8 @@
 
 - **Notes from earlier sessions:** [docs/AGENT_NOTES.md](docs/AGENT_NOTES.md). It covers the
   environment, data layout, bark physics, failed approaches and what the user expects.
+- **Crack, rot or knot labels:** read [docs/DEFECT_ANNOTATION_GUIDE.md](docs/DEFECT_ANNOTATION_GUIDE.md)
+  before planning (also the project skill `improving-defect-annotations`).
 - **Cluster:** `nmcli connection up fit-vpn` before every ssh batch. Heavy work goes through
   `sbatch`, never the login node. `poetry` is in `~/.local/bin`.
 - **Agent runs:** ask before any run that spends the user's Claude subscription or cloud credits,
