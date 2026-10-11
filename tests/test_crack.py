@@ -160,6 +160,30 @@ def test_redraw_ignores_air_outside_envelope():
     assert crack[50, 70, 65]
 
 
+
+def test_ring_lines_crossing_a_crack_are_not_added():
+    ct = _log()
+    for c in range(56, 85, 4):                          # earlywood rings crossing the crack
+        ct[30:70, c, :] = _dark(0.25)
+    ct[50, 55:85, :] = _dark(0.3)                       # the crack
+    seeds = np.zeros(ct.shape, bool)
+    seeds[48:53, 55:85, :] = True
+    _, crack = _run(ct, seeds)
+    for col in (60, 64, 70):
+        assert np.flatnonzero(crack[:, col, 40]).tolist() == [49, 50, 51], col
+
+
+def test_parallel_ring_beside_a_ring_shake_is_not_added():
+    ct = _log()
+    ct[50, 55:85, :] = _dark(0.3)                       # a thin ring shake
+    ct[53, 55:85, :] = _dark(0.25)                      # the next earlywood band, 2.3 mm away
+    ct[51:53, 70:72, :] = _dark(0.2)                    # noise joining the two
+    seeds = np.zeros(ct.shape, bool)
+    seeds[49:52, 55:85, :] = True
+    _, crack = _run(ct, seeds)
+    assert np.flatnonzero(crack[:, 70, 40]).tolist() == [49, 50, 51]
+
+
 def _labels_layer(ct, bark_ring=None):
     """Wood labels in the log, background outside; layer WOOD on material, BARK on an outer ring if given."""
     from wood_seg.annotation.bark.layer import BARK, OUTSIDE, WOOD

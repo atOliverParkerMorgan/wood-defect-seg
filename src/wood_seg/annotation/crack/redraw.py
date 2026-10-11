@@ -14,25 +14,60 @@ from wood_seg.annotation.crack.darkness import darkness, local_wood, slab_mean
 _DIRS = ((0, 1), (1, 0), (1, 1), (1, -1))
 
 
-def ridge(d: np.ndarray, axis: Optional[int], d_min: float) -> np.ndarray:
-    """Voxels at least *d_min* dark that are a local maximum across at least one in-plane direction.
-
-    A crack thinner than a voxel never reaches half air; its darkest line is what remains of it. Local
-    maximum: not below either neighbour and above at least one, so a flat dark plateau is no line.
-    *axis* is the log axis of a 3-D array (each slice is treated alone), None for a 2-D image.
-    """
+def _ridge_masks(d: np.ndarray, axis: Optional[int]):
+    """Per direction of _DIRS: voxels that are a local maximum across it (not below either neighbour, above one)."""
     d = np.asarray(d, np.float32)
     v = d[None] if axis is None else np.moveaxis(d, axis, 0)
     p = np.pad(v, ((0, 0), (1, 1), (1, 1)), constant_values=np.inf)      # a border voxel never wins
     h, w = v.shape[1:]
     c = p[:, 1:h + 1, 1:w + 1]
-    out = np.zeros(v.shape, bool)
+    out = []
     for dy, dx in _DIRS:
         a = p[:, 1 + dy:h + 1 + dy, 1 + dx:w + 1 + dx]
         b = p[:, 1 - dy:h + 1 - dy, 1 - dx:w + 1 - dx]
-        out |= (c >= a) & (c >= b) & ((c > a) | (c > b))
-    out &= v >= d_min
-    return out[0] if axis is None else np.moveaxis(out, 0, axis)
+        m = (c >= a) & (c >= b) & ((c > a) | (c > b))
+        out.append(m[0] if axis is None else np.moveaxis(m, 0, axis))
+    return out
+
+
+def ridge(d: np.ndarray, axis: Optional[int], d_min: float, direction: Optional[np.ndarray] = None) -> np.ndarray:
+    """Voxels at least *d_min* dark that are a local maximum across an in-plane direction.
+
+    A crack thinner than a voxel never reaches half air; its darkest line is what remains of it. Local
+    maximum: not below either neighbour and above at least one, so a flat dark plateau is no line.
+    Without *direction*, any of the four directions counts. With it (per voxel, an index into _DIRS, -1 for
+    none), only the direction across the crack counts: oak's dark earlywood rings crossing a crack are lines
+    too, but across their own direction, not the crack's.
+    *axis* is the log axis of a 3-D array (each slice is treated alone), None for a 2-D image.
+    """
+    masks = _ridge_masks(d, axis)
+    if direction is None:
+        out = masks[0] | masks[1] | masks[2] | masks[3]
+    else:
+        out = np.zeros(np.shape(d), bool)
+        for k, m in enumerate(masks):
+            out |= m & (direction == k)
+    return out & (np.asarray(d) >= d_min)
+
+
+def seed_direction(seeds: np.ndarray, axis: int, zooms: Sequence[float], sigma_mm: Tuple[float, float] = (1.5, 5.0),
+                   min_energy: float = 1e-4) -> np.ndarray:
+    """Per voxel, the index into _DIRS closest to the normal of the seed band (the direction across the crack),
+    from the structure tensor of the seed mask; -1 where no seed is near. The smoothing along the log carries
+    the direction into the slices the corridor adds beyond the seeds."""
+    inpl = [i for i in range(3) if i != axis]
+    f = ndi.gaussian_filter(np.asarray(seeds, np.float32), [0.0 if i == axis else 1.0 for i in range(3)])
+    gy = ndi.sobel(f, axis=inpl[0])
+    gx = ndi.sobel(f, axis=inpl[1])
+    sig = [sigma_mm[1] / zooms[i] if i == axis else sigma_mm[0] / zooms[i] for i in range(3)]
+    jyy = ndi.gaussian_filter(gy * gy, sig)
+    jxx = ndi.gaussian_filter(gx * gx, sig)
+    jxy = ndi.gaussian_filter(gx * gy, sig)
+    phi = 0.5 * np.arctan2(2 * jxy, jxx - jyy) % np.pi              # normal angle from the column axis
+    k = np.rint(phi / (np.pi / 4)).astype(np.int8) % 4               # 0, 45, 90, 135 degrees
+    out = np.array([0, 2, 1, 3], np.int8)[k]                          # -> index into _DIRS
+    out[(jxx + jyy) < min_energy] = -1
+    return out
 
 
 STRUCT26 = np.ones((3, 3, 3), bool)
@@ -43,7 +78,7 @@ class Params:
     d_gap: float = 0.5               # at least half air: the gap
     d_line: float = 0.15             # centre line of a sub-voxel crack: at least this dark in the 2 mm average
     margin_vox: int = 1              # in-plane margin on each side (the user's choice, 2026-10-11)
-    corridor_mm: float = 3.0         # the redraw stays this close to the seeds in-plane ...
+    corridor_mm: float = 1.5         # the redraw stays this close to the seeds in-plane (their band holds the crack) ...
     corridor_along_mm: float = 10.0  # ... and this close along the log
     gap_slices: int = 3
     line_slices: int = 5
@@ -101,10 +136,11 @@ def envelope_and_material(ct: np.ndarray, axis: int, zooms: Sequence[float], clo
     return env, mat, centre, radius
 
 
-def _dark_parts(ct, material, zooms, axis, air, p: Params) -> Tuple[np.ndarray, np.ndarray]:
-    """Gap (half air in the 3-slice mean) and centre line (ridge of the 5-slice mean), chunk by chunk."""
+def _dark_parts(ct, material, seeds, zooms, axis, air, p: Params) -> Tuple[np.ndarray, np.ndarray]:
+    """Gap (half air in the 3-slice mean) and centre line (ridge of the 5-slice mean across the seed band),
+    chunk by chunk."""
     n = ct.shape[axis]
-    halo = max(p.line_slices, int(round(4.0 / zooms[axis]))) + 1
+    halo = max(p.line_slices, int(math.ceil(15.0 / zooms[axis]))) + 1
     gap = np.zeros(ct.shape, bool)
     line = np.zeros(ct.shape, bool)
     for a in range(0, n, p.chunk):
@@ -115,7 +151,8 @@ def _dark_parts(ct, material, zooms, axis, air, p: Params) -> Tuple[np.ndarray, 
         d = darkness(sub, local_wood(sub, m, zooms, axis, air), air)
         keep = _sl(axis, a - lo, b - lo)
         gap[_sl(axis, a, b)] = (slab_mean(d, axis, p.gap_slices) >= p.d_gap)[keep]
-        line[_sl(axis, a, b)] = ridge(slab_mean(d, axis, p.line_slices), axis, p.d_line)[keep]
+        direction = seed_direction(np.asarray(seeds[_sl(axis, lo, hi)]), axis, zooms)
+        line[_sl(axis, a, b)] = ridge(slab_mean(d, axis, p.line_slices), axis, p.d_line, direction)[keep]
     return gap, line
 
 
@@ -150,7 +187,7 @@ def redraw(ct: np.ndarray, seeds: np.ndarray, envelope: np.ndarray, material: np
     """(core, crack). core: gap and centre line near the seeds, in the envelope, connected to a seed.
     crack: core plus the in-plane margin, clipped to the envelope, after the size rules."""
     seeds = np.asarray(seeds, bool) & envelope
-    gap, line = _dark_parts(ct, material, zooms, axis, air, p)
+    gap, line = _dark_parts(ct, material, seeds, zooms, axis, air, p)
     core = (gap | line) & corridor(seeds, zooms, axis, p) & envelope
     del gap, line
     lab, k = ndi.label(core, STRUCT26)
