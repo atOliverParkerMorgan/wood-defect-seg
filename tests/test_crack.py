@@ -75,3 +75,86 @@ def test_ridge_3d_works_per_slice():
     vol[:, :, 2] = 0.3                     # a uniformly dark slice is a plateau in-plane, not a line
     r = ridge(vol, 2, 0.15)
     assert r[10, 5, 0] and r[10, 5, 3] and not r[:, :, 2].any()
+
+
+SP = (0.77, 0.77, 0.4)
+
+
+def _log(n_slices=80, size=100, radius=40):
+    """A round log of wood in air, log axis 2."""
+    yy, xx = np.mgrid[:size, :size]
+    disc = (yy - size / 2) ** 2 + (xx - size / 2) ** 2 <= radius ** 2
+    ct = np.where(disc[..., None], WOOD, AIR).astype(np.float32) * np.ones((1, 1, n_slices), np.float32)
+    return ct
+
+
+def _dark(frac):
+    return WOOD + frac * (AIR - WOOD)
+
+
+def _run(ct, seeds, **kw):
+    from wood_seg.annotation.crack.redraw import Params, envelope_and_material, redraw
+
+    env, mat, _, _ = envelope_and_material(ct, 2, SP)
+    return redraw(ct, seeds, env, mat, SP, 2, AIR, Params(**kw))
+
+
+def test_redraw_thin_crack_is_three_voxels_wide():
+    ct = _log()
+    ct[50, 55:85, :] = _dark(0.3)                       # a sub-voxel radial crack
+    seeds = np.zeros(ct.shape, bool)
+    seeds[49:54, 55:85, :] = True                       # a CVAT-style band, off-centre by one voxel
+    core, crack = _run(ct, seeds)
+    for z in (0, 40, 79):
+        assert np.flatnonzero(crack[:, 70, z]).tolist() == [49, 50, 51]
+    assert np.flatnonzero(core[:, 70, 40]).tolist() == [50]
+
+
+def test_redraw_wide_crack_is_gap_plus_margin():
+    ct = _log()
+    ct[49:53, 55:80, :] = AIR                           # a 4-voxel gap inside the log
+    seeds = np.zeros(ct.shape, bool)
+    seeds[50, 60:75, :] = True
+    _, crack = _run(ct, seeds)
+    assert np.flatnonzero(crack[:, 70, 40]).tolist() == [48, 49, 50, 51, 52, 53]
+
+
+def test_redraw_drops_seed_on_grey_wood():
+    ct = _log()
+    seeds = np.zeros(ct.shape, bool)
+    seeds[49:54, 55:85, :] = True
+    core, crack = _run(ct, seeds)
+    assert not core.any() and not crack.any()
+
+
+def test_min_along_drops_short_and_exempts_volume_ends():
+    ct = _log()
+    ct[50, 55:85, 30:45] = _dark(0.3)                   # 6 mm along the log, in the middle
+    ct[30, 55:85, 0:15] = _dark(0.3)                    # 6 mm, touching the first slice
+    seeds = (ct < _dark(0.2)) & (ct > AIR + 1)
+    _, crack = _run(ct, seeds)
+    assert not crack[50].any()
+    assert crack[30, 70, 5]
+
+
+def test_redraw_grows_along_log_within_corridor():
+    ct = _log()
+    ct[50, 55:85, :] = _dark(0.3)
+    seeds = np.zeros(ct.shape, bool)
+    seeds[50, 55:85, 30:41] = True
+    _, crack = _run(ct, seeds)
+    zs = np.flatnonzero(crack[50, 70, :])
+    assert zs.min() == 5 and zs.max() == 65
+
+
+def test_redraw_ignores_air_outside_envelope():
+    ct = _log()
+    ct[:, :, 70] = AIR                                  # a slice with no log (scan end)
+    ct[50, 55:85, :70] = _dark(0.3)
+    seeds = np.zeros(ct.shape, bool)
+    seeds[2:6, 2:6, :] = True                           # in the air outside the log
+    seeds[50, 55:85, 60:80] = True
+    _, crack = _run(ct, seeds)
+    assert not crack[:10, :10, :].any()
+    assert not crack[:, :, 70].any()
+    assert crack[50, 70, 65]
