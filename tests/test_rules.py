@@ -38,7 +38,7 @@ def test_output_shape_and_stats_keys():
     out, stats = postprocess(vol.copy())
     assert out.shape == vol.shape
     assert set(stats) == {
-        "stray_wood_removed", "rot_to_crack", "crack_to_bg", "bg_to_rot", "enclosed_to_defect",
+        "stray_wood_removed", "rot_to_crack", "crack_to_rot", "crack_to_bg", "bg_to_rot", "enclosed_to_defect",
     }
 
 
@@ -198,3 +198,36 @@ def test_crack_to_background_evaluates_each_component_independently():
 
     assert (out[2:4, 2:4, 1] == LABEL_BACKGROUND).all()
     assert (out[20:22, 2:4, 8] == LABEL_CRACK).all()
+
+
+def test_crack_enclosed_in_rot_becomes_rot():
+    from wood_seg.postprocessing.rules import apply_crack_in_rot_rule
+
+    vol = np.full((20, 12, 12), LABEL_WOOD, np.uint8)
+    vol[5:15, 3:9, 3:9] = LABEL_ROT
+    vol[8:12, 5:7, 5:6] = LABEL_CRACK          # a slit ending inside the rot
+    out = apply_crack_in_rot_rule(vol.copy())
+    assert (out[5:15, 3:9, 3:9] == LABEL_ROT).all()
+
+
+def test_crack_continuing_into_wood_stays_crack_and_rot_stays_rot():
+    from wood_seg.postprocessing.rules import apply_crack_in_rot_rule
+
+    vol = np.full((40, 12, 12), LABEL_WOOD, np.uint8)
+    vol[5:15, 3:9, 3:9] = LABEL_ROT
+    vol[8:35, 5:6, 5:6] = LABEL_CRACK          # runs on 20 voxels into sound wood
+    out = apply_crack_in_rot_rule(vol.copy())
+    assert (out == LABEL_CRACK).sum() == (vol == LABEL_CRACK).sum()
+    assert (out[(vol == LABEL_ROT)] == LABEL_ROT).all()
+
+
+def test_postprocess_enclosed_convention_keeps_rot_next_to_a_crack():
+    vol = np.full((40, 14, 14), LABEL_WOOD, np.uint8)
+    vol[0, :, :] = LABEL_BACKGROUND
+    vol[5:15, 3:9, 3:9] = LABEL_ROT
+    vol[8:35, 5:6, 5:6] = LABEL_CRACK
+    old, _ = postprocess(vol.copy())
+    new, stats = postprocess(vol.copy(), rot_convention="enclosed")
+    assert (old == LABEL_ROT).sum() == 0                   # the object rule: rot touching crack -> crack
+    assert (new[vol == LABEL_ROT] == LABEL_ROT).all()
+    assert stats["crack_to_rot"] == 0 and stats["rot_to_crack"] == 0
