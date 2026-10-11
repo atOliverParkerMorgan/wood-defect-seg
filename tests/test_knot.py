@@ -1,0 +1,286 @@
+"""Knot labels near the bark: false bands under the bark go, real stubs through the bark stay."""
+import json
+
+import numpy as np
+import pytest
+
+from wood_seg.annotation import knot
+from wood_seg.annotation.bark.layer import BARK, OUTSIDE, UNTOUCHED, WOOD
+
+SP2 = (0.6, 0.6)
+DZ = 0.4
+SPACING = (0.6, 0.6, DZ)          # log axis = 2
+N, NZ = 120, 80
+R_WOOD, R_BARK = 28.0, 33.0        # wood inside 28 mm, bark 28-33 mm
+
+
+def _grid():
+    yy, xx = (np.mgrid[0:N, 0:N] - N // 2) * SP2[0]
+    return yy, xx, np.hypot(yy, xx), np.degrees(np.arctan2(yy, xx))
+
+
+def _log(bark=True):
+    _, _, r, _ = _grid()
+    layer = np.zeros((N, N, NZ), np.uint8)
+    lab = np.zeros_like(layer)
+    for k in range(NZ):
+        layer[..., k][r < R_BARK] = WOOD
+        lab[..., k][r < R_BARK] = 1
+        if bark:
+            layer[..., k][(r >= R_WOOD) & (r < R_BARK)] = BARK
+    return lab, layer
+
+
+def _knot(tilt_deg, z0_mm=8.0, radius=2.5, r_max=R_BARK + 0.5):
+    yy, xx, r, _ = _grid()
+    d = np.array([np.cos(np.radians(tilt_deg)), 0.0, np.sin(np.radians(tilt_deg))])
+    m = np.zeros((N, N, NZ), bool)
+    for k in range(NZ):
+        p = np.stack([xx, yy, np.full_like(xx, k * DZ - z0_mm)], -1)
+        t = p @ d
+        m[..., k] = (t > 0) & (np.linalg.norm(p - t[..., None] * d, axis=-1) < radius) & (r < r_max)
+    return m
+
+
+def _band(a0, a1, z0, z1, depth=(0.0, 3.0)):
+    _, _, r, ang = _grid()
+    m = np.zeros((N, N, NZ), bool)
+    for k in range(NZ):
+        if z0 <= k * DZ <= z1:
+            m[..., k] = (ang > a0) & (ang < a1) & (r >= R_WOOD - depth[1]) & (r < R_WOOD - depth[0])
+    return m
+
+
+def test_tilted_knot_through_bark_is_kept_and_is_a_stub():
+    lab, layer = _log()
+    k = _knot(30)
+    lab[k] = 2
+    out, stub, stats = knot.near_bark(lab, layer, 2, SPACING)
+    assert (out[k] == 2).all()
+    assert stub[k & (layer == BARK)].all()
+    assert stats["band"] == 0
+
+
+def test_free_band_under_bark_becomes_wood():
+    lab, layer = _log()
+    b = _band(100, 160, 5, 20)
+    lab[b] = 2
+    out, stub, stats = knot.near_bark(lab, layer, 2, SPACING)
+    assert (out[b] == 1).all()
+    assert stats["band"] == int(b.sum())
+    assert not stub.any()
+
+
+def test_knot_only_inside_bark_is_not_a_stub():
+    lab, layer = _log()
+    b = _band(100, 160, 5, 20, depth=(-4.0, -1.0))     # inside the bark ring, no wood below it
+    lab[b] = 2
+    _, stub, _ = knot.near_bark(lab, layer, 2, SPACING)
+    assert not stub.any()
+
+
+def test_band_touching_a_knot_goes_except_next_to_it():
+    from scipy import ndimage as ndi
+
+    lab, layer = _log()
+    k = _knot(0, z0_mm=16.0)
+    b = _band(-60, 0, 10, 22) & ~k
+    lab[k | b] = 2
+    out, _, _ = knot.near_bark(lab, layer, 2, SPACING)
+    assert (out[k] == 2).all()
+    far = b & (ndi.distance_transform_edt(~k, sampling=SPACING) > 10.0)
+    assert far.any() and (out[far] == 1).all()
+
+
+def test_human_keeps_are_never_bands_and_always_stubs():
+    lab, layer = _log()
+    b = _band(100, 160, 5, 20)
+    inb = _band(20, 60, 5, 20, depth=(-4.0, -1.0))
+    lab[b | inb] = 2
+    out, stub, stats = knot.near_bark(lab, layer, 2, SPACING, protect=b | inb)
+    assert (out[b] == 2).all()
+    assert stub[inb].all()
+    assert stats["band"] == 0
+
+
+def test_no_band_where_the_log_has_no_bark():
+    lab, layer = _log(bark=False)
+    b = _band(100, 160, 5, 20, depth=(-5.0, -2.0))    # 0-3 mm under the bare surface (r 30-33)
+    lab[b] = 2
+    out, stub, stats = knot.near_bark(lab, layer, 2, SPACING)
+    assert (out[b] == 2).all() and stats["band"] == 0 and not stub.any()
+
+
+def test_untouched_slices_are_left_alone():
+    lab, layer = _log()
+    b = _band(100, 160, 0, NZ * DZ)
+    lab[b] = 2
+    layer[..., : NZ // 2] = UNTOUCHED
+    out, _, _ = knot.near_bark(lab, layer, 2, SPACING)
+    assert (out[..., : NZ // 2][b[..., : NZ // 2]] == 2).all()
+    assert (out[..., NZ // 2:][b[..., NZ // 2:]] == 1).all()
+
+
+def test_crack_inside_the_wood_does_not_change_depth():
+    lab, layer = _log()
+    sl = layer[..., 0].copy()
+    yy, xx, r, _ = _grid()
+    crack = (np.abs(xx) < 0.7) & (yy > -20) & (yy < -5)       # air inside the wood, far from the bark
+    sl2 = sl.copy()
+    sl2[crack] = OUTSIDE
+    s1 = knot.signed_depth(sl, SP2)
+    s2 = knot.signed_depth(sl2, SP2)
+    near = (np.abs(xx) > 1.5) & (np.abs(xx) < 3) & (yy > -15) & (yy < -10)
+    assert np.allclose(s1[near], s2[near], atol=0.7)
+    assert (s1[near] > 10).all()
+
+
+def test_revision_depends_on_params_and_layer(tmp_path):
+    p = tmp_path / "layer.nii.gz"
+    p.write_bytes(b"one")
+    a = knot.revision(p)
+    assert a == knot.revision(p) and len(a) == 12
+    assert knot.revision(p, {**knot.PARAMS, "D_KEEP_MM": 12.0}) != a
+    p.write_bytes(b"two")
+    assert knot.revision(p) != a
+
+
+def test_labels_other_than_knot_are_untouched():
+    lab, layer = _log()
+    b = _band(100, 160, 5, 20)
+    lab[b] = 2
+    rot = _band(20, 60, 5, 20)
+    lab[rot] = 3
+    out, _, _ = knot.near_bark(lab, layer, 2, SPACING)
+    assert (out[rot] == 3).all()
+    assert ((out != lab) == b).all()
+
+
+# ---------------------------------------------------------------- assembly
+
+
+def test_apply_layer_keeps_masked_voxels_inside_the_bark():
+    from wood_seg.annotation.bark.layer import apply_layer
+
+    labels = np.array([[[2, 2, 1]]], np.uint8)
+    layer = np.full(labels.shape, BARK, np.uint8)
+    keep = np.array([[[True, False, False]]])
+    assert apply_layer(labels, layer, "T", keep=keep).ravel().tolist() == [2, 4, 4]
+    assert apply_layer(labels, layer, "T").ravel().tolist() == [4, 4, 4]
+
+
+def test_kept_mask_is_what_build_writes_for_human_keeps():
+    from wood_seg.annotation import apply as apply_mod
+    from wood_seg.annotation.components import label_class
+
+    a = np.ones((10, 10, 6), np.uint8)
+    b = a.copy()
+    a[2:6, 2:6, 1:4] = 2
+    b[3:6, 3:6, 1:4] = 2                    # one voter sees a smaller knot: the core is where both agree
+    a[7:9, 7:9, 1:3] = 2                    # a second knot only one voter sees
+    _, lab, n = label_class([a, b], 2)
+    recs = [{"id": f"T|2|{k}", "cls": 2, "k": k,
+             "bbox": [[int(s.start), int(s.stop)] for s in sl]}
+            for k, sl in enumerate(__import__("scipy").ndimage.find_objects(lab), start=1)]
+    decisions = {recs[0]["id"]: {"decision": "keep", "source": "human"},
+                 recs[1]["id"]: {"decision": "keep", "source": "filter"}}
+    m = apply_mod.kept_mask([a, b], recs, decisions, 2)
+    assert m.sum() == 3 * 3 * 3 and m[3:6, 3:6, 1:4].all()
+    assert not m[7:9, 7:9, 1:3].any()
+
+
+def test_review_state_counts_only_this_revision(tmp_path):
+    from wood_seg.annotation import knot_review
+
+    (tmp_path / "a.json").write_text(json.dumps({"kind": "knot", "exported_at": "2026-10-12T10:00:00",
+                                                "revs": {"DUB_2": "r1", "DUB_4": "r1"},
+                                                "logs": {"DUB_2": "apply", "DUB_4": "leave"}}))
+    (tmp_path / "b.json").write_text(json.dumps({"kind": "bark", "logs": {"DUB_2": "approved"}}))
+    docs = knot_review.read_docs(tmp_path)
+    assert len(docs) == 1
+    assert knot_review.state(docs, "DUB_2", "r1") == "apply"
+    assert knot_review.state(docs, "DUB_4", "r1") == "leave"
+    assert knot_review.state(docs, "DUB_2", "r2") is None
+    assert knot_review.state(docs, "DUB_9", "r1") is None
+    assert knot_review.state(knot_review.read_docs(tmp_path / "missing"), "DUB_2", "r1") is None
+
+
+def test_gold_v2_keeps_a_cvat_stub_through_the_bark(tmp_path):
+    import nibabel as nib
+    from wood_seg.annotation import volumes
+    from wood_seg.annotation.bark.layer import write_gold_v2
+
+    lab, layer = _log()
+    k = _knot(0, z0_mm=16.0)
+    lab[k] = 2
+    lab[(layer == BARK) & ~k] = 4
+    raw = tmp_path / "labels" / "p.nii.gz"
+    raw.parent.mkdir()
+    nib.save(nib.Nifti1Image(lab, np.diag([*SPACING, 1.0])), str(raw))
+    v2 = volumes.load(write_gold_v2(raw, layer, np.diag([*SPACING, 1.0]), tmp_path / "v2"), np.uint8).data
+    inb = k & (layer == BARK)
+    assert inb.any() and (v2[inb] == 2).all()
+    assert (v2[(layer == BARK) & ~k] == 4).all()
+
+
+def _bark_ring(case_dir):
+    """A bark layer for the end-to-end fixture: three voxels of bark inside the one-voxel border."""
+    import nibabel as nib
+
+    lab = np.asarray(nib.load(str(case_dir / "consensus.nii.gz")).dataobj)
+    layer = np.full(lab.shape, OUTSIDE, np.uint8)
+    layer[1:-1, 1:-1] = BARK
+    layer[4:-4, 4:-4] = WOOD
+    (case_dir / "bark").mkdir(exist_ok=True)
+    nib.save(nib.Nifti1Image(layer, np.diag([0.766, 0.766, 0.4, 1.0])), str(case_dir / "bark" / "layer.nii.gz"))
+    return case_dir / "bark" / "layer.nii.gz"
+
+
+def _decide(path, case, rev, state):
+    path.mkdir(parents=True, exist_ok=True)
+    (path / f"{state}.json").write_text(json.dumps({"kind": "knot", "exported_at": "2026-10-12T10:00:00",
+                                                   "revs": {case: rev}, "logs": {case: state}}))
+
+
+def test_knot_step_runs_only_for_logs_the_user_approved(tmp_path):
+    pytest.importorskip("matplotlib")
+    from test_annotation import _case_fixture
+    from wood_seg.annotation import volumes
+
+    runner, app, case_dir = _case_fixture(tmp_path)
+    rev = knot.revision(_bark_ring(case_dir))
+    human = tmp_path / "human_knot"
+
+    def final():
+        r = runner.invoke(app, ["apply", str(case_dir), "--knot-human", str(human)])
+        assert r.exit_code == 0, r.output
+        return volumes.load(case_dir / "final" / "T.nii.gz", np.uint8).data
+
+    before = final()                                     # no knot review yet
+    assert (before[5:9, 5:9, 4:8] == 2).all()            # 1-4 voxels under the bark, too shallow to be real
+    _decide(human, "T", "other-revision", "apply")
+    assert (final() == before).all()
+    _decide(human, "T", rev, "leave")
+    assert (final() == before).all()
+    (human / "leave.json").unlink()
+    _decide(human, "T", rev, "apply")
+    after = final()
+    assert (after[5:9, 5:9, 4:8] == 1).all()
+    changed = after != before
+    assert (changed == ((before == 2) & (after == 1))).all()
+
+
+def test_a_human_keep_survives_the_knot_step(tmp_path):
+    pytest.importorskip("matplotlib")
+    from test_annotation import _case_fixture
+    from wood_seg.annotation import volumes
+
+    runner, app, case_dir = _case_fixture(tmp_path)
+    rev = knot.revision(_bark_ring(case_dir))
+    human = tmp_path / "human_knot"
+    _decide(human, "T", rev, "apply")
+    knot_id = next(r["id"] for r in json.loads((case_dir / "components.json").read_text()) if r["cls"] == 2)
+    (case_dir / "human_decisions.json").write_text(json.dumps({"decisions": {knot_id: {"decision": "keep"}}}))
+    r = runner.invoke(app, ["apply", str(case_dir), "--knot-human", str(human)])
+    assert r.exit_code == 0, r.output
+    assert (volumes.load(case_dir / "final" / "T.nii.gz", np.uint8).data[5:9, 5:9, 4:8] == 2).all()

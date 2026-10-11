@@ -570,6 +570,8 @@ def apply_cmd(
     agent: List[Path] = typer.Option([], help="Agent decision JSONL files; the latest decision per component wins."),
     human: List[Path] = typer.Option([], help="Decision files exported from the review page."),
     min_agent_conf: float = typer.Option(0.7),
+    knot_human: Path = typer.Option(Path("data/annotation/human_knot"),
+                                    help="Knot review exports: logs marked 'apply' get the near-bark knot step."),
 ) -> None:
     """Rebuild the final labelmap of one log from defaults plus agent and human decisions.
 
@@ -577,7 +579,7 @@ def apply_cmd(
     file in data/annotation/human/ (review-page exports cover many logs; ids of other logs are
     ignored), plus any --human files.
     """
-    _apply_case(case_dir, agent, human, min_agent_conf)
+    _apply_case(case_dir, agent, human, min_agent_conf, knot_human)
 
 
 @app.command("apply-all")
@@ -610,7 +612,8 @@ def _human_files(extra: List[Path], case_dir: Optional[Path] = None) -> List[Pat
     return sorted(files, key=exported) + [p for p in local if p.exists()] + list(extra)
 
 
-def _apply_case(case_dir: Path, agent: List[Path], human: List[Path], min_agent_conf: float) -> None:
+def _apply_case(case_dir: Path, agent: List[Path], human: List[Path], min_agent_conf: float,
+                knot_human: Path = Path("data/annotation/human_knot")) -> None:
     import numpy as np
 
     from wood_seg.annotation import apply as apply_mod
@@ -631,9 +634,21 @@ def _apply_case(case_dir: Path, agent: List[Path], human: List[Path], min_agent_
     final, prov = apply_mod.build(voters, cons.data, records, decisions)
     layer_path = case_dir / "bark" / "layer.nii.gz"
     if layer_path.exists():
+        from wood_seg.annotation import knot, knot_review
         from wood_seg.annotation.bark.layer import apply_layer
 
-        final = apply_layer(final, volumes.load(layer_path, np.uint8).data, meta["case"])
+        layer = volumes.load(layer_path, np.uint8).data
+        keep = None
+        rev = knot.revision(layer_path)
+        if knot_review.state(knot_review.read_docs(knot_human), meta["case"], rev) == "apply":
+            # after the component decisions, before the bark layer (docs/superpowers/specs/2026-10-11-knot-near-bark-design.md)
+            protect = apply_mod.kept_mask(voters, records, decisions, knot.KNOT)
+            final, keep, stats = knot.near_bark(final, layer, int(meta["axis"]), meta["zooms"], protect)
+            _dump(case_dir / "knot" / "applied.json", {"rev": rev, "params": knot.PARAMS, "stats": stats}, indent=1)
+            typer.echo(f"[apply] {meta['case']}: knot near the bark {stats}")
+        else:
+            (case_dir / "knot" / "applied.json").unlink(missing_ok=True)
+        final = apply_layer(final, layer, meta["case"], keep=keep)
     _dump(case_dir / "decisions.json", decisions)
     doc = _write_final(case_dir, meta["case"], final, cons.affine, prov, meta["zooms"])
     conflicts = sum(1 for d in decisions.values() if "conflict" in d)

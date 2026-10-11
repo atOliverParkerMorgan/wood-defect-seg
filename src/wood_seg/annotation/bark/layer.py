@@ -6,7 +6,7 @@ boundary (outside the valid range when `annotate bark` ran): labels there are le
 so widening the valid range later never silently strips bark. Inside the layer, insect damage, cracks
 and rot keep their label (the user's priority, 2026-10-11: insect > crack > rot > bark) and every other
 class becomes Bark. Knots do not win: knot labels inside the layer are mostly the models calling
-bright bark "knot" (43 % of DUB_22's knot voxels). Outside the layer, old Bark becomes Healthy wood on
+bright bark "knot" (43 % of DUB_22's knot voxels), except real stubs that continue below the bark (`keep`). Outside the layer, old Bark becomes Healthy wood on
 log material and Background elsewhere.
 """
 from __future__ import annotations
@@ -106,20 +106,33 @@ def layer_volume(ct: np.ndarray, result: BarkResult, depth: np.ndarray, case: st
     return out
 
 
-def apply_layer(labels: np.ndarray, layer: np.ndarray, case: str = "") -> np.ndarray:
+def apply_layer(labels: np.ndarray, layer: np.ndarray, case: str = "",
+                keep: Optional[np.ndarray] = None) -> np.ndarray:
+    """*keep*: voxels that keep their label inside the layer too (real knot stubs, `knot.near_bark`)."""
     if labels.shape != layer.shape:
         raise ValueError(f"{case}: bark layer {layer.shape} does not match labels {labels.shape}; rerun bark-apply")
     out = labels.copy()
     old = labels == volumes.LABEL_BARK                      # UNTOUCHED voxels match no rule below
     out[old & (layer == WOOD)] = volumes.LABEL_WOOD
     out[old & (layer == OUTSIDE)] = volumes.LABEL_BACKGROUND
-    out[(layer == BARK) & ~np.isin(labels, OVER_BARK)] = volumes.LABEL_BARK
+    to_bark = (layer == BARK) & ~np.isin(labels, OVER_BARK)
+    if keep is not None:
+        to_bark &= ~keep
+    out[to_bark] = volumes.LABEL_BARK
     return out
 
 
 def write_gold_v2(label_path: Path, layer: np.ndarray, affine: np.ndarray, out_dir: Path) -> Path:
-    """The annotated part's labels with the new bark, written to *out_dir* (the original is untouched)."""
+    """The annotated part's labels with the new bark, written to *out_dir* (the original is untouched).
+
+    A CVAT knot that continues below the bark/wood boundary stays Knot inside the layer (a real stub,
+    `knot.near_bark`); CVAT has no knot bands under the bark, so nothing else of the knot changes.
+    """
+    from wood_seg.annotation import knot
+
     label_path = Path(label_path)
-    lab = volumes.load(label_path, np.uint8).data
+    vol = volumes.load(label_path, np.uint8)
+    lab = vol.data
     case = label_path.name[: -len(".nii.gz")] if label_path.name.endswith(".nii.gz") else label_path.stem
-    return volumes.save_labels(Path(out_dir) / label_path.name, apply_layer(lab, layer, case), affine)
+    _, stub, _ = knot.near_bark(lab, layer, volumes.infer_log_axis(lab.shape, vol.zooms), vol.zooms)
+    return volumes.save_labels(Path(out_dir) / label_path.name, apply_layer(lab, layer, case, keep=stub), affine)
