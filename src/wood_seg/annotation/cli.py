@@ -790,5 +790,7 @@ def review_queue(
 
 
 from wood_seg.annotation.bark import commands as _bark  # noqa: E402
+from wood_seg.annotation.crack import commands as _crack  # noqa: E402
 
 _bark.register(app)
+_crack.register(app)
