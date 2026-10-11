@@ -13,6 +13,9 @@ PathLike = Union[str, Path]
 LABEL_BACKGROUND = 0
 LABEL_WOOD = 1
 LABEL_BARK = 4
+LABEL_ROT = 3
+LABEL_CRACK = 5
+LABEL_INSECT = 6
 # Classes reviewed component by component. Healthy wood is whatever is left inside the log.
 REVIEW_CLASSES = (2, 3, 4, 5, 6)
 

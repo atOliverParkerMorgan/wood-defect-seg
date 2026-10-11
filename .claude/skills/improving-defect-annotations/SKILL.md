@@ -19,8 +19,9 @@ without the guide.
   human decisions on all 31 logs. They are keyed by `<log>|<class>|<component id>`. A change to
   consensus or components must carry them over.
 - **Know the assembly order.** Final labels are built from component decisions, then the bark
-  layer (every class inside it becomes Bark), then label 7 (ignore, at the scan ends). Surface
-  checks and knot stubs inside the bark layer end up as Bark.
+  layer, then label 7 (ignore, at the scan ends). Inside the layer, insect, crack and rot keep their
+  labels; knots become Bark. False knot bands along the bark (the models calling bright bark
+  "knot") remain just below it.
 - **Watch for look-alikes.** Dried sapwood (a dark band under the bark, rings intact) on
   DUB_14/16/17/18/22/23/36/40 is not rot. Bark furrows and the gap under lifting bark are not
   cracks. Lengthwise insect galleries can look like cracks.

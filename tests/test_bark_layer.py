@@ -131,3 +131,12 @@ def test_no_bark_decisions_survive_a_new_boundary():
     doc_old = {"kind": "bark", "exported_at": "1", "revs": {"T": "old"},
                "sectors": {"T:a0:z0": "no bark", "T:a1:z0": "B"}}
     assert choose(secs, [], [doc_old], rev="new") == {"T:a0:z0": "no bark", "T:a1:z0": "D"}
+
+
+def test_insect_crack_and_rot_win_over_bark_knots_do_not():
+    # the user's priority (2026-10-11): insect > crack > rot > bark; knot labels inside the bark layer
+    # are mostly the models calling bright bark "knot" (DUB_22: 43 % of its knot voxels), so bark wins
+    labels = np.array([[[6, 5, 3, 2, 1, 4, 0]]], np.uint8)
+    layer = np.full(labels.shape, BARK, np.uint8)
+    out = apply_layer(labels, layer, "T")
+    assert out.ravel().tolist() == [6, 5, 3, 4, 4, 4, 4]

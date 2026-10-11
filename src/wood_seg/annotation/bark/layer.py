@@ -3,8 +3,11 @@
 Layer codes: OUTSIDE (not log material: air, also air inside the log's envelope, or anything
 off the log), WOOD (log material below the bark), BARK, and UNTOUCHED for slices that had no
 boundary (outside the valid range when `annotate bark` ran): labels there are left as they are,
-so widening the valid range later never silently strips bark. Inside the layer every class becomes
-Bark; outside it, old Bark becomes Healthy wood on log material and Background elsewhere.
+so widening the valid range later never silently strips bark. Inside the layer, insect damage, cracks
+and rot keep their label (the user's priority, 2026-10-11: insect > crack > rot > bark) and every other
+class becomes Bark. Knots do not win: knot labels inside the layer are mostly the models calling
+bright bark "knot" (43 % of DUB_22's knot voxels). Outside the layer, old Bark becomes Healthy wood on
+log material and Background elsewhere.
 """
 from __future__ import annotations
 
@@ -18,6 +21,7 @@ from wood_seg.annotation.bark import surface
 from wood_seg.annotation.bark.pipeline import STEP_MM, BarkResult, _inplane, point_sectors, sector_id, slice_of
 
 OUTSIDE, WOOD, BARK, UNTOUCHED = 0, 1, 2, 3
+OVER_BARK = (volumes.LABEL_INSECT, volumes.LABEL_CRACK, volumes.LABEL_ROT)   # keep their label inside the layer
 CHOICES = ("D", "A", "B", "no bark")
 LOG_DEFAULTS = ("D", "A")
 
@@ -109,7 +113,7 @@ def apply_layer(labels: np.ndarray, layer: np.ndarray, case: str = "") -> np.nda
     old = labels == volumes.LABEL_BARK                      # UNTOUCHED voxels match no rule below
     out[old & (layer == WOOD)] = volumes.LABEL_WOOD
     out[old & (layer == OUTSIDE)] = volumes.LABEL_BACKGROUND
-    out[layer == BARK] = volumes.LABEL_BARK
+    out[(layer == BARK) & ~np.isin(labels, OVER_BARK)] = volumes.LABEL_BARK
     return out
 
 

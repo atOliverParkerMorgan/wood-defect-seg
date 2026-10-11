@@ -27,8 +27,10 @@ queue and `apply`. It is described in `AGENTIC_ANNOTATION.md`.
 
 **How `final/<log>.nii.gz` is built, in this order:**
 1. Component decisions are merged and applied: human > agent (confidence ≥ 0.7) > default.
-2. The bark layer is applied (`bark/layer.nii.gz`). Every class inside the layer becomes Bark;
-   outside it, old Bark becomes wood or background.
+2. The bark layer is applied (`bark/layer.nii.gz`). Inside the layer, insect damage, cracks and
+   rot keep their labels (the user's priority, 2026-10-11: insect > crack > rot > bark > knot >
+   background > healthy wood). Knots and healthy wood become Bark, and air stays background. Outside
+   the layer, old Bark becomes wood or background.
 3. Label 7 is written outside the valid slice range.
 
 Anything you produce has to fit into this order, or change it on purpose.
@@ -120,6 +122,11 @@ ring-porous with broad rays, which show as bright radial lines.
 - Near the surface, an overgrown branch stub shows as a bulge in the outline. It can also break
   up the bark layer.
 - Rot often enters through dead branch stubs, so knot and rot touch.
+- **False knots along the bark (measured 2026-10-11).** On the bright-bark logs the models label
+  the bright bark as Knot: 43 % of DUB_22's knot voxels, 36 % of DUB_40's and 26 % of DUB_18's lie
+  inside the bark layer. Even on ordinary logs, such as DUB_2, thin knot bands follow the bark/wood
+  boundary. The bark layer overrides the part inside it, but the bands just below the boundary are
+  still labelled Knot in the final labels. Remove them in any knot work.
 - Their boundary errors dominate their Dice. A knot is a 3-D object with an axis, which is the
   structure to exploit: one axis per knot, a radius per (distance along the axis, angle), smooth.
   This is the knot counterpart of the bark solver. It is an idea, not tested.
@@ -144,7 +151,8 @@ ring-porous with broad rays, which show as bright radial lines.
 - Should sound and dead knots, or types of crack, be told apart (ČSN EN 1310/1311)?
 - Is bark around a dead knot Knot or Bark?
 - How wide should a crack label be?
-- Are surface checks through the bark Crack or Bark? Today the bark layer turns them into Bark.
+- Are bark-zone insect galleries and surface checks labelled right? They keep their label over
+  Bark since 2026-10-11.
 
 ## 3. What carries over from the bark work, and what does not
 
