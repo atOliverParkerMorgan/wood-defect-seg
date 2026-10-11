@@ -23,8 +23,10 @@ things they do not say.
   - Repo: `~/wood-defect-seg`. `poetry` is in `~/.local/bin`, which a non-login shell does not
     have on PATH.
   - Partitions, limits and memory are in `CLAUDE.md`.
-  - On 2026-10-11, `cf-prod-node-013` killed three jobs in a row with SIGTERM, leaving empty logs.
-    If a task fails that way, resubmit it with `--exclude=cf-prod-node-013`.
+  - Jobs die with SIGTERM (`FAILED 0:15`, empty log) when another job of the same user ends on the
+    same node: all 37 such failures of 2026-10-11/12 ended within 2 s of another `morgaoli` job completing
+    there, from any session. It is not one bad node, so `--exclude` does not help. Keep array tasks
+    idempotent and resubmit the failed ones; use `--exclusive` for long tasks.
 - **Moving code:** push a branch from the laptop (`git push -u origin <branch>`), then on the
   cluster run `git fetch && git checkout <branch>`. The cluster repo has untracked clutter
   (`campaign.csv`, `predictions/`, …); leave it alone.
