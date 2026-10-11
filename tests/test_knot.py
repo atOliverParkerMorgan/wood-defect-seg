@@ -71,6 +71,19 @@ def test_free_band_under_bark_becomes_wood():
     assert not stub.any()
 
 
+def test_small_compact_knot_under_bark_stays():
+    # oak's epicormic knots: real, a few mm across, and shallow (their bud trace inward is invisible)
+    yy, xx, r, ang = _grid()
+    lab, layer = _log()
+    blob = np.zeros(lab.shape, bool)
+    for k in range(NZ):
+        if 10 <= k * DZ <= 16:
+            blob[..., k] = (r >= R_WOOD - 3.5) & (r < R_WOOD) & (np.abs(ang - 130) < 6)
+    lab[blob] = 2
+    out, _, stats = knot.near_bark(lab, layer, 2, SPACING)
+    assert (out[blob] == 2).all() and stats["band"] == 0
+
+
 def test_knot_only_inside_bark_is_not_a_stub():
     lab, layer = _log()
     b = _band(100, 160, 5, 20, depth=(-4.0, -1.0))     # inside the bark ring, no wood below it
@@ -242,11 +255,12 @@ def _decide(path, case, rev, state):
                                                    "revs": {case: rev}, "logs": {case: state}}))
 
 
-def test_knot_step_runs_only_for_logs_the_user_approved(tmp_path):
+def test_knot_step_runs_only_for_logs_the_user_approved(tmp_path, monkeypatch):
     pytest.importorskip("matplotlib")
     from test_annotation import _case_fixture
     from wood_seg.annotation import volumes
 
+    monkeypatch.setitem(knot.PARAMS, "SMALL_MM", 0.0)      # the fixture's knot is tiny; this test is about the gate
     runner, app, case_dir = _case_fixture(tmp_path)
     rev = knot.revision(_bark_ring(case_dir))
     human = tmp_path / "human_knot"
@@ -270,11 +284,12 @@ def test_knot_step_runs_only_for_logs_the_user_approved(tmp_path):
     assert (changed == ((before == 2) & (after == 1))).all()
 
 
-def test_a_human_keep_survives_the_knot_step(tmp_path):
+def test_a_human_keep_survives_the_knot_step(tmp_path, monkeypatch):
     pytest.importorskip("matplotlib")
     from test_annotation import _case_fixture
     from wood_seg.annotation import volumes
 
+    monkeypatch.setitem(knot.PARAMS, "SMALL_MM", 0.0)      # otherwise the tiny fixture knot would stay anyway
     runner, app, case_dir = _case_fixture(tmp_path)
     rev = knot.revision(_bark_ring(case_dir))
     human = tmp_path / "human_knot"

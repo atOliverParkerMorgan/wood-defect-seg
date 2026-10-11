@@ -11,6 +11,10 @@ Physics and decisions (2026-10-11, docs/superpowers/specs/2026-10-11-knot-near-b
   nearly free, so band voxels more than a few millimetres from a real knot fail;
 - a stub that crosses the bark is Knot inside the bark layer only when it continues below the
   bark/wood boundary (the user's decision); bright bark the models call knot has no such continuation;
+- a compact piece a few millimetres across under the bark can be a real small knot: oak grows epicormic
+  shoots from buds near the surface, and their thin bud traces inward are invisible here. Bands are
+  sheets tens to hundreds of millimetres long (DUB_2, DUB_35, DUB_39), so only pieces larger than
+  SMALL_MM go;
 - depth is measured below the bark (or the log's envelope where there is none). Air inside the log
   (cracks, cavities, coded OUTSIDE in the layer) does not count: the envelope closes and fills it.
 """
@@ -35,6 +39,7 @@ PARAMS: Dict[str, float] = {
     "D_KEEP_MM": 10.0,    # a real knot reaches this deep below the bark
     "D_STUB_MM": 6.0,     # a stub in the bark continues at least this deep below it
     "COST_MM": 6.0,       # sideways travel (mm not spent getting deeper) allowed on the way down
+    "SMALL_MM": 12.0,     # a failing piece no larger than this along and across the log stays Knot
     "TOL_MM": 0.5,        # a step may get this much shallower (depth noise)
     "CLOSE_MM": 5.0,      # envelope closing: bridges crack mouths and rind fissures
 }
@@ -77,7 +82,22 @@ def _collect(labels, layer, axis, sp2, params):
     return np.concatenate(lins), np.concatenate(depths), np.concatenate(bark), np.concatenate(zone), (H, W)
 
 
-def _reach(lin, s, seed, shape2d, spacing3, params) -> np.ndarray:
+def _pairs(lin, shape2d, spacing3):
+    """Neighbouring voxels among *lin* (sorted): index arrays a, b and their distance in mm, per offset."""
+    H, W = shape2d
+    n = len(lin)
+    r, c = (lin // W) % H, lin % W
+    out = []
+    for dz, dr, dc in _HALF26:
+        nb = lin + (dz * H + dr) * W + dc
+        j = np.clip(np.searchsorted(lin, nb), 0, max(n - 1, 0))
+        hit = (r + dr >= 0) & (r + dr < H) & (c + dc >= 0) & (c + dc < W) & (lin[j] == nb)
+        length = float(np.sqrt((dz * spacing3[0]) ** 2 + (dr * spacing3[1]) ** 2 + (dc * spacing3[2]) ** 2))
+        out.append((np.nonzero(hit)[0], j[hit], length))
+    return out
+
+
+def _reach(s, seed, pairs, params) -> np.ndarray:
     """Voxels joined to a seed by a path through the voxels whose sideways cost stays within COST_MM.
 
     Searched from the seeds outward: a step u -> v is allowed when v is at most TOL_MM deeper than u
@@ -86,34 +106,51 @@ def _reach(lin, s, seed, shape2d, spacing3, params) -> np.ndarray:
     from scipy.sparse import csr_matrix
     from scipy.sparse.csgraph import dijkstra
 
-    n = len(lin)
+    n = len(s)
     if n == 0 or not seed.any():
         return np.zeros(n, bool)
-    H, W = shape2d
-    o = np.argsort(lin)
-    lin_s, s_s = lin[o], s[o]
-    r, c = (lin_s // W) % H, lin_s % W
     src, dst, wt = [], [], []
-    for dz, dr, dc in _HALF26:
-        nb = lin_s + (dz * H + dr) * W + dc
-        j = np.clip(np.searchsorted(lin_s, nb), 0, n - 1)
-        hit = (r + dr >= 0) & (r + dr < H) & (c + dc >= 0) & (c + dc < W) & (lin_s[j] == nb)
-        a, b = np.nonzero(hit)[0], j[hit]
-        length = float(np.sqrt((dz * spacing3[0]) ** 2 + (dr * spacing3[1]) ** 2 + (dc * spacing3[2]) ** 2))
+    for a, b, length in pairs:
         for u, v in ((a, b), (b, a)):
-            ok = s_s[v] <= s_s[u] + params["TOL_MM"]
-            gain = np.clip(s_s[u][ok] - s_s[v][ok], 0.0, None)
+            ok = s[v] <= s[u] + params["TOL_MM"]
+            gain = np.clip(s[u][ok] - s[v][ok], 0.0, None)
             src.append(u[ok])
             dst.append(v[ok])
             wt.append(np.maximum(length - gain, 0.02 * length))
-    seeds = np.nonzero(seed[o])[0]
+    seeds = np.nonzero(seed)[0]
     src.append(np.full(len(seeds), n))
     dst.append(seeds)
     wt.append(np.full(len(seeds), 1e-6))
     G = csr_matrix((np.concatenate(wt), (np.concatenate(src), np.concatenate(dst))), shape=(n + 1, n + 1))
     d = dijkstra(G, directed=True, indices=n, limit=params["COST_MM"] + 1e-3)
+    return np.isfinite(d[:n]) & (d[:n] <= params["COST_MM"])
+
+
+def _small_pieces(lin, sel, pairs, shape2d, spacing3, small_mm) -> np.ndarray:
+    """Of the selected voxels, those in connected pieces no larger than *small_mm* along and across the log."""
+    from scipy.sparse import csr_matrix
+    from scipy.sparse.csgraph import connected_components
+
+    n = len(lin)
+    if not sel.any():
+        return np.zeros(n, bool)
+    a = np.concatenate([p[0] for p in pairs])
+    b = np.concatenate([p[1] for p in pairs])
+    keep = sel[a] & sel[b]
+    G = csr_matrix((np.ones(int(keep.sum()), np.int8), (a[keep], b[keep])), shape=(n, n))
+    _, comp = connected_components(G, directed=False)
+    H, W = shape2d
+    coords = np.stack([lin // (H * W), (lin // W) % H, lin % W], 1)[sel] * np.asarray(spacing3, float)
+    cs = comp[sel]
+    ext = np.zeros(len(cs))
+    for k in range(3):
+        lo = np.full(comp.max() + 1, np.inf)
+        hi = np.full(comp.max() + 1, -np.inf)
+        np.minimum.at(lo, cs, coords[:, k])
+        np.maximum.at(hi, cs, coords[:, k])
+        ext = np.maximum(ext, (hi - lo)[cs] + spacing3[k])
     out = np.zeros(n, bool)
-    out[o] = np.isfinite(d[:n]) & (d[:n] <= params["COST_MM"])
+    out[np.nonzero(sel)[0][ext <= small_mm]] = True
     return out
 
 
@@ -138,16 +175,19 @@ def near_bark(labels: np.ndarray, layer: np.ndarray, axis: int, spacing: Sequenc
     lin, s, bark, zone, shape2d = _collect(labels, layer, axis, sp2, params)
     idx = _index(lin, shape2d, axis)
     prot = protect[idx] if protect is not None and len(lin) else np.zeros(len(lin), bool)
-    deep = _reach(lin, s, s >= params["D_KEEP_MM"], shape2d, spacing3, params)
-    to_stub = _reach(lin, s, s >= params["D_STUB_MM"], shape2d, spacing3, params)
-    band = zone & ~deep & ~prot
+    pairs = _pairs(lin, shape2d, spacing3)
+    deep = _reach(s, s >= params["D_KEEP_MM"], pairs, params)
+    to_stub = _reach(s, s >= params["D_STUB_MM"], pairs, params)
+    failing = zone & ~deep & ~prot
+    band = failing & ~_small_pieces(lin, failing, pairs, shape2d, spacing3, params["SMALL_MM"])
     stub_sel = bark & (to_stub | prot)
     out = labels.copy()
     stub = np.zeros(labels.shape, bool)
     if len(lin):
         out[tuple(i[band] for i in idx)] = LABEL_WOOD
         stub[tuple(i[stub_sel] for i in idx)] = True
-    stats = {"band_candidates": int(zone.sum()), "band": int(band.sum()), "in_bark": int(bark.sum()),
+    stats = {"band_candidates": int(zone.sum()), "band": int(band.sum()), "small_kept": int((failing & ~band).sum()),
+             "in_bark": int(bark.sum()),
              "stub": int(stub_sel.sum()), "protected": int(prot.sum())}
     return out, stub, stats
 
