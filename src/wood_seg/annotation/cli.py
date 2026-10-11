@@ -612,8 +612,8 @@ def _human_files(extra: List[Path], case_dir: Optional[Path] = None) -> List[Pat
     return sorted(files, key=exported) + [p for p in local if p.exists()] + list(extra)
 
 
-def _apply_case(case_dir: Path, agent: List[Path], human: List[Path], min_agent_conf: float,
-                knot_human: Path = Path("data/annotation/human_knot")) -> None:
+def _decided(case_dir: Path, agent: List[Path], human: List[Path], min_agent_conf: float) -> dict:
+    """A log's labels from its component decisions (human > agent > default), before the bark layer."""
     import numpy as np
 
     from wood_seg.annotation import apply as apply_mod
@@ -632,6 +632,19 @@ def _apply_case(case_dir: Path, agent: List[Path], human: List[Path], min_agent_
     decisions = apply_mod.merge(defaults, _read_jsonl(agent), human_d, min_agent_conf,
                                 meta["lo"], meta["hi"])
     final, prov = apply_mod.build(voters, cons.data, records, decisions)
+    return {"meta": meta, "voters": voters, "affine": cons.affine, "records": records, "decisions": decisions,
+            "labels": final, "provenance": prov}
+
+
+def _apply_case(case_dir: Path, agent: List[Path], human: List[Path], min_agent_conf: float,
+                knot_human: Path = Path("data/annotation/human_knot")) -> None:
+    import numpy as np
+
+    from wood_seg.annotation import apply as apply_mod
+    from wood_seg.annotation import volumes
+
+    d = _decided(case_dir, agent, human, min_agent_conf)
+    meta, voters, records, decisions, final = d["meta"], d["voters"], d["records"], d["decisions"], d["labels"]
     layer_path = case_dir / "bark" / "layer.nii.gz"
     if layer_path.exists():
         from wood_seg.annotation import knot, knot_review
@@ -650,7 +663,7 @@ def _apply_case(case_dir: Path, agent: List[Path], human: List[Path], min_agent_
             (case_dir / "knot" / "applied.json").unlink(missing_ok=True)
         final = apply_layer(final, layer, meta["case"], keep=keep)
     _dump(case_dir / "decisions.json", decisions)
-    doc = _write_final(case_dir, meta["case"], final, cons.affine, prov, meta["zooms"])
+    doc = _write_final(case_dir, meta["case"], final, d["affine"], d["provenance"], meta["zooms"])
     conflicts = sum(1 for d in decisions.values() if "conflict" in d)
     typer.echo(f"[apply] {meta['case']}: {len(decisions)} components, {conflicts} agent/filter conflicts")
     typer.echo(json.dumps(_clean(doc["class_volume_mm3"]), indent=1))
@@ -807,3 +820,7 @@ def review_queue(
 from wood_seg.annotation.bark import commands as _bark  # noqa: E402
 
 _bark.register(app)
+
+from wood_seg.annotation import knot_commands as _knot  # noqa: E402
+
+_knot.register(app)

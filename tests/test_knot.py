@@ -284,3 +284,58 @@ def test_a_human_keep_survives_the_knot_step(tmp_path):
     r = runner.invoke(app, ["apply", str(case_dir), "--knot-human", str(human)])
     assert r.exit_code == 0, r.output
     assert (volumes.load(case_dir / "final" / "T.nii.gz", np.uint8).data[5:9, 5:9, 4:8] == 2).all()
+
+
+# ---------------------------------------------------------------- command and review page
+
+
+def test_knot_command_and_review_page(tmp_path):
+    pytest.importorskip("matplotlib")
+    pytest.importorskip("sklearn")
+    from typer.testing import CliRunner
+
+    from bark_phantom import phantom_case
+    from wood_seg.annotation import knot_review
+    from wood_seg.annotation.cli import app
+
+    case_dir = phantom_case(tmp_path, with_annotation=True)
+    runner = CliRunner()
+    root = str(case_dir.parent)
+    assert runner.invoke(app, ["bark", "--only", "T", "--cases-root", root]).exit_code == 0
+    r = runner.invoke(app, ["bark-apply", "--only", "T", "--cases-root", root, "--queue", str(tmp_path / "q"),
+                            "--human", str(tmp_path / "hb")])
+    assert r.exit_code == 0, r.output
+    r = runner.invoke(app, ["knot", "--only", "T", "--cases-root", root])
+    assert r.exit_code == 0, r.output
+    rep = json.loads((case_dir / "knot" / "report.json").read_text())
+    assert rep["rev"] == knot.revision(case_dir / "bark" / "layer.nii.gz") and rep["params"] == knot.PARAMS
+    assert {"band", "stub", "protected"} <= set(rep["stats"]) and rep["band_mm3"] >= 0
+    assert (case_dir / "knot" / rep["strips"]).exists()
+    assert all((case_dir / "knot" / s["image"]).exists() for s in rep["spots"])
+
+    human = tmp_path / "hk"
+    r = runner.invoke(app, ["knot-report", "--cases-root", root, "--human", str(human), "--out", str(tmp_path / "rv")])
+    assert r.exit_code == 0, r.output
+    page = json.loads((tmp_path / "rv" / "tasks.js").read_text()[len("window.KNOT = "):].rstrip().rstrip(";"))
+    log = page["logs"][0]
+    assert log["case"] == "T" and log["rev"] == rep["rev"] and log["proposed"] == "apply" and log["state"] is None
+    assert (tmp_path / "rv" / log["strips"]).exists() and (tmp_path / "rv" / "index.html").exists()
+    html = (tmp_path / "rv" / "index.html").read_text()
+    assert 'kind: "knot"' in html and "push-knot" in html
+
+    # an export of the page, as the page writes it, is what apply reads
+    _decide(human, "T", log["rev"], "apply")
+    r = runner.invoke(app, ["knot-report", "--cases-root", root, "--human", str(human), "--out", str(tmp_path / "rv")])
+    page = json.loads((tmp_path / "rv" / "tasks.js").read_text()[len("window.KNOT = "):].rstrip().rstrip(";"))
+    assert page["logs"][0]["state"] == "apply"
+    assert knot_review.state(knot_review.read_docs(human), "T", rep["rev"]) == "apply"
+
+
+def test_unknown_log_fails_cleanly(tmp_path):
+    from typer.testing import CliRunner
+
+    from wood_seg.annotation.cli import app
+
+    (tmp_path / "cases").mkdir()
+    r = CliRunner().invoke(app, ["knot", "--only", "NOPE", "--cases-root", str(tmp_path / "cases")])
+    assert r.exit_code != 0 and "NOPE" in r.output
