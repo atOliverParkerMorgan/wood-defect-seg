@@ -23,8 +23,16 @@ things they do not say.
   - Repo: `~/wood-defect-seg`. `poetry` is in `~/.local/bin`, which a non-login shell does not
     have on PATH.
   - Partitions, limits and memory are in `CLAUDE.md`.
-  - On 2026-10-11, `cf-prod-node-013` killed three jobs in a row with SIGTERM, leaving empty logs.
-    If a task fails that way, resubmit it with `--exclude=cf-prod-node-013`.
+  - A job that fails with exit code `0:15` (SIGTERM) and an empty log was killed when another of
+    the user's jobs ended on the same node. On 2026-10-10/11 all 37 such failures ended within 2 s
+    of another `morgaoli` job ending on that node, across six nodes. Among completed jobs that
+    happens to only 12 of 499. It looks like an end-of-job cleanup that kills the user's other
+    processes on the node.
+    - Excluding a node does not help.
+    - Keep array tasks idempotent and resubmit the failed ones.
+    - For a long task, consider `--exclusive`.
+    - Check with `sacct -S now-30hours -u morgaoli --format=JobID,State,ExitCode,End,NodeList -X -n -P`
+      and compare end times per node.
 - **Moving code:** push a branch from the laptop (`git push -u origin <branch>`), then on the
   cluster run `git fetch && git checkout <branch>`. The cluster repo has untracked clutter
   (`campaign.csv`, `predictions/`, …); leave it alone.
