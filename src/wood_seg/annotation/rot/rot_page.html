@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rot Review</title>
+<style>
+  :root {
+    --bg: #f3f5f4; --panel: #ffffff; --ink: #18201d; --muted: #5d6763; --line: #d6dcd9;
+    --accent: #1d6b73; --keep: #1f8a4c; --open: #8a6d1f; --focus: #c2410c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #111614; --panel: #19201d; --ink: #e3e9e6; --muted: #9aa7a1; --line: #2d3733;
+      --accent: #66c2cb; --keep: #4cc07c; --open: #d6b24a; --focus: #fb923c;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #111614; --panel: #19201d; --ink: #e3e9e6; --muted: #9aa7a1; --line: #2d3733;
+    --accent: #66c2cb; --keep: #4cc07c; --open: #d6b24a; --focus: #fb923c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line);
+           background: var(--panel); position: sticky; top: 0; z-index: 2; }
+  header h1 { font-size: 16px; margin: 0; }
+  .progress { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .spacer { flex: 1; }
+  main { max-width: 1120px; margin: 0 auto; padding: 16px; }
+  .intro { color: var(--muted); margin: 0 0 16px; max-width: 75ch; }
+  .intro b { color: var(--ink); }
+  .legend span { white-space: nowrap; margin-right: 12px; }
+  .sw { display: inline-block; width: 18px; height: 0; border-top: 3px solid; vertical-align: middle; margin-right: 4px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin-bottom: 18px; }
+  .head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .head h2 { font-size: 17px; margin: 0; }
+  .chip { display: inline-block; padding: 1px 10px; border-radius: 999px; color: #fff; font-size: 13px; }
+  .chip.approved { background: var(--keep); } .chip.open { background: var(--open); } .chip.gold { background: var(--accent); }
+  .facts { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; margin: 6px 0; }
+  .item { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; scroll-margin-top: 70px; }
+  .item.focus { outline: 3px solid var(--focus); outline-offset: 4px; border-radius: 4px; }
+  .item p { margin: 0 0 4px; color: var(--muted); font-size: 13px; }
+  img.shot { width: 100%; height: auto; display: block; border-radius: 6px; background: #000; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; align-items: center; }
+  button, label.btn { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 8px;
+                      padding: 8px 12px; cursor: pointer; min-height: 40px; }
+  button:hover, label.btn:hover { border-color: var(--accent); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button.primary { background: var(--keep); border-color: var(--keep); color: #fff; }
+  button.chosen { outline: 3px solid var(--accent); outline-offset: 1px; }
+  button .key { font-size: 11px; color: var(--muted); margin-left: 4px; }
+  input[type=file] { display: none; }
+  @media (max-width: 640px) { button, label.btn { flex: 1 1 auto; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Rot review</h1>
+  <span class="progress" id="progress"></span>
+  <span class="spacer"></span>
+  <label class="btn">Import<input type="file" id="importFile" accept=".json"></label>
+  <button class="primary" id="exportBtn">Export decisions</button>
+</header>
+<main>
+  <p class="intro">Each rot object has nested outlines.
+  <span class="legend"><span><i class="sw" style="border-color:magenta"></i><b>Core</b>: both models agree (today)</span>
+  <span><i class="sw" style="border-color:orange"></i><b>Wide</b>: either model</span>
+  <span><i class="sw" style="border-color:gold;border-top-style:dashed"></i><b>Soft</b>: mean probability ≥ 0.3</span>
+  <span><i class="sw" style="border-color:red"></i>knot</span><span><i class="sw" style="border-color:cyan"></i>crack</span></span>
+  Pick a level for each log (the proposal is preselected); it applies to every object of the log that you do not open.
+  Below are the log's largest objects, every object over 2 cm³ and a few spot checks. Choose a level for an object
+  only to make an exception. Rot is the decayed tissue (dark, mottled, rings broken, cavities); stained wood with intact
+  rings and the dried sapwood band are not rot, nor is a dark knot centre thinner than 3 mm.
+  The annotated logs come first, without CVAT, so your choices can be scored. Keys on the highlighted object:
+  <b>1</b>/<b>2</b>/<b>3</b> Core/Wide/Soft, <b>D</b> not rot, <b>K</b> the log's level, <b>U</b> unsure, <b>→</b>/<b>←</b> next/previous.
+  Export when done and send the file with <code>scripts/annotation_sync.sh push-rot FILE</code>.</p>
+  <div id="logs"></div>
+</main>
+<script src="tasks.js"></script>
+<script>
+(function () {
+  "use strict";
+  var data = (window.ROT && window.ROT.logs) || [];
+  var revs = {};
+  data.forEach(function (l) { Object.keys(l.revs).forEach(function (c) { revs[c] = l.revs[c]; }); });
+  var revKey = Object.keys(revs).sort().map(function (c) { return c + "=" + revs[c]; }).join(",");
+  var h = 0;
+  for (var i = 0; i < revKey.length; i++) { h = (h * 31 + revKey.charCodeAt(i)) | 0; }
+  var KEY = "rot-review-" + (h >>> 0).toString(16);
+  var state = { levels: {}, objects: {}, logs: {} };
+  try {
+    var saved = JSON.parse(localStorage.getItem(KEY) || "null");
+    if (saved && saved.objects) { state = { levels: saved.levels || {}, objects: saved.objects, logs: saved.logs || {} }; }
+  } catch (e) { /* storage unavailable: start empty */ }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+  var NAMES = { core: "Core", wide: "Wide", soft: "Soft", "not rot": "Not rot", log: "Log level", unsure: "Unsure" };
+  var KEYS = { core: "1", wide: "2", soft: "3", "not rot": "D", log: "K", unsure: "U" };
+  var order = [];
+  var focus = 0;
+
+  function el(tag, attrs, text) {
+    var n = document.createElement(tag);
+    for (var k in (attrs || {})) n.setAttribute(k, attrs[k]);
+    if (text !== undefined) n.textContent = text;
+    return n;
+  }
+  function levelOf(log) { return state.levels[log.log] || log.level || log.proposed; }
+  function choiceOf(it) { return state.objects[it.id] || it.choice || null; }
+  function setChoice(id, c) { state.objects[id] = c; save(); }
+
+  function render() {
+    var root = document.getElementById("logs");
+    root.innerHTML = "";
+    order = [];
+    var approved = 0, decided = 0;
+    data.forEach(function (log) {
+      var st = state.logs[log.log] || log.status || "open";
+      if (st === "approved") approved++;
+      var card = el("section", { "class": "card", id: "log-" + log.log });
+      var head = el("div", { "class": "head" });
+      head.appendChild(el("h2", {}, log.log));
+      if (log.gold) head.appendChild(el("span", { "class": "chip gold" }, "annotated · calibration"));
+      head.appendChild(el("span", { "class": "chip " + st }, st));
+      card.appendChild(head);
+      card.appendChild(el("p", { "class": "facts" }, log.n_objects + " rot objects · core " + log.mm3.core + " cm³ · wide " +
+        log.mm3.wide + " cm³" + (log.has_soft ? " · soft " + log.mm3.soft + " cm³" : "") +
+        (log.n_settled ? " · " + log.n_settled + " settled by your earlier decisions" : "")));
+      var lvl = levelOf(log);
+      var pick = el("div", { "class": "actions" });
+      pick.appendChild(el("span", {}, "Level for this log (proposed: " + NAMES[log.proposed] + "): "));
+      ["core", "wide"].concat(log.has_soft ? ["soft"] : []).forEach(function (c) {
+        var b = el("button", { type: "button", "class": lvl === c ? "chosen" : "" }, NAMES[c]);
+        b.addEventListener("click", function () { state.levels[log.log] = c; save(); render(); });
+        pick.appendChild(b);
+      });
+      card.appendChild(pick);
+      log.items.forEach(function (it) {
+        var idx = order.length;
+        order.push({ log: log, it: it });
+        var c = choiceOf(it);
+        if (c) decided++;
+        var box = el("div", { "class": "item" + (idx === focus ? " focus" : ""), id: "item-" + idx });
+        var what = { overview: "largest", big: "over 2 cm³", spot: "spot check" }[it.page] || it.page;
+        var prop = it.proposal === "log" ? "the log's level" : it.proposal;
+        box.appendChild(el("p", {}, it.id + " · " + what + (it.kinds.length ? " · " + it.kinds.join(", ") : "") +
+          " · depth " + it.depth_mm + " mm · thickness " + it.thickness_mm + " mm · proposed: " + prop +
+          (c ? " · your choice: " + NAMES[c] : "")));
+        box.appendChild(el("img", { "class": "shot", src: it.image, alt: "rot object " + it.id, loading: "lazy" }));
+        var acts = el("div", { "class": "actions" });
+        ["core", "wide"].concat(log.has_soft ? ["soft"] : []).concat(["not rot", "log", "unsure"]).forEach(function (k) {
+          var b = el("button", { type: "button", "class": c === k ? "chosen" : "" }, NAMES[k]);
+          b.appendChild(el("span", { "class": "key" }, KEYS[k]));
+          b.addEventListener("click", function () { focus = idx; setChoice(it.id, k); render(); });
+          acts.appendChild(b);
+        });
+        box.appendChild(acts);
+        card.appendChild(box);
+      });
+      var acts = el("div", { "class": "actions" });
+      var appr = el("button", { type: "button", "class": st === "approved" ? "chosen" : "primary" },
+        st === "approved" ? "Approved (click to reopen)" : "Approve log");
+      appr.addEventListener("click", function () { state.logs[log.log] = st === "approved" ? "open" : "approved"; save(); render(); });
+      acts.appendChild(appr);
+      card.appendChild(acts);
+      root.appendChild(card);
+    });
+    document.getElementById("progress").textContent = approved + " / " + data.length + " logs approved · " +
+      decided + " / " + order.length + " objects decided";
+  }
+
+  function moveTo(i) {
+    if (!order.length) return;
+    focus = Math.max(0, Math.min(order.length - 1, i));
+    render();
+    var n = document.getElementById("item-" + focus);
+    if (n) n.scrollIntoView({ block: "start", behavior: "auto" });
+  }
+  document.addEventListener("keydown", function (ev) {
+    if (ev.target && /INPUT|TEXTAREA/.test(ev.target.tagName)) return;
+    if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    var key = ev.key.toUpperCase();
+    if (key === "ARROWRIGHT") { moveTo(focus + 1); ev.preventDefault(); return; }
+    if (key === "ARROWLEFT") { moveTo(focus - 1); ev.preventDefault(); return; }
+    var cur = order[focus];
+    if (!cur) return;
+    var map = { "1": "core", "2": "wide", "3": "soft", "D": "not rot", "K": "log", "U": "unsure" };
+    var c = map[key];
+    if (!c || (c === "soft" && !cur.log.has_soft)) return;
+    setChoice(cur.it.id, c);
+    moveTo(focus + 1);
+    ev.preventDefault();
+  });
+
+  document.getElementById("exportBtn").addEventListener("click", function () {
+    var levels = {};
+    data.forEach(function (log) { levels[log.log] = levelOf(log); });
+    var logs = {};
+    data.forEach(function (log) { logs[log.log] = state.logs[log.log] || log.status || "open"; });
+    var objects = {};
+    data.forEach(function (log) { log.items.forEach(function (it) { var c = choiceOf(it); if (c) objects[it.id] = c; }); });
+    var doc = { kind: "rot", exported_at: new Date().toISOString(), revs: revs, levels: levels, objects: objects, logs: logs };
+    var blob = new Blob([JSON.stringify(doc, null, 1)], { type: "application/json" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "human_rot_" + doc.exported_at.slice(0, 19).replace(/[:T]/g, "-") + ".json";
+    document.body.appendChild(a); a.click(); a.remove();
+  });
+  document.getElementById("importFile").addEventListener("change", function (ev) {
+    var f = ev.target.files[0];
+    if (!f) return;
+    f.text().then(function (t) {
+      var doc = JSON.parse(t);
+      if (doc.kind !== "rot") { alert("Not a rot review export."); return; }
+      Object.assign(state.levels, doc.levels || {});
+      Object.assign(state.objects, doc.objects || {});
+      Object.assign(state.logs, doc.logs || {});
+      save(); render();
+    });
+  });
+  render();
+})();
+</script>
+</body>
+</html>

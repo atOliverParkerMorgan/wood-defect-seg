@@ -629,6 +629,10 @@ def _apply_case(case_dir: Path, agent: List[Path], human: List[Path], min_agent_
     decisions = apply_mod.merge(defaults, _read_jsonl(agent), human_d, min_agent_conf,
                                 meta["lo"], meta["hi"])
     final, prov = apply_mod.build(voters, cons.data, records, decisions)
+    if (case_dir / "rot" / "objects.json").exists():          # step 1b: the chosen rot level per object
+        from wood_seg.annotation.rot.pipeline import apply_case_levels
+
+        final, prov = apply_case_levels(case_dir, meta["case"], final, voters, human_d, prov)
     layer_path = case_dir / "bark" / "layer.nii.gz"
     if layer_path.exists():
         from wood_seg.annotation.bark.layer import apply_layer
