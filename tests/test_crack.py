@@ -44,3 +44,34 @@ def test_slab_mean_averages_along_the_log():
     v = np.zeros((2, 2, 5), np.float32)
     v[..., 2] = 3.0
     assert np.allclose(slab_mean(v, 2, 3)[0, 0], [0, 1, 1, 1, 0])
+
+
+def test_ridge_marks_one_voxel_line():
+    from wood_seg.annotation.crack.redraw import ridge
+
+    img = np.zeros((20, 20), np.float32)
+    img[10, 3:17] = 0.3
+    assert np.array_equal(ridge(img, None, 0.15), img > 0)
+    diag = np.zeros((20, 20), np.float32)
+    idx = np.arange(3, 17)
+    diag[idx, idx] = 0.3
+    assert np.array_equal(ridge(diag, None, 0.15), diag > 0)
+
+
+def test_ridge_ignores_flat_and_below_threshold():
+    from wood_seg.annotation.crack.redraw import ridge
+
+    assert not ridge(np.full((20, 20), 0.3, np.float32), None, 0.15).any()
+    img = np.zeros((20, 20), np.float32)
+    img[10, 3:17] = 0.1
+    assert not ridge(img, None, 0.15).any()
+
+
+def test_ridge_3d_works_per_slice():
+    from wood_seg.annotation.crack.redraw import ridge
+
+    vol = np.zeros((20, 20, 4), np.float32)
+    vol[10, 3:17, :] = 0.3
+    vol[:, :, 2] = 0.3                     # a uniformly dark slice is a plateau in-plane, not a line
+    r = ridge(vol, 2, 0.15)
+    assert r[10, 5, 0] and r[10, 5, 3] and not r[:, :, 2].any()
