@@ -9,6 +9,8 @@
 #   scripts/annotation_sync.sh pull bark_queue      # disputed bark sectors (agent tasks) -> local (or bark_review)
 #   scripts/annotation_sync.sh push-bark-agent      # bark_queue/agent_bark.jsonl -> cluster
 #   scripts/annotation_sync.sh push-bark FILE       # an exported bark review file -> data/annotation/human_bark/
+#   scripts/annotation_sync.sh pull rot_review      # the rot review page -> local
+#   scripts/annotation_sync.sh push-rot FILE        # an exported rot review file -> data/annotation/human_rot/
 #   scripts/annotation_sync.sh pull-slicer DUB_10   # CT + final segmentation + agreement for Slicer
 #   scripts/annotation_sync.sh push-corrected FILE DUB_10  # your Slicer-corrected labelmap -> cluster
 set -euo pipefail
@@ -22,7 +24,7 @@ command -v nmcli >/dev/null && nmcli connection up fit-vpn >/dev/null 2>&1 || tr
 dir_for() {
   case "$1" in
     gold) echo "data/annotation/gold_benchmark" ;;
-    review*|bark*) echo "data/annotation/$1" ;;
+    review*|bark*|rot_*) echo "data/annotation/$1" ;;
     *) echo "data/annotation/cases/$1" ;;
   esac
 }
@@ -32,7 +34,7 @@ case "${1:-}" in
     d=$(dir_for "$2")
     mkdir -p "$d"
     # one tar stream: copying ~1000 small images one by one over the VPN takes >10 min
-    if [[ "$2" == review* || "$2" == bark* ]]; then
+    if [[ "$2" == review* || "$2" == bark* || "$2" == rot_* ]]; then
       ssh -o BatchMode=yes "$HOST" "tar -C $REMOTE/$d -cf - ." | tar -C "$d" -xf -
     else
       ssh -o BatchMode=yes "$HOST" "tar -C $REMOTE/$d -cf - tasks.json crops" | tar -C "$d" -xf -
@@ -62,6 +64,11 @@ case "${1:-}" in
     scp -q "$2" "$HOST:$REMOTE/data/annotation/human_bark/$(basename "$2")"
     echo "pushed $2 -> data/annotation/human_bark/$(basename "$2")"
     ;;
+  push-rot)
+    ssh -o BatchMode=yes "$HOST" "mkdir -p $REMOTE/data/annotation/human_rot"
+    scp -q "$2" "$HOST:$REMOTE/data/annotation/human_rot/$(basename "$2")"
+    echo "pushed $2 -> data/annotation/human_rot/$(basename "$2")"
+    ;;
   pull-slicer)
     c="$2"
     d="data/annotation/slicer/$c"
@@ -77,7 +84,7 @@ case "${1:-}" in
     echo "pushed $2 -> data/raw/labels_reviewed/$3.nii.gz"
     ;;
   *)
-    sed -n '2,11p' "$0"
+    sed -n '2,13p' "$0"
     exit 1
     ;;
 esac

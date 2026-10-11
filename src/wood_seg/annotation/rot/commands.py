@@ -79,6 +79,31 @@ def register_levels(app: typer.Typer) -> None:
         for job in _select(pipeline.jobs(cases_root, False, Path("."), Path("."), with_human=False), index, only):
             _apply_case(Path(job["out"]), [], [], 0.7)
 
+    @app.command("rot-gold-fix")
+    def rot_gold_fix(
+        log: str = typer.Option("dub_37", help="The annotated log whose CVAT rot the rule checks (Q5)."),
+        images: Path = typer.Option(Path("data/raw/images")),
+        labels: Path = typer.Option(Path("data/raw/labels")),
+        write_gold: bool = typer.Option(True, "--write/--dry-run", help="Write the fix into data/raw/labels_bark_v2/."),
+    ) -> None:
+        """Q5: remove the CVAT rot on surface stubs and on the band under the bark from the gold v2 rot."""
+        import numpy as np
+
+        from wood_seg.annotation import volumes
+        from wood_seg.annotation.cli import PAIR, _held_out_prediction
+        from wood_seg.annotation.rot import gold_fix
+        from wood_seg.annotation.rot.pipeline import GOLD_V2
+        from wood_seg.postprocessing.rules import postprocess
+
+        for p in sorted(Path(labels).glob(f"{log}_part*.nii.gz")):
+            case = p.name[: -len(".nii.gz")]
+            voters = [postprocess(volumes.load(_held_out_prediction(s, case), np.uint8).data,
+                                  rot_convention="enclosed")[0] for s in PAIR]
+            layer = Path("data/annotation/gold_bark") / case / "bark" / "layer.nii.gz"
+            doc = gold_fix.run_case(case, voters, p, GOLD_V2 / p.name, layer, write_gold=write_gold)
+            typer.echo(f"[rot-gold-fix] {case}: {len(doc['removed'])} components, {doc['removed_mm3']:.0f} of "
+                       f"{doc['gold_rot_mm3_before']:.0f} mm3 rot removed")
+
     @app.command("rot-report")
     def rot_report(
         cases_root: Path = typer.Option(Path("data/annotation/cases")),
