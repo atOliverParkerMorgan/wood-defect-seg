@@ -246,6 +246,50 @@ and the review page's overview images are where such misses show. Bark thinner t
 labelled. Ingrown bark is not labelled. The deviations from the original design are listed at the
 end of the spec.
 
+## Rot as outline levels
+
+Rot (label 3) is chosen per log as a nested outline level, with exceptions per object. The design, the
+user's conventions (Q1–Q6, 2026-10-11) and what was measured are in
+`docs/superpowers/specs/2026-10-11-rot-levels-design.md`. In short:
+
+- **Levels** per voxel: **Core** = both models (the consensus, today's labels), **Wide** = either model,
+  **Soft** = the two models' mean rot probability ≥ 0.3 (only where probability maps exist). An object
+  is a connected piece of all levels.
+- **Conventions.** Rot is decayed tissue only (dark, mottled, rings broken, cavities). Stained wood with
+  intact rings and the dried sapwood band are wood. A dark knot centre thinner than 3 mm is knot. Air
+  enclosed in rot is rot; only a crack that runs on into sound wood is crack (`postprocess(...,
+  rot_convention="enclosed")`). On the 31 logs the stored voters still carry the old rule (rot touching a
+  crack becomes crack); that changes only with a re-prediction (GPU stage 2, not run).
+- **Proposal.** Wide per log, Core on a dried-sapwood log whose Wide adds rot near the surface; a small
+  dark knot centre is proposed not rot.
+- **Your earlier component decisions win.** An object mostly inside rot you deleted is not rot; voxels of
+  any other component you decided, and all insect damage, are never changed.
+- **Where it fits.** Step 1b of `apply`, after the component decisions and before the bark layer.
+
+On the cluster (from the repo root):
+
+```bash
+sbatch --array=0-9%4 scripts/submit_rot_probs.sh        # GPU stage 1: probabilities of the 21 parts
+GOLD=1 sbatch --array=0-20%6 scripts/submit_rot.sh      # levels of the 21 annotated parts (calibration)
+sbatch --array=0-30%6 scripts/submit_rot.sh             # levels, objects, images of the 31 logs
+poetry run wood-seg annotate rot-gold-fix               # Q5: dub_37's stub and band rot out of gold v2
+sbatch --partition=cpu --time=01:00:00 --mem=8G --wrap "poetry run wood-seg annotate rot-report"
+```
+
+Review and apply:
+
+```bash
+scripts/annotation_sync.sh pull rot_review              # open data/annotation/rot_review/index.html
+scripts/annotation_sync.sh push-rot ~/Downloads/human_rot_<date>.json
+poetry run wood-seg annotate rot-score                  # your choices on the 5 annotated logs vs gold v2
+APPLY=1 sbatch --array=0-30%6 scripts/submit_rot.sh     # rebuild final labels with your levels
+```
+
+Per log, `rot/` holds `levels.nii.gz` (0, 1 core, 2 wide, 3 soft), `objects.nii.gz` (object ids),
+`objects.json` (per object: volumes per level, depth, thickness, shell classes, kinds, sample voxels),
+`meta.json` (proposal, convention), `img/` (review images), `history/` (earlier revisions, so object
+choices move to the new objects after a rerun) and `status.json` after `apply`.
+
 ## Corrections in 3D Slicer with nnInteractive (optional)
 
 ```bash
