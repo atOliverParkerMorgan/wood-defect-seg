@@ -273,6 +273,8 @@ def register(app: typer.Typer) -> None:
         queue: Path = typer.Option(QUEUE, help="Holds agent_bark.jsonl and the rendered sector images."),
         human: Path = typer.Option(HUMAN),
         out: Path = typer.Option(Path("data/annotation/bark_review")),
+        max_sectors: int = typer.Option(6, help="At most this many disputed sectors per log, spread over it "
+                                                "(spot checks of the log's line; the rest follow it)."),
     ) -> None:
         """The review page: per log a thickness map, six cross-sections, and the sectors left for you."""
         import shutil
@@ -311,13 +313,14 @@ def register(app: typer.Typer) -> None:
             render.overview(ct, res, depth, Path(out) / "img" / f"{case}_overview.png", case, window)
             render.polar_strips(ct, res, Path(out) / "img" / f"{case}_strips.png", case, window)
             agent = {r["id"]: r for r in rows}
+            open_secs = [s for s in secs if s["disputed"]
+                         and not (s["id"] in agent and layer.agent_choice(agent[s["id"]], rev=rev) is not None)]
+            if len(open_secs) > max_sectors:
+                pick = np.unique(np.linspace(0, len(open_secs) - 1, max_sectors).round().astype(int))
+                open_secs = [open_secs[i] for i in pick]
             left = []
-            for s in secs:
-                if not s["disputed"]:
-                    continue
+            for s in open_secs:
                 a = agent.get(s["id"])
-                if a is not None and layer.agent_choice(a, rev=rev) is not None:
-                    continue
                 img = f"img/{s['id'].replace(':', '_')}.png"
                 src = Path(queue) / img
                 if src.exists() and queued.get(s["id"], {}).get("rev") == rev:
@@ -332,6 +335,7 @@ def register(app: typer.Typer) -> None:
             logs.append({"case": case, "rev": rev, "map": f"img/{case}_map.png",
                          "overview": f"img/{case}_overview.png", "strips": f"img/{case}_strips.png",
                          "proposed": proposed, "default": line,
+                         "n_disputed": sum(1 for s in secs if s["disputed"]),
                          "status": "approved" if approved(docs, case, rev=rev) else "open", "sectors": left})
             typer.echo(f"[bark-report] {case}: {len(left)} sectors for you")
         Path(out).mkdir(parents=True, exist_ok=True)

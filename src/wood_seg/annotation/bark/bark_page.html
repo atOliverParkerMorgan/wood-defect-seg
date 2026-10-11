@@ -63,8 +63,8 @@
   runs under the bark at its grey step (under the furrows, parallel to the rings); red <b>A</b> is
   the models' inner bark edge. Pick the line that is this log's bark/wood boundary (the proposal is
   preselected). Then check the thickness map and the six cross-sections (red there = the boundary
-  that will be written). The sectors under a log are where D and A disagree: open them only for
-  exceptions; a sector left open gets the log's line. Approve the log, export when done, and send
+  that will be written). Under a log are up to six spot checks, spread over the sectors where D and A
+  disagree: open them to check the line or make an exception; a sector left open gets the log's line. Approve the log, export when done, and send
   the file with <code>scripts/annotation_sync.sh push-bark FILE</code>.</p>
   <div id="logs"></div>
 </main>
@@ -121,8 +121,8 @@
       if (log.sectors.length) {
         holder = el("details", {});
         var open = log.sectors.filter(function (s) { return !state.sectors[s.id]; }).length;
-        holder.appendChild(el("summary", {}, log.sectors.length + " sectors where D and A disagree (" +
-          open + " open: they get line " + line + ")"));
+        holder.appendChild(el("summary", {}, "Spot checks: " + log.sectors.length + " of the " + (log.n_disputed || log.sectors.length) +
+          " sectors where D and A disagree (" + open + " open: they get line " + line + ")"));
         card.appendChild(holder);
       }
       log.sectors.forEach(function (s) {

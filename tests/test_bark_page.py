@@ -73,3 +73,23 @@ def test_approval_and_saved_page_state_belong_to_one_revision():
     assert approved(docs, "T", rev="old") and not approved(docs, "T", rev="new")
     html = (Path(__file__).resolve().parents[1] / "src/wood_seg/annotation/bark/bark_page.html").read_text()
     assert "revKey" in html                                   # browser storage is keyed by the revisions
+
+
+def test_report_samples_at_most_max_sectors_per_log(tmp_path):
+    from typer.testing import CliRunner
+
+    from wood_seg.annotation.cli import app
+
+    case_dir = phantom_case(tmp_path)
+    runner = CliRunner()
+    runner.invoke(app, ["bark", "--only", "T", "--cases-root", str(case_dir.parent)])
+    disputed = _dispute(case_dir, 6)
+    r = runner.invoke(app, ["bark-report", "--cases-root", str(case_dir.parent), "--gold-root", str(tmp_path / "none"),
+                            "--out", str(tmp_path / "rv"), "--queue", str(tmp_path / "q"), "--human", str(tmp_path / "h"),
+                            "--max-sectors", "3"])
+    assert r.exit_code == 0, r.output
+    page = json.loads((tmp_path / "rv" / "tasks.js").read_text()[len("window.BARK = "):].rstrip().rstrip(";"))
+    log = page["logs"][0]
+    ids = [s["id"] for s in log["sectors"]]
+    assert len(ids) == 3 and set(ids) <= {s["id"] for s in disputed} and log["n_disputed"] == 6
+    assert ids[0] == disputed[0]["id"] and ids[-1] == disputed[-1]["id"]        # spread over the log
