@@ -161,8 +161,12 @@ def redraw(ct: np.ndarray, seeds: np.ndarray, envelope: np.ndarray, material: np
         keep[0] = False
         core = keep[lab]
     del lab
+    return core, finish(core, envelope, zooms, axis, p)
+
+
+def finish(core: np.ndarray, envelope: np.ndarray, zooms: Sequence[float], axis: int, p: Params = Params()) -> np.ndarray:
+    """The label from a core: the in-plane margin, clipped to the envelope, then the size rules."""
     crack = core
     if p.margin_vox > 0:
         crack = ndi.binary_dilation(core, _inplane(axis, _CROSS), iterations=p.margin_vox)
-    crack &= envelope
-    return core, size_rules(crack, zooms, axis, p)
+    return size_rules(crack & envelope, zooms, axis, p)

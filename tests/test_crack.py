@@ -158,3 +158,75 @@ def test_redraw_ignores_air_outside_envelope():
     assert not crack[:10, :10, :].any()
     assert not crack[:, :, 70].any()
     assert crack[50, 70, 65]
+
+
+def _labels_layer(ct, bark_ring=None):
+    """Wood labels in the log, background outside; layer WOOD on material, BARK on an outer ring if given."""
+    from wood_seg.annotation.bark.layer import BARK, OUTSIDE, WOOD
+
+    material = ct > (AIR + WOOD) / 2
+    labels = np.where(material, 1, 0).astype(np.uint8)
+    layer = np.where(material, WOOD, OUTSIDE).astype(np.uint8)
+    if bark_ring is not None:
+        layer[bark_ring & material] = BARK
+    return labels, layer
+
+
+def test_transverse_network_goes_to_insect():
+    from wood_seg.annotation.crack.rules import CODE_CRACK, CODE_INSECT, crack_case
+
+    ct = _log()
+    ct[50, 25:75, 38:42] = _dark(0.6)                   # a branched network in 4 slices, 38 mm across
+    ct[50:70, 60, 38:42] = _dark(0.6)
+    labels, layer = _labels_layer(ct)
+    net = np.zeros(ct.shape, bool)
+    net[50, 25:75, 38:42] = net[50:70, 60, 38:42] = True
+    labels[net] = 5
+    codes, stats = crack_case(ct, labels, layer, SP, 2)
+    assert (codes[net] == CODE_INSECT).all()
+    assert not (codes == CODE_CRACK).any()
+    assert stats["transverse_vox"] > 0
+
+
+def test_pith_core_dropped_but_attached_check_kept():
+    from wood_seg.annotation.crack.rules import CODE_CRACK, crack_case
+
+    ct = _log()
+    ct[48:52, 48:52, :] = _dark(0.6)                    # the pith: a 3 mm tube along the log axis
+    labels, layer = _labels_layer(ct)
+    labels[48:52, 48:52, :] = 5
+    codes, _ = crack_case(ct, labels, layer, SP, 2)
+    assert not (codes == CODE_CRACK).any()
+    ct[50, 52:85, :] = _dark(0.3)                       # a heart check opening from it
+    labels[50, 52:85, :] = 5
+    codes, _ = crack_case(ct, labels, layer, SP, 2)
+    assert codes[50, 70, 40] == CODE_CRACK and codes[50, 50, 40] == CODE_CRACK
+
+
+def test_under_bark_gap_is_background_mouth_is_crack():
+    from wood_seg.annotation.crack.rules import CODE_BACKGROUND, CODE_CRACK, crack_case
+
+    ct = _log()
+    yy, xx = np.mgrid[:100, :100]
+    r = np.hypot(yy - 50, xx - 50)
+    th = np.degrees(np.arctan2(yy - 50, xx - 50))
+    ring = ((r >= 34) & (r <= 40))[..., None] * np.ones((1, 1, ct.shape[2]), bool)
+    sheet2 = (r >= 32) & (r < 34) & (np.abs(th - 90) <= 30)          # air sheet just under the bark
+    wedge2 = (np.abs(yy - 50) <= 0) & (xx < 50) & (r >= 20) & (r <= 40)   # radial check open to the surface
+    sheet = sheet2[..., None] * np.ones((1, 1, ct.shape[2]), bool)
+    wedge = wedge2[..., None] * np.ones((1, 1, ct.shape[2]), bool)
+    ct[sheet] = AIR
+    ct[wedge] = AIR
+    labels, layer = _labels_layer(ct, ring)
+    labels[sheet | wedge] = 5
+    codes, _ = crack_case(ct, labels, layer, SP, 2)
+    assert (codes[sheet] == CODE_BACKGROUND).all()
+    assert codes[50, 25, 40] == CODE_CRACK                            # in the wood
+    assert codes[50, 12, 40] == CODE_CRACK                            # the mouth, through the bark
+
+
+def test_apply_codes_protects_rot_insect():
+    from wood_seg.annotation.crack.rules import apply_codes
+
+    out = apply_codes(np.array([1, 3, 6, 5, 5, 2], np.uint8), np.array([1, 1, 1, 4, 3, 1], np.uint8))
+    assert out.tolist() == [5, 3, 6, 1, 0, 5]

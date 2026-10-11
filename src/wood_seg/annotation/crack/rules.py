@@ -1,0 +1,188 @@
+"""Rules on the redrawn crack core, and the codes that write it into a labelmap.
+
+- the pith is a dark tube along the log, not a crack (the user's deletes, 2026-10-11);
+- a thin network confined to one cross-section is an insect gallery (ambrosia beetles), not a crack;
+- the air sheet under lifting bark is background; the mouth of a radial check through the bark is crack.
+"""
+from __future__ import annotations
+
+import math
+from typing import Dict, Optional, Sequence, Tuple
+
+import numpy as np
+from scipy import ndimage as ndi
+
+from wood_seg.annotation.bark.layer import OUTSIDE
+from wood_seg.annotation.crack.darkness import air_level
+from wood_seg.annotation.crack.redraw import STRUCT26, Params, envelope_and_material, finish, redraw
+
+CODE_NONE, CODE_CRACK, CODE_INSECT, CODE_BACKGROUND, CODE_WOOD = 0, 1, 2, 3, 4
+LABEL_WOOD, LABEL_ROT, LABEL_CRACK, LABEL_INSECT = 1, 3, 5, 6
+
+TRANSVERSE_ALONG_MM = 5.0
+TRANSVERSE_ACROSS_MM = 15.0
+TRANSVERSE_COS = math.cos(math.radians(20))
+PITH_ACROSS_MM = 6.0
+PITH_R_FRAC = 0.15
+PITH_ALONG_MM = 20.0
+SHEET_DEPTH_MM = 25.0
+LONG_INSECT_ALONG_MM = 15.0
+LONG_INSECT_COS = 0.5
+
+
+def _components(mask: np.ndarray):
+    lab, k = ndi.label(mask, STRUCT26)
+    return lab, k, ndi.find_objects(lab)
+
+
+def _normal_cos(pts_mm: np.ndarray, axis: int) -> float:
+    """|cos| between the component's sheet normal (least-variance direction) and the log axis."""
+    if len(pts_mm) < 3:
+        return 1.0
+    if len(pts_mm) > 200_000:
+        pts_mm = pts_mm[:: len(pts_mm) // 200_000 + 1]
+    w, v = np.linalg.eigh(np.cov((pts_mm - pts_mm.mean(axis=0)).T) + 1e-9 * np.eye(3))
+    return abs(float(v[axis, 0]))
+
+
+def _pts(lab, s, k, zooms) -> np.ndarray:
+    return (np.argwhere(lab[s] == k) + [q.start for q in s]) * np.asarray(zooms, float)
+
+
+def transverse(core: np.ndarray, zooms: Sequence[float], axis: int) -> np.ndarray:
+    lab, k, sls = _components(core)
+    keep = np.zeros(k + 1, bool)
+    inpl = [i for i in range(3) if i != axis]
+    for i, s in enumerate(sls, start=1):
+        along = (s[axis].stop - s[axis].start) * zooms[axis]
+        across = max((s[j].stop - s[j].start) * zooms[j] for j in inpl)
+        if along <= TRANSVERSE_ALONG_MM and across >= TRANSVERSE_ACROSS_MM:
+            keep[i] = _normal_cos(_pts(lab, s, i, zooms), axis) >= TRANSVERSE_COS
+    return keep[lab]
+
+
+def pith(core: np.ndarray, zooms: Sequence[float], axis: int, centre: np.ndarray, radius: np.ndarray) -> np.ndarray:
+    lab, k, sls = _components(core)
+    keep = np.zeros(k + 1, bool)
+    inpl = [i for i in range(3) if i != axis]
+    sp = np.array([zooms[i] for i in inpl])
+    for i, s in enumerate(sls, start=1):
+        if (s[axis].stop - s[axis].start) * zooms[axis] < PITH_ALONG_MM:
+            continue
+        vox = np.argwhere(lab[s] == i) + [q.start for q in s]
+        zc = int(round(vox[:, axis].mean()))
+        if not np.isfinite(radius[zc]):
+            continue
+        c = vox[:, inpl].mean(axis=0)
+        if np.hypot(*((c - centre[zc]) * sp)) > PITH_R_FRAC * radius[zc]:
+            continue
+        order = np.argsort(vox[:, axis], kind="stable")
+        zs, starts = np.unique(vox[order, axis], return_index=True)
+        compact = True
+        for part in np.split(vox[order][:, inpl], starts[1:]):
+            if ((part.max(axis=0) - part.min(axis=0) + 1) * sp).max() > PITH_ACROSS_MM:
+                compact = False
+                break
+        keep[i] = compact
+    return keep[lab]
+
+
+def under_bark_gap(core: np.ndarray, layer: Optional[np.ndarray], envelope: np.ndarray, zooms: Sequence[float],
+                   axis: int, centre: np.ndarray) -> np.ndarray:
+    """Core voxels in an air sheet under the bark: air (layer OUTSIDE) inside the envelope, near the outline,
+    in a 2-D piece at least twice as long along the circumference as it is deep."""
+    out = np.zeros(core.shape, bool)
+    if layer is None:
+        return out
+    inpl = [i for i in range(3) if i != axis]
+    sp = np.array([zooms[i] for i in inpl])
+    cand_all = core & (layer == OUTSIDE)
+    for z in np.flatnonzero(cand_all.any(axis=tuple(inpl))):
+        idx = [slice(None)] * 3
+        idx[axis] = z
+        idx = tuple(idx)
+        if not np.all(np.isfinite(centre[z])):
+            continue
+        depth = ndi.distance_transform_edt(envelope[idx], sampling=sp)
+        cand = cand_all[idx] & (depth <= SHEET_DEPTH_MM)
+        lab, k = ndi.label(cand, np.ones((3, 3), bool))
+        for i, s in enumerate(ndi.find_objects(lab), start=1):
+            rc = np.argwhere(lab[s] == i) + [q.start for q in s]
+            d = (rc - centre[z]) * sp
+            r = np.hypot(d[:, 0], d[:, 1])
+            th = np.arctan2(d[:, 0], d[:, 1])
+            th = np.angle(np.exp(1j * (th - np.angle(np.exp(1j * th).mean()))))
+            radial = r.max() - r.min() + sp.mean()
+            arc = (th.max() - th.min()) * r.mean() + sp.mean()
+            if arc >= 2 * radial:
+                sl2 = out[idx]
+                sl2[rc[:, 0], rc[:, 1]] = True
+    return out
+
+
+def codes(labels: np.ndarray, crack: np.ndarray, insect_from: np.ndarray, to_background: np.ndarray,
+          material: np.ndarray, envelope: np.ndarray) -> np.ndarray:
+    old = labels == LABEL_CRACK
+    out = np.zeros(labels.shape, np.uint8)
+    removed = old & ~crack
+    out[removed & material & envelope] = CODE_WOOD
+    out[removed & ~(material & envelope)] = CODE_BACKGROUND
+    if insect_from.any():
+        out[old & ndi.binary_dilation(insect_from, STRUCT26, iterations=2)] = CODE_INSECT
+    out[to_background] = CODE_BACKGROUND
+    out[crack] = CODE_CRACK
+    return out
+
+
+def apply_codes(labels: np.ndarray, code: np.ndarray) -> np.ndarray:
+    """Removals first, then additions. Crack never overwrites Rot, Insect or ignore; Insect only Wood or Crack."""
+    out = np.array(labels, np.uint8, copy=True)
+    old = out == LABEL_CRACK
+    out[old & (code == CODE_WOOD)] = LABEL_WOOD
+    out[old & (code == CODE_BACKGROUND)] = 0
+    out[(code == CODE_INSECT) & np.isin(labels, (LABEL_WOOD, LABEL_CRACK))] = LABEL_INSECT
+    out[(code == CODE_CRACK) & np.isin(out, (0, 1, 2, 4, LABEL_CRACK))] = LABEL_CRACK
+    return out
+
+
+def _long_insect(labels: np.ndarray, zooms: Sequence[float], axis: int) -> np.ndarray:
+    """Insect components touching a crack that run along the log: pieces of the crack the models called insect."""
+    ins = labels == LABEL_INSECT
+    if not ins.any():
+        return ins
+    near_crack = ndi.binary_dilation(labels == LABEL_CRACK, STRUCT26)
+    lab, k, sls = _components(ins)
+    keep = np.zeros(k + 1, bool)
+    for i in np.unique(lab[near_crack & ins]):
+        if i == 0:
+            continue
+        s = sls[i - 1]
+        along = (s[axis].stop - s[axis].start) * zooms[axis]
+        keep[i] = along >= LONG_INSECT_ALONG_MM or _normal_cos(_pts(lab, s, i, zooms), axis) <= LONG_INSECT_COS
+    return keep[lab]
+
+
+def crack_case(ct: np.ndarray, labels: np.ndarray, layer: Optional[np.ndarray], zooms: Sequence[float], axis: int,
+               p: Params = Params(), extra_seeds: Optional[np.ndarray] = None) -> Tuple[np.ndarray, Dict[str, float]]:
+    """Codes for one volume, and what each rule did (voxel counts, crack volume before and after in mm³)."""
+    env, mat, centre, radius = envelope_and_material(ct, axis, zooms)
+    air = air_level(ct, ~env)
+    seeds = (labels == LABEL_CRACK) | _long_insect(labels, zooms, axis)
+    if extra_seeds is not None:
+        seeds |= extra_seeds
+    core, _ = redraw(ct, seeds, env, mat, zooms, axis, air, p)
+    pith_m = pith(core, zooms, axis, centre, radius)
+    core &= ~pith_m
+    trans = transverse(core, zooms, axis)
+    core &= ~trans
+    sheet = under_bark_gap(core, layer, env, zooms, axis, centre)
+    core &= ~sheet
+    crack = finish(core, env, zooms, axis, p)
+    code = codes(labels, crack, trans, sheet, mat, env)
+    vox = float(np.prod(zooms))
+    stats = {"air": air, "pith_vox": int(pith_m.sum()), "transverse_vox": int(trans.sum()),
+             "under_bark_vox": int(sheet.sum()), "seed_vox": int(seeds.sum()),
+             "crack_mm3_before": float((labels == LABEL_CRACK).sum() * vox), "crack_mm3_after": float(crack.sum() * vox),
+             "to_insect_vox": int((code == CODE_INSECT).sum()), "to_wood_vox": int((code == CODE_WOOD).sum()),
+             "to_background_vox": int((code == CODE_BACKGROUND).sum())}
+    return code, stats
