@@ -75,17 +75,20 @@ def test_samples_point_into_the_object():
 
 def test_object_off_the_log_is_outside_and_proposed_not_rot():
     a, b = _log(), _log()
-    a[0:2, 10:20, 5:15] = 3                         # on the scanner cradle, beside the log
-    b[0:2, 10:20, 5:15] = 3
+    a[0:2, 5:12, 5:15] = 3                          # on the scanner cradle, beside the log
+    b[0:2, 5:12, 5:15] = 3
     a[15:20, 15:20, 5:15] = 3                       # a rotten core with a cavity, inside the log
     b[15:20, 15:20, 5:15] = 3
-    lv = L.level_map([a, b])
-    lab, n = L.objects(lv)
     envelope_src = np.zeros(a.shape, bool)
     envelope_src[2:-2, 2:-2, :] = True
-    envelope_src[16:19, 16:19, 5:15] = False        # the cavity: air inside the log
+    envelope_src[16:19, 16:19, 5:15] = False        # the cavity: air inside the log ...
+    envelope_src[2:19, 17:18, 5:15] = False         # ... reached by a crack open to the surface
+    a[2:15, 17:18, 5:15] = 3                         # the models call the crack in the rot rot too
+    b[2:15, 17:18, 5:15] = 3
+    lv = L.level_map([a, b])
+    lab, n = L.objects(lv)
     recs = {tuple(r["bbox"][0]): r for r in L.describe("T", lv, lab, n, a, np.zeros(a.shape, np.int16), ZOOMS, 2,
                                                          log_material=envelope_src)}
-    cradle, core = recs[(0, 2)], recs[(15, 20)]
+    cradle, core = recs[(0, 2)], recs[(2, 20)]
     assert "outside_log" in cradle["kinds"] and L.propose_object(cradle, "wide") == "not rot"
     assert "outside_log" not in core["kinds"] and core["outside_frac"] == 0.0

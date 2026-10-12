@@ -68,7 +68,8 @@ def _thickness_mm(mask: np.ndarray, zooms, axis: int) -> float:
 
 
 class _Envelope:
-    """The log's filled cross-section per slice (log material with its holes, i.e. cavities, filled)."""
+    """The convex hull of the log's cross-section per slice: cavities, and cracks open to the surface,
+    lie inside it; the scanner cradle beside the log does not."""
 
     def __init__(self, material: np.ndarray, axis: int):
         self.material, self.axis = material, axis
@@ -76,7 +77,10 @@ class _Envelope:
 
     def __call__(self, z: int) -> np.ndarray:
         if z not in self.cache:
-            self.cache[z] = ndimage.binary_fill_holes(slice_of(self.material, self.axis, z))
+            from skimage.morphology import convex_hull_image
+
+            m = slice_of(self.material, self.axis, z)
+            self.cache[z] = convex_hull_image(m) if m.any() else np.zeros(m.shape, bool)
         return self.cache[z]
 
 
