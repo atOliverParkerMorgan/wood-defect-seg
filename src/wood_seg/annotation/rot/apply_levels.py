@@ -78,3 +78,22 @@ def component_overrides(records: List[dict], lab: np.ndarray, comp_labels: Dict[
         elif n and 2 * int((kept[sl] & m).sum()) >= n:
             over[r["id"]] = "log"
     return over, protected
+
+
+def deleted_by_default(records: List[dict], lab: np.ndarray, comp_rot: np.ndarray, decisions: Dict[str, dict],
+                       case: str) -> set:
+    """Objects with at least half their voxels in rot components the filter, an agent or the size limit
+    deleted (not you: yours are `component_overrides`). They are proposed not rot."""
+    gone = [int(cid.split("|")[2]) for cid, d in decisions.items()
+            if cid.startswith(f"{case}|3|") and d.get("decision") == "delete" and d.get("source") != "human"]
+    if not gone:
+        return set()
+    mask = np.isin(comp_rot, gone)
+    out = set()
+    for r in records:
+        sl = bbox_slices(r)
+        m = lab[sl] == r["k"]
+        n = int(m.sum())
+        if n and 2 * int((mask[sl] & m).sum()) >= n:
+            out.add(r["id"])
+    return out

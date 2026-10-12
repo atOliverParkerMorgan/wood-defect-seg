@@ -13,12 +13,12 @@ import numpy as np
 from wood_seg import config
 from wood_seg.annotation import consensus, volumes
 from wood_seg.annotation.rot import choose, levels as L, render
-from wood_seg.annotation.rot.apply_levels import INSECT, apply_levels, component_overrides
+from wood_seg.annotation.rot.apply_levels import INSECT, apply_levels, component_overrides, deleted_by_default
 
 GOLD_ROOT = Path("data/annotation/gold_rot")
 PROBS = Path("data/annotation/rot_probs")
 GOLD_V2 = Path("data/raw/labels_bark_v2")
-SPOT_ORDER = ("small_knot_core", "near_surface", "seam", "differs", "one_model")
+SPOT_ORDER = ("small_knot_core", "outside_log", "filter_deleted", "near_surface", "seam", "differs", "one_model")
 
 
 def jobs(cases_root: Path, gold: bool, images: Path, labels: Path, gold_root: Path = GOLD_ROOT,
@@ -50,6 +50,7 @@ def jobs(cases_root: Path, gold: bool, images: Path, labels: Path, gold_root: Pa
         out.append({"case": d.name, "ct": meta["ct"], "voters": list(raw or meta["voters"]),
                     "convention": "enclosed" if raw else "stored", "probs": list(probs), "label": None,
                     "out": str(d), "n_overview": 4, "max_spots": 6, "human": human,
+                    "decisions": json.loads((d / "decisions.json").read_text()) if (d / "decisions.json").exists() else {},
                     "layer": str(d / "bark" / "layer.nii.gz")})
     return out
 
@@ -109,14 +110,23 @@ def run_job(job: dict, render_images: bool = True) -> dict:
         del lay
     recs = L.describe(case, lv, lab, n, cons, ct, zooms, axis, log_material=material)
     human = job.get("human") or {}
-    if human:                                                  # settled by your component decisions: not asked
+    decided = job.get("decisions") or {}
+    if human or decided:
         from wood_seg.annotation.components import label_class
 
-        classes = sorted({int(k.split("|")[1]) for k in human if k.startswith(case + "|")})
-        over, _ = component_overrides(recs, lab, {c: label_class(voters, c)[1] for c in classes}, human, case)
-        for r in recs:
-            if r["id"] in over:
-                r["earlier"] = over[r["id"]]
+        comp_rot = label_class(voters, L.ROT)[1]
+        if human:                                              # settled by your component decisions: not asked
+            classes = sorted({int(k.split("|")[1]) for k in human if k.startswith(case + "|")})
+            comp = {c: (comp_rot if c == L.ROT else label_class(voters, c)[1]) for c in classes}
+            over, _ = component_overrides(recs, lab, comp, human, case)
+            for r in recs:
+                if r["id"] in over:
+                    r["earlier"] = over[r["id"]]
+        gone = deleted_by_default(recs, lab, comp_rot, decided, case)
+        for r in recs:                                         # deleted by the filter: proposed not rot
+            if r["id"] in gone and r.get("earlier") != "not rot":
+                r["kinds"].append("filter_deleted")
+        del comp_rot
     select_page([r for r in recs if r.get("earlier") != "not rot" and "scan_end" not in r["kinds"]],
                 job["n_overview"], job["max_spots"])
     out = Path(job["out"]) / "rot"

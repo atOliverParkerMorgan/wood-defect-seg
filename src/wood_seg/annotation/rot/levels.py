@@ -189,6 +189,6 @@ def propose_log(case: str, records: List[dict]) -> str:
 
 
 def propose_object(rec: dict, log_level: str) -> str:
-    """The log's level, except a small dark knot centre, which is knot (Q4), and anything off the log
-    (the scanner cradle: you deleted such rot twice)."""
-    return "not rot" if {"small_knot_core", "outside_log"} & set(rec["kinds"]) else log_level
+    """The log's level, except a small dark knot centre, which is knot (Q4), anything off the log
+    (the scanner cradle: you deleted such rot twice), and rot the component filter deleted."""
+    return "not rot" if {"small_knot_core", "outside_log", "filter_deleted"} & set(rec["kinds"]) else log_level

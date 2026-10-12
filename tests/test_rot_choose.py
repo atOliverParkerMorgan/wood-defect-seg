@@ -76,3 +76,23 @@ def test_component_overrides_from_earlier_decisions():
     assert over == {"T:r1": "not rot"}
     assert prot[5, 5, 5] and not prot[6, 6, 6]
     assert prot[2, 2, 2] and not prot[2, 2, 3]                 # rot you deleted is never added back
+
+
+def test_objects_the_filter_deleted_are_proposed_not_rot():
+    from wood_seg.annotation.rot.apply_levels import deleted_by_default
+    from wood_seg.annotation.rot.levels import propose_object
+
+    lab = np.zeros((8, 8, 8), np.int32)
+    lab[1:4, 1:4, 1:4] = 1
+    lab[5:7, 5:7, 5:7] = 2
+    lab[1:3, 5:7, 1:3] = 3
+    comp = np.zeros(lab.shape, np.int32)
+    comp[1:4, 1:4, 1:4] = 4                                  # filter delete
+    comp[5:7, 5:7, 5:7] = 5                                  # filter keep
+    comp[1:3, 5:7, 1:3] = 6                                  # your delete: handled as "earlier", not here
+    decisions = {"T|3|4": {"decision": "delete", "source": "filter"}, "T|3|5": {"decision": "keep", "source": "filter"},
+                 "T|3|6": {"decision": "delete", "source": "human"}}
+    recs = [_rec("T", 1), _rec("T", 2), _rec("T", 3)]
+    assert deleted_by_default(recs, lab, comp, decisions, "T") == {"T:r1"}
+    recs[0]["kinds"].append("filter_deleted")
+    assert propose_object(recs[0], "wide") == "not rot" and propose_object(recs[1], "wide") == "wide"
