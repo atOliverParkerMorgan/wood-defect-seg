@@ -79,8 +79,13 @@ def _case(tmp_path):
     yy, xx = np.mgrid[:100, :100]
     disc = (yy - 50) ** 2 + (xx - 50) ** 2 <= 40 ** 2
     ct = np.where(disc[..., None], WOOD, AIR).astype(np.float32) * np.ones((1, 1, 80), np.float32)
-    ct[50, 55:85, :] = WOOD + 0.3 * (AIR - WOOD)                 # a labelled thin crack
-    ct[20:45, 50, 20:60] = WOOD + 0.4 * (AIR - WOOD)              # an unlabelled radial crack
+    r = np.hypot(yy - 50, xx - 50)
+    ct[(np.round(r) % 4 < 2) & (r > 3) & (r < 38)] = WOOD + 0.3 * (AIR - WOOD)   # earlywood bands
+    ct[50, 55:85, :] = WOOD + 0.9 * (AIR - WOOD)                 # a labelled thin crack
+    ct[20:45, 50, 20:60] = WOOD + 0.9 * (AIR - WOOD)              # an unlabelled radial crack
+    from scipy import ndimage as ndi
+
+    ct = ndi.gaussian_filter(ct, (0.7, 0.7, 0))                  # the scanner's blur
     final = np.where(disc[..., None], 1, 0).astype(np.uint8) * np.ones((1, 1, 80), np.uint8)
     final[48:54, 55:85, :] = 5
     final[:, :, :2] = 7
