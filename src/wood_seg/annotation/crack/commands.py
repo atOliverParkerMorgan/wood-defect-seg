@@ -69,6 +69,7 @@ def _crop_png(ct, raw, gold, model, axis, zooms, path: Path, seed: str, title: s
 
     pts = np.argwhere(gold)
     if not len(pts):
+        Path(path).unlink(missing_ok=True)       # an older crop would show a crack that is gone
         return
     c = pts[random.Random(seed).randrange(len(pts))]
     inpl = [i for i in range(3) if i != axis]

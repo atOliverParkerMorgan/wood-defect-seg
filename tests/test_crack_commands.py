@@ -60,3 +60,13 @@ def test_crack_eval_report_pools_parts_per_log(tmp_path):
     assert table["L"]["parts"] == 2 and table["L"]["v2"]["dice"] == 1.0
     assert table["L"]["mm3"]["gold_v2"] == 4.0
     assert (tmp_path / "report.html").exists()
+
+
+def test_crop_png_removes_a_stale_crop_when_nothing_is_left(tmp_path):
+    from wood_seg.annotation.crack.commands import _crop_png
+
+    path = tmp_path / "eval_crop.png"
+    path.write_bytes(b"old")
+    empty = np.zeros((20, 20, 10), bool)
+    _crop_png(np.zeros((20, 20, 10), np.float32), empty, empty, empty, 2, (0.77, 0.77, 0.4), path, "P", "P")
+    assert not path.exists()
