@@ -260,8 +260,11 @@ user's conventions (Q1–Q6, 2026-10-11) and what was measured are in
   enclosed in rot is rot; only a crack that runs on into sound wood is crack (`postprocess(...,
   rot_convention="enclosed")`). On the 31 logs the stored voters still carry the old rule (rot touching a
   crack becomes crack); that changes only with a re-prediction (GPU stage 2, not run).
-- **Proposal.** Wide per log, Core on a dried-sapwood log whose Wide adds rot near the surface; a small
-  dark knot centre is proposed not rot, and so is an object off the log (the scanner cradle).
+- **Proposal.** Wide per log, Core on a dried-sapwood log whose Wide adds rot near the surface. Proposed
+  not rot: a small dark knot centre (`small_knot_core`), an object off the log, outside the convex hull of
+  its cross-section (`outside_log`, the scanner cradle), and an object mostly in rot the component filter
+  deleted (`filter_deleted`). Objects mostly beyond the valid scan range (`scan_end`) become label 7 and
+  are not shown.
 - **Soft** is hidden on the page: on the annotated parts no probability threshold (0.05–0.3) beat Wide.
 - **Q5 gold fix.** `rot-gold-fix` rebuilds dub_37's gold v2 as CVAT + bark layer + fix: CVAT rot pieces
   under 15 mm deep that the models call bark/air or knot, except voxels a model calls rot. 25.8 of 68.4
