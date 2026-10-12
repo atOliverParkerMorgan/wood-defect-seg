@@ -16,6 +16,9 @@ Physics and decisions (2026-10-11, docs/superpowers/specs/2026-10-11-knot-near-b
   or over a band that touches one (DUB_18/22/40), is not part of it. A stub that tilts along the log is
   followed only over its own crossing (a 26-neighbour step along the log and outward is 34 degrees off);
   the user asked for less bark taken as knot (2026-10-13);
+- the bright ring under the bark the bands come from is up to 7 mm thick where the boundary undulates; a
+  band takes the knot below it that is not deep, down to RIM_MM. A separate knot 4-12 mm under the bark
+  that touches no band stays (dub_37: compact knots whose deep end lies outside the part);
 - a compact piece a few millimetres across under the bark can be a real small knot: oak grows epicormic
   shoots from buds near the surface, and their thin bud traces inward are invisible here. Bands are
   sheets tens to hundreds of millimetres long (DUB_2, DUB_35, DUB_39), so only pieces larger than
@@ -40,8 +43,9 @@ from wood_seg.annotation.volumes import LABEL_WOOD
 
 KNOT = 2
 PARAMS: Dict[str, float] = {
-    "Z_BAND_MM": 8.0,     # knot this close under the bark is a band candidate (the ring under it is up to 7 mm)
-    "D_KEEP_MM": 12.0,    # a real knot reaches this deep below the bark
+    "Z_BAND_MM": 4.0,     # knot this close under the bark is a band candidate
+    "RIM_MM": 8.0,        # a removed band takes knot below it that is not deep, down to this (the ring is up to 7 mm)
+    "D_KEEP_MM": 10.0,    # a real knot reaches this deep below the bark
     "D_STUB_MM": 6.0,     # a stub in the bark continues at least this deep below it
     "OUTWARD": 0.9,       # a stub runs straight outward from D_STUB_MM: depth lost per mm of path, at least
     "COST_MM": 6.0,       # sideways travel (mm not spent getting deeper) allowed on the way down
@@ -63,10 +67,10 @@ def signed_depth(layer2d: np.ndarray, sp: Sequence[float], close_mm: float = PAR
 
 def _collect(labels, layer, axis, sp2, params):
     """Knot voxels from the air down to just below D_KEEP_MM: linear index in (slice, row, col) order,
-    depth, in the bark layer, band candidate."""
+    depth, in the bark layer, band candidate, rim candidate (below the band zone, above RIM_MM)."""
     H, W = slice_of(labels, axis, 0).shape
-    lins, depths, bark, zone = [], [], [], []
-    top = params["D_KEEP_MM"] + 2.0
+    lins, depths, bark, zone, rim = [], [], [], [], []
+    top = max(params["D_KEEP_MM"], params["RIM_MM"]) + 2.0
     for z in range(labels.shape[axis]):
         L = slice_of(layer, axis, z)
         K = slice_of(labels, axis, z) == KNOT
@@ -77,15 +81,20 @@ def _collect(labels, layer, axis, sp2, params):
         if not sel.any():
             continue
         b = L == BARK
-        near = ndi.distance_transform_edt(~b, sampling=sp2) <= params["Z_BAND_MM"] + 1.0 if b.any() else np.zeros_like(b)
+        dist = ndi.distance_transform_edt(~b, sampling=sp2) if b.any() else np.full(b.shape, np.inf)
         r, c = np.nonzero(sel)
         lins.append((np.int64(z) * H + r) * W + c)
         depths.append(s[r, c])
         bark.append(b[r, c])
-        zone.append((L[r, c] == WOOD) & (s[r, c] > 0) & (s[r, c] <= params["Z_BAND_MM"]) & near[r, c])
+        wood = (L[r, c] == WOOD) & (s[r, c] > 0)
+        zone.append(wood & (s[r, c] <= params["Z_BAND_MM"]) & (dist[r, c] <= params["Z_BAND_MM"] + 1.0))
+        rim.append(wood & (s[r, c] > params["Z_BAND_MM"]) & (s[r, c] <= params["RIM_MM"])
+                   & (dist[r, c] <= params["RIM_MM"] + 1.0))
     if not lins:
-        return (np.zeros(0, np.int64), np.zeros(0, np.float32), np.zeros(0, bool), np.zeros(0, bool), (H, W))
-    return np.concatenate(lins), np.concatenate(depths), np.concatenate(bark), np.concatenate(zone), (H, W)
+        e = np.zeros(0, bool)
+        return (np.zeros(0, np.int64), np.zeros(0, np.float32), e, e, e, (H, W))
+    return (np.concatenate(lins), np.concatenate(depths), np.concatenate(bark), np.concatenate(zone),
+            np.concatenate(rim), (H, W))
 
 
 def _pairs(lin, shape2d, spacing3):
@@ -159,6 +168,25 @@ def _outward(s, start, pairs, ratio) -> np.ndarray:
     return hit[:n]
 
 
+def _grow(start, allowed, pairs) -> np.ndarray:
+    """Voxels of *allowed* connected to *start* through *allowed* voxels."""
+    from scipy.sparse import csr_matrix
+    from scipy.sparse.csgraph import connected_components
+
+    n = len(start)
+    if not start.any():
+        return np.zeros(n, bool)
+    sel = start | allowed
+    a = np.concatenate([p[0] for p in pairs])
+    b = np.concatenate([p[1] for p in pairs])
+    keep = sel[a] & sel[b]
+    _, comp = connected_components(csr_matrix((np.ones(int(keep.sum()), np.int8), (a[keep], b[keep])), shape=(n, n)),
+                                   directed=False)
+    hit = np.zeros(comp.max() + 1, bool)
+    hit[comp[start]] = True
+    return allowed & hit[comp]
+
+
 def _small_pieces(lin, sel, pairs, shape2d, spacing3, small_mm) -> np.ndarray:
     """Of the selected voxels, those in connected pieces no larger than *small_mm* along and across the log."""
     from scipy.sparse import csr_matrix
@@ -205,13 +233,14 @@ def near_bark(labels: np.ndarray, layer: np.ndarray, axis: int, spacing: Sequenc
         raise ValueError(f"labels {labels.shape} and bark layer {layer.shape} differ")
     sp2 = tuple(float(z) for k, z in enumerate(spacing) if k != axis)
     spacing3 = (float(spacing[axis]),) + sp2
-    lin, s, bark, zone, shape2d = _collect(labels, layer, axis, sp2, params)
+    lin, s, bark, zone, rim, shape2d = _collect(labels, layer, axis, sp2, params)
     idx = _index(lin, shape2d, axis)
     prot = protect[idx] if protect is not None and len(lin) else np.zeros(len(lin), bool)
     pairs = _pairs(lin, shape2d, spacing3)
     deep = _reach(s, s >= params["D_KEEP_MM"], pairs, params)
     failing = zone & ~deep & ~prot
     band = failing & ~_small_pieces(lin, failing, pairs, shape2d, spacing3, params["SMALL_MM"])
+    band |= _grow(band, rim & ~deep & ~prot, pairs)
     stub_sel = bark & (_outward(s, s >= params["D_STUB_MM"], pairs, params["OUTWARD"]) | prot)
     out = labels.copy()
     stub = np.zeros(labels.shape, bool)

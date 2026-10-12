@@ -129,6 +129,19 @@ def test_whole_ring_under_the_bark_goes():
     assert (out[ring] == 1).all()
 
 
+def test_a_shallow_knot_away_from_a_band_stays():
+    # dub_37: compact knots 4-12 mm under the bark, running along the log, whose deep end is outside the part
+    yy, xx, r, ang = _grid()
+    lab, layer = _log()
+    blob = np.zeros(lab.shape, bool)
+    for k in range(NZ):
+        if 5 <= k * DZ <= 25:
+            blob[..., k] = (r >= R_WOOD - 11) & (r < R_WOOD - 5) & (np.abs(ang - 130) < 8)
+    lab[blob] = 2
+    out, _, _ = knot.near_bark(lab, layer, 2, SPACING)
+    assert (out[blob] == 2).all()
+
+
 def test_a_stub_is_no_wider_than_its_knot():
     # bright bark around a real stub (DUB_22/18/40, bark about 9 mm thick) stays Bark beyond 2 mm of the knot;
     # the earlier 40 degree cone kept bark up to 6 mm beside it
