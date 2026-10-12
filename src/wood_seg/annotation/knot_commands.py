@@ -158,7 +158,8 @@ def register(app: typer.Typer) -> None:
             for s in rep["spots"]:
                 shutil.copyfile(case_dir / "knot" / s["image"], img / f"{case}_{s['image']}")
                 spots.append({**s, "image": f"img/{case}_{s['image']}"})
-            logs.append({"case": case, "rev": rep["rev"], "proposed": "apply",
+            prev = knot_review.previous(docs, case)
+            logs.append({"case": case, "rev": rep["rev"], "proposed": prev or "apply", "previous": prev,
                          "state": knot_review.state(docs, case, rep["rev"]),
                          "knot_cm3": rep["knot_mm3"] / 1e3, "band_cm3": rep["band_mm3"] / 1e3,
                          "band_share": rep["band_share"], "stub_cm3": rep["stub_mm3"] / 1e3,

@@ -29,3 +29,13 @@ def state(docs: List[dict], case: str, rev: str) -> Optional[str]:
         if s in STATES:
             out = s
     return out
+
+
+def previous(docs: List[dict], case: str) -> Optional[str]:
+    """The latest decision on *case* on any revision: proposed again when the step changes, never applied."""
+    out = None
+    for d in docs:
+        s = (d.get("logs") or {}).get(case)
+        if s in STATES:
+            out = s
+    return out

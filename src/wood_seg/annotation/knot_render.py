@@ -12,9 +12,10 @@ from wood_seg.annotation.bark.pipeline import BarkResult, slice_of
 
 BAND_RGBA = (0.9, 0.1, 0.1, 0.55)     # removed: becomes Healthy wood
 STUB_RGBA = (0.1, 0.8, 0.2, 0.55)     # kept as Knot inside the bark layer
-KNOT_COLOR = "magenta"                # knot that stays as it is
+KNOT_COLOR = "magenta"                # knot that stays Knot in the final labels
 BARK_COLOR = "yellow"
-LEGEND = "red = knot band removed (becomes wood), green = stub kept as Knot in the bark, magenta = other knot, yellow = bark layer"
+LEGEND = ("red = knot band removed (becomes wood), green = stub kept as Knot in the bark, magenta = all knot that "
+          "stays Knot, yellow = bark layer (model knot inside it that is not a stub becomes Bark and is not drawn)")
 
 
 def _plt():
@@ -24,6 +25,11 @@ def _plt():
     import matplotlib.pyplot as plt
 
     return plt
+
+
+def final_knot(labels, band, stub, layer):
+    """The knot the final labels keep: not a removed band, and outside the bark layer unless a stub."""
+    return (labels == 2) & ~band & ((layer != BARK) | stub)
 
 
 def _overlay(ax, band, stub, knot_rest, bark, extent=None):
@@ -73,8 +79,9 @@ def strips(ct, labels, band, stub, layer, result: BarkResult, zs: Sequence[int],
         off, U = polar.unwrap(slice_of(ct, axis, z), sp, fr, 6.0, 20.0)
         lab = slice_of(labels, axis, z)
         m = {}
+        kept = final_knot(lab, slice_of(band, axis, z), slice_of(stub, axis, z), slice_of(layer, axis, z))
         for name, a in (("band", slice_of(band, axis, z)), ("stub", slice_of(stub, axis, z)),
-                        ("knot", (lab == 2) & ~slice_of(band, axis, z)), ("bark", slice_of(layer, axis, z) == BARK)):
+                        ("knot", kept), ("bark", slice_of(layer, axis, z) == BARK)):
             m[name] = polar.unwrap(a.astype(np.float32), sp, fr, 6.0, 20.0, order=0)[1] > 0.5
         deg = np.degrees(fr.theta)
         for h in range(2):
@@ -116,7 +123,7 @@ def spots(ct, labels, band, stub, layer, axis: int, zooms, out_dir: Path, case: 
     zooms = np.asarray(zooms, float)
     other = [k for k in range(3) if k != axis]
     vox = float(np.prod(zooms))
-    knot_rest = (labels == 2) & ~band
+    knot_rest = final_knot(labels, band, stub, layer)
     bark = layer == BARK
     out = []
     for kind, mask in (("band", band), ("stub", stub)):

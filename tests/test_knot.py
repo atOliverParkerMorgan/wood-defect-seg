@@ -51,14 +51,21 @@ def _band(a0, a1, z0, z1, depth=(0.0, 3.0)):
     return m
 
 
-def test_tilted_knot_through_bark_is_kept_and_is_a_stub():
+def test_tilted_knot_through_bark_is_kept():
     lab, layer = _log()
     k = _knot(30)
     lab[k] = 2
-    out, stub, stats = knot.near_bark(lab, layer, 2, SPACING)
-    assert (out[k] == 2).all()
+    out, _, stats = knot.near_bark(lab, layer, 2, SPACING)
+    assert (out[k] == 2).all() and stats["band"] == 0
+
+
+def test_radial_knot_through_bark_is_a_stub():
+    # a stub goes straight out over its knot; one tilted along the log keeps only part (21 % at 30 degrees)
+    lab, layer = _log()
+    k = _knot(0, z0_mm=16.0)
+    lab[k] = 2
+    _, stub, _ = knot.near_bark(lab, layer, 2, SPACING)
     assert stub[k & (layer == BARK)].all()
-    assert stats["band"] == 0
 
 
 def test_free_band_under_bark_becomes_wood():
@@ -111,6 +118,35 @@ def test_bark_over_a_band_beside_a_knot_is_not_a_stub():
     assert stub[k & (layer == BARK)].mean() > 0.9
     far = over & (ndi.distance_transform_edt(~k, sampling=SPACING) > 4.0)
     assert far.any() and not stub[far].any()
+
+
+def test_whole_ring_under_the_bark_goes():
+    # DUB_29/35/39: the bright ring under the bark is up to 7 mm thick where the boundary undulates
+    lab, layer = _log()
+    ring = _band(100, 170, 5, 20, depth=(0.0, 7.0))
+    lab[ring] = 2
+    out, _, _ = knot.near_bark(lab, layer, 2, SPACING)
+    assert (out[ring] == 1).all()
+
+
+def test_a_stub_is_no_wider_than_its_knot():
+    # bright bark around a real stub (DUB_22/18/40, bark about 9 mm thick) stays Bark beyond 2 mm of the knot;
+    # the earlier 40 degree cone kept bark up to 6 mm beside it
+    from scipy import ndimage as ndi
+
+    _, _, r, _ = _grid()
+    lab, layer = _log()
+    for kk in range(NZ):
+        layer[..., kk][(r >= 24.0) & (r < R_BARK)] = BARK              # 9 mm of bark
+    k = _knot(0, z0_mm=16.0)
+    bright = _band(-40, 40, 8, 24, depth=(-5.0, 4.0)) & ~k             # the whole bark ring, 24-33 mm
+    lab[k | bright] = 2
+    beyond = bright & (ndi.distance_transform_edt(~k, sampling=SPACING) > 2.0)
+    _, stub, _ = knot.near_bark(lab, layer, 2, SPACING)
+    assert stub[k & (layer == BARK)].mean() > 0.9
+    assert beyond.any() and not stub[beyond].any()
+    _, wide, _ = knot.near_bark(lab, layer, 2, SPACING, params={**knot.PARAMS, "OUTWARD": 0.75})
+    assert wide[beyond].any()                                          # the test can tell the two apart
 
 
 def test_knot_only_inside_bark_is_not_a_stub():
@@ -187,12 +223,22 @@ def test_spot_centre_lies_on_a_curved_piece():
     assert ring[tuple(np.round(centre).astype(int))]
 
 
+def test_images_draw_only_knot_that_stays_knot():
+    from wood_seg.annotation.knot_render import final_knot
+
+    labels = np.array([2, 2, 2, 2, 1], np.uint8)
+    layer = np.array([WOOD, BARK, BARK, WOOD, WOOD], np.uint8)
+    band = np.array([False, False, False, True, False])
+    stub = np.array([False, True, False, False, False])
+    assert final_knot(labels, band, stub, layer).tolist() == [True, True, False, False, False]
+
+
 def test_revision_depends_on_params_and_layer(tmp_path):
     p = tmp_path / "layer.nii.gz"
     p.write_bytes(b"one")
     a = knot.revision(p)
     assert a == knot.revision(p) and len(a) == 12
-    assert knot.revision(p, {**knot.PARAMS, "D_KEEP_MM": 12.0}) != a
+    assert knot.revision(p, {**knot.PARAMS, "D_KEEP_MM": knot.PARAMS["D_KEEP_MM"] + 1}) != a
     p.write_bytes(b"two")
     assert knot.revision(p) != a
 
@@ -427,3 +473,36 @@ def test_knot_gold_patches_stubs_into_gold_v2_in_place(tmp_path):
     r = CliRunner().invoke(app, ["knot-gold", "--labels", str(tmp_path / "labels"), "--gold-v2", str(tmp_path / "v2"),
                                  "--gold-root", str(tmp_path / "gold_bark"), "--images", str(tmp_path / "images")])
     assert r.exit_code == 0 and (volumes.load(tmp_path / "v2" / "p.nii.gz", np.uint8).data == out).all()
+
+
+def test_previous_decisions_become_the_proposals():
+    from wood_seg.annotation import knot_review
+
+    docs = [{"kind": "knot", "exported_at": "2026-10-12T22:25:32Z", "revs": {"A": "old", "B": "old"},
+             "logs": {"A": "leave", "B": "apply"}}]
+    assert knot_review.previous(docs, "A") == "leave" and knot_review.previous(docs, "C") is None
+    assert knot_review.state(docs, "A", "new") is None                     # still not a decision on the new version
+
+
+def test_review_page_proposes_your_previous_decision(tmp_path):
+    pytest.importorskip("matplotlib")
+    pytest.importorskip("sklearn")
+    from typer.testing import CliRunner
+
+    from bark_phantom import phantom_case
+    from wood_seg.annotation.cli import app
+
+    case_dir = phantom_case(tmp_path, with_annotation=True)
+    runner = CliRunner()
+    root = str(case_dir.parent)
+    runner.invoke(app, ["bark", "--only", "T", "--cases-root", root])
+    runner.invoke(app, ["bark-apply", "--only", "T", "--cases-root", root, "--queue", str(tmp_path / "q"),
+                        "--human", str(tmp_path / "hb")])
+    assert runner.invoke(app, ["knot", "--only", "T", "--cases-root", root]).exit_code == 0
+    human = tmp_path / "hk"
+    _decide(human, "T", "an-older-version", "leave")
+    r = runner.invoke(app, ["knot-report", "--cases-root", root, "--human", str(human), "--out", str(tmp_path / "rv")])
+    assert r.exit_code == 0, r.output
+    log = json.loads((tmp_path / "rv" / "tasks.js").read_text()[len("window.KNOT = "):].rstrip().rstrip(";"))["logs"][0]
+    assert log["state"] is None and log["previous"] == "leave" and log["proposed"] == "leave"
+    assert 'id="acceptAll"' in (tmp_path / "rv" / "index.html").read_text()

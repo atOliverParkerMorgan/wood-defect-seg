@@ -12,8 +12,10 @@ Physics and decisions (2026-10-11, docs/superpowers/specs/2026-10-11-knot-near-b
 - a stub that crosses the bark is Knot inside the bark layer only when it continues below the
   bark/wood boundary (the user's decision); bright bark the models call knot has no such continuation.
   A stub is the knot running outward, so it is followed outward only, from D_STUB_MM deep through the
-  boundary into the bark, each step at most about 40 degrees off the depth direction: bright bark
-  beside a real stub, or over a band that touches one (DUB_18/22), is not part of it;
+  boundary into the bark, at most about 25 degrees off the depth direction. Bright bark beside a real stub,
+  or over a band that touches one (DUB_18/22/40), is not part of it. A stub that tilts along the log is
+  followed only over its own crossing (a 26-neighbour step along the log and outward is 34 degrees off);
+  the user asked for less bark taken as knot (2026-10-13);
 - a compact piece a few millimetres across under the bark can be a real small knot: oak grows epicormic
   shoots from buds near the surface, and their thin bud traces inward are invisible here. Bands are
   sheets tens to hundreds of millimetres long (DUB_2, DUB_35, DUB_39), so only pieces larger than
@@ -38,10 +40,10 @@ from wood_seg.annotation.volumes import LABEL_WOOD
 
 KNOT = 2
 PARAMS: Dict[str, float] = {
-    "Z_BAND_MM": 4.0,     # knot this close under the bark is a band candidate
-    "D_KEEP_MM": 10.0,    # a real knot reaches this deep below the bark
+    "Z_BAND_MM": 8.0,     # knot this close under the bark is a band candidate (the ring under it is up to 7 mm)
+    "D_KEEP_MM": 12.0,    # a real knot reaches this deep below the bark
     "D_STUB_MM": 6.0,     # a stub in the bark continues at least this deep below it
-    "OUTWARD": 0.75,      # a stub runs outward all the way from D_STUB_MM: depth lost per mm of path, at least
+    "OUTWARD": 0.9,       # a stub runs straight outward from D_STUB_MM: depth lost per mm of path, at least
     "COST_MM": 6.0,       # sideways travel (mm not spent getting deeper) allowed on the way down
     "SMALL_MM": 12.0,     # a failing piece no larger than this along and across the log stays Knot
     "TOL_MM": 0.5,        # a step may get this much shallower (depth noise)
@@ -87,7 +89,8 @@ def _collect(labels, layer, axis, sp2, params):
 
 
 def _pairs(lin, shape2d, spacing3):
-    """Neighbouring voxels among *lin* (sorted): index arrays a, b and their distance in mm, per offset."""
+    """Neighbouring voxels among *lin* (sorted): index arrays a, b, their distance in mm and its part within
+    the slice, per offset."""
     H, W = shape2d
     n = len(lin)
     r, c = (lin // W) % H, lin % W
@@ -96,8 +99,9 @@ def _pairs(lin, shape2d, spacing3):
         nb = lin + (dz * H + dr) * W + dc
         j = np.clip(np.searchsorted(lin, nb), 0, max(n - 1, 0))
         hit = (r + dr >= 0) & (r + dr < H) & (c + dc >= 0) & (c + dc < W) & (lin[j] == nb)
-        length = float(np.sqrt((dz * spacing3[0]) ** 2 + (dr * spacing3[1]) ** 2 + (dc * spacing3[2]) ** 2))
-        out.append((np.nonzero(hit)[0], j[hit], length))
+        inplane = float(np.hypot(dr * spacing3[1], dc * spacing3[2]))
+        length = float(np.hypot(dz * spacing3[0], inplane))
+        out.append((np.nonzero(hit)[0], j[hit], length, inplane))
     return out
 
 
@@ -114,7 +118,7 @@ def _reach(s, seed, pairs, params) -> np.ndarray:
     if n == 0 or not seed.any():
         return np.zeros(n, bool)
     src, dst, wt = [], [], []
-    for a, b, length in pairs:
+    for a, b, length, _ in pairs:
         for u, v in ((a, b), (b, a)):
             ok = s[v] <= s[u] + params["TOL_MM"]
             gain = np.clip(s[u][ok] - s[v][ok], 0.0, None)
@@ -131,7 +135,8 @@ def _reach(s, seed, pairs, params) -> np.ndarray:
 
 
 def _outward(s, start, pairs, ratio) -> np.ndarray:
-    """Voxels reached from *start* by steps that each lose at least *ratio* mm of depth per mm."""
+    """Voxels reached from *start* by steps that each lose at least *ratio* mm of depth per mm moved: a stub goes
+    straight out over the knot's crossing and does not spread sideways or along the log."""
     from scipy.sparse import csr_matrix
     from scipy.sparse.csgraph import breadth_first_order
 
@@ -139,7 +144,7 @@ def _outward(s, start, pairs, ratio) -> np.ndarray:
     if n == 0 or not start.any():
         return np.zeros(n, bool)
     src, dst = [], []
-    for a, b, length in pairs:
+    for a, b, length, _ in pairs:
         for u, v in ((a, b), (b, a)):
             ok = s[u] - s[v] >= ratio * length
             src.append(u[ok])

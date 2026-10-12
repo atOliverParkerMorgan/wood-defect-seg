@@ -58,6 +58,7 @@
   <h1>Knot review</h1>
   <span class="progress" id="progress"></span>
   <span class="spacer"></span>
+  <button type="button" id="acceptAll">Accept all proposals</button>
   <label class="btn">Import<input type="file" id="importFile" accept=".json"></label>
   <button class="primary" id="exportBtn">Export decisions</button>
 </header>
@@ -69,7 +70,8 @@
   spot checks show the largest bands and stubs, across and along the log. Choose <b>Apply</b> (the
   proposal) or <b>Leave as is</b> per log, export when done, and send the file with
   <code>scripts/annotation_sync.sh push-knot FILE</code>. Your knot keeps from the component review are never
-  removed and always stay Knot in the bark.</p>
+  removed and always stay Knot in the bark. Where you decided on an earlier version, that decision is the
+  proposal; <b>Accept all proposals</b> records it on this version for every log you have not decided yet.</p>
   <div id="logs"></div>
 </main>
 <script src="tasks.js"></script>
@@ -113,6 +115,8 @@
         "Removes " + fmt(log.band_cm3, 1) + " cm³ of knot band (" + fmt(100 * log.band_share, 1) + " % of the log's " +
         fmt(log.knot_cm3, 0) + " cm³ of knot); keeps " + fmt(log.stub_cm3, 1) + " cm³ of stubs in the bark" +
         (log.restored_cm3 > 0 ? ", of which " + fmt(log.restored_cm3, 2) + " cm³ are your knot keeps" : "") + "."));
+      if (log.previous) card.appendChild(el("p", { "class": "facts" }, "Your decision on the previous version: " +
+        (log.previous === "apply" ? "apply" : "leave as is") + " (proposed again)."));
       card.appendChild(el("img", { "class": "shot", src: log.strips, alt: log.case + " unwrapped strips", loading: "lazy" }));
       if (log.spots.length) {
         var det = el("details", {});
@@ -137,6 +141,10 @@
     document.getElementById("progress").textContent = done + " / " + data.length + " logs decided";
   }
 
+  document.getElementById("acceptAll").addEventListener("click", function () {
+    data.forEach(function (log) { if (!state.logs[log.case] && !log.state) state.logs[log.case] = log.proposed; });
+    save(); render();
+  });
   document.getElementById("exportBtn").addEventListener("click", function () {
     var revs = {};
     var logs = {};
