@@ -333,3 +333,25 @@ def test_gap_mouth_through_bark_is_background_check_mouth_is_crack():
     mouth = mouth2[..., None] * np.ones((1, 1, ct.shape[2]), bool)
     assert not (codes[mouth] == CODE_CRACK).any()
     assert codes[50, 12, 40] == CODE_CRACK and codes[50, 25, 40] == CODE_CRACK
+
+
+def test_misses_finds_an_unlabelled_radial_crack_not_rings():
+    from wood_seg.annotation.crack.candidates import misses
+    from wood_seg.annotation.crack.darkness import air_level
+    from wood_seg.annotation.crack.redraw import envelope_and_material
+
+    ct = _log()
+    yy, xx = np.mgrid[:100, :100]
+    r = np.hypot(yy - 50, xx - 50)
+    rings = (np.round(r) % 4 == 0) & (r > 3) & (r < 38)
+    ct[rings] = _dark(0.25)                              # earlywood rings everywhere
+    ct[50, 55:85, :] = _dark(0.35)                       # a labelled crack
+    ct[20:45, 50, 20:60] = _dark(0.35)                   # an unlabelled radial crack, 16 mm along the log
+    labels, layer = _labels_layer(ct)
+    labels[50, 55:85, :] = 5
+    env, mat, centre, _ = envelope_and_material(ct, 2, SP)
+    cand, rows = misses(ct, labels, layer, env, mat, SP, 2, air_level(ct, ~env), centre)
+    assert len(rows) == 1
+    c = rows[0]["c"]
+    assert 20 <= c[0] <= 45 and abs(c[1] - 50) <= 1 and 20 <= c[2] <= 60
+    assert cand[30, 50, 40] == 1 and not cand[50, 70, 40] and not cand[rings[..., None] & (np.arange(80) < 15)[None, None, :]].any()
