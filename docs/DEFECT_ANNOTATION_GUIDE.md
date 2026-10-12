@@ -158,6 +158,10 @@ design `docs/superpowers/specs/2026-10-11-rot-levels-design.md`):
   `annotate rot-gold-fix` removes it from gold v2.
 - Measured on held-out folds: rot error is 68 % outline, 30 % missed, 2 % false. On clear cores the
   models match CVAT within a voxel; dilating, eroding, CT thresholds and growing into the knot all lose.
+- Done 2026-10-13: the user reviewed rot as levels per log with per-object exceptions (`annotate rot`,
+  `rot-report`). Their choices score 0.761 against gold v2 on the annotated logs (proposal 0.763, Core
+  0.756, Wide 0.760). They prefer Core, tighter than CVAT's style. The 31 logs' final labels were rebuilt
+  from branch `rot-levels`; rebuild final labels only from a branch that contains it.
 
 **Open questions only the user can answer.** Ask them early and in one message:
 - Does discoloration without decay count as rot?
