@@ -261,7 +261,15 @@ user's conventions (Q1–Q6, 2026-10-11) and what was measured are in
   rot_convention="enclosed")`). On the 31 logs the stored voters still carry the old rule (rot touching a
   crack becomes crack); that changes only with a re-prediction (GPU stage 2, not run).
 - **Proposal.** Wide per log, Core on a dried-sapwood log whose Wide adds rot near the surface; a small
-  dark knot centre is proposed not rot.
+  dark knot centre is proposed not rot, and so is an object off the log (the scanner cradle).
+- **Soft** is hidden on the page: on the annotated parts no probability threshold (0.05–0.3) beat Wide.
+- **Q5 gold fix.** `rot-gold-fix` rebuilds dub_37's gold v2 as CVAT + bark layer + fix: CVAT rot pieces
+  under 15 mm deep that the models call bark/air or knot, except voxels a model calls rot. 25.8 of 68.4
+  cm³ removed. The gallery `data/annotation/rot_review/gold_fix/index.html` shows them. The crack
+  session derives `labels_crack_v2` from `labels_bark_v2`: tell it before changing `labels_bark_v2`.
+- **The old crack rule on the 31 logs** cannot be undone from the stored voters (turning tissue-dense
+  crack voxels back into rot drops dub_1 from 0.80 to 0.11). Only GPU stage 2 (re-prediction, about 50
+  GPU-hours) brings the Q3 convention to them.
 - **Your earlier component decisions win.** An object mostly inside rot you deleted is not rot; voxels of
   any other component you decided, and all insect damage, are never changed.
 - **Where it fits.** Step 1b of `apply`, after the component decisions and before the bark layer.
