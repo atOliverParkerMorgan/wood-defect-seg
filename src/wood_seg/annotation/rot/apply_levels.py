@@ -1,7 +1,8 @@
 """Step 1b of the final labels: each rot object gets its chosen level.
 
 Runs after the component decisions and before the bark layer. Voxels of the chosen level become rot
-where the label is wood, knot or rot. Rot voxels of the object outside the chosen level fall back to
+where the label is wood, knot or rot, and also crack when the levels follow Q3 (stage 2: the stored
+voters' old rule turned rot touching a crack into crack). Rot voxels of the object outside the chosen level fall back to
 the other model's label where only one model said rot, otherwise to the object's shell class (knot or
 wood). Protected voxels (insect damage, and every component you decided, except rot you kept) are
 never changed.
@@ -21,7 +22,8 @@ FALLBACKS = (WOOD, KNOT, CRACK, BACKGROUND)
 
 
 def apply_levels(final: np.ndarray, voters: Sequence[np.ndarray], levels: np.ndarray, lab: np.ndarray,
-                 records: List[dict], choice: Dict[str, str], protected=None) -> np.ndarray:
+                 records: List[dict], choice: Dict[str, str], protected=None,
+                 grow_into: Sequence[int] = GROW_INTO) -> np.ndarray:
     out = final.copy()
     for r in records:
         c = choice.get(r["id"])
@@ -34,7 +36,7 @@ def apply_levels(final: np.ndarray, voters: Sequence[np.ndarray], levels: np.nda
         want = m & (lv >= 1) & (lv <= keep)
         view = out[sl]
         free = ~protected[sl] if protected is not None else np.ones(m.shape, bool)
-        view[want & free & np.isin(view, GROW_INTO)] = ROT
+        view[want & free & np.isin(view, grow_into)] = ROT
         drop = m & ~want & free & (view == ROT)
         if drop.any():
             a, b = voters[0][sl], voters[1][sl]

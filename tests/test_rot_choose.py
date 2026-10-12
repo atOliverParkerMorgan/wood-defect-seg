@@ -96,3 +96,30 @@ def test_objects_the_filter_deleted_are_proposed_not_rot():
     assert deleted_by_default(recs, lab, comp, decisions, "T") == {"T:r1"}
     recs[0]["kinds"].append("filter_deleted")
     assert propose_object(recs[0], "wide") == "not rot" and propose_object(recs[1], "wide") == "wide"
+
+
+def test_apply_takes_crack_only_under_q3():
+    final = np.ones((6, 6, 6), np.uint8)
+    final[1:4, 1:4, 1:4] = 3
+    final[2, 2, 1:4] = 5                                     # the old rule's crack inside the rot
+    levels = np.zeros(final.shape, np.uint8)
+    levels[1:4, 1:4, 1:4] = L.CORE                           # Q3 voters: all of it is rot
+    lab = (levels > 0).astype(np.int32)
+    v = np.where(levels > 0, 3, 1).astype(np.uint8)
+    rec = _rec("T", 1)
+    old = apply_levels(final, [v, v], levels, lab, [rec], {"T:r1": "core"})
+    assert (old[2, 2, 1:4] == 5).all()
+    q3 = apply_levels(final, [v, v], levels, lab, [rec], {"T:r1": "core"}, grow_into=(1, 2, 3, 5))
+    assert (q3[1:4, 1:4, 1:4] == 3).all()
+
+
+def test_merged_old_objects_take_the_choice_of_most_volume(tmp_path):
+    shape = (10, 10, 10)
+    lab = np.zeros(shape, np.int32)
+    lab[1:9, 1:9, 1:9] = 4                                   # two old objects are now one
+    flat = np.ravel_multi_index(np.nonzero(lab == 4), shape)
+    old = [_rec("T", 1, samples=flat[:5].tolist(), vol={"core": 5.0, "wide": 50.0}),
+           _rec("T", 2, samples=flat[-5:].tolist(), vol={"core": 5.0, "wide": 10.0})]
+    (tmp_path / "old1.json").write_text(json.dumps(old))
+    docs = [{"kind": "rot", "exported_at": "1", "revs": {"T": "old1"}, "objects": {"T:r1": "core", "T:r2": "not rot"}}]
+    assert object_choices("T", docs, "new", lab, tmp_path) == {"T:r4": "core"}

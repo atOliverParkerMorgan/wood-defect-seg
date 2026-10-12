@@ -4,7 +4,8 @@ Review exports (``kind: "rot"``) hold ``revs`` {case: revision of its objects.js
 {log: core|wide|soft}, ``objects`` {object id: core|wide|soft|not rot|log} and ``logs``
 {log: approved|open}. Log levels are names and hold across revisions. An object choice made on an
 older revision moves to the object that now holds most of that object's sample voxels (the older
-``objects.json`` is kept as ``rot/history/<rev>.json``).
+``objects.json`` is kept as ``rot/history/<rev>.json``). Where older objects merged into one, the
+choice covering most of their volume wins.
 """
 from __future__ import annotations
 
@@ -64,6 +65,7 @@ def object_choices(case: str, docs: List[dict], rev: str, lab: Optional[np.ndarr
         if lab is None or old is None or not old.exists():
             continue
         old_recs = {r["id"]: r for r in json.loads(old.read_text())}
+        moved: Dict[str, Dict[str, float]] = {}                # new id -> choice -> old wide volume
         for oid, c in mine.items():
             r = old_recs.get(oid)
             if not r or not r.get("samples"):
@@ -71,7 +73,11 @@ def object_choices(case: str, docs: List[dict], rev: str, lab: Optional[np.ndarr
             ks = lab[np.unravel_index(np.asarray(r["samples"]), lab.shape)]
             ks = ks[ks > 0]
             if 2 * ks.size >= len(r["samples"]):
-                out[f"{case}:r{int(np.bincount(ks).argmax())}"] = c
+                nid = f"{case}:r{int(np.bincount(ks).argmax())}"
+                w = moved.setdefault(nid, {})
+                w[c] = w.get(c, 0.0) + float(r.get("vol_mm3", {}).get("wide", 1.0))
+        for nid, w in moved.items():                           # merged objects: the choice of most volume
+            out[nid] = max(sorted(w), key=lambda c: w[c])
     return out
 
 

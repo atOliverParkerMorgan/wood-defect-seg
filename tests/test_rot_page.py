@@ -73,3 +73,29 @@ def test_page_script_parses(tmp_path):
     script = html.split("<script>")[1].split("</script>")[0]
     (tmp_path / "page.js").write_text(script)
     subprocess.run(["node", "--check", str(tmp_path / "page.js")], check=True)
+
+
+def test_component_decisions_use_the_stored_voters(tmp_path):
+    """Stage 2's raw voters number the rot components differently; your decisions keep their meaning."""
+    import nibabel as nib
+
+    shape = (40, 40, 30)
+    ct = np.full(shape, -1000, np.int16)
+    ct[2:-2, 2:-2, :] = -200
+    stored = np.zeros(shape, np.uint8)
+    stored[2:-2, 2:-2, :] = 1
+    stored[6:9, 6:9, 5:10] = 3                               # stored rot component 1
+    stored[20:30, 20:30, 5:20] = 3                           # stored rot component 2
+    raw = stored.copy()
+    raw[3:5, 30:34, 5:10] = 3                                # stage 2 finds rot first in scan order
+    paths = {}
+    for name, v in dict(ct=ct, stored=stored, raw=raw).items():
+        paths[name] = str(tmp_path / f"{name}.nii.gz")
+        nib.save(nib.Nifti1Image(v, np.diag([0.8, 0.8, 0.4, 1])), paths[name])
+    job = {"case": "DUB_9", "ct": paths["ct"], "voters": [paths["raw"]] * 2, "stored_voters": [paths["stored"]] * 2,
+           "convention": "enclosed", "probs": [], "label": None, "out": str(tmp_path / "DUB_9"),
+           "n_overview": 1, "max_spots": 2, "human": {"DUB_9|3|2": {"decision": "delete"}}, "decisions": {}}
+    pipeline.run_job(job, render_images=False)
+    recs = {tuple(r["bbox"][0]): r for r in json.loads((tmp_path / "DUB_9" / "rot" / "objects.json").read_text())}
+    assert recs[(20, 30)].get("earlier") == "not rot"
+    assert recs[(6, 9)].get("earlier") is None and recs[(3, 5)].get("earlier") is None
