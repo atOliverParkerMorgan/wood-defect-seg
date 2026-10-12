@@ -92,3 +92,15 @@ def test_object_off_the_log_is_outside_and_proposed_not_rot():
     cradle, core = recs[(0, 2)], recs[(2, 20)]
     assert "outside_log" in cradle["kinds"] and L.propose_object(cradle, "wide") == "not rot"
     assert "outside_log" not in core["kinds"] and core["outside_frac"] == 0.0
+
+
+def test_object_at_a_scan_end_is_scan_end_not_outside():
+    a, b = _log(), _log()
+    a[15:20, 15:20, 25:30] = 3                      # in slices the bark layer did not touch
+    b[15:20, 15:20, 25:30] = 3
+    material = np.zeros(a.shape, bool)
+    material[2:-2, 2:-2, :25] = True                # slices 25-29: outside the valid range
+    lv = L.level_map([a, b])
+    lab, n = L.objects(lv)
+    (rec,) = L.describe("T", lv, lab, n, a, np.zeros(a.shape, np.int16), ZOOMS, 2, log_material=material)
+    assert "scan_end" in rec["kinds"] and "outside_log" not in rec["kinds"]

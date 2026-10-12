@@ -38,6 +38,8 @@ def build(dirs: List[Tuple[Path, bool]], human: Path, out: Path, offer_soft: boo
             if r.get("earlier") == "not rot":
                 e["n_settled"] += 1
                 continue
+            if "scan_end" in r["kinds"]:            # beyond the valid range: label 7, not reviewed
+                continue
             e["n_objects"] += 1
             for k, v in r["vol_mm3"].items():
                 e["mm3"][k] += v

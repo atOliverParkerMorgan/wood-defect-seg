@@ -80,7 +80,7 @@ class _Envelope:
             from skimage.morphology import convex_hull_image
 
             m = slice_of(self.material, self.axis, z)
-            self.cache[z] = convex_hull_image(m) if m.any() else np.zeros(m.shape, bool)
+            self.cache[z] = convex_hull_image(m) if m.any() else None    # None: a slice the layer left alone
         return self.cache[z]
 
 
@@ -130,19 +130,27 @@ def describe(case: str, levels: np.ndarray, lab: np.ndarray, n: int, cons: np.nd
         full = [coords[d] + sl[d].start for d in range(3)]
         zs = np.unique(full[axis])
         dmin = float("inf")
-        n_out = 0
+        n_out = n_untouched = 0
         inplane = [d for d in range(3) if d != axis]
         for z in zs:
             sel = full[axis] == z
             dmin = min(dmin, float(depth(int(z))[full[inplane[0]][sel], full[inplane[1]][sel]].min()))
             if envelope is not None:
-                n_out += int((~envelope(int(z))[full[inplane[0]][sel], full[inplane[1]][sel]]).sum())
-        outside_frac = n_out / max(int(m.sum()), 1)
+                hull = envelope(int(z))
+                if hull is None:
+                    n_untouched += int(sel.sum())
+                else:
+                    n_out += int((~hull[full[inplane[0]][sel], full[inplane[1]][sel]]).sum())
+        n_vox = max(int(m.sum()), 1)
+        outside_frac = n_out / max(n_vox - n_untouched, 1)
+        untouched_frac = n_untouched / n_vox
         flat = np.ravel_multi_index(full, lab.shape)
         samples = flat[np.linspace(0, flat.size - 1, min(N_SAMPLES, flat.size)).round().astype(int)]
         along = (sl[axis].stop - sl[axis].start) * zooms[axis]
         cross = max((sl[d].stop - sl[d].start) * zooms[d] for d in inplane)
         kinds = []
+        if untouched_frac >= 0.5:          # mostly beyond the valid scan range: label 7 there
+            kinds.append("scan_end")
         if outside_frac >= 0.5:
             kinds.append("outside_log")
         if counts[CORE] == 0:

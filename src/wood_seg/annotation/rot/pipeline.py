@@ -117,7 +117,8 @@ def run_job(job: dict, render_images: bool = True) -> dict:
         for r in recs:
             if r["id"] in over:
                 r["earlier"] = over[r["id"]]
-    select_page([r for r in recs if r.get("earlier") != "not rot"], job["n_overview"], job["max_spots"])
+    select_page([r for r in recs if r.get("earlier") != "not rot" and "scan_end" not in r["kinds"]],
+                job["n_overview"], job["max_spots"])
     out = Path(job["out"]) / "rot"
     if (out / "objects.json").exists():                       # keep the old revision, for carrying choices
         (out / "history").mkdir(parents=True, exist_ok=True)
