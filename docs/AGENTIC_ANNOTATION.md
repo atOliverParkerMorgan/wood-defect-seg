@@ -246,6 +246,52 @@ and the review page's overview images are where such misses show. Bark thinner t
 labelled. Ingrown bark is not labelled. The deviations from the original design are listed at the
 end of the spec.
 
+## Knots near the bark
+
+Two knot problems sit at the bark (the conventions are yours, 2026-10-11; the measurements are in
+`DEFECT_ANNOTATION_GUIDE.md`):
+
+- the models call a thin bright band directly under the bark "knot": on DUB_2/35/39 it holds 13–21 %
+  of the final knot and chains real knots into one long component;
+- since the bark layer took over, real branch stubs that cross the bark became Bark, including four
+  of your knot keeps.
+
+The knot step fixes both, per log, and only for logs you mark "apply". A knot voxel up to 4 mm under
+the bark is real when a path through knot leads from it 10 mm deep with at most 6 mm of sideways
+travel; otherwise it becomes Healthy wood, unless its piece is no larger than 12 mm (a small knot). A
+knot voxel in the bark layer stays Knot when it lies outward of a knot that crosses the bark/wood
+boundary and continues 6 mm below it. Your knot keeps are
+never removed and always stay Knot in the bark. Nothing else of the knots changes: away from the bark
+the models' outlines stay (a knot-axis outline solver was tested and lost to them).
+
+On the cluster (the step writes `knot/report.json` and images per log; no labels change):
+
+```bash
+sbatch --array=0-30%8 scripts/submit_knot.sh               # the 31 logs (~10 min each)
+GOLD=1 sbatch --array=0-20%8 scripts/submit_knot.sh        # the annotated parts: knot Dice before/after
+sbatch --partition=cpu --time=00:30:00 --mem=8G --wrap "poetry run wood-seg annotate knot-report"
+```
+
+Your review, then the labels:
+
+```bash
+# laptop
+scripts/annotation_sync.sh pull knot_review      # open data/annotation/knot_review/index.html
+scripts/annotation_sync.sh push-knot ~/Downloads/human_knot_<date>.json
+# cluster: rebuild the final labels (the knot step runs for logs marked apply)
+sbatch --partition=cpu --time=04:00:00 --mem=48G --wrap "poetry run wood-seg annotate apply-all"
+sbatch --partition=cpu --time=01:00:00 --mem=24G --wrap "poetry run wood-seg annotate knot-gold"   # gold v2
+```
+
+`knot-gold` gives CVAT's knot stubs through the bark back to gold v2 (about 0.13 % of the gold knot)
+and touches no other voxel. Do not use `APPLY=1 GOLD=1 submit_bark.sh` for this: it rebuilds gold v2
+from the CVAT labels and would undo later fixes to gold v2, such as the rot fix on dub_37
+(2026-10-12).
+
+A decision belongs to one revision: the thresholds and the log's `bark/layer.nii.gz`. A new bark
+layer or new thresholds void it, and the log is assembled as before until you decide again. When the
+step ran, `knot/applied.json` holds its counts.
+
 ## Corrections in 3D Slicer with nnInteractive (optional)
 
 ```bash

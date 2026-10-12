@@ -60,8 +60,15 @@ knot 0–4 mm under the bark on DUB_2/35/39/22/40) and real knots stay.
   `SMALL_MM` = 12 mm along and across the log. Bands are sheets: on DUB_2/35/39 the removed pieces run
   hundreds of millimetres along the log, and pieces of 12 mm or less hold under 1 % of their volume.
   Small compact pieces stay Knot: oak's epicormic knots are real, shallow and a few millimetres across.
-- **Stub**: a Knot voxel in the bark layer that reaches `D_STUB_MM` (6 mm) is in the stub mask and
-  keeps Knot inside the layer. On the annotated parts 98 % of CVAT's knot inside the layer passes.
+- **Stub**: a Knot voxel in the bark layer is in the stub mask, and keeps Knot inside the layer, when a
+  path through knot goes outward all the way to it from at least `D_STUB_MM` (6 mm) below the
+  bark/wood boundary, every step losing at least `OUTWARD` = 0.75 mm of depth per mm (at most about
+  40° off the depth direction). Two earlier versions leaked bright bark (DUB_18/22): following the
+  cost-limited path into the bark (inside the bark moving outward is free) kept 25–40 mm wide strips,
+  and starting the outward path at any deep-reaching knot just under the boundary kept the bark over
+  bands that touch a knot. With the final rule 56 % of CVAT's knot inside the layer on the annotated
+  parts passes (44–77 % per part); the rest is knot drawn sideways into the bark and slivers on surface
+  bulges where the outward direction bends. The rule errs toward Bark.
 - **Human keeps win**: voxels of components the user kept as Knot (the same voxels `apply.build`
   writes for a keep) are never bands and are always in the stub mask. Consensus and component ids do
   not change, so all 1,004 human decisions stay keyed as they are.
@@ -90,8 +97,11 @@ cleanly.
   `data/annotation/human_knot/`. About 31 decisions plus spot checks.
 - Decisions are bound to a revision: sha1 of the thresholds and the log's `bark/layer.nii.gz`. A new
   bark layer or new thresholds void earlier approvals.
-- Gold v2 (the annotated parts): the stub rule only, applied to the CVAT knot (CVAT has no bands),
-  when gold v2 is rewritten. About 0.13 % of the gold knot volume changes back to Knot.
+- Gold v2 (the annotated parts): the stub rule only, applied to the CVAT knot (CVAT has no bands).
+  `wood-seg annotate knot-gold` patches gold v2 in place (only CVAT knot in the layer that is Bark in
+  gold v2 and on a stub), because gold v2 also carries later fixes (the rot fix on dub_37, 2026-10-12)
+  that a rebuild from CVAT would undo. `write_gold_v2` applies the same rule when gold v2 is rebuilt.
+  About 0.13 % of the gold knot volume changes back to Knot.
 
 ### 6. Validation before the 31 logs
 - Annotated parts, held-out predictions: knot Dice against gold v2 (with stubs) with and without the
@@ -102,6 +112,13 @@ cleanly.
   21 parts.
 - DUB_2, DUB_13, DUB_22, DUB_35, DUB_39: volumes removed and kept, and the images, shown to the user
   before the other logs run.
+- Result of the final rule (2026-10-12): mean knot Dice on the 21 parts 0.7601 → 0.7601. On the 31
+  logs 1,106 cm³ of bands go (4.1 % of all knot), almost all on DUB_2 (18.5 % of its knot), DUB_29
+  (22.8 %), DUB_39 (16.3 %), DUB_35 (11.8 %) and DUB_14 (3.4 %); 22 logs lose under 0.1 %. Stubs kept
+  in the bark: 53 cm³ in all, at most 10 cm³ per log.
+- Open: on DUB_2/29/35/39 the band is a continuous bright stripe 2–3 mm thick directly under the bark
+  layer along much of the log. It is not knot. Whether it is the outermost wet wood or inner bark
+  (phloem) that line A leaves in the wood is the user's call; the step makes it Healthy wood.
 
 ### 7. Testing
 Synthetic volumes: a tilted knot crossing the boundary into the layer (kept, stub), a band under the

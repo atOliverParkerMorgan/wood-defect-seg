@@ -23,7 +23,14 @@ agent reviewer receives this file verbatim, so keep it short and concrete.
 - **Knot**: denser, so brighter, than the wood around it. It runs outward from near the pith
   towards the surface and widens as it goes. In the cross-section it is a compact bright blob
   or wedge; along the log it is a bright streak at an angle. A dead knot can have a thin dark
-  rim of bark or a gap around it.
+  rim of bark or a gap around it. Decided 2026-10-11:
+  - one class, sound and dead knots alike (no bark rim is resolvable at 0.6–0.8 mm);
+  - a dead knot's bark rim, where visible, is Knot;
+  - a knot ends where its bright core ends; a narrow trace of bent rings beyond it is wood;
+  - a branch stub that crosses the bark is Knot inside the bark layer too, when the knot continues
+    below the bark/wood boundary;
+  - a thin bright band parallel to the bark, directly under it, is wood, not knot. Small compact
+    knots there (oak's epicormic knots, a few mm across) are knots.
 - **Rot**: an irregular region whose texture breaks the ring pattern. It is usually darker
   (lower density) and mottled, and its edge is diffuse rather than a clean line. It often sits
   in the central heartwood or spreads from a knot or wound. Wet decay can look brighter; the
@@ -71,7 +78,6 @@ usually much larger. Something smaller than about 1 mm³ is almost always noise.
 
 ## Open questions for the dataset owner
 
-- The ČSN EN 1310 / 1311 wording for each class, and whether sound and dead knots, or types of
-  crack, should be told apart.
+- The ČSN EN 1310 / 1311 wording for each class, and whether types of crack should be told
+  apart. (Sound and dead knots are not: answered 2026-10-11.)
 - Whether discoloration without decay counts as Rot.
-- Whether bark enclosed in a knot counts as Bark or as Knot.
