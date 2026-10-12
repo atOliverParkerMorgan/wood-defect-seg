@@ -72,8 +72,10 @@ on dub_3 (2026-10-12: crack 15 → 41 cm³). crack = gap ∪ centre line, keepin
   in the inner 15 % of the radius; radial checks attached to it stay).
 - To Insect: components ≤ 5 mm along the log, ≥ 15 mm across, with the sheet normal within 20° of the log axis, not connected
   to a longitudinal crack.
-- To Background: tangential air sheets under the bark (the `polar._air_sheets` test: wider than twice their height in the
-  polar frame, within 15 mm of the ridge line). Radial check mouths stay Crack.
+- To Background: the air sheet under lifting bark — redrawn crack voxels within 4 mm of the bark layer and 25 mm of the outline
+  where the dark structure runs along the surface (its normal within 30° of the radius), rims included. Radial check mouths run
+  across the surface and stay Crack. (A first version judged whole 2-D pieces of air only; on dub_5 it left the gap's
+  partial-volume rims and the pieces joined to radial cracks as crack.)
 
 ### 4. Writing the labels
 In `_apply_case`, the crack step runs after the component decisions (`apply.build`) and before the bark layer and label 7.

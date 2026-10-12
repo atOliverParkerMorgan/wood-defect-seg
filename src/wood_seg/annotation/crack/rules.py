@@ -12,7 +12,6 @@ from typing import Dict, Optional, Sequence, Tuple
 import numpy as np
 from scipy import ndimage as ndi
 
-from wood_seg.annotation.bark.layer import OUTSIDE
 from wood_seg.annotation.crack.darkness import air_level
 from wood_seg.annotation.crack.redraw import STRUCT26, Params, envelope_and_material, finish, redraw
 
@@ -26,6 +25,8 @@ PITH_ACROSS_MM = 6.0
 PITH_R_FRAC = 0.15
 PITH_ALONG_MM = 20.0
 SHEET_DEPTH_MM = 25.0
+BARK_NEAR_MM = 4.0
+SHEET_COS = math.cos(math.radians(30))
 LONG_INSECT_ALONG_MM = 15.0
 LONG_INSECT_COS = 0.5
 
@@ -89,34 +90,41 @@ def pith(core: np.ndarray, zooms: Sequence[float], axis: int, centre: np.ndarray
 
 def under_bark_gap(core: np.ndarray, layer: Optional[np.ndarray], envelope: np.ndarray, zooms: Sequence[float],
                    axis: int, centre: np.ndarray) -> np.ndarray:
-    """Core voxels in an air sheet under the bark: air (layer OUTSIDE) inside the envelope, near the outline,
-    in a 2-D piece at least twice as long along the circumference as it is deep."""
+    """Core voxels of the air sheet under lifting bark: within BARK_NEAR_MM of the bark layer, near the outline,
+    where the dark structure runs along the surface (its normal within 30 degrees of the radius). This takes the
+    sheet with its partial-volume rims and stops at a radial crack that joins it; a check's mouth through the
+    bark runs across the surface and stays crack."""
+    from wood_seg.annotation.bark.layer import BARK
+
     out = np.zeros(core.shape, bool)
     if layer is None:
         return out
     inpl = [i for i in range(3) if i != axis]
     sp = np.array([zooms[i] for i in inpl])
-    cand_all = core & (layer == OUTSIDE)
-    for z in np.flatnonzero(cand_all.any(axis=tuple(inpl))):
+    for z in np.flatnonzero(core.any(axis=tuple(inpl))):
         idx = [slice(None)] * 3
         idx[axis] = z
         idx = tuple(idx)
-        if not np.all(np.isfinite(centre[z])):
+        bark = layer[idx] == BARK
+        if not bark.any() or not np.all(np.isfinite(centre[z])):
             continue
-        depth = ndi.distance_transform_edt(envelope[idx], sampling=sp)
-        cand = cand_all[idx] & (depth <= SHEET_DEPTH_MM)
-        lab, k = ndi.label(cand, np.ones((3, 3), bool))
-        for i, s in enumerate(ndi.find_objects(lab), start=1):
-            rc = np.argwhere(lab[s] == i) + [q.start for q in s]
-            d = (rc - centre[z]) * sp
-            r = np.hypot(d[:, 0], d[:, 1])
-            th = np.arctan2(d[:, 0], d[:, 1])
-            th = np.angle(np.exp(1j * (th - np.angle(np.exp(1j * th).mean()))))
-            radial = r.max() - r.min() + sp.mean()
-            arc = (th.max() - th.min()) * r.mean() + sp.mean()
-            if arc >= 2 * radial:
-                sl2 = out[idx]
-                sl2[rc[:, 0], rc[:, 1]] = True
+        c = core[idx]
+        cand = c & (ndi.distance_transform_edt(~bark, sampling=sp) <= BARK_NEAR_MM)
+        cand &= ndi.distance_transform_edt(envelope[idx], sampling=sp) <= SHEET_DEPTH_MM
+        if not cand.any():
+            continue
+        f = ndi.gaussian_filter(c.astype(np.float32), 1.0)
+        gy, gx = ndi.sobel(f, axis=0), ndi.sobel(f, axis=1)
+        sig = 1.5 / sp
+        jyy, jxx, jxy = (ndi.gaussian_filter(g, sig) for g in (gy * gy, gx * gx, gx * gy))
+        phi = 0.5 * np.arctan2(2 * jxy, jxx - jyy)
+        rows, cols = np.nonzero(cand)
+        dy, dx = (rows - centre[z][0]) * sp[0], (cols - centre[z][1]) * sp[1]
+        rn = np.hypot(dy, dx) + 1e-6
+        cosang = np.abs(np.sin(phi[rows, cols]) * dy / rn + np.cos(phi[rows, cols]) * dx / rn)
+        sheet = cosang >= SHEET_COS
+        sl = out[idx]
+        sl[rows[sheet], cols[sheet]] = True
     return out
 
 

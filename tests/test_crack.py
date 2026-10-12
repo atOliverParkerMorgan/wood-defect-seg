@@ -288,3 +288,26 @@ def test_scores_one_voxel_shift():
     p = np.roll(g, 1, axis=0)
     s = summarize([scores(p, g, SP, 2)])
     assert s["nsd1"] == 1.0 and s["dice"] < 0.8
+
+
+def test_under_bark_gap_with_rims_and_junction():
+    from wood_seg.annotation.crack.rules import CODE_CRACK, crack_case
+
+    ct = _log()
+    yy, xx = np.mgrid[:100, :100]
+    r = np.hypot(yy - 50, xx - 50)
+    th = np.degrees(np.arctan2(yy - 50, xx - 50))
+    ring = ((r >= 34) & (r <= 40))[..., None] * np.ones((1, 1, ct.shape[2]), bool)
+    arc = np.abs(th - 90) <= 35
+    core2 = (r >= 32.5) & (r < 33.5) & arc                          # air under a lifting bark plate
+    rim2 = ((r >= 31.5) & (r < 32.5) | (r >= 33.5) & (r < 34.5)) & arc   # its partial-volume edges
+    radial2 = (np.abs(xx - 50) <= 0) & (yy > 50) & (r >= 15) & (r < 33)    # a radial crack joining it
+    for m, v in ((rim2, _dark(0.6)), (core2, AIR), (radial2, _dark(0.6))):
+        ct[m] = v
+    labels, layer = _labels_layer(ct, ring)
+    gap3 = (core2 | rim2)[..., None] * np.ones((1, 1, ct.shape[2]), bool)
+    labels[gap3] = 5
+    labels[radial2] = 5
+    codes, _ = crack_case(ct, labels, layer, SP, 2)
+    assert not (codes[gap3] == CODE_CRACK).any()
+    assert codes[75, 50, 40] == CODE_CRACK                            # the radial crack, away from the bark
