@@ -4,7 +4,8 @@ Only the gap (at least half air in a 3-slice mean) is proposed. A free search fo
 tried on DUB_14 and DUB_13 (2026-10-12): oak's earlywood bands reach the same darkness (0.25–0.4 on dried logs)
 and CT noise gives isolated maxima, so it returned rings, noise and blobs that grew together (about 20
 candidates per 24 mm of log). The air audit of all 31 logs found little air inside the wood that no label
-covers, so the list is short. Thin unlabelled cracks are not proposed.
+covers, so the list is short. Thin unlabelled cracks are not proposed, and voids thicker than 6 mm
+(heartwood cavities) are left to the rot work.
 """
 from __future__ import annotations
 
@@ -19,6 +20,7 @@ from wood_seg.annotation.crack.redraw import STRUCT26, Params, _CROSS, _inplane,
 EXCLUDE_LABELS = (2, 3, 5, 6, 7)
 BARK_ZONE_MM = 4.0
 MIN_ACROSS_MM = 5.0     # a crack is a sheet: a dark tube along the log (pith, vessel, gallery) is not
+MAX_HALF_MM = 3.0       # ... and thin: a void more than 6 mm thick is a cavity (rot work), not a crack
 
 
 def misses(ct: np.ndarray, labels: np.ndarray, layer, envelope: np.ndarray, material: np.ndarray, zooms: Sequence[float],
@@ -60,6 +62,9 @@ def misses(ct: np.ndarray, labels: np.ndarray, layer, envelope: np.ndarray, mate
         if not (long_enough and across >= MIN_ACROSS_MM and size[i] * vox >= p.speck_mm3):
             continue
         m = lab[sl] == i
+        half = float(ndi.distance_transform_edt(np.pad(m, 1), sampling=zooms).max())
+        if half > MAX_HALF_MM:
+            continue
         c = np.argwhere(m).mean(axis=0) + [q.start for q in sl]
         md = float(dark[sl][m].mean())
         ext_along = (b - a) * zooms[axis]

@@ -349,6 +349,7 @@ def test_misses_finds_an_unlabelled_open_crack_not_rings():
     ct[50, 55:85, :] = _dark(0.9)                        # a labelled crack
     ct[20:45, 49:51, 20:60] = AIR                        # an unlabelled open crack, 16 mm along the log
     ct[60:62, 30:34, :] = AIR                            # a dark tube along the log: not a crack (3 mm across)
+    ct[62:76, 58:74, 10:70] = AIR                        # a cavity, 11 x 12 mm: not a crack (rot work)
     ct = ndi.gaussian_filter(ct, (0.7, 0.7, 0))           # the scanner's blur
     labels, layer = _labels_layer(ct)
     labels[48:53, 55:85, :] = 5
