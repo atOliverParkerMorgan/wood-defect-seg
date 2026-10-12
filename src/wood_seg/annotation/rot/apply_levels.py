@@ -42,6 +42,8 @@ def apply_levels(final: np.ndarray, voters: Sequence[np.ndarray], levels: np.nda
             shell = KNOT if r["shell"].get("knot", 0) >= r["shell"].get("wood", 0) else WOOD
             fb = np.where(fb == ROT, shell, fb)
             fb = np.where(np.isin(fb, FALLBACKS), fb, WOOD)
+            if "outside_log" in r.get("kinds", ()):
+                fb = np.full(fb.shape, BACKGROUND, fb.dtype)
             view[drop] = fb[drop]
     return out
 

@@ -67,6 +67,19 @@ def _thickness_mm(mask: np.ndarray, zooms, axis: int) -> float:
     return max(2 * best - min(sp), 0.0)
 
 
+class _Envelope:
+    """The log's filled cross-section per slice (log material with its holes, i.e. cavities, filled)."""
+
+    def __init__(self, material: np.ndarray, axis: int):
+        self.material, self.axis = material, axis
+        self.cache: Dict[int, np.ndarray] = {}
+
+    def __call__(self, z: int) -> np.ndarray:
+        if z not in self.cache:
+            self.cache[z] = ndimage.binary_fill_holes(slice_of(self.material, self.axis, z))
+        return self.cache[z]
+
+
 class _Depth:
     """Depth below the log surface (mm) per slice, computed when first needed."""
 
@@ -83,10 +96,14 @@ class _Depth:
 
 
 def describe(case: str, levels: np.ndarray, lab: np.ndarray, n: int, cons: np.ndarray, ct: np.ndarray,
-             zooms, axis: int) -> List[dict]:
-    """One record per object: id, volumes per level, geometry, shell classes, depth, kinds, samples."""
+             zooms, axis: int, log_material: Optional[np.ndarray] = None) -> List[dict]:
+    """One record per object: id, volumes per level, geometry, shell classes, depth, kinds, samples.
+
+    *log_material* (the bark layer's wood + bark) marks objects off the log, such as the scanner cradle,
+    as ``outside_log``; without it no object is."""
     vox = float(np.prod(zooms))
     depth = _Depth(cons > 0, zooms, axis)
+    envelope = _Envelope(log_material, axis) if log_material is not None else None
     has_soft = bool((levels == SOFT).any())
     recs = []
     for k, sl in enumerate(ndimage.find_objects(lab), start=1):
@@ -109,15 +126,21 @@ def describe(case: str, levels: np.ndarray, lab: np.ndarray, n: int, cons: np.nd
         full = [coords[d] + sl[d].start for d in range(3)]
         zs = np.unique(full[axis])
         dmin = float("inf")
+        n_out = 0
         inplane = [d for d in range(3) if d != axis]
         for z in zs:
             sel = full[axis] == z
             dmin = min(dmin, float(depth(int(z))[full[inplane[0]][sel], full[inplane[1]][sel]].min()))
+            if envelope is not None:
+                n_out += int((~envelope(int(z))[full[inplane[0]][sel], full[inplane[1]][sel]]).sum())
+        outside_frac = n_out / max(int(m.sum()), 1)
         flat = np.ravel_multi_index(full, lab.shape)
         samples = flat[np.linspace(0, flat.size - 1, min(N_SAMPLES, flat.size)).round().astype(int)]
         along = (sl[axis].stop - sl[axis].start) * zooms[axis]
         cross = max((sl[d].stop - sl[d].start) * zooms[d] for d in inplane)
         kinds = []
+        if outside_frac >= 0.5:
+            kinds.append("outside_log")
         if counts[CORE] == 0:
             kinds.append("one_model")
         if dmin < NEAR_SURFACE_MM:
@@ -136,7 +159,7 @@ def describe(case: str, levels: np.ndarray, lab: np.ndarray, n: int, cons: np.nd
             "bbox": [[s.start, s.stop] for s in sl],
             "centroid": [float(c.mean()) for c in full],
             "vol_mm3": {key: round(float(v), 2) for key, v in vol.items()},
-            "thickness_mm": round(thick, 2), "depth_mm": round(dmin, 2),
+            "thickness_mm": round(thick, 2), "depth_mm": round(dmin, 2), "outside_frac": round(outside_frac, 3),
             "along_mm": round(along, 1), "cross_mm": round(cross, 1),
             "shell": {key: round(v, 3) for key, v in shell_frac.items()},
             "kinds": kinds, "samples": samples.astype(int).tolist(),
@@ -154,5 +177,6 @@ def propose_log(case: str, records: List[dict]) -> str:
 
 
 def propose_object(rec: dict, log_level: str) -> str:
-    """The log's level, except a small dark knot centre, which is knot (Q4)."""
-    return "not rot" if "small_knot_core" in rec["kinds"] else log_level
+    """The log's level, except a small dark knot centre, which is knot (Q4), and anything off the log
+    (the scanner cradle: you deleted such rot twice)."""
+    return "not rot" if {"small_knot_core", "outside_log"} & set(rec["kinds"]) else log_level

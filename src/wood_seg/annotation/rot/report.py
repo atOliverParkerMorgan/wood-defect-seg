@@ -16,7 +16,9 @@ from wood_seg.annotation.rot import choose, levels as L
 from wood_seg.annotation.rot.pipeline import GOLD_V2
 
 
-def build(dirs: List[Tuple[Path, bool]], human: Path, out: Path) -> int:
+def build(dirs: List[Tuple[Path, bool]], human: Path, out: Path, offer_soft: bool = False) -> int:
+    """*offer_soft*: show the Soft level where probability maps exist. Off by default: on the annotated
+    parts every threshold from 0.05 to 0.3 scored at or below Wide, and the 31 logs have no maps."""
     docs = choose.read_human_docs(human)
     logs: Dict[str, dict] = {}
     for d, gold in dirs:
@@ -28,7 +30,7 @@ def build(dirs: List[Tuple[Path, bool]], human: Path, out: Path) -> int:
                                   "proposed": "wide", "n_objects": 0, "n_settled": 0,
                                   "mm3": {"core": 0.0, "wide": 0.0, "soft": 0.0}})
         e["revs"][case] = rev
-        e["has_soft"] = e["has_soft"] or meta["has_soft"]
+        e["has_soft"] = e["has_soft"] or (meta["has_soft"] and offer_soft)
         if meta["proposed"] == "core":
             e["proposed"] = "core"
         user = choose.object_choices(case, docs, rev)

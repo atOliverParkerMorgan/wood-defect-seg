@@ -35,6 +35,7 @@ def jobs(cases_root: Path, gold: bool, images: Path, labels: Path, gold_root: Pa
                         "voters": [str(_held_out_prediction(s, case)) for s in PAIR], "convention": "enclosed",
                         "probs": [str(q) for q in probs] if all(q.exists() for q in probs) else [],
                         "label": str(v2 if v2.exists() else p), "out": str(Path(gold_root) / case),
+                        "layer": str(Path("data/annotation/gold_bark") / case / "bark" / "layer.nii.gz"),
                         "n_overview": 1, "max_spots": 2})
         return out
     from wood_seg.annotation.cli import _human_files
@@ -48,7 +49,8 @@ def jobs(cases_root: Path, gold: bool, images: Path, labels: Path, gold_root: Pa
         probs = meta.get("rot_probs", [])
         out.append({"case": d.name, "ct": meta["ct"], "voters": list(raw or meta["voters"]),
                     "convention": "enclosed" if raw else "stored", "probs": list(probs), "label": None,
-                    "out": str(d), "n_overview": 4, "max_spots": 6, "human": human})
+                    "out": str(d), "n_overview": 4, "max_spots": 6, "human": human,
+                    "layer": str(d / "bark" / "layer.nii.gz")})
     return out
 
 
@@ -98,7 +100,14 @@ def run_job(job: dict, render_images: bool = True) -> dict:
     lv = L.level_map(voters, probs)
     lab, n = L.objects(lv)
     cons, _ = consensus.majority_vote(voters, config.NUM_CLASSES)
-    recs = L.describe(case, lv, lab, n, cons, ct, zooms, axis)
+    material = None
+    if job.get("layer") and Path(job["layer"]).exists():
+        from wood_seg.annotation.bark.layer import BARK, WOOD
+
+        lay = volumes.load(job["layer"], np.uint8).data
+        material = (lay == WOOD) | (lay == BARK)
+        del lay
+    recs = L.describe(case, lv, lab, n, cons, ct, zooms, axis, log_material=material)
     human = job.get("human") or {}
     if human:                                                  # settled by your component decisions: not asked
         from wood_seg.annotation.components import label_class
