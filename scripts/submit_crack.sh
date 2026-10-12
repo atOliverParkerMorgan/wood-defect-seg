@@ -8,7 +8,7 @@
 #   sbatch --partition=cpu --time=00:20:00 --mem=4G --wrap "poetry run wood-seg annotate crack-eval-report"
 #   sbatch --array=0-30%6 scripts/submit_crack.sh           # the 31 logs: redraw, possible misses, review images
 #   sbatch --partition=cpu --time=01:00:00 --mem=8G --wrap "poetry run wood-seg annotate crack-report"
-#   APPLY=1 sbatch --array=0-30%6 scripts/submit_crack.sh   # after the review: write approved logs' cracks
+#   APPLY=1 sbatch --array=0-30%6 scripts/submit_crack.sh   # mark applied (approved + unreviewed; flagged held), rebuild
 # A task killed with SIGTERM (FAILED 0:15) was hit by another job of yours ending on the node: resubmit it.
 #SBATCH --job-name=wood-crack
 #SBATCH --partition=cpu

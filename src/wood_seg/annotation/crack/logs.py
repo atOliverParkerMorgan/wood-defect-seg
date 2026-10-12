@@ -181,9 +181,10 @@ def apply_if_ready(case_dir: Path, labels: np.ndarray) -> np.ndarray:
     return apply_codes(labels, code)
 
 
-def apply_log(case_dir: Path, human_dir: Path = HUMAN, human_crack: Path = HUMAN_CRACK) -> str:
-    """Apply the reviewed redraw of one approved log: rerun it first if the review kept a candidate or rejected
-    the reversal, then mark it applied and rebuild the final labels."""
+def apply_log(case_dir: Path, human_dir: Path = HUMAN, human_crack: Path = HUMAN_CRACK, rebuild: bool = True) -> str:
+    """Apply the redraw of one log: approved, or not reviewed (the proposal, the user's decision of 2026-10-13);
+    a flagged log is held. Rerun it first if the review kept a candidate or rejected the reversal, then mark it
+    applied and, with *rebuild*, rebuild the final labels."""
     from wood_seg.annotation.crack import decisions
 
     case_dir = Path(case_dir)
@@ -192,15 +193,17 @@ def apply_log(case_dir: Path, human_dir: Path = HUMAN, human_crack: Path = HUMAN
         return f"{case}: no crack/ folder; run `annotate crack` first"
     reviewed = rev_of(cdir)
     dec = decisions.log_decisions(decisions.read_docs(human_crack), case, reviewed)
-    if dec["status"] != "approved":
-        return f"{case}: not approved ({dec['status']}{': ' + dec['note'] if dec['note'] else ''}); left as it is"
+    if dec["status"] == "flagged":
+        return f"{case}: flagged{': ' + dec['note'] if dec['note'] else ''}; held, left as it is"
     kept = sorted(cid for cid, v in dec["candidates"].items() if v == "keep")
     if kept or dec["reversal"] == "reject":
         log_job(case_dir, human_dir, human_crack)
-    status = {"applied": True, "rev": rev_of(cdir), "reviewed_rev": reviewed, "kept": kept,
+    status = {"applied": True, "rev": rev_of(cdir), "reviewed_rev": reviewed, "review": dec["status"], "kept": kept,
               "reversal": dec["reversal"], "note": dec["note"]}
     (cdir / "status.json").write_text(json.dumps(status, indent=1))
-    from wood_seg.annotation.cli import _apply_case
+    if rebuild:
+        from wood_seg.annotation.cli import _apply_case
 
-    _apply_case(case_dir, [], [], 0.7)
-    return f"{case}: applied (kept {len(kept)} candidates, reversal {dec['reversal']})"
+        _apply_case(case_dir, [], [], 0.7)
+    return (f"{case}: applied ({dec['status']}, kept {len(kept)} candidates, reversal {dec['reversal']})"
+            f"{'' if rebuild else ', final labels not rebuilt'}")

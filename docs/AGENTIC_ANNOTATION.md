@@ -265,14 +265,16 @@ sbatch --partition=cpu --time=01:00:00 --mem=8G --wrap "poetry run wood-seg anno
 # laptop
 scripts/annotation_sync.sh pull crack_review       # open data/annotation/crack_review/index.html
 scripts/annotation_sync.sh push-crack ~/Downloads/human_crack_<date>.json
-# cluster: write the approved logs' cracks into the final labels
+# cluster: mark the cracks applied (approved and unreviewed logs; flagged logs are held) and rebuild
 APPLY=1 sbatch --array=0-30%6 scripts/submit_crack.sh
+# or, for one later rebuild of everything: poetry run wood-seg annotate crack-apply --index i --no-rebuild
 ```
 
 On the review page you approve or flag each log, keep or delete up to three possible missed cracks, and accept
 or reject that your insect→crack relabels of thin cross-section networks go back to Insect. Decisions belong to
 a revision of the log's codes (`crack/stats.json` "rev"); a rerun makes a new revision. `crack-apply` reruns a log
-whose review kept a candidate or rejected the reversal, then rebuilds its final labels.
+whose review kept a candidate or rejected the reversal, then rebuilds its final labels. Where you did not review a log, its
+proposal is applied (your decision of 2026-10-13); a flagged log is held.
 
 Held-out check, 2026-10-12 (models against the old CVAT cracks → both redrawn):
 

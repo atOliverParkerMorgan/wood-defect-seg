@@ -179,16 +179,24 @@ def test_apply_case_writes_cracks_only_after_crack_apply(tmp_path, monkeypatch):
     assert json.loads((d / "crack" / "status.json").read_text())["applied"] is True
 
 
-def test_crack_apply_skips_logs_not_approved(tmp_path, monkeypatch):
+def test_crack_apply_applies_unreviewed_logs_and_skips_flagged_ones(tmp_path, monkeypatch):
+    import json
+
     from wood_seg.annotation import cli as acli
 
     monkeypatch.setattr(acli, "HUMAN_ROOT", tmp_path / "human")
     d, final = _case(tmp_path)
     _apply_ready(d, final)
-    CliRunner().invoke(app, ["crack", "--only", "L", "--cases-root", str(tmp_path / "cases"),
-                             "--human", str(tmp_path / "human"), "--human-crack", str(tmp_path / "hc")])
-    res = CliRunner().invoke(app, ["crack-apply", "--only", "L", "--cases-root", str(tmp_path / "cases"),
-                                   "--human", str(tmp_path / "human"), "--human-crack", str(tmp_path / "hc")])
+    args = ["--cases-root", str(tmp_path / "cases"), "--human", str(tmp_path / "human"), "--human-crack", str(tmp_path / "hc")]
+    CliRunner().invoke(app, ["crack", "--only", "L"] + args)
+    res = CliRunner().invoke(app, ["crack-apply", "--only", "L", "--no-rebuild"] + args)      # not reviewed: the proposal
     assert res.exit_code == 0, res.output
-    assert "not approved" in res.output
-    assert not (d / "crack" / "status.json").exists()
+    assert json.loads((d / "crack" / "status.json").read_text())["applied"] is True
+    assert (np.asarray(nib.load(str(d / "final" / "L.nii.gz")).dataobj) == final).all()      # --no-rebuild
+    (d / "crack" / "status.json").unlink()
+    rev = json.loads((d / "crack" / "stats.json").read_text())["rev"]
+    (tmp_path / "hc").mkdir()
+    (tmp_path / "hc" / "x.json").write_text(json.dumps({"kind": "crack", "exported_at": "t", "revs": {"L": rev},
+                                                        "logs": {"L": "flagged"}, "notes": {"L": "wrong"}}))
+    res = CliRunner().invoke(app, ["crack-apply", "--only", "L"] + args)
+    assert "flagged" in res.output and not (d / "crack" / "status.json").exists()

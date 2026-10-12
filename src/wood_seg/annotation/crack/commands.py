@@ -254,10 +254,12 @@ def register(app: typer.Typer) -> None:
         cases_root: Path = typer.Option(Path("data/annotation/cases")),
         human: Path = typer.Option(Path("data/annotation/human")),
         human_crack: Path = typer.Option(Path("data/annotation/human_crack")),
+        rebuild: bool = typer.Option(True, "--rebuild/--no-rebuild",
+                                     help="Rebuild the final labels; --no-rebuild only marks the log applied, for one later rebuild."),
     ) -> None:
-        """Write the reviewed cracks of approved logs into their final labels (flagged or open logs are left alone)."""
+        """Mark the redrawn cracks applied (approved and unreviewed logs; flagged logs are held) and rebuild."""
         from wood_seg.annotation.crack.logs import apply_log
 
         names = sorted(d.name for d in Path(cases_root).iterdir() if (d / "meta.json").exists())
         for case in _select(names, index, only):
-            typer.echo(f"[crack-apply] {apply_log(Path(cases_root) / case, human, human_crack)}")
+            typer.echo(f"[crack-apply] {apply_log(Path(cases_root) / case, human, human_crack, rebuild)}")
