@@ -109,6 +109,24 @@ The physics, on which the current method (candidate D, `bark/polar.py`) rests:
 
   The review page now shows unwrapped strips per log (`render.polar_strips`).
 
+## Cracks: what is known (2026-10-12)
+
+- **Width is a convention.** CVAT and the models draw the gap plus about a voxel on each side; the user chose
+  exactly one voxel, computed from the CT, on all 52 volumes (gold v2 crack: `data/raw/labels_crack_v2/`).
+- **Earlywood rings mimic thin cracks** (darkness ≈ 0.25 against ≈ 0.3 for a sub-voxel crack). Never let a
+  thin-line detector roam outside the seed band; across it, take the darkest voxel along the band's normal.
+- **The gap under lifting bark** is background, by orientation near the bark layer (it runs along the surface;
+  a check's mouth runs across it). Its partial-volume rims are material, not air: decide by orientation, not by
+  layer code.
+- **Darkness against the local wood**, never against `meta.json` "wood": on DUB_24 and DUB_28 that value is
+  about −900, because the models label the air around the scanner support as Healthy wood (up to 39 litres).
+- **Cluster:** a job of the user is killed with SIGTERM (FAILED 0:15, empty log) when another of the user's
+  jobs ends on the same node. Make array tasks idempotent and resubmit; `~/crack_diag/phase1.sh` shows a driver
+  that does this.
+- **Final labels:** `_apply_case` applies `crack/codes.nii.gz` after the component decisions, but only once
+  `crack/status.json` says applied (`annotate crack-apply`, after the user's crack review). Keep that step when
+  merging other branches that touch `_apply_case`, or a rebuild drops the redrawn cracks.
+
 ## Lessons from building the pipelines
 
 - Synthetic phantoms pass while real data fails. Every bark fix since the first run came from
