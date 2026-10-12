@@ -11,9 +11,9 @@ Physics and decisions (2026-10-11, docs/superpowers/specs/2026-10-11-knot-near-b
   nearly free, so band voxels more than a few millimetres from a real knot fail;
 - a stub that crosses the bark is Knot inside the bark layer only when it continues below the
   bark/wood boundary (the user's decision); bright bark the models call knot has no such continuation.
-  A stub runs outward from where its knot crosses the boundary, so it is followed outward only
-  (at most about 40 degrees off the depth direction): bright bark beside a real stub (DUB_18/22) is
-  not part of it;
+  A stub is the knot running outward, so it is followed outward only, from D_STUB_MM deep through the
+  boundary into the bark, each step at most about 40 degrees off the depth direction: bright bark
+  beside a real stub, or over a band that touches one (DUB_18/22), is not part of it;
 - a compact piece a few millimetres across under the bark can be a real small knot: oak grows epicormic
   shoots from buds near the surface, and their thin bud traces inward are invisible here. Bands are
   sheets tens to hundreds of millimetres long (DUB_2, DUB_35, DUB_39), so only pieces larger than
@@ -41,8 +41,7 @@ PARAMS: Dict[str, float] = {
     "Z_BAND_MM": 4.0,     # knot this close under the bark is a band candidate
     "D_KEEP_MM": 10.0,    # a real knot reaches this deep below the bark
     "D_STUB_MM": 6.0,     # a stub in the bark continues at least this deep below it
-    "CROSS_MM": 1.5,      # where a knot crosses the bark/wood boundary: this close under it
-    "OUTWARD": 0.75,      # a stub runs outward from its crossing: depth lost per mm of path, at least
+    "OUTWARD": 0.75,      # a stub runs outward all the way from D_STUB_MM: depth lost per mm of path, at least
     "COST_MM": 6.0,       # sideways travel (mm not spent getting deeper) allowed on the way down
     "SMALL_MM": 12.0,     # a failing piece no larger than this along and across the log stays Knot
     "TOL_MM": 0.5,        # a step may get this much shallower (depth noise)
@@ -206,11 +205,9 @@ def near_bark(labels: np.ndarray, layer: np.ndarray, axis: int, spacing: Sequenc
     prot = protect[idx] if protect is not None and len(lin) else np.zeros(len(lin), bool)
     pairs = _pairs(lin, shape2d, spacing3)
     deep = _reach(s, s >= params["D_KEEP_MM"], pairs, params)
-    to_stub = _reach(s, s >= params["D_STUB_MM"], pairs, params)
     failing = zone & ~deep & ~prot
     band = failing & ~_small_pieces(lin, failing, pairs, shape2d, spacing3, params["SMALL_MM"])
-    crossing = (s > 0) & (s <= params["CROSS_MM"]) & to_stub
-    stub_sel = bark & (_outward(s, crossing, pairs, params["OUTWARD"]) | prot)
+    stub_sel = bark & (_outward(s, s >= params["D_STUB_MM"], pairs, params["OUTWARD"]) | prot)
     out = labels.copy()
     stub = np.zeros(labels.shape, bool)
     if len(lin):

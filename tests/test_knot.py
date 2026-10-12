@@ -98,6 +98,21 @@ def test_bright_bark_beside_a_stub_is_not_a_stub():
     assert far.any() and not stub[far].any()
 
 
+def test_bark_over_a_band_beside_a_knot_is_not_a_stub():
+    # DUB_22: a band under the bark touches a real knot; the bright bark over the band is not its stub
+    from scipy import ndimage as ndi
+
+    lab, layer = _log()
+    k = _knot(0, z0_mm=16.0)
+    band = _band(-50, 0, 6, 26) & ~k
+    over = _band(-50, 0, 6, 26, depth=(-4.0, -0.5)) & ~k
+    lab[k | band | over] = 2
+    _, stub, _ = knot.near_bark(lab, layer, 2, SPACING)
+    assert stub[k & (layer == BARK)].mean() > 0.9
+    far = over & (ndi.distance_transform_edt(~k, sampling=SPACING) > 4.0)
+    assert far.any() and not stub[far].any()
+
+
 def test_knot_only_inside_bark_is_not_a_stub():
     lab, layer = _log()
     b = _band(100, 160, 5, 20, depth=(-4.0, -1.0))     # inside the bark ring, no wood below it
