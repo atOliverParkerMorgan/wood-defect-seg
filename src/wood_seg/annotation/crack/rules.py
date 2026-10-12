@@ -184,10 +184,11 @@ def _long_insect(labels: np.ndarray, zooms: Sequence[float], axis: int) -> np.nd
 
 def crack_case(ct: np.ndarray, labels: np.ndarray, layer: Optional[np.ndarray], zooms: Sequence[float], axis: int,
                p: Params = Params(), extra_seeds: Optional[np.ndarray] = None,
-               keep_crack: Optional[np.ndarray] = None) -> Tuple[np.ndarray, Dict[str, float]]:
+               keep_crack: Optional[np.ndarray] = None, geom=None) -> Tuple[np.ndarray, Dict[str, float]]:
     """Codes for one volume, and what each rule did (voxel counts, crack volume before and after in mm³).
-    *keep_crack*: voxels whose components the user kept as crack (spared from the transverse→insect rule)."""
-    env, mat, centre, radius = envelope_and_material(ct, axis, zooms)
+    *keep_crack*: voxels whose components the user kept as crack (spared from the transverse→insect rule).
+    *geom*: (envelope, material, centre, radius) from `envelope_and_material`, if already computed."""
+    env, mat, centre, radius = geom if geom is not None else envelope_and_material(ct, axis, zooms)
     air = air_level(ct, ~env)
     seeds = (labels == LABEL_CRACK) | _long_insect(labels, zooms, axis)
     if extra_seeds is not None:

@@ -70,3 +70,65 @@ def test_crop_png_removes_a_stale_crop_when_nothing_is_left(tmp_path):
     empty = np.zeros((20, 20, 10), bool)
     _crop_png(np.zeros((20, 20, 10), np.float32), empty, empty, empty, 2, (0.77, 0.77, 0.4), path, "P", "P")
     assert not path.exists()
+
+
+def _case(tmp_path):
+    """A tiny unannotated-log case folder: meta, CT, final labels, bark layer, no components."""
+    import json
+
+    yy, xx = np.mgrid[:100, :100]
+    disc = (yy - 50) ** 2 + (xx - 50) ** 2 <= 40 ** 2
+    ct = np.where(disc[..., None], WOOD, AIR).astype(np.float32) * np.ones((1, 1, 80), np.float32)
+    ct[50, 55:85, :] = WOOD + 0.3 * (AIR - WOOD)                 # a labelled thin crack
+    ct[20:45, 50, 20:60] = WOOD + 0.4 * (AIR - WOOD)              # an unlabelled radial crack
+    final = np.where(disc[..., None], 1, 0).astype(np.uint8) * np.ones((1, 1, 80), np.uint8)
+    final[48:54, 55:85, :] = 5
+    final[:, :, :2] = 7
+    aff = np.diag([0.77, 0.77, 0.4, 1.0])
+    d = tmp_path / "cases" / "L"
+    (d / "final").mkdir(parents=True)
+    (d / "bark").mkdir()
+    nib.save(nib.Nifti1Image(ct, aff), str(d / "ct.nii.gz"))
+    nib.save(nib.Nifti1Image(final, aff), str(d / "final" / "L.nii.gz"))
+    nib.save(nib.Nifti1Image(disc[..., None].astype(np.uint8) * np.ones((1, 1, 80), np.uint8), aff),
+             str(d / "bark" / "layer.nii.gz"))
+    (d / "meta.json").write_text(json.dumps({"case": "L", "ct": str(d / "ct.nii.gz"), "voters": [], "axis": 2,
+                                             "zooms": [0.77, 0.77, 0.4], "window": [-1000, 0]}))
+    (d / "components.json").write_text("[]")
+    return d, final
+
+
+def test_crack_on_a_log_writes_codes_candidates_and_images(tmp_path):
+    import json
+
+    d, final = _case(tmp_path)
+    res = CliRunner().invoke(app, ["crack", "--only", "L", "--cases-root", str(tmp_path / "cases"),
+                                   "--human", str(tmp_path / "human"), "--human-crack", str(tmp_path / "human_crack")])
+    assert res.exit_code == 0, res.output
+    c = d / "crack"
+    for f in ("codes.nii.gz", "stats.json", "candidates.json", "candidates.nii.gz", "qa.png"):
+        assert (c / f).exists(), f
+    stats = json.loads((c / "stats.json").read_text())
+    assert len(stats["rev"]) == 12
+    cands = json.loads((c / "candidates.json").read_text())
+    assert len(cands) == 1 and 20 <= cands[0]["c"][0] <= 45
+    assert (c / "cand_1.png").exists()
+    assert (np.asarray(nib.load(str(d / "final" / "L.nii.gz")).dataobj) == final).all()   # final untouched
+
+
+def test_crack_report_lists_logs_candidates_and_reversals(tmp_path):
+    import json
+
+    d, _ = _case(tmp_path)
+    CliRunner().invoke(app, ["crack", "--only", "L", "--cases-root", str(tmp_path / "cases"),
+                             "--human", str(tmp_path / "human"), "--human-crack", str(tmp_path / "human_crack")])
+    out = tmp_path / "review"
+    res = CliRunner().invoke(app, ["crack-report", "--cases-root", str(tmp_path / "cases"), "--out", str(out)])
+    assert res.exit_code == 0, res.output
+    assert (out / "index.html").exists()
+    js = (out / "tasks.js").read_text()
+    data = json.loads(js[js.index("=") + 1:].rstrip().rstrip(";"))
+    log = data["logs"][0]
+    assert log["case"] == "L" and len(log["rev"]) == 12 and log["qa"].startswith("img/")
+    assert [c["id"] for c in log["candidates"]] == ["L:1"] and (out / log["candidates"][0]["image"]).exists()
+    assert log["reversals"] == []

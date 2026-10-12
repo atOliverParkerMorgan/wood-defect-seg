@@ -183,10 +183,23 @@ def register(app: typer.Typer) -> None:
         gold_bark: Path = typer.Option(GOLD_BARK, help="Where the parts' bark/layer.nii.gz live."),
         out: Path = typer.Option(GOLD_CRACK, help="Where each part's crack/ folder goes."),
         v2_out: Path = typer.Option(CRACK_V2, help="Gold v2 crack labels (data/raw/labels is never written)."),
+        cases_root: Path = typer.Option(Path("data/annotation/cases"), help="The unannotated logs (without --gold)."),
+        human: Path = typer.Option(Path("data/annotation/human"), help="Component review exports (insect relabels)."),
+        human_crack: Path = typer.Option(Path("data/annotation/human_crack"), help="Crack review exports."),
     ) -> None:
-        """Redraw the crack labels from the CT: the gap plus a one-voxel margin, with the rules of the spec."""
+        """Redraw the crack labels from the CT: the gap plus a one-voxel margin, with the rules of the spec.
+
+        Without --gold: per log, from its final labels, into the log's crack/ folder (codes, possible misses, images
+        for the review page). The final labels are not touched; `crack-apply` writes them after the review."""
         if not gold:
-            raise typer.BadParameter("the unannotated logs come after the go on the gold check (plan, Phase 2)")
+            from wood_seg.annotation.crack.logs import log_job
+
+            names = sorted(d.name for d in Path(cases_root).iterdir() if (d / "meta.json").exists())
+            for case in _select(names, index, only):
+                st = log_job(Path(cases_root) / case, human, human_crack)
+                typer.echo(f"[crack] {case}: {st['crack_mm3_before'] / 1e3:.1f} -> {st['crack_mm3_after'] / 1e3:.1f} cm3, "
+                           f"{st['candidates']} candidates, {st['reversals']} relabels back to insect, rev {st['rev']}")
+            return
         for case in _select(_parts(labels_v2), index, only):
             stats = gold_part(case, images, labels_v2, gold_bark, out, v2_out)
             typer.echo(f"[crack] {case}: {stats['crack_mm3_before'] / 1e3:.1f} -> {stats['crack_mm3_after'] / 1e3:.1f} cm3, "
@@ -218,3 +231,18 @@ def register(app: typer.Typer) -> None:
         for lg, t in table.items():
             typer.echo(f"{lg}: Dice {t['raw']['dice']:.3f} -> {t['v2']['dice']:.3f}, surface Dice {t['raw']['nsd1']:.3f} -> "
                        f"{t['v2']['nsd1']:.3f}, clDice {t['raw']['cldice']:.3f} -> {t['v2']['cldice']:.3f}")
+
+    @app.command("crack-report")
+    def crack_report(
+        cases_root: Path = typer.Option(Path("data/annotation/cases")),
+        out: Path = typer.Option(Path("data/annotation/crack_review")),
+        human_crack: Path = typer.Option(Path("data/annotation/human_crack")),
+    ) -> None:
+        """The crack review page for every log with a crack/ folder."""
+        from wood_seg.annotation.crack.logs import build_page
+
+        logs = build_page(cases_root, out, human_crack)
+        n_c = sum(len(l["candidates"]) for l in logs)
+        n_r = sum(1 for l in logs if l["reversals"])
+        typer.echo(f"[crack-report] {len(logs)} logs, {n_c} candidates, {n_r} logs with relabels back to insect -> "
+                   f"{Path(out) / 'index.html'}")
