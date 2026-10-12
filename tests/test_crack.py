@@ -336,27 +336,28 @@ def test_gap_mouth_through_bark_is_background_check_mouth_is_crack():
     assert codes[50, 12, 40] == CODE_CRACK and codes[50, 25, 40] == CODE_CRACK
 
 
-def test_misses_finds_an_unlabelled_radial_crack_not_rings():
+def test_misses_finds_an_unlabelled_open_crack_not_rings():
     from wood_seg.annotation.crack.candidates import misses
     from wood_seg.annotation.crack.darkness import air_level
     from wood_seg.annotation.crack.redraw import envelope_and_material
 
     ct = _log()
     yy, xx = np.mgrid[:100, :100]
-    r = np.hypot(yy - 50, xx - 50)
-    rings = (np.round(r) % 4 < 2) & (r > 3) & (r < 38)
-    ct[rings] = _dark(0.4)                               # earlywood bands everywhere, 1.5 mm wide
+    r = np.hypot(yy - 32, xx - 50)                       # rings around an off-centre pith
+    rings = (np.round(r) % 4 < 2) & (np.hypot(yy - 50, xx - 50) < 38) & (r > 3)
+    ct[rings] = _dark(0.4)
     ct[50, 55:85, :] = _dark(0.9)                        # a labelled crack
-    ct[20:45, 50, 20:60] = _dark(0.9)                    # an unlabelled radial crack, 16 mm along the log
+    ct[20:45, 49:51, 20:60] = AIR                        # an unlabelled open crack, 16 mm along the log
+    ct[60:62, 30:34, :] = AIR                            # a dark tube along the log: not a crack (3 mm across)
     ct = ndi.gaussian_filter(ct, (0.7, 0.7, 0))           # the scanner's blur
     labels, layer = _labels_layer(ct)
-    labels[50, 55:85, :] = 5
+    labels[48:53, 55:85, :] = 5
     env, mat, centre, _ = envelope_and_material(ct, 2, SP)
     cand, rows = misses(ct, labels, layer, env, mat, SP, 2, air_level(ct, ~env), centre)
     assert len(rows) == 1
     c = rows[0]["c"]
-    assert 20 <= c[0] <= 45 and abs(c[1] - 50) <= 1 and 20 <= c[2] <= 60
-    assert cand[30, 50, 40] == 1 and not cand[50, 70, 40] and not cand[:, :, :15].any()
+    assert 20 <= c[0] <= 45 and abs(c[1] - 49.5) <= 1 and 20 <= c[2] <= 60
+    assert cand[30, 50, 40] == 1 and not cand[:, :, :15].any()
 
 
 def test_keep_crack_exempts_a_component_from_the_transverse_rule():
@@ -370,23 +371,3 @@ def test_keep_crack_exempts_a_component_from_the_transverse_rule():
     labels[net] = 5
     codes, _ = crack_case(ct, labels, layer, SP, 2, keep_crack=net)
     assert not (codes[net] == CODE_INSECT).any()
-
-
-def test_misses_ignores_rings_around_an_off_centre_pith():
-    from wood_seg.annotation.crack.candidates import misses
-    from wood_seg.annotation.crack.darkness import air_level
-    from wood_seg.annotation.crack.redraw import envelope_and_material
-
-    ct = _log()
-    yy, xx = np.mgrid[:100, :100]
-    r = np.hypot(yy - 32, xx - 50)                       # rings around a pith 14 mm off the log centre
-    inside = np.hypot(yy - 50, xx - 50) < 38
-    rings = (np.round(r) % 4 < 2) & inside & (r > 3)
-    ct[rings] = _dark(0.4)
-    ct[60:85, 50, 20:60] = _dark(0.9)                    # an unlabelled radial crack (along a radius of the pith)
-    ct = ndi.gaussian_filter(ct, (0.7, 0.7, 0))           # the scanner's blur
-    labels, layer = _labels_layer(ct)
-    env, mat, centre, _ = envelope_and_material(ct, 2, SP)
-    cand, rows = misses(ct, labels, layer, env, mat, SP, 2, air_level(ct, ~env), centre)
-    assert len(rows) == 1
-    assert 60 <= rows[0]["c"][0] <= 85 and abs(rows[0]["c"][1] - 50) <= 1

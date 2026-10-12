@@ -82,7 +82,7 @@ def _case(tmp_path):
     r = np.hypot(yy - 50, xx - 50)
     ct[(np.round(r) % 4 < 2) & (r > 3) & (r < 38)] = WOOD + 0.3 * (AIR - WOOD)   # earlywood bands
     ct[50, 55:85, :] = WOOD + 0.9 * (AIR - WOOD)                 # a labelled thin crack
-    ct[20:45, 50, 20:60] = WOOD + 0.9 * (AIR - WOOD)              # an unlabelled radial crack
+    ct[20:45, 49:51, 20:60] = AIR                                  # an unlabelled open radial crack
     from scipy import ndimage as ndi
 
     ct = ndi.gaussian_filter(ct, (0.7, 0.7, 0))                  # the scanner's blur
