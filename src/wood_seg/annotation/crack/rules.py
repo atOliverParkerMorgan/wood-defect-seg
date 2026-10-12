@@ -125,6 +125,17 @@ def under_bark_gap(core: np.ndarray, layer: Optional[np.ndarray], envelope: np.n
         sheet = cosang >= SHEET_COS
         sl = out[idx]
         sl[rows[sheet], cols[sheet]] = True
+        # what is left of the crack inside the bark zone and never reaches deeper into the wood is the gap's
+        # mouth through the bark or air in a rind fissure: background. A check's mouth continues into the wood.
+        rest = c & ~sl
+        zone = np.zeros(c.shape, bool)
+        zone[rows, cols] = True
+        lab, k = ndi.label(rest, np.ones((3, 3), bool))
+        if k:
+            outside_zone = np.bincount(lab[rest & ~zone], minlength=k + 1)
+            confined = (outside_zone == 0)
+            confined[0] = False
+            sl |= confined[lab]
     return out
 
 

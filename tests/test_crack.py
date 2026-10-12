@@ -311,3 +311,25 @@ def test_under_bark_gap_with_rims_and_junction():
     codes, _ = crack_case(ct, labels, layer, SP, 2)
     assert not (codes[gap3] == CODE_CRACK).any()
     assert codes[75, 50, 40] == CODE_CRACK                            # the radial crack, away from the bark
+
+
+def test_gap_mouth_through_bark_is_background_check_mouth_is_crack():
+    from wood_seg.annotation.crack.rules import CODE_CRACK, crack_case
+
+    ct = _log()
+    yy, xx = np.mgrid[:100, :100]
+    r = np.hypot(yy - 50, xx - 50)
+    th = np.degrees(np.arctan2(yy - 50, xx - 50))
+    ring = ((r >= 34) & (r <= 40))[..., None] * np.ones((1, 1, ct.shape[2]), bool)
+    sheet2 = (r >= 32.5) & (r < 33.5) & (np.abs(th - 90) <= 35)       # air under a lifting bark plate
+    mouth2 = (np.abs(th - 125) <= 2) & (r >= 32.5) & (r <= 41)          # where it opens to the outside
+    check2 = (np.abs(yy - 50) <= 0) & (xx < 50) & (r >= 15) & (r <= 41)  # a radial check open to the surface
+    for m in (sheet2, mouth2, check2):
+        ct[m] = AIR
+    labels, layer = _labels_layer(ct, ring)
+    for m in (sheet2, mouth2, check2):
+        labels[m] = 5
+    codes, _ = crack_case(ct, labels, layer, SP, 2)
+    mouth = mouth2[..., None] * np.ones((1, 1, ct.shape[2]), bool)
+    assert not (codes[mouth] == CODE_CRACK).any()
+    assert codes[50, 12, 40] == CODE_CRACK and codes[50, 25, 40] == CODE_CRACK

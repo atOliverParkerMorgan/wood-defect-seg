@@ -75,7 +75,8 @@ on dub_3 (2026-10-12: crack 15 → 41 cm³). crack = gap ∪ centre line, keepin
 - To Background: the air sheet under lifting bark — redrawn crack voxels within 4 mm of the bark layer and 25 mm of the outline
   where the dark structure runs along the surface (its normal within 30° of the radius), rims included. Radial check mouths run
   across the surface and stay Crack. (A first version judged whole 2-D pieces of air only; on dub_5 it left the gap's
-  partial-volume rims and the pieces joined to radial cracks as crack.)
+  partial-volume rims and the pieces joined to radial cracks as crack.) What is then left of a crack inside that bark zone without
+  reaching deeper into the wood (the gap's own mouth through the bark, air in a rind fissure) is Background too.
 
 ### 4. Writing the labels
 In `_apply_case`, the crack step runs after the component decisions (`apply.build`) and before the bark layer and label 7.
