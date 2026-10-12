@@ -222,28 +222,44 @@ pure function. This mirrors bark's `layer.nii.gz` and `apply_layer`.
   before and after, crack volume before and after, and the 20 crops. Against the spec's bar: ≥ 18/20 crops follow the gap, and no
   log's clDice is worse except dub_5. **Stop here for the user's go.**
 
-## Phase 2: the 31 logs (after the go)
+## Phase 2: the 31 logs (go given by the user, 2026-10-12)
 
-### Task 8: Detector candidates (possible misses)
-`crack_candidates(ct, codes, envelope, material, zooms, axis, p) -> list[dict]`: centre-line components outside the corridor,
-≥ 10 mm along the log, not in any model label, ranked by length × mean darkness. Keep the top 3 per log and write crops (2 mm-average
-cross-section, local polar patch, radial and tangential planes). Test: a phantom with one unlabelled dark line → exactly one
-candidate. Commit.
+### Task 8: Detector candidates (possible misses) — `crack/candidates.py`
+- `radial_lines(d, axis, centre, d_min, reach=2) -> bool`: per slice, d ≥ d_min and a local maximum along the tangential direction
+  (perpendicular to the radius from the slice centre), ±reach voxels, above at least one direct neighbour. Rings run along the
+  tangent, so they are never a maximum along it.
+- `misses(ct, labels, layer, envelope, material, zooms, axis, air, centre, p=Params(), d_line=0.3, top=3) -> (cand: uint8 volume,
+  rows: list[dict])`: candidates = (gap in the 3-slice mean | radial_lines of the 5-slice mean) inside the envelope. Exclude labels
+  {2, 3, 5, 6, 7} dilated by 2 voxels in-plane, and the bark zone (layer BARK dilated by 4 mm). Keep components ≥ 10 mm along the log
+  (or touching an end) and ≥ 25 mm³. Rank by along_mm × mean darkness and keep the top `top`, numbered 1..top in `cand`. Each row
+  is {id, k, mm3, along_mm, cross_mm, c, mean_dark, score}.
+- Test `test_misses_finds_an_unlabelled_radial_crack_not_rings`: rings (d 0.25), a labelled crack, and one unlabelled radial line
+  (d 0.35 over 40 slices) give exactly one candidate, on that line.
 
-### Task 9: `annotate crack` on logs, review page, decisions
-- `annotate crack --index i` runs `crack_case` on `final/<log>.nii.gz` with `bark/layer.nii.gz`. It writes `crack/codes.nii.gz`,
-  `stats.json`, `candidates.json` and `qa.png` (unrolled cylinders at 0.3/0.55/0.8/0.95 R and 3 polar strips, old vs new outline).
-- `annotate crack-report` builds one page: per-log approve/flag; candidate keep/delete; ambiguous insect/crack pieces; the bulk
-  confirm of reversed insect→crack relabels; spot crops. Export a file with `"kind": "crack"`, keyed per log with `rev = sha1(codes.nii.gz)`.
-- Kept candidates become `extra_seeds` on a rerun.
-- Tests: `rev` binding (a decision for another revision is ignored), and approve/flag precedence. Commit.
+### Task 9: `annotate crack` on the logs, decisions, review page
+- `crack_case(..., keep_crack=None)`: components overlapping `keep_crack` are exempt from the transverse→insect rule.
+- `decisions.py`: `read_docs(human_dir) -> list` (kind "crack", oldest export first), and
+  `log_decisions(docs, case, rev) -> {"status": open|approved|flagged, "note": str, "candidates": {id: keep|delete},
+  "reversal": accept|reject}`. The latest export wins, and docs whose `revs[case]` differs from `rev` are ignored.
+- `annotate crack --index i | --only LOG` (no --gold) runs on `final/<log>.nii.gz` with `bark/layer.nii.gz`. Extra seeds are the kept
+  candidates of the previous revision; `keep_crack` is the user's 6→5 relabelled components when that log's reversal was rejected.
+  It writes into `crack/`: codes.nii.gz, stats.json, candidates.nii.gz, candidates.json, reversals.json (the user's 6→5 relabels
+  now coded Insect), qa.png (unrolled cylinders at 0.3/0.55/0.8/0.95 R plus 3 polar strips, old vs new outline), spot_*.png (6 crops
+  where the redraw changed most), cand_*.png. Revision = sha1(codes.nii.gz)[:12].
+- `annotate crack-report` writes `data/annotation/crack_review/` (index.html from `crack/crack_page.html`, tasks.js, img/). Per
+  log: the QA image, approve/flag with a note, candidates keep/delete (default: not added), the reversal accept/reject (default
+  accept), and spot crops. The export has kind "crack", with revs, logs, notes, candidates and reversals.
+- Tests: rev binding in `log_decisions`; the report writes index.html and tasks.js listing logs, candidates and reversals.
 
 ### Task 10: `crack-apply` and `_apply_case`
-`_apply_case` applies `crack/codes.nii.gz` (via `apply_codes`) after `apply.build` and before the bark layer, if the file exists
-and its shape matches. Provenance gets the crack stats. Add `APPLY=1` to `scripts/submit_crack.sh`. Test: applying an empty code
-volume leaves labels unchanged, and the insect human decisions still hold afterwards. Commit.
+- `crack-apply --index i`: if the log's decisions keep a candidate or reject the reversal, rerun the redraw with them. Then write
+  `crack/status.json` {"applied": true, "rev", "status", "kept", "reversal"} and run `_apply_case`.
+- `_apply_case` applies `crack/codes.nii.gz` after `apply.build` and before the bark layer, **only if status.json says
+  applied**. Any rebuild by another session then leaves cracks untouched until the user's review has been applied.
+- `scripts/submit_crack.sh`: no flag → `crack --index`; `APPLY=1` → `crack-apply --index`. `annotation_sync.sh`:
+  `pull crack_review` and `push-crack FILE` (→ data/annotation/human_crack/).
+- Tests: codes present but not applied → final unchanged; applied → crack written, insect human decisions preserved.
 
 ### Task 11: Docs
-Write the definitions into `docs/ANNOTATION_GUIDELINE.md` (Crack, the bark-gap convention, transverse networks = Insect). Add
-the commands to `docs/AGENTIC_ANNOTATION.md`. Add the lessons to `docs/AGENT_NOTES.md` and `docs/DEFECT_ANNOTATION_GUIDE.md`; the
-guide's "8 % of crack volume missed" is the bark gap. Commit.
+Write the definitions into `docs/ANNOTATION_GUIDELINE.md` (Crack, the bark-gap convention, transverse networks = Insect). Add the
+commands to `docs/AGENTIC_ANNOTATION.md`. Add the lessons to `docs/AGENT_NOTES.md` and `docs/DEFECT_ANNOTATION_GUIDE.md`.
