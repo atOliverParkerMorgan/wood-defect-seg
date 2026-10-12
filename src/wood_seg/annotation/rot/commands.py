@@ -29,6 +29,43 @@ def register(app: typer.Typer) -> None:
         done = probs.run_fold(spec, fold, images, out, npp=npp, nps=nps)
         typer.echo(f"[rot-probs] {spec} fold {fold}: {len(done)} parts -> {out}")
 
+    @app.command("rot-stage2")
+    def rot_stage2(
+        index: int = typer.Option(..., help="0..61: voter-major, logs sorted (Slurm array index)."),
+        cases_root: Path = typer.Option(Path("data/annotation/cases")),
+        out: Path = typer.Option(Path("data/annotation/rot_stage2")),
+    ) -> None:
+        """GPU stage 2: re-predict one log with one voter's ensemble, without the rot→crack rule."""
+        import json
+
+        from wood_seg.annotation.cli import PAIR
+        from wood_seg.annotation.rot import stage2
+
+        jobs = stage2.jobs(cases_root, PAIR)
+        if not 0 <= index < len(jobs):
+            raise typer.BadParameter(f"index {index} outside 0..{len(jobs) - 1}")
+        spec, _, case = jobs[index]
+        meta = json.loads((Path(cases_root) / case / "meta.json").read_text())
+        typer.echo(f"[rot-stage2] {spec} {case}: {stage2.run(spec, case, Path(meta['ct']), out)}")
+
+    @app.command("rot-stage2-finish")
+    def rot_stage2_finish(
+        index: Optional[int] = typer.Option(None, help="Only the log at this position (Slurm array index)."),
+        only: Optional[str] = typer.Option(None, help="Only this log."),
+        cases_root: Path = typer.Option(Path("data/annotation/cases")),
+        out: Path = typer.Option(Path("data/annotation/rot_stage2")),
+    ) -> None:
+        """Check a log's raw labelmaps against its stored voters; if they match, set meta["raw_voters"]."""
+        from wood_seg.annotation.bark.commands import _select
+        from wood_seg.annotation.cli import PAIR
+        from wood_seg.annotation.rot import pipeline, stage2
+
+        for job in _select(pipeline.jobs(cases_root, False, Path("."), Path("."), with_human=False), index, only):
+            rep = stage2.finish(Path(job["out"]), PAIR, out)
+            short = {k: {a: v[a] for a in ("agree_with_stored", "q3_crack_to_rot_voxels") if a in v}
+                     for k, v in rep.get("voters", {}).items()}
+            typer.echo(f"[rot-stage2-finish] {rep['case']}: ok {rep['ok']} {short or rep.get('reason')}")
+
     register_levels(app)
 
 
