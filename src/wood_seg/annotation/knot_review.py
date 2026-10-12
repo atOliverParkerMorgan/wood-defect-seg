@@ -1,4 +1,7 @@
-"""The user's per-log knot review: apply the near-bark knot step to a log, or leave it as it is."""
+"""The user's per-log knot review: apply the near-bark knot step to a log, or leave it as it is.
+
+A log the user has not decided gets the proposal (apply), and a decision made on an earlier revision of
+the step stands until the user decides on the current one (the user, 2026-10-13)."""
 from __future__ import annotations
 
 import json
@@ -39,3 +42,9 @@ def previous(docs: List[dict], case: str) -> Optional[str]:
         if s in STATES:
             out = s
     return out
+
+
+def effective(docs: List[dict], case: str, rev: str) -> str:
+    """What `apply` does with *case*: the decision on this revision, else the latest one on an earlier revision
+    (the user, 2026-10-13: earlier exports stand), else the proposal, apply (not reviewed means proposed)."""
+    return state(docs, case, rev) or previous(docs, case) or "apply"

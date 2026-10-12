@@ -353,7 +353,8 @@ def _decide(path, case, rev, state):
                                                    "revs": {case: rev}, "logs": {case: state}}))
 
 
-def test_knot_step_runs_only_for_logs_the_user_approved(tmp_path, monkeypatch):
+def test_knot_step_follows_the_review_and_applies_by_default(tmp_path, monkeypatch):
+    # the user (2026-10-13): where not reviewed, the proposal (apply) is applied; earlier exports stand
     pytest.importorskip("matplotlib")
     from test_annotation import _case_fixture
     from wood_seg.annotation import volumes
@@ -362,24 +363,25 @@ def test_knot_step_runs_only_for_logs_the_user_approved(tmp_path, monkeypatch):
     runner, app, case_dir = _case_fixture(tmp_path)
     rev = knot.revision(_bark_ring(case_dir))
     human = tmp_path / "human_knot"
+    human.mkdir()
 
     def final():
         r = runner.invoke(app, ["apply", str(case_dir), "--knot-human", str(human)])
         assert r.exit_code == 0, r.output
         return volumes.load(case_dir / "final" / "T.nii.gz", np.uint8).data
 
-    before = final()                                     # no knot review yet
-    assert (before[5:9, 5:9, 4:8] == 2).all()            # 1-4 voxels under the bark, too shallow to be real
-    _decide(human, "T", "other-revision", "apply")
-    assert (final() == before).all()
+    applied = final()                                    # not reviewed: the proposal
+    assert (applied[5:9, 5:9, 4:8] == 1).all()            # 1-4 voxels under the bark, too shallow to be real
     _decide(human, "T", rev, "leave")
-    assert (final() == before).all()
+    left = final()
+    assert (left[5:9, 5:9, 4:8] == 2).all()
+    assert ((applied != left) == ((left == 2) & (applied == 1))).all()
     (human / "leave.json").unlink()
-    _decide(human, "T", rev, "apply")
-    after = final()
-    assert (after[5:9, 5:9, 4:8] == 1).all()
-    changed = after != before
-    assert (changed == ((before == 2) & (after == 1))).all()
+    _decide(human, "T", "an-older-version", "leave")      # an earlier export stands
+    assert (final() == left).all()
+    (human / "leave.json").unlink()
+    _decide(human, "T", "an-older-version", "apply")
+    assert (final() == applied).all()
 
 
 def test_a_human_keep_survives_the_knot_step(tmp_path, monkeypatch):
@@ -494,7 +496,9 @@ def test_previous_decisions_become_the_proposals():
     docs = [{"kind": "knot", "exported_at": "2026-10-12T22:25:32Z", "revs": {"A": "old", "B": "old"},
              "logs": {"A": "leave", "B": "apply"}}]
     assert knot_review.previous(docs, "A") == "leave" and knot_review.previous(docs, "C") is None
-    assert knot_review.state(docs, "A", "new") is None                     # still not a decision on the new version
+    assert knot_review.state(docs, "A", "new") is None                     # not a decision on the new version...
+    assert knot_review.effective(docs, "A", "new") == "leave"              # ...but it stands (user, 2026-10-13)
+    assert knot_review.effective(docs, "C", "new") == "apply"              # not reviewed: the proposal
 
 
 def test_review_page_proposes_your_previous_decision(tmp_path):

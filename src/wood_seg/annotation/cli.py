@@ -571,7 +571,7 @@ def apply_cmd(
     human: List[Path] = typer.Option([], help="Decision files exported from the review page."),
     min_agent_conf: float = typer.Option(0.7),
     knot_human: Path = typer.Option(Path("data/annotation/human_knot"),
-                                    help="Knot review exports: logs marked 'apply' get the near-bark knot step."),
+                                    help="Knot review exports; a log not marked 'leave' gets the near-bark knot step."),
 ) -> None:
     """Rebuild the final labelmap of one log from defaults plus agent and human decisions.
 
@@ -653,7 +653,7 @@ def _apply_case(case_dir: Path, agent: List[Path], human: List[Path], min_agent_
         layer = volumes.load(layer_path, np.uint8).data
         keep = None
         rev = knot.revision(layer_path)
-        if knot_review.state(knot_review.read_docs(knot_human), meta["case"], rev) == "apply":
+        if knot_review.effective(knot_review.read_docs(knot_human), meta["case"], rev) == "apply":
             # after the component decisions, before the bark layer (docs/superpowers/specs/2026-10-11-knot-near-bark-design.md)
             protect = apply_mod.kept_mask(voters, records, decisions, knot.KNOT)
             final, keep, stats = knot.near_bark(final, layer, int(meta["axis"]), meta["zooms"], protect)
