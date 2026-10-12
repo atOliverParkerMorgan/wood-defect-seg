@@ -246,3 +246,18 @@ def register(app: typer.Typer) -> None:
         n_r = sum(1 for l in logs if l["reversals"])
         typer.echo(f"[crack-report] {len(logs)} logs, {n_c} candidates, {n_r} logs with relabels back to insect -> "
                    f"{Path(out) / 'index.html'}")
+
+    @app.command("crack-apply")
+    def crack_apply(
+        index: Optional[int] = typer.Option(None, help="Only the log at this position (Slurm array index)."),
+        only: Optional[str] = typer.Option(None, help="Only this log."),
+        cases_root: Path = typer.Option(Path("data/annotation/cases")),
+        human: Path = typer.Option(Path("data/annotation/human")),
+        human_crack: Path = typer.Option(Path("data/annotation/human_crack")),
+    ) -> None:
+        """Write the reviewed cracks of approved logs into their final labels (flagged or open logs are left alone)."""
+        from wood_seg.annotation.crack.logs import apply_log
+
+        names = sorted(d.name for d in Path(cases_root).iterdir() if (d / "meta.json").exists())
+        for case in _select(names, index, only):
+            typer.echo(f"[crack-apply] {apply_log(Path(cases_root) / case, human, human_crack)}")

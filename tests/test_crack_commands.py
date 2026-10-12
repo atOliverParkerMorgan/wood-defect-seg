@@ -132,3 +132,58 @@ def test_crack_report_lists_logs_candidates_and_reversals(tmp_path):
     assert log["case"] == "L" and len(log["rev"]) == 12 and log["qa"].startswith("img/")
     assert [c["id"] for c in log["candidates"]] == ["L:1"] and (out / log["candidates"][0]["image"]).exists()
     assert log["reversals"] == []
+
+
+def _apply_ready(d, final):
+    """What `_apply_case` needs besides the crack folder: two voters, the consensus, no components."""
+    import json
+
+    aff = np.diag([0.77, 0.77, 0.4, 1.0])
+    voter = final.copy()
+    voter[voter == 7] = 1
+    for name in ("v0.nii.gz", "v1.nii.gz", "consensus.nii.gz"):
+        nib.save(nib.Nifti1Image(voter, aff), str(d / name))
+    meta = json.loads((d / "meta.json").read_text())
+    meta.update(voters=[str(d / "v0.nii.gz"), str(d / "v1.nii.gz")], lo=0.15, hi=0.85)
+    (d / "meta.json").write_text(json.dumps(meta))
+    (d / "defaults.json").write_text("{}")
+
+
+def test_apply_case_writes_cracks_only_after_crack_apply(tmp_path, monkeypatch):
+    import json
+
+    from wood_seg.annotation import cli as acli
+
+    monkeypatch.setattr(acli, "HUMAN_ROOT", tmp_path / "human")
+    d, final = _case(tmp_path)
+    _apply_ready(d, final)
+    CliRunner().invoke(app, ["crack", "--only", "L", "--cases-root", str(tmp_path / "cases"),
+                             "--human", str(tmp_path / "human"), "--human-crack", str(tmp_path / "hc")])
+    acli._apply_case(d, [], [], 0.7)
+    out = np.asarray(nib.load(str(d / "final" / "L.nii.gz")).dataobj)
+    assert np.flatnonzero(out[:, 70, 40] == 5).tolist() == [48, 49, 50, 51, 52, 53]      # old band: not applied yet
+    rev = json.loads((d / "crack" / "stats.json").read_text())["rev"]
+    (tmp_path / "hc").mkdir()
+    (tmp_path / "hc" / "x.json").write_text(json.dumps({"kind": "crack", "exported_at": "t", "revs": {"L": rev},
+                                                        "logs": {"L": "approved"}}))
+    res = CliRunner().invoke(app, ["crack-apply", "--only", "L", "--cases-root", str(tmp_path / "cases"),
+                                   "--human", str(tmp_path / "human"), "--human-crack", str(tmp_path / "hc")])
+    assert res.exit_code == 0, res.output
+    out = np.asarray(nib.load(str(d / "final" / "L.nii.gz")).dataobj)
+    assert np.flatnonzero(out[:, 70, 40] == 5).tolist() == [49, 50, 51]
+    assert json.loads((d / "crack" / "status.json").read_text())["applied"] is True
+
+
+def test_crack_apply_skips_logs_not_approved(tmp_path, monkeypatch):
+    from wood_seg.annotation import cli as acli
+
+    monkeypatch.setattr(acli, "HUMAN_ROOT", tmp_path / "human")
+    d, final = _case(tmp_path)
+    _apply_ready(d, final)
+    CliRunner().invoke(app, ["crack", "--only", "L", "--cases-root", str(tmp_path / "cases"),
+                             "--human", str(tmp_path / "human"), "--human-crack", str(tmp_path / "hc")])
+    res = CliRunner().invoke(app, ["crack-apply", "--only", "L", "--cases-root", str(tmp_path / "cases"),
+                                   "--human", str(tmp_path / "human"), "--human-crack", str(tmp_path / "hc")])
+    assert res.exit_code == 0, res.output
+    assert "not approved" in res.output
+    assert not (d / "crack" / "status.json").exists()
