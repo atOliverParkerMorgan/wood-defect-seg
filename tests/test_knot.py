@@ -84,6 +84,20 @@ def test_small_compact_knot_under_bark_stays():
     assert (out[blob] == 2).all() and stats["band"] == 0
 
 
+def test_bright_bark_beside_a_stub_is_not_a_stub():
+    # DUB_18/22: bright bark the models call knot runs along the bark next to a real stub
+    from scipy import ndimage as ndi
+
+    lab, layer = _log()
+    k = _knot(0, z0_mm=16.0)
+    bright = _band(-70, 0, 8, 24, depth=(-5.0, -0.5)) & ~k        # inside the bark ring, touching the stub
+    lab[k | bright] = 2
+    _, stub, _ = knot.near_bark(lab, layer, 2, SPACING)
+    assert stub[k & (layer == BARK)].all()
+    far = bright & (ndi.distance_transform_edt(~k, sampling=SPACING) > 6.0)
+    assert far.any() and not stub[far].any()
+
+
 def test_knot_only_inside_bark_is_not_a_stub():
     lab, layer = _log()
     b = _band(100, 160, 5, 20, depth=(-4.0, -1.0))     # inside the bark ring, no wood below it
@@ -146,6 +160,16 @@ def test_crack_inside_the_wood_does_not_change_depth():
     near = (np.abs(xx) > 1.5) & (np.abs(xx) < 3) & (yy > -15) & (yy < -10)
     assert np.allclose(s1[near], s2[near], atol=0.7)
     assert (s1[near] > 10).all()
+
+
+def test_spot_centre_lies_on_a_curved_piece():
+    from wood_seg.annotation.knot_render import _largest
+
+    _, _, r, _ = _grid()
+    ring = np.zeros((N, N, 6), bool)
+    ring[..., 2:4] = ((r > 24) & (r < 26))[..., None]               # its centroid is the empty middle
+    (size, centre), = _largest(ring, 1)
+    assert ring[tuple(np.round(centre).astype(int))]
 
 
 def test_revision_depends_on_params_and_layer(tmp_path):

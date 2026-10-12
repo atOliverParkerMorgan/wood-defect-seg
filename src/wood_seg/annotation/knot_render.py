@@ -103,8 +103,9 @@ def _largest(mask: np.ndarray, k: int):
     out = []
     for c in np.argsort(-sizes)[:k]:
         sl = objs[c]
-        cen = np.array(ndi.center_of_mass(lab[sl] == c + 1)) + [s.start for s in sl]
-        out.append((int(sizes[c]), cen))
+        pts = np.argwhere(lab[sl] == c + 1)
+        mid = pts[np.argmin(((pts - pts.mean(0)) ** 2).sum(1))]      # on the piece: a curved band's centroid is not
+        out.append((int(sizes[c]), mid + np.array([s.start for s in sl])))
     return out
 
 

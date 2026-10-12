@@ -10,7 +10,10 @@ Physics and decisions (2026-10-11, docs/superpowers/specs/2026-10-11-knot-near-b
   sideways along the band to a knot. Sideways travel costs its full length, travel that gains depth is
   nearly free, so band voxels more than a few millimetres from a real knot fail;
 - a stub that crosses the bark is Knot inside the bark layer only when it continues below the
-  bark/wood boundary (the user's decision); bright bark the models call knot has no such continuation;
+  bark/wood boundary (the user's decision); bright bark the models call knot has no such continuation.
+  A stub runs outward from where its knot crosses the boundary, so it is followed outward only
+  (at most about 40 degrees off the depth direction): bright bark beside a real stub (DUB_18/22) is
+  not part of it;
 - a compact piece a few millimetres across under the bark can be a real small knot: oak grows epicormic
   shoots from buds near the surface, and their thin bud traces inward are invisible here. Bands are
   sheets tens to hundreds of millimetres long (DUB_2, DUB_35, DUB_39), so only pieces larger than
@@ -38,6 +41,8 @@ PARAMS: Dict[str, float] = {
     "Z_BAND_MM": 4.0,     # knot this close under the bark is a band candidate
     "D_KEEP_MM": 10.0,    # a real knot reaches this deep below the bark
     "D_STUB_MM": 6.0,     # a stub in the bark continues at least this deep below it
+    "CROSS_MM": 1.5,      # where a knot crosses the bark/wood boundary: this close under it
+    "OUTWARD": 0.75,      # a stub runs outward from its crossing: depth lost per mm of path, at least
     "COST_MM": 6.0,       # sideways travel (mm not spent getting deeper) allowed on the way down
     "SMALL_MM": 12.0,     # a failing piece no larger than this along and across the log stays Knot
     "TOL_MM": 0.5,        # a step may get this much shallower (depth noise)
@@ -126,6 +131,30 @@ def _reach(s, seed, pairs, params) -> np.ndarray:
     return np.isfinite(d[:n]) & (d[:n] <= params["COST_MM"])
 
 
+def _outward(s, start, pairs, ratio) -> np.ndarray:
+    """Voxels reached from *start* by steps that each lose at least *ratio* mm of depth per mm."""
+    from scipy.sparse import csr_matrix
+    from scipy.sparse.csgraph import breadth_first_order
+
+    n = len(s)
+    if n == 0 or not start.any():
+        return np.zeros(n, bool)
+    src, dst = [], []
+    for a, b, length in pairs:
+        for u, v in ((a, b), (b, a)):
+            ok = s[u] - s[v] >= ratio * length
+            src.append(u[ok])
+            dst.append(v[ok])
+    seeds = np.nonzero(start)[0]
+    src.append(np.full(len(seeds), n))
+    dst.append(seeds)
+    G = csr_matrix((np.ones(sum(len(x) for x in src), np.int8), (np.concatenate(src), np.concatenate(dst))),
+                   shape=(n + 1, n + 1))
+    hit = np.zeros(n + 1, bool)
+    hit[breadth_first_order(G, n, directed=True, return_predecessors=False)] = True
+    return hit[:n]
+
+
 def _small_pieces(lin, sel, pairs, shape2d, spacing3, small_mm) -> np.ndarray:
     """Of the selected voxels, those in connected pieces no larger than *small_mm* along and across the log."""
     from scipy.sparse import csr_matrix
@@ -180,7 +209,8 @@ def near_bark(labels: np.ndarray, layer: np.ndarray, axis: int, spacing: Sequenc
     to_stub = _reach(s, s >= params["D_STUB_MM"], pairs, params)
     failing = zone & ~deep & ~prot
     band = failing & ~_small_pieces(lin, failing, pairs, shape2d, spacing3, params["SMALL_MM"])
-    stub_sel = bark & (to_stub | prot)
+    crossing = (s > 0) & (s <= params["CROSS_MM"]) & to_stub
+    stub_sel = bark & (_outward(s, crossing, pairs, params["OUTWARD"]) | prot)
     out = labels.copy()
     stub = np.zeros(labels.shape, bool)
     if len(lin):
