@@ -3,7 +3,7 @@ dark band under the bark is not rot. Removed from the gold v2 rot by a rule, kep
 
 Rule: a CVAT rot component (26-connected) of the log's parts whose median depth below the surface is
 under ``max_depth_mm`` and whose voxels the held-out models label at least ``min_frac`` bark or
-background (the band) or at least ``min_frac`` knot (the stub). Its voxels get the models' label,
+background (the band) or at least ``min_frac`` knot (the stub). Its voxels that no model calls rot get the models' label,
 rot/crack/insect read as wood, and then the bark layer's rule. The fix lives in
 ``data/annotation/gold_rot_fix/<case>.nii.gz`` (the new label, 255 = unchanged) so it can be applied
 again whenever the gold v2 labels are rebuilt.
@@ -59,10 +59,14 @@ def components_to_remove(gold: np.ndarray, cons: np.ndarray, zooms, axis: int, m
 
 
 def fix_volume(gold: np.ndarray, cons: np.ndarray, layer: np.ndarray, lab: np.ndarray, removed: List[dict],
-               case: str) -> np.ndarray:
+               case: str, model_rot: np.ndarray = None) -> np.ndarray:
+    """Inside a removed piece, voxels a model calls rot (*model_rot*) stay rot: a decayed knot core that
+    CVAT outlined too widely keeps its decayed tissue (Q4, Q6)."""
     from wood_seg.annotation.bark.layer import apply_layer
 
     mask = np.isin(lab, [r["k"] for r in removed])
+    if model_rot is not None:
+        mask &= ~model_rot
     rep = cons.copy()
     rep[np.isin(rep, (3, 5, 6))] = 1
     rep = apply_layer(rep, layer, case)
@@ -87,13 +91,17 @@ def run_case(case: str, voters: List[np.ndarray], cvat_path: Path, gold_path: Pa
     layer = volumes.load(layer_path, np.uint8).data
     axis = volumes.infer_log_axis(g.data.shape, g.zooms)
     removed, lab = components_to_remove(g.data, cons, g.zooms, axis)
-    fix = fix_volume(g.data, cons, layer, lab, removed, case)
+    model_rot = np.zeros(g.data.shape, bool)
+    for v in voters:
+        model_rot |= v == 3
+    fix = fix_volume(g.data, cons, layer, lab, removed, case, model_rot)
     volumes.save_labels(Path(out_root) / f"{case}.nii.gz", fix, g.affine)
     vox = float(np.prod(g.zooms))
-    doc = {"case": case, "removed": removed, "removed_mm3": round(sum(r["vox"] for r in removed) * vox, 1),
+    doc = {"case": case, "removed": removed, "removed_mm3": round(float((fix != UNCHANGED).sum()) * vox, 1),
            "gold_rot_mm3_before": round(float((g.data == 3).sum() * vox), 1)}
     (Path(out_root) / f"{case}.json").write_text(json.dumps(doc, indent=1))
-    if write_gold:
-        v2 = volumes.load(gold_path, np.uint8)
-        volumes.save_labels(gold_path, apply_fix(v2.data, fix), v2.affine)
+    if write_gold:                      # gold v2 = CVAT + the bark layer (bark-apply), then this fix
+        from wood_seg.annotation.bark.layer import apply_layer
+
+        volumes.save_labels(gold_path, apply_fix(apply_layer(g.data, layer, case), fix), g.affine)
     return doc
