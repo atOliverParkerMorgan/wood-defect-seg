@@ -13,7 +13,7 @@ from typing import Optional
 import typer
 
 from wood_seg.annotation import knot_review
-from wood_seg.annotation.bark.commands import GOLD_ROOT, _select, jobs
+from wood_seg.annotation.bark.commands import GOLD_ROOT, GOLD_V2, _select, jobs
 
 REVIEW = Path("data/annotation/knot_review")
 
@@ -104,6 +104,40 @@ def register(app: typer.Typer) -> None:
         """What the near-bark knot step would do to each log: knot/report.json and images (no labels change)."""
         for job in _select(jobs(cases_root, gold, images, labels, with_voters=gold, gold_root=gold_root), index, only):
             _knot_job(job, gold)
+
+    @app.command("knot-gold")
+    def knot_gold(
+        index: Optional[int] = typer.Option(None, help="Only the part at this position."),
+        only: Optional[str] = typer.Option(None, help="Only this part."),
+        labels: Path = typer.Option(Path("data/raw/labels"), help="The CVAT labels (read only)."),
+        images: Path = typer.Option(Path("data/raw/images")),
+        gold_root: Path = typer.Option(GOLD_ROOT, help="Where the parts' bark/layer.nii.gz are."),
+        gold_v2: Path = typer.Option(GOLD_V2, help="Gold v2 labels, patched in place."),
+    ) -> None:
+        """Give CVAT's knot stubs through the bark back to gold v2, in place.
+
+        Only voxels that are CVAT knot, inside the bark layer, Bark in gold v2 and on a stub change, so
+        later edits of gold v2 (the rot fix on dub_37, 2026-10-12) survive. Running it twice changes nothing.
+        """
+        import numpy as np
+
+        from wood_seg.annotation import knot, volumes
+        from wood_seg.annotation.bark.layer import BARK
+
+        for job in _select(jobs(Path("."), True, images, labels, with_voters=False, gold_root=gold_root), index, only):
+            case = job["case"]
+            raw = volumes.load(job["label"], np.uint8)
+            v2_path = Path(gold_v2) / Path(job["label"]).name
+            v2 = volumes.load(v2_path, np.uint8)
+            layer = volumes.load(Path(job["out"]) / "bark" / "layer.nii.gz", np.uint8).data
+            _, stub, _ = knot.near_bark(raw.data, layer, volumes.infer_log_axis(raw.data.shape, raw.zooms), raw.zooms)
+            patch = stub & (raw.data == knot.KNOT) & (layer == BARK) & (v2.data == volumes.LABEL_BARK)
+            if patch.any():
+                out = v2.data.copy()
+                out[patch] = knot.KNOT
+                volumes.save_labels(v2_path, out, v2.affine)
+            typer.echo(f"[knot-gold] {case}: {int(patch.sum())} voxels back to Knot "
+                       f"({int(patch.sum()) * float(np.prod(raw.zooms)):.0f} mm3)")
 
     @app.command("knot-report")
     def knot_report(

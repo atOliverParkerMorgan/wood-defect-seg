@@ -378,3 +378,37 @@ def test_unknown_log_fails_cleanly(tmp_path):
     (tmp_path / "cases").mkdir()
     r = CliRunner().invoke(app, ["knot", "--only", "NOPE", "--cases-root", str(tmp_path / "cases")])
     assert r.exit_code != 0 and "NOPE" in r.output
+
+
+def test_knot_gold_patches_stubs_into_gold_v2_in_place(tmp_path):
+    # gold v2 is edited by other work too (the rot fix on dub_37, 2026-10-12): only the stub voxels may change
+    import nibabel as nib
+    from typer.testing import CliRunner
+
+    from wood_seg.annotation import volumes
+    from wood_seg.annotation.bark.layer import apply_layer
+    from wood_seg.annotation.cli import app
+
+    lab, layer = _log()
+    k = _knot(0, z0_mm=16.0)
+    lab[k] = 2
+    lab[(layer == BARK) & ~k] = 4
+    aff = np.diag([*SPACING, 1.0])
+    for d in ("labels", "v2", "gold_bark/p/bark", "images"):
+        (tmp_path / d).mkdir(parents=True)
+    nib.save(nib.Nifti1Image(lab, aff), str(tmp_path / "labels" / "p.nii.gz"))
+    nib.save(nib.Nifti1Image(layer, aff), str(tmp_path / "gold_bark" / "p" / "bark" / "layer.nii.gz"))
+    v2 = apply_layer(lab, layer, "p")
+    other = _band(100, 160, 5, 20, depth=(5.0, 8.0))
+    v2[other] = 3                                            # someone else's later fix
+    nib.save(nib.Nifti1Image(v2, aff), str(tmp_path / "v2" / "p.nii.gz"))
+    r = CliRunner().invoke(app, ["knot-gold", "--labels", str(tmp_path / "labels"), "--gold-v2", str(tmp_path / "v2"),
+                                 "--gold-root", str(tmp_path / "gold_bark"), "--images", str(tmp_path / "images")])
+    assert r.exit_code == 0, r.output
+    out = volumes.load(tmp_path / "v2" / "p.nii.gz", np.uint8).data
+    inb = k & (layer == BARK)
+    assert (out[inb] == 2).all() and (out[other] == 3).all()
+    assert ((out != v2) == inb).all()
+    r = CliRunner().invoke(app, ["knot-gold", "--labels", str(tmp_path / "labels"), "--gold-v2", str(tmp_path / "v2"),
+                                 "--gold-root", str(tmp_path / "gold_bark"), "--images", str(tmp_path / "images")])
+    assert r.exit_code == 0 and (volumes.load(tmp_path / "v2" / "p.nii.gz", np.uint8).data == out).all()
