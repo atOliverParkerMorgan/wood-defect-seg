@@ -46,35 +46,27 @@ def test_slab_mean_averages_along_the_log():
     assert np.allclose(slab_mean(v, 2, 3)[0, 0], [0, 1, 1, 1, 0])
 
 
-def test_ridge_marks_one_voxel_line():
-    from wood_seg.annotation.crack.redraw import ridge
+def test_centre_line_marks_the_darkest_line_of_a_band():
+    from wood_seg.annotation.crack.redraw import centre_line
 
-    img = np.zeros((20, 20), np.float32)
-    img[10, 3:17] = 0.3
-    assert np.array_equal(ridge(img, None, 0.15), img > 0)
-    diag = np.zeros((20, 20), np.float32)
-    idx = np.arange(3, 17)
-    diag[idx, idx] = 0.3
-    assert np.array_equal(ridge(diag, None, 0.15), diag > 0)
-
-
-def test_ridge_ignores_flat_and_below_threshold():
-    from wood_seg.annotation.crack.redraw import ridge
-
-    assert not ridge(np.full((20, 20), 0.3, np.float32), None, 0.15).any()
-    img = np.zeros((20, 20), np.float32)
-    img[10, 3:17] = 0.1
-    assert not ridge(img, None, 0.15).any()
+    d = np.zeros((20, 20, 3), np.float32)
+    d[10, 3:17, :] = 0.3
+    d[9, 3:17, :] = d[11, 3:17, :] = 0.2                # partial volume either side
+    seeds = np.zeros(d.shape, bool)
+    seeds[8:13, 3:17, :] = True
+    c = centre_line(d, seeds, 2, (0.77, 0.77, 0.4), 0.15)
+    assert np.flatnonzero(c[:, 10, 1]).tolist() == [10]
 
 
-def test_ridge_3d_works_per_slice():
-    from wood_seg.annotation.crack.redraw import ridge
+def test_centre_line_ignores_flat_and_below_threshold():
+    from wood_seg.annotation.crack.redraw import centre_line
 
-    vol = np.zeros((20, 20, 4), np.float32)
-    vol[10, 3:17, :] = 0.3
-    vol[:, :, 2] = 0.3                     # a uniformly dark slice is a plateau in-plane, not a line
-    r = ridge(vol, 2, 0.15)
-    assert r[10, 5, 0] and r[10, 5, 3] and not r[:, :, 2].any()
+    seeds = np.zeros((20, 20, 3), bool)
+    seeds[8:13, 3:17, :] = True
+    assert not centre_line(np.full((20, 20, 3), 0.3, np.float32), seeds, 2, (0.77, 0.77, 0.4), 0.15).any()
+    d = np.zeros((20, 20, 3), np.float32)
+    d[10, 3:17, :] = 0.1
+    assert not centre_line(d, seeds, 2, (0.77, 0.77, 0.4), 0.15).any()
 
 
 SP = (0.77, 0.77, 0.4)
@@ -137,14 +129,37 @@ def test_min_along_drops_short_and_exempts_volume_ends():
     assert crack[30, 70, 5]
 
 
-def test_redraw_grows_along_log_within_corridor():
+def test_redraw_grows_gap_along_log_within_corridor():
     ct = _log()
-    ct[50, 55:85, :] = _dark(0.3)
+    ct[50:52, 55:85, :] = AIR                           # an open crack, 2 voxels wide, along the whole log
     seeds = np.zeros(ct.shape, bool)
-    seeds[50, 55:85, 30:41] = True
+    seeds[50:52, 55:85, 30:41] = True
     _, crack = _run(ct, seeds)
     zs = np.flatnonzero(crack[50, 70, :])
     assert zs.min() == 5 and zs.max() == 65
+
+
+def test_thin_line_does_not_extend_beyond_seeds():
+    ct = _log()
+    ct[50, 55:85, :] = _dark(0.3)                       # a thin crack along the whole log
+    seeds = np.zeros(ct.shape, bool)
+    seeds[49:52, 55:85, 20:51] = True                   # 12 mm along the log
+    _, crack = _run(ct, seeds)
+    zs = np.flatnonzero(crack[50, 70, :])
+    assert zs.min() == 20 and zs.max() == 50
+
+
+def test_oblique_rings_crossing_a_crack_are_not_added():
+    ct = _log()
+    yy, xx = np.mgrid[:100, :100]
+    rings = ((yy + xx) % 5 == 0) & (np.abs(yy - 50) <= 6) & (xx >= 55) & (xx < 85)
+    ct[rings] = _dark(0.25)                             # earlywood lines crossing at 45 degrees
+    ct[50, 55:85, :] = _dark(0.3)
+    seeds = np.zeros(ct.shape, bool)
+    seeds[48:53, 55:85, :] = True
+    _, crack = _run(ct, seeds)
+    for col in (60, 64, 67, 70, 75):
+        assert np.flatnonzero(crack[:, col, 40]).tolist() == [49, 50, 51], col
 
 
 def test_redraw_ignores_air_outside_envelope():
@@ -153,7 +168,7 @@ def test_redraw_ignores_air_outside_envelope():
     ct[50, 55:85, :70] = _dark(0.3)
     seeds = np.zeros(ct.shape, bool)
     seeds[2:6, 2:6, :] = True                           # in the air outside the log
-    seeds[50, 55:85, 60:80] = True
+    seeds[50, 55:85, 40:80] = True
     _, crack = _run(ct, seeds)
     assert not crack[:10, :10, :].any()
     assert not crack[:, :, 70].any()

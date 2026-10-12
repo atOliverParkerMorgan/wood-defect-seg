@@ -61,10 +61,11 @@ New module `annotation/crack/`, CLI commands `annotate crack` (candidates, redra
   the log. These are queued for review, not applied by default.
 
 ### 2. Redraw
-Inside a corridor (seeds dilated by 1.5 mm in-plane and 10 mm along the log), crack = (d ≥ 0.5) ∪ centre line, keeping only
-the parts 26-connected to a seed. The centre line must be a local maximum of darkness across the seed band's direction (from the
-structure tensor of the seeds): oak's dark earlywood rings are lines too, and with a non-directional test and a 3 mm corridor
-they added a ladder of spurs along every crack (dub_3, 2026-10-12: 15 → 41 cm³). The minimum-crack rule (definition 5) and the envelope clip (definition 3) follow.
+The gap (d ≥ 0.5) may grow within a corridor of the seeds dilated by 1.5 mm in-plane and 10 mm along the log. The centre line
+of a thin crack stays in the seed band (one voxel of slack) and is, per step along the band, the darkest voxel within ±4
+voxels along the band's normal (structure tensor of the seeds). Oak's dark earlywood rings are lines as dark as a thin
+crack (≈ 0.25) and cross cracks at every angle: a corridor or a non-directional line test added a ladder of ring spurs
+on dub_3 (2026-10-12: crack 15 → 41 cm³). crack = gap ∪ centre line, keeping the parts 26-connected to a seed. The minimum-crack rule (definition 5) and the envelope clip (definition 3) follow.
 
 ### 3. Rules
 - Drop: components outside the log envelope; isolated specks; the pith core (a dark tube ≤ 6 mm across running along the log

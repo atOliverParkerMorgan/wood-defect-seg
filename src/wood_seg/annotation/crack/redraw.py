@@ -10,51 +10,10 @@ from scipy import ndimage as ndi
 
 from wood_seg.annotation.crack.darkness import darkness, local_wood, slab_mean
 
-# in-plane neighbour offsets across which a line voxel must be a local maximum: 0, 90, 45, -45 degrees
-_DIRS = ((0, 1), (1, 0), (1, 1), (1, -1))
-
-
-def _ridge_masks(d: np.ndarray, axis: Optional[int]):
-    """Per direction of _DIRS: voxels that are a local maximum across it (not below either neighbour, above one)."""
-    d = np.asarray(d, np.float32)
-    v = d[None] if axis is None else np.moveaxis(d, axis, 0)
-    p = np.pad(v, ((0, 0), (1, 1), (1, 1)), constant_values=np.inf)      # a border voxel never wins
-    h, w = v.shape[1:]
-    c = p[:, 1:h + 1, 1:w + 1]
-    out = []
-    for dy, dx in _DIRS:
-        a = p[:, 1 + dy:h + 1 + dy, 1 + dx:w + 1 + dx]
-        b = p[:, 1 - dy:h + 1 - dy, 1 - dx:w + 1 - dx]
-        m = (c >= a) & (c >= b) & ((c > a) | (c > b))
-        out.append(m[0] if axis is None else np.moveaxis(m, 0, axis))
-    return out
-
-
-def ridge(d: np.ndarray, axis: Optional[int], d_min: float, direction: Optional[np.ndarray] = None) -> np.ndarray:
-    """Voxels at least *d_min* dark that are a local maximum across an in-plane direction.
-
-    A crack thinner than a voxel never reaches half air; its darkest line is what remains of it. Local
-    maximum: not below either neighbour and above at least one, so a flat dark plateau is no line.
-    Without *direction*, any of the four directions counts. With it (per voxel, an index into _DIRS, -1 for
-    none), only the direction across the crack counts: oak's dark earlywood rings crossing a crack are lines
-    too, but across their own direction, not the crack's.
-    *axis* is the log axis of a 3-D array (each slice is treated alone), None for a 2-D image.
-    """
-    masks = _ridge_masks(d, axis)
-    if direction is None:
-        out = masks[0] | masks[1] | masks[2] | masks[3]
-    else:
-        out = np.zeros(np.shape(d), bool)
-        for k, m in enumerate(masks):
-            out |= m & (direction == k)
-    return out & (np.asarray(d) >= d_min)
-
-
-def seed_direction(seeds: np.ndarray, axis: int, zooms: Sequence[float], sigma_mm: Tuple[float, float] = (1.5, 5.0),
-                   min_energy: float = 1e-4) -> np.ndarray:
-    """Per voxel, the index into _DIRS closest to the normal of the seed band (the direction across the crack),
-    from the structure tensor of the seed mask; -1 where no seed is near. The smoothing along the log carries
-    the direction into the slices the corridor adds beyond the seeds."""
+def seed_normal(seeds: np.ndarray, axis: int, zooms: Sequence[float], sigma_mm: Tuple[float, float] = (1.5, 2.0)
+                ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Per voxel, the in-plane unit normal of the seed band (row and column components, voxel units) and
+    whether it is defined, from the structure tensor of the seed mask."""
     inpl = [i for i in range(3) if i != axis]
     f = ndi.gaussian_filter(np.asarray(seeds, np.float32), [0.0 if i == axis else 1.0 for i in range(3)])
     gy = ndi.sobel(f, axis=inpl[0])
@@ -63,11 +22,40 @@ def seed_direction(seeds: np.ndarray, axis: int, zooms: Sequence[float], sigma_m
     jyy = ndi.gaussian_filter(gy * gy, sig)
     jxx = ndi.gaussian_filter(gx * gx, sig)
     jxy = ndi.gaussian_filter(gx * gy, sig)
-    phi = 0.5 * np.arctan2(2 * jxy, jxx - jyy) % np.pi              # normal angle from the column axis
-    k = np.rint(phi / (np.pi / 4)).astype(np.int8) % 4               # 0, 45, 90, 135 degrees
-    out = np.array([0, 2, 1, 3], np.int8)[k]                          # -> index into _DIRS
-    out[(jxx + jyy) < min_energy] = -1
-    return out
+    phi = 0.5 * np.arctan2(2 * jxy, jxx - jyy)          # direction of strongest change: across the band
+    return np.sin(phi).astype(np.float32), np.cos(phi).astype(np.float32), (jxx + jyy) > 1e-4
+
+
+def centre_line(d: np.ndarray, seeds: np.ndarray, axis: int, zooms: Sequence[float], d_min: float, reach: int = 4,
+                within: Optional[np.ndarray] = None) -> np.ndarray:
+    """The darkest line along a seed band: voxels at least *d_min* dark that no voxel up to *reach* voxels away
+    along the band's normal beats, and darker than at least one direct neighbour on it. Only voxels *within*
+    (default: the seed band plus one voxel in-plane) take part, so something darker outside the band cannot
+    hide a crack inside it.
+
+    A crack thinner than a voxel never reaches half air; its darkest line is what remains of it. Oak's dark
+    earlywood rings are lines too and cross cracks at every angle: along the crack's normal the crack beats
+    them, so a crossing ring adds nothing.
+    """
+    if within is None:
+        within = ndi.binary_dilation(np.asarray(seeds, bool), _inplane(axis, _CROSS))
+    ny, nx, ok = seed_normal(seeds, axis, zooms)
+    v = np.where(within, np.asarray(d, np.float32), -np.inf)
+    v = np.moveaxis(v, axis, 0)
+    ny, nx, ok = (np.moveaxis(a, axis, 0) for a in (ny, nx, ok))
+    nz, h, w = v.shape
+    zi, ri, ci = np.indices(v.shape, sparse=True)
+    out = ok & (v >= d_min)
+    strict = np.zeros(v.shape, bool)
+    for k in range(1, reach + 1):
+        for sgn in (1, -1):
+            r = np.clip(np.rint(ri + sgn * k * ny).astype(np.int32), 0, h - 1)
+            c = np.clip(np.rint(ci + sgn * k * nx).astype(np.int32), 0, w - 1)
+            nb = v[zi, r, c]
+            out &= v >= nb
+            if k == 1:
+                strict |= (v > nb) & np.isfinite(nb)        # beating a voxel outside the band proves nothing
+    return np.moveaxis(out & strict, 0, axis)
 
 
 STRUCT26 = np.ones((3, 3, 3), bool)
@@ -137,10 +125,9 @@ def envelope_and_material(ct: np.ndarray, axis: int, zooms: Sequence[float], clo
 
 
 def _dark_parts(ct, material, seeds, zooms, axis, air, p: Params) -> Tuple[np.ndarray, np.ndarray]:
-    """Gap (half air in the 3-slice mean) and centre line (ridge of the 5-slice mean across the seed band),
-    chunk by chunk."""
+    """Gap (half air in the 3-slice mean) and centre line (of the 5-slice mean, along the seed band), chunk by chunk."""
     n = ct.shape[axis]
-    halo = max(p.line_slices, int(math.ceil(15.0 / zooms[axis]))) + 1
+    halo = max(p.line_slices, int(math.ceil(6.0 / zooms[axis]))) + 1
     gap = np.zeros(ct.shape, bool)
     line = np.zeros(ct.shape, bool)
     for a in range(0, n, p.chunk):
@@ -151,8 +138,8 @@ def _dark_parts(ct, material, seeds, zooms, axis, air, p: Params) -> Tuple[np.nd
         d = darkness(sub, local_wood(sub, m, zooms, axis, air), air)
         keep = _sl(axis, a - lo, b - lo)
         gap[_sl(axis, a, b)] = (slab_mean(d, axis, p.gap_slices) >= p.d_gap)[keep]
-        direction = seed_direction(np.asarray(seeds[_sl(axis, lo, hi)]), axis, zooms)
-        line[_sl(axis, a, b)] = ridge(slab_mean(d, axis, p.line_slices), axis, p.d_line, direction)[keep]
+        line[_sl(axis, a, b)] = centre_line(slab_mean(d, axis, p.line_slices), np.asarray(seeds[_sl(axis, lo, hi)]),
+                                            axis, zooms, p.d_line)[keep]
     return gap, line
 
 
@@ -184,11 +171,14 @@ def size_rules(crack: np.ndarray, zooms: Sequence[float], axis: int, p: Params) 
 
 def redraw(ct: np.ndarray, seeds: np.ndarray, envelope: np.ndarray, material: np.ndarray, zooms: Sequence[float],
            axis: int, air: float, p: Params = Params()) -> Tuple[np.ndarray, np.ndarray]:
-    """(core, crack). core: gap and centre line near the seeds, in the envelope, connected to a seed.
+    """(core, crack). core: the gap near the seeds and the centre line in the seed band, in the envelope,
+    connected to a seed.
     crack: core plus the in-plane margin, clipped to the envelope, after the size rules."""
     seeds = np.asarray(seeds, bool) & envelope
     gap, line = _dark_parts(ct, material, seeds, zooms, axis, air, p)
-    core = (gap | line) & corridor(seeds, zooms, axis, p) & envelope
+    # a gap may grow along the log beyond the seeds; a thin line stays in the seed band (one voxel of slack,
+    # inside centre_line): beyond it, earlywood rings are as dark as a thin crack
+    core = ((gap & corridor(seeds, zooms, axis, p)) | line) & envelope
     del gap, line
     lab, k = ndi.label(core, STRUCT26)
     if k:
