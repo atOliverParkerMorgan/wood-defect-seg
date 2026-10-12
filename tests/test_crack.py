@@ -355,3 +355,16 @@ def test_misses_finds_an_unlabelled_radial_crack_not_rings():
     c = rows[0]["c"]
     assert 20 <= c[0] <= 45 and abs(c[1] - 50) <= 1 and 20 <= c[2] <= 60
     assert cand[30, 50, 40] == 1 and not cand[50, 70, 40] and not cand[rings[..., None] & (np.arange(80) < 15)[None, None, :]].any()
+
+
+def test_keep_crack_exempts_a_component_from_the_transverse_rule():
+    from wood_seg.annotation.crack.rules import CODE_CRACK, CODE_INSECT, crack_case
+
+    ct = _log()
+    ct[50, 25:75, 38:42] = _dark(0.6)
+    labels, layer = _labels_layer(ct)
+    net = np.zeros(ct.shape, bool)
+    net[50, 25:75, 38:42] = True
+    labels[net] = 5
+    codes, _ = crack_case(ct, labels, layer, SP, 2, keep_crack=net)
+    assert not (codes[net] == CODE_INSECT).any()

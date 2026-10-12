@@ -50,14 +50,15 @@ def _pts(lab, s, k, zooms) -> np.ndarray:
     return (np.argwhere(lab[s] == k) + [q.start for q in s]) * np.asarray(zooms, float)
 
 
-def transverse(core: np.ndarray, zooms: Sequence[float], axis: int) -> np.ndarray:
+def transverse(core: np.ndarray, zooms: Sequence[float], axis: int, exempt: Optional[np.ndarray] = None) -> np.ndarray:
     lab, k, sls = _components(core)
     keep = np.zeros(k + 1, bool)
+    spared = set(np.unique(lab[exempt & core]).tolist()) if exempt is not None else set()
     inpl = [i for i in range(3) if i != axis]
     for i, s in enumerate(sls, start=1):
         along = (s[axis].stop - s[axis].start) * zooms[axis]
         across = max((s[j].stop - s[j].start) * zooms[j] for j in inpl)
-        if along <= TRANSVERSE_ALONG_MM and across >= TRANSVERSE_ACROSS_MM:
+        if i not in spared and along <= TRANSVERSE_ALONG_MM and across >= TRANSVERSE_ACROSS_MM:
             keep[i] = _normal_cos(_pts(lab, s, i, zooms), axis) >= TRANSVERSE_COS
     return keep[lab]
 
@@ -182,8 +183,10 @@ def _long_insect(labels: np.ndarray, zooms: Sequence[float], axis: int) -> np.nd
 
 
 def crack_case(ct: np.ndarray, labels: np.ndarray, layer: Optional[np.ndarray], zooms: Sequence[float], axis: int,
-               p: Params = Params(), extra_seeds: Optional[np.ndarray] = None) -> Tuple[np.ndarray, Dict[str, float]]:
-    """Codes for one volume, and what each rule did (voxel counts, crack volume before and after in mm³)."""
+               p: Params = Params(), extra_seeds: Optional[np.ndarray] = None,
+               keep_crack: Optional[np.ndarray] = None) -> Tuple[np.ndarray, Dict[str, float]]:
+    """Codes for one volume, and what each rule did (voxel counts, crack volume before and after in mm³).
+    *keep_crack*: voxels whose components the user kept as crack (spared from the transverse→insect rule)."""
     env, mat, centre, radius = envelope_and_material(ct, axis, zooms)
     air = air_level(ct, ~env)
     seeds = (labels == LABEL_CRACK) | _long_insect(labels, zooms, axis)
@@ -192,7 +195,7 @@ def crack_case(ct: np.ndarray, labels: np.ndarray, layer: Optional[np.ndarray], 
     core, _ = redraw(ct, seeds, env, mat, zooms, axis, air, p)
     pith_m = pith(core, zooms, axis, centre, radius)
     core &= ~pith_m
-    trans = transverse(core, zooms, axis)
+    trans = transverse(core, zooms, axis, exempt=keep_crack)
     core &= ~trans
     sheet = under_bark_gap(core, layer, env, zooms, axis, centre)
     core &= ~sheet
