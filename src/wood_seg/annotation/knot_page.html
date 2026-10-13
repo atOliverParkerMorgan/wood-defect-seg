@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Knot Review</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --panel: #ffffff; --ink: #1d1c1a; --muted: #6b6760; --line: #e3e0da;
+    --accent: #2f6fdb; --apply: #1f8a4c; --leave: #8a6d1f; --open: #8a8580;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #141413; --panel: #1f1e1c; --ink: #ecebe7; --muted: #a29e96; --line: #33312d;
+      --accent: #6b9bf0; --apply: #4cc07c; --leave: #d6b24a; --open: #6f6b65;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #141413; --panel: #1f1e1c; --ink: #ecebe7; --muted: #a29e96; --line: #33312d;
+    --accent: #6b9bf0; --apply: #4cc07c; --leave: #d6b24a; --open: #6f6b65;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+           padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel);
+           position: sticky; top: 0; z-index: 2; }
+  header h1 { font-size: 16px; margin: 0; }
+  .progress { color: var(--muted); font-variant-numeric: tabular-nums; }
+  main { max-width: 1120px; margin: 0 auto; padding: 16px; }
+  .intro { color: var(--muted); margin: 0 0 16px; max-width: 75ch; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px;
+          margin-bottom: 18px; }
+  .card h2 { font-size: 17px; margin: 0; }
+  .head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+  .facts { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; margin: 0 0 6px; }
+  .chip { display: inline-block; padding: 1px 10px; border-radius: 999px; color: #fff; font-size: 13px; }
+  .chip.apply { background: var(--apply); }
+  .chip.leave { background: var(--leave); }
+  .chip.open { background: var(--open); }
+  img.shot { width: 100%; height: auto; display: block; border-radius: 6px; background: #000; margin: 6px 0; }
+  .spots { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; }
+  .spots > * { min-width: 0; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  button, label.btn { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--ink);
+           border-radius: 8px; padding: 9px 14px; cursor: pointer; min-height: 44px; }
+  button:hover, label.btn:hover { border-color: var(--accent); }
+  button:focus-visible, label.btn:focus-within { outline: 3px solid var(--accent); outline-offset: 1px; }
+  button.primary { background: var(--apply); border-color: var(--apply); color: #fff; }
+  button.chosen { outline: 3px solid var(--accent); outline-offset: 1px; }
+  .spacer { flex: 1; }
+  input[type=file] { display: none; }
+  @media (max-width: 640px) { button, label.btn { flex: 1 1 auto; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Knot review</h1>
+  <span class="progress" id="progress"></span>
+  <span class="spacer"></span>
+  <button type="button" id="acceptAll">Accept all proposals</button>
+  <label class="btn">Import<input type="file" id="importFile" accept=".json"></label>
+  <button class="primary" id="exportBtn">Export decisions</button>
+</header>
+<main>
+  <p class="intro">For each log, the near-bark knot step removes thin knot bands lying under the bark
+  (<b>red</b>: they become healthy wood) and keeps real branch stubs as Knot inside the bark layer
+  (<b>green</b>: they continue below the bark). Magenta is knot that stays as it is, yellow the bark
+  layer. The strips show the slices where the step changes most, unwrapped with the bark on top; the
+  spot checks show the largest bands and stubs, across and along the log. Choose <b>Apply</b> (the
+  proposal) or <b>Leave as is</b> per log, export when done, and send the file with
+  <code>scripts/annotation_sync.sh push-knot FILE</code>. Your knot keeps from the component review are never
+  removed and always stay Knot in the bark. A log you do not decide gets the proposal; a decision you made
+  on an earlier version stands and is the proposal. <b>Accept all proposals</b> records them on this
+  version for every log you have not decided yet.</p>
+  <div id="logs"></div>
+</main>
+<script src="tasks.js"></script>
+<script>
+(function () {
+  "use strict";
+  var data = (window.KNOT && window.KNOT.logs) || [];
+  // Saved decisions belong to one revision of the step (thresholds + bark layer): new revisions start fresh.
+  var revKey = data.map(function (l) { return l.case + "=" + l.rev; }).join(",");
+  var h = 0;
+  for (var i = 0; i < revKey.length; i++) { h = (h * 31 + revKey.charCodeAt(i)) | 0; }
+  var KEY = "knot-review-" + (h >>> 0).toString(16);
+  var state = { logs: {} };
+  try {
+    var saved = JSON.parse(localStorage.getItem(KEY) || "null");
+    if (saved && saved.logs) { state = saved; }
+  } catch (e) { /* storage unavailable: start empty */ }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+
+  function el(tag, attrs, text) {
+    var n = document.createElement(tag);
+    for (var k in (attrs || {})) n.setAttribute(k, attrs[k]);
+    if (text !== undefined) n.textContent = text;
+    return n;
+  }
+  function fmt(x, d) { return (x === null || x === undefined) ? "-" : Number(x).toFixed(d); }
+
+  function render() {
+    var root = document.getElementById("logs");
+    root.innerHTML = "";
+    var done = 0;
+    data.forEach(function (log) {
+      var st = state.logs[log.case] || log.state || null;
+      if (st) done++;
+      var card = el("section", { "class": "card", id: "log-" + log.case });
+      var head = el("div", { "class": "head" });
+      head.appendChild(el("h2", {}, log.case));
+      head.appendChild(el("span", { "class": "chip " + (st || "open") }, st === "apply" ? "apply" : st === "leave" ? "leave as is" : "open"));
+      card.appendChild(head);
+      card.appendChild(el("p", { "class": "facts" },
+        "Removes " + fmt(log.band_cm3, 1) + " cm³ of knot band (" + fmt(100 * log.band_share, 1) + " % of the log's " +
+        fmt(log.knot_cm3, 0) + " cm³ of knot); keeps " + fmt(log.stub_cm3, 1) + " cm³ of stubs in the bark" +
+        (log.restored_cm3 > 0 ? ", of which " + fmt(log.restored_cm3, 2) + " cm³ are your knot keeps" : "") + "."));
+      if (log.previous) card.appendChild(el("p", { "class": "facts" }, "Your decision on the previous version: " +
+        (log.previous === "apply" ? "apply" : "leave as is") + " (proposed again)."));
+      card.appendChild(el("img", { "class": "shot", src: log.strips, alt: log.case + " unwrapped strips", loading: "lazy" }));
+      if (log.spots.length) {
+        var det = el("details", {});
+        det.appendChild(el("summary", {}, "Spot checks: the " + log.spots.length + " largest bands and stubs"));
+        var grid = el("div", { "class": "spots" });
+        log.spots.forEach(function (s) {
+          grid.appendChild(el("img", { "class": "shot", src: s.image, alt: log.case + " " + s.kind + " " + fmt(s.mm3, 0) + " mm3", loading: "lazy" }));
+        });
+        det.appendChild(grid);
+        card.appendChild(det);
+      }
+      var acts = el("div", { "class": "actions" });
+      [["apply", "Apply"], ["leave", "Leave as is"]].forEach(function (c) {
+        var b = el("button", { type: "button", "class": st === c[0] ? "chosen" : (c[0] === log.proposed && !st ? "primary" : "") },
+                   c[1] + (c[0] === log.proposed ? " (proposed)" : ""));
+        b.addEventListener("click", function () { state.logs[log.case] = c[0]; save(); render(); });
+        acts.appendChild(b);
+      });
+      card.appendChild(acts);
+      root.appendChild(card);
+    });
+    document.getElementById("progress").textContent = done + " / " + data.length + " logs decided";
+  }
+
+  document.getElementById("acceptAll").addEventListener("click", function () {
+    data.forEach(function (log) { if (!state.logs[log.case] && !log.state) state.logs[log.case] = log.proposed; });
+    save(); render();
+  });
+  document.getElementById("exportBtn").addEventListener("click", function () {
+    var revs = {};
+    var logs = {};
+    data.forEach(function (log) {
+      var st = state.logs[log.case] || log.state;
+      if (st) { revs[log.case] = log.rev; logs[log.case] = st; }
+    });
+    var doc = { kind: "knot", exported_at: new Date().toISOString(), revs: revs, logs: logs };
+    var blob = new Blob([JSON.stringify(doc, null, 1)], { type: "application/json" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "human_knot_" + doc.exported_at.slice(0, 19).replace(/[:T]/g, "-") + ".json";
+    document.body.appendChild(a); a.click(); a.remove();
+  });
+  document.getElementById("importFile").addEventListener("change", function (ev) {
+    var f = ev.target.files[0];
+    if (!f) return;
+    f.text().then(function (t) {
+      var doc = JSON.parse(t);
+      if (doc.kind !== "knot") { alert("Not a knot review export."); return; }
+      var revs = doc.revs || {};
+      data.forEach(function (log) {
+        if (doc.logs && doc.logs[log.case] && revs[log.case] === log.rev) state.logs[log.case] = doc.logs[log.case];
+      });
+      save(); render();
+    });
+  });
+  render();
+})();
+</script>
+</body>
+</html>

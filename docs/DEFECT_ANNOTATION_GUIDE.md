@@ -33,6 +33,10 @@ queue and `apply`. It is described in `AGENTIC_ANNOTATION.md`.
    the layer, old Bark becomes wood or background.
 3. Label 7 is written outside the valid slice range.
 
+Since the knot work (branch `knot-bark`, 2026-10-12), a knot step sits between 1 and 2 for logs whose
+knot review says "apply" (`annotation/knot.py`): thin knot bands under the bark become Healthy wood,
+and real stubs keep Knot inside the bark layer.
+
 Anything you produce has to fit into this order, or change it on purpose.
 
 **Human decisions that must survive.** `data/annotation/human/human_decisions_insect1.json`
@@ -124,12 +128,27 @@ ring-porous with broad rays, which show as bright radial lines.
 - Rot often enters through dead branch stubs, so knot and rot touch.
 - **False knots along the bark (measured 2026-10-11).** On the bright-bark logs the models label
   the bright bark as Knot: 43 % of DUB_22's knot voxels, 36 % of DUB_40's and 26 % of DUB_18's lie
-  inside the bark layer. Even on ordinary logs, such as DUB_2, thin knot bands follow the bark/wood
-  boundary. The bark layer overrides the part inside it, but the bands just below the boundary are
-  still labelled Knot in the final labels. Remove them in any knot work.
-- Their boundary errors dominate their Dice. A knot is a 3-D object with an axis, which is the
-  structure to exploit: one axis per knot, a radius per (distance along the axis, angle), smooth.
-  This is the knot counterpart of the bark solver. It is an idea, not tested.
+  inside the bark layer. On DUB_2/35/39 knot bands 0–3 mm under the bark hold 13–21 % of the final
+  knot (gold: 6 %); on DUB_2 they chain dozens of knots into one 878 cm³ component. The knot step
+  (`annotation/knot.py`, spec `docs/superpowers/specs/2026-10-11-knot-near-bark-design.md`) removes
+  them: a knot voxel near the bark is real when a 3-D path through knot leads from it 10 mm deep with
+  at most 6 mm of sideways travel, and a removed band takes the ring rim below it down to 8 mm. A ray
+  in one slice fails (knots near the surface run tilted along the log); a path without the sideways
+  limit keeps the bands (they touch the knots); an 8 mm zone removes real shallow knots (dub_37). Stubs
+  through the bark keep Knot only straight out over their knot. Knot Dice on the parts: 0.7605 →
+  0.7598; on the 31 logs 1,390 cm³ of band go (5.1 % of all knot, nearly all on DUB_2/29/35/39). On DUB_2/29/35/39 the band is a bright stripe 3–4 mm thick right under the bark layer; the
+  user calls it wood (a growth ring, 2026-10-13).
+- **Knot outlines are not the lever (measured 2026-10-11).** On the 21 parts, knot Dice is 0.786 and
+  about 96 % of the error is outline, but the models' volume is 0.99× CVAT's and CVAT's outlines carry
+  drawing artifacts (boxes, 1-voxel stripes, bridges, one hollow knot). In the knot's own axis frame,
+  on 109 real knots, a CT-edge outline and smoothed model outlines both lost to the plain model
+  outline (median polar Dice 0.63 / 0.72 vs 0.74). Where the two disagree, 64–70 % of the model-only
+  voxels look like knot in the CT, against 35–44 % of the CVAT-only ones. The knot-axis solver idea
+  was tested and dropped. The frame is still a good view for looking at knots.
+- **User's conventions (2026-10-11):** one Knot class; a dead knot's bark rim is Knot; a knot ends
+  at its bright core (CVAT's narrow trace to the surface is not followed); a stub through the bark is
+  Knot inside the layer when it continues below the bark/wood boundary. No knot with a resolvable
+  bark rim was found in about 130 inspected; dark rims were cracks beside knots, air or cavities.
 
 **Rot** is fungal decay.
 - *Heart rot* runs as columns along the log in the central heartwood. Other rot spreads from
@@ -148,8 +167,8 @@ ring-porous with broad rays, which show as bright radial lines.
 
 **Open questions only the user can answer.** Ask them early and in one message:
 - Does discoloration without decay count as rot?
-- Should sound and dead knots, or types of crack, be told apart (ČSN EN 1310/1311)?
-- Is bark around a dead knot Knot or Bark?
+- Should types of crack be told apart (ČSN EN 1310/1311)? (Sound and dead knots: no, one class;
+  bark around a dead knot: Knot. Answered 2026-10-11.)
 - How wide should a crack label be?
 - Are bark-zone insect galleries and surface checks labelled right? They keep their label over
   Bark since 2026-10-11.
