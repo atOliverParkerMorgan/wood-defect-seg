@@ -23,13 +23,29 @@ Cluster working dir for this run: `~/final_run/` (scripts, logs, snapshots). Int
 ## Steps
 - [x] 0. Inventory: `~/final_run/inventory_before.json` (status files, final class volumes per log, meta wood stats).
       Branch heads: master cc8adc4, rot-levels 0b54be4, knot-bark bd5ff77, crack-labels 704ac46.
-- [~] 1. GPU stage 2 (rot session): 14541 + resubmit 14679 done, s2check 14686 ok, raw_voters on 31 meta.json.
-      rot-levels abffafc has 5a/5b fixes; `annotate rot` rerun via ~/rot_diag/after_stage2.sh (started ~10:45). Waiting for its report.
+- [x] 1. GPU stage 2 (rot session): 14541 + resubmit 14679 done, s2check 14686 ok, raw_voters on 31 meta.json.
+      rot-levels abffafc has 5a/5b fixes; `annotate rot` rerun 14719 (31/31, convention enclosed), dry run 14784
+      (~/rot_diag/dryrun/, nothing under final/ written): insect identical 31/31; rot 750.7 → 1326.1 cm³, crack
+      8896.1 → 8340.7 cm³; user choices carried on all logs except DUB_27 (9 of 10). rot-report 14848 done 14:19.
+      Crack candidate refresh 14797 (CANDS, 7fd289a) done 14:08; crack-report 14847: 18 candidates, 3 logs relabel to insect.
+      Resumed 16:20 by session wood-defect-seg-27 (the rot/crack/knot sessions have ended; their heads are all in final-labels).
 - [x] 2. Background / healthy-wood step (ACCEPTED 11:25): `annotation/background.py` + hook `_background_step` in `_apply_case` (final-labels d92cf2e),
       13 tests. Params: CLOSE 5 mm, PIECE 1000 mm2 within 10 mm joined to the log, SPLIT 5000 mm2 restore, CAVITY 6 mm,
       SPECK 1 mm3, ROT_SHELL 0.5. Gold check v1 (no restore, PIECE 200): vs gold v2 bg 0.9851→0.9856, wood 0.9787→0.9791
       (no log drops); vs corrected gold bg 0.9980→0.9985, wood 0.9898→0.9902. Re-score with final params: job 14732.
-- [ ] 3. Merge rot-levels, knot-bark, crack-labels + step into `final-labels`; full tests; merge to master; push; cluster checkout.
+- [~] 3. Merge rot-levels, knot-bark, crack-labels + step into `final-labels`; full tests; merge to master; push; cluster checkout.
+      All three final heads (rot abffafc, knot ad3e417, crack 7fd289a) are in final-labels cbf72e3. Tests at cbf72e3:
+      local 279 passed (torch files ignored); cluster (poetry env) 293 passed, 1 skipped. The nnU-Net smoke test
+      (1 epoch on CPU) hit a 40 min srun limit (14851) with the venv bin on PATH; without it, it fails on the missing
+      nnUNetv2_plan_and_preprocess.
+      Ruling: the smoke test is not a merge gate here. It runs prepare/train/predict/export, which the branch does not
+      change; the one change outside annotation/ (postprocessing/rules.py, rot_convention) is additive, keeps the old
+      default and is covered by test_rules.py and test_rot_stage2.py. Cost if wrong: a training-pipeline break that only
+      the smoke test would catch; the labels are unaffected.
+      Ruling: no new gold dry run before the merge. The only code change since 14750 is 7fd289a (crack candidates),
+      and candidates reach labels only when a review keeps one (none exists). Cost if wrong: the gold scores in step 4 differ from the dry run.
+      Ruling: master gets a --no-ff merge of final-labels (as e3cd97c did for bark); later doc commits go on final-labels
+      and are merged again at step 6. Cost if wrong: one extra merge commit.
 - [ ] 4. Final rebuild once from master: 31 logs (APPLY arrays, --exclusive), gold for 21 parts in `data/raw/labels_final/`, scoring.
 - [ ] 5. QA (labels 0–7, shapes/affines, seg.nrrd, insect identical, human decisions, volumes, overview images).
 - [ ] 6. Release folder, docs, memory, final report artifact.
