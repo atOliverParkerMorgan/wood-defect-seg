@@ -217,3 +217,55 @@ def test_apply_runs_the_step_last_and_records_the_wood_grey(tmp_path):
     assert json.loads((d / "background.json").read_text())["stats"]["off_log_to_background"] == int(air.sum())
     r = runner.invoke(app, ["apply", str(d)])         # a second rebuild changes nothing and keeps the old grey
     assert json.loads((d / "meta.json").read_text())["wood_consensus"] == wood_before
+
+
+def test_apply_case_runs_the_steps_in_the_priority_order(tmp_path, monkeypatch):
+    """component decisions -> rot levels (1b) -> crack codes -> knot near the bark -> bark layer -> background and
+    healthy wood -> label 7 (insect > crack > rot > bark > knot > background > healthy wood)."""
+    import json
+
+    import nibabel as nib
+    from typer.testing import CliRunner
+
+    from wood_seg.annotation import background, knot, knot_review
+    from wood_seg.annotation.bark import layer as layer_mod
+    from wood_seg.annotation.cli import app
+    from wood_seg.annotation.crack import logs as crack_logs
+    from wood_seg.annotation.rot import pipeline as rot_pipeline
+
+    ct, lab = _log()
+    aff = np.diag([SP[0], SP[1], SP[2], 1.0])
+    paths = {}
+    for name, arr in (("t", lab), ("s", lab), ("ct", ct.astype(np.int16))):
+        paths[name] = tmp_path / f"{name}.nii.gz"
+        nib.save(nib.Nifti1Image(arr, aff), str(paths[name]))
+    r = CliRunner().invoke(app, ["case", "--case", "T", "--voter", str(paths["t"]), "--voter", str(paths["s"]),
+                                 "--ct", str(paths["ct"]), "--out", str(tmp_path / "cases"),
+                                 "--filter", str(tmp_path / "missing.joblib"), "--no-render"])
+    assert r.exit_code == 0, r.output
+    d = tmp_path / "cases" / "T"
+    (d / "rot").mkdir()
+    (d / "rot" / "objects.json").write_text("[]")
+    (d / "bark").mkdir()
+    nib.save(nib.Nifti1Image(np.ones(lab.shape, np.uint8), aff), str(d / "bark" / "layer.nii.gz"))
+    (d / "valid_range.json").write_text(json.dumps({"axis": 2, "n_slices": NZ, "start": 2, "end": NZ - 2}))
+    calls = []
+
+    def rec(name, ret):
+        def f(*a, **k):
+            calls.append(name)
+            return ret(*a, **k)
+        return f
+
+    monkeypatch.setattr(rot_pipeline, "apply_case_levels", rec("rot", lambda c, n, final, v, h, p: (final, p)))
+    monkeypatch.setattr(crack_logs, "apply_if_ready", rec("crack", lambda c, final: final))
+    monkeypatch.setattr(knot_review, "effective", lambda *a: "apply")
+    monkeypatch.setattr(knot, "near_bark", rec("knot", lambda final, layer, *a: (final, np.zeros(final.shape, bool), {})))
+    monkeypatch.setattr(layer_mod, "apply_layer", rec("bark layer", lambda final, layer, case, keep=None: final))
+    real = background.apply
+    monkeypatch.setattr(background, "apply", rec("background", real))
+    r = CliRunner().invoke(app, ["apply", str(d), "--knot-human", str(tmp_path / "hk")])
+    assert r.exit_code == 0, r.output
+    assert calls == ["rot", "crack", "knot", "bark layer", "background"]
+    final = np.asarray(nib.load(str(d / "final" / "T.nii.gz")).dataobj)
+    assert (final[..., :2] == 7).all() and (final[..., -2:] == 7).all()
