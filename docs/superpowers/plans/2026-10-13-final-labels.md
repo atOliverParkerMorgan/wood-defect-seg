@@ -33,7 +33,7 @@ Cluster working dir for this run: `~/final_run/` (scripts, logs, snapshots). Int
       13 tests. Params: CLOSE 5 mm, PIECE 1000 mm2 within 10 mm joined to the log, SPLIT 5000 mm2 restore, CAVITY 6 mm,
       SPECK 1 mm3, ROT_SHELL 0.5. Gold check v1 (no restore, PIECE 200): vs gold v2 bg 0.9851→0.9856, wood 0.9787→0.9791
       (no log drops); vs corrected gold bg 0.9980→0.9985, wood 0.9898→0.9902. Re-score with final params: job 14732.
-- [~] 3. Merge rot-levels, knot-bark, crack-labels + step into `final-labels`; full tests; merge to master; push; cluster checkout.
+- [x] 3. Merge rot-levels, knot-bark, crack-labels + step into `final-labels`; full tests; merge to master; push; cluster checkout.
       All three final heads (rot abffafc, knot ad3e417, crack 7fd289a) are in final-labels cbf72e3. Tests at cbf72e3:
       local 279 passed (torch files ignored); cluster (poetry env) 293 passed, 1 skipped. The nnU-Net smoke test
       (1 epoch on CPU) hit a 40 min srun limit (14851) with the venv bin on PATH; without it, it fails on the missing
@@ -46,7 +46,12 @@ Cluster working dir for this run: `~/final_run/` (scripts, logs, snapshots). Int
       and candidates reach labels only when a review keeps one (none exists). Cost if wrong: the gold scores in step 4 differ from the dry run.
       Ruling: master gets a --no-ff merge of final-labels (as e3cd97c did for bark); later doc commits go on final-labels
       and are merged again at step 6. Cost if wrong: one extra merge commit.
-- [ ] 4. Final rebuild once from master: 31 logs (APPLY arrays, --exclusive), gold for 21 parts in `data/raw/labels_final/`, scoring.
+      Done 17:05: master f9cae75 (--no-ff merge of final-labels 0db8ae4), pushed; cluster ~/wood-defect-seg on master f9cae75
+      (poetry env imports its src). ~/final_run scripts identical to scripts/final_labels/.
+- [~] 4. Final rebuild once from master: 31 logs (APPLY arrays, --exclusive), gold for 21 parts in `data/raw/labels_final/`, scoring.
+      Submitted 17:10 from ~/final_run: apply 14855 (final_apply.sh, 0-30%8; backups → ~/final_run/final_before,
+      insect check → ~/final_run/qa/<log>.insect.json), gold 14856 (CMD=final-gold, 0-20%4), score 14857
+      (CMD=final-score, afterany gold), report 14858 (final-score-report, afterany score). Logs ~/final_run/logs/.
 - [ ] 5. QA (labels 0–7, shapes/affines, seg.nrrd, insect identical, human decisions, volumes, overview images).
 - [ ] 6. Release folder, docs, memory, final report artifact.
 
