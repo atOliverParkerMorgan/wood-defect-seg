@@ -145,7 +145,7 @@ def apply(labels: np.ndarray, ct: np.ndarray, axis: int, zooms: Sequence[float],
     # air pockets inside the log
     void = inside & ~mat & np.isin(out, (BACKGROUND, WOOD))
     lab, n = ndi.label(void, S26)
-    stats.update(air_in_rot_to_rot=0, cavity_to_background=0, speck_to_wood=0)
+    stats.update(air_in_rot_to_rot=0, cavity_to_background=0, speck_to_wood=0, cavities=[])
     if n:
         sc = _shell_counts(lab, n, {"rot": out == ROT, "outside": ~inside})
         sizes = np.bincount(lab.ravel(), minlength=n + 1)
@@ -163,10 +163,14 @@ def apply(labels: np.ndarray, ct: np.ndarray, axis: int, zooms: Sequence[float],
             o = objs[i - 1]
             comp = lab[o] == i
             pad = np.pad(comp, 1)
-            if 2 * float(ndi.distance_transform_edt(pad, sampling=zooms).max()) > CAVITY_MM:
+            thick = 2 * float(ndi.distance_transform_edt(pad, sampling=zooms).max())
+            if thick > CAVITY_MM:
                 w = comp & (out[o] == WOOD)
                 out[o][w] = BACKGROUND
                 stats["cavity_to_background"] += int(w.sum())
+                centre = [int(round(float(x))) + s.start for x, s in zip(np.argwhere(comp).mean(axis=0), o)]
+                stats["cavities"].append({"centre": centre, "mm3": round(float(comp.sum()) * vox, 1),
+                                          "thick_mm": round(thick, 1), "wood_mm3": round(float(w.sum()) * vox, 1)})
     del lab, void
 
     # background specks in wood

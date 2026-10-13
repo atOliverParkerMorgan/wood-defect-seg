@@ -95,6 +95,7 @@ def test_a_closed_cavity_thicker_than_6_mm_is_background_a_thin_void_stays():
     assert (out[cav] == 0).all()
     assert (out[thin] == 1).all()
     assert stats["cavity_to_background"] == int(cav.sum())
+    assert len(stats["cavities"]) == 1 and stats["cavities"][0]["thick_mm"] > 6
 
 
 def test_air_enclosed_in_rot_is_rot():
