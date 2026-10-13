@@ -165,6 +165,23 @@ ring-porous with broad rays, which show as bright radial lines.
     A "darker than wood" rule will fire on it;
   - discoloured but sound heartwood. Whether that counts as rot is an open question for the user.
 
+**Rot: decided 2026-10-11** (the rot session; report https://claude.ai/artifact/SPRaDaEBemSukgPuAogwWR,
+design `docs/superpowers/specs/2026-10-11-rot-levels-design.md`):
+- Rot is knot rot here: dark mottled cores of dead knots, dark seams along a knot's flank, grey halos.
+  No heart-rot columns were seen. Rot is the decayed tissue only (Q1, Q6); stained wood with intact
+  rings and the dried sapwood band are wood. A dark knot centre thinner than 3 mm is knot (Q4).
+- Seams are rot where they are tissue; open air in them is crack (Q2). Air enclosed in rot is rot; only
+  a crack that continues into sound wood is crack (Q3). The old rule that turned a whole rot object
+  touching a crack into crack cost 0.126 Dice on dub_11.
+- dub_37's CVAT rot on surface branch stubs and on the band under the bark is not rot (Q5);
+  `annotate rot-gold-fix` removes it from gold v2.
+- Measured on held-out folds: rot error is 68 % outline, 30 % missed, 2 % false. On clear cores the
+  models match CVAT within a voxel; dilating, eroding, CT thresholds and growing into the knot all lose.
+- Done 2026-10-13: the user reviewed rot as levels per log with per-object exceptions (`annotate rot`,
+  `rot-report`). Their choices score 0.761 against gold v2 on the annotated logs (proposal 0.763, Core
+  0.756, Wide 0.760). They prefer Core, tighter than CVAT's style. The 31 logs' final labels were rebuilt
+  from branch `rot-levels`; rebuild final labels only from a branch that contains it.
+
 **Open questions only the user can answer.** Ask them early and in one message:
 - Does discoloration without decay count as rot?
 - Should types of crack be told apart (ČSN EN 1310/1311)? (Sound and dead knots: no, one class;

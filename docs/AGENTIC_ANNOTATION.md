@@ -296,6 +296,61 @@ A decision belongs to one revision: the thresholds and the log's `bark/layer.nii
 layer or new thresholds void it, and the log is assembled as before until you decide again. When the
 step ran, `knot/applied.json` holds its counts.
 
+## Rot as outline levels
+
+Rot (label 3) is chosen per log as a nested outline level, with exceptions per object. The design, the
+user's conventions (Q1–Q6, 2026-10-11) and what was measured are in
+`docs/superpowers/specs/2026-10-11-rot-levels-design.md`. In short:
+
+- **Levels** per voxel: **Core** = both models (the consensus, today's labels), **Wide** = either model,
+  **Soft** = the two models' mean rot probability ≥ 0.3 (only where probability maps exist). An object
+  is a connected piece of all levels.
+- **Conventions.** Rot is decayed tissue only (dark, mottled, rings broken, cavities). Stained wood with
+  intact rings and the dried sapwood band are wood. A dark knot centre thinner than 3 mm is knot. Air
+  enclosed in rot is rot; only a crack that runs on into sound wood is crack (`postprocess(...,
+  rot_convention="enclosed")`). On the 31 logs the stored voters still carry the old rule (rot touching a
+  crack becomes crack); that changes only with a re-prediction (GPU stage 2, not run).
+- **Proposal.** Wide per log, Core on a dried-sapwood log whose Wide adds rot near the surface. Proposed
+  not rot: a small dark knot centre (`small_knot_core`), an object off the log, outside the convex hull of
+  its cross-section (`outside_log`, the scanner cradle), and an object mostly in rot the component filter
+  deleted (`filter_deleted`). Objects mostly beyond the valid scan range (`scan_end`) become label 7 and
+  are not shown.
+- **Soft** is hidden on the page: on the annotated parts no probability threshold (0.05–0.3) beat Wide.
+- **Q5 gold fix.** `rot-gold-fix` rebuilds dub_37's gold v2 as CVAT + bark layer + fix: CVAT rot pieces
+  under 15 mm deep that the models call bark/air or knot, except voxels a model calls rot. 25.8 of 68.4
+  cm³ removed. The gallery `data/annotation/rot_review/gold_fix/index.html` shows them. The crack
+  session derives `labels_crack_v2` from `labels_bark_v2`: tell it before changing `labels_bark_v2`.
+- **The old crack rule on the 31 logs** cannot be undone from the stored voters (turning tissue-dense
+  crack voxels back into rot drops dub_1 from 0.80 to 0.11). Only GPU stage 2 (re-prediction, about 50
+  GPU-hours) brings the Q3 convention to them.
+- **Your earlier component decisions win.** An object mostly inside rot you deleted is not rot; voxels of
+  any other component you decided, and all insect damage, are never changed.
+- **Where it fits.** Step 1b of `apply`, after the component decisions and before the bark layer.
+
+On the cluster (from the repo root):
+
+```bash
+sbatch --array=0-9%4 scripts/submit_rot_probs.sh        # GPU stage 1: probabilities of the 21 parts
+GOLD=1 sbatch --array=0-20%6 scripts/submit_rot.sh      # levels of the 21 annotated parts (calibration)
+sbatch --array=0-30%6 scripts/submit_rot.sh             # levels, objects, images of the 31 logs
+poetry run wood-seg annotate rot-gold-fix               # Q5: dub_37's stub and band rot out of gold v2
+sbatch --partition=cpu --time=01:00:00 --mem=8G --wrap "poetry run wood-seg annotate rot-report"
+```
+
+Review and apply:
+
+```bash
+scripts/annotation_sync.sh pull rot_review              # open data/annotation/rot_review/index.html
+scripts/annotation_sync.sh push-rot ~/Downloads/human_rot_<date>.json
+poetry run wood-seg annotate rot-score                  # your choices on the 5 annotated logs vs gold v2
+APPLY=1 sbatch --array=0-30%6 scripts/submit_rot.sh     # rebuild final labels with your levels
+```
+
+Per log, `rot/` holds `levels.nii.gz` (0, 1 core, 2 wide, 3 soft), `objects.nii.gz` (object ids),
+`objects.json` (per object: volumes per level, depth, thickness, shell classes, kinds, sample voxels),
+`meta.json` (proposal, convention), `img/` (review images), `history/` (earlier revisions, so object
+choices move to the new objects after a rerun) and `status.json` after `apply`.
+
 ## Corrections in 3D Slicer with nnInteractive (optional)
 
 ```bash

@@ -644,7 +644,8 @@ def _background_step(case_dir: Path, meta: dict, labels, before, layer):
 
 
 def _decided(case_dir: Path, agent: List[Path], human: List[Path], min_agent_conf: float) -> dict:
-    """A log's labels from its component decisions (human > agent > default), before the bark layer."""
+    """A log's labels from its component decisions (human > agent > default), with the rot levels (step 1b),
+    before the knot step and the bark layer."""
     import numpy as np
 
     from wood_seg.annotation import apply as apply_mod
@@ -663,6 +664,10 @@ def _decided(case_dir: Path, agent: List[Path], human: List[Path], min_agent_con
     decisions = apply_mod.merge(defaults, _read_jsonl(agent), human_d, min_agent_conf,
                                 meta["lo"], meta["hi"])
     final, prov = apply_mod.build(voters, cons.data, records, decisions)
+    if (case_dir / "rot" / "objects.json").exists():          # step 1b: the chosen rot level per object
+        from wood_seg.annotation.rot.pipeline import apply_case_levels
+
+        final, prov = apply_case_levels(case_dir, meta["case"], final, voters, human_d, prov)
     return {"meta": meta, "voters": voters, "affine": cons.affine, "records": records, "decisions": decisions,
             "labels": final, "provenance": prov}
 
@@ -852,8 +857,10 @@ def review_queue(
 
 
 from wood_seg.annotation.bark import commands as _bark  # noqa: E402
+from wood_seg.annotation.rot import commands as _rot  # noqa: E402
 
 _bark.register(app)
+_rot.register(app)
 
 from wood_seg.annotation import knot_commands as _knot  # noqa: E402
 

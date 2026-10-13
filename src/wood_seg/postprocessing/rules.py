@@ -146,6 +146,29 @@ def apply_rot_to_crack_rule(prediction: np.ndarray, rot_crack_distance_vx: float
     return prediction
 
 
+def apply_crack_in_rot_rule(
+    prediction: np.ndarray, rot_dilate_vx: float = 2.0, max_outside_frac: float = 0.1
+) -> np.ndarray:
+    """Air enclosed in rot is rot (the user's convention, 2026-10-11, replacing the rot-to-crack rule).
+
+    A crack component touching rot becomes rot when at most *max_outside_frac* of it lies outside the
+    rot dilated by *rot_dilate_vx* voxels. A crack that continues into sound wood stays crack, and the
+    rot around it stays rot.
+    """
+    rot_mask = prediction == LABEL_ROT
+    crack_mask = prediction == LABEL_CRACK
+    if not rot_mask.any() or not crack_mask.any():
+        return prediction
+    near_rot = _dilated(rot_mask, rot_dilate_vx)
+    labeled_crack, n_components = ndimage.label(crack_mask)
+    sizes = np.bincount(labeled_crack.ravel(), minlength=n_components + 1)
+    inside = np.bincount(labeled_crack[near_rot], minlength=n_components + 1)
+    enclosed = (inside > 0) & (sizes - inside <= max_outside_frac * sizes)
+    enclosed[0] = False
+    prediction[enclosed[labeled_crack]] = LABEL_ROT
+    return prediction
+
+
 def apply_background_to_rot_rule(prediction: np.ndarray, bg_max_size_vx: int = 50_000) -> np.ndarray:
     """Relabel small background components adjacent to rot as rot.
 
@@ -233,17 +256,25 @@ def postprocess(
     crack_bark_fraction: float = 0.8,
     bg_max_size_vx: int = 50_000,
     enclosed_max_hole_size_vx: int = 50_000,
+    rot_convention: str = "object",
 ) -> "tuple[np.ndarray, dict[str, int]]":
+    """*rot_convention*: "object" (a rot component touching a crack becomes crack, the thesis rule and
+    the default) or "enclosed" (only cracks enclosed in rot become rot; see apply_crack_in_rot_rule)."""
+    if rot_convention not in ("object", "enclosed"):
+        raise ValueError(f"rot_convention must be 'object' or 'enclosed', not {rot_convention!r}")
     result = prediction.copy()
 
     apply_largest_wood_component_rule(result, bridge_break_vx=bridge_break_vx)
 
-    apply_rot_to_crack_rule(result, rot_crack_distance_vx=rot_crack_distance_vx)
+    if rot_convention == "object":
+        apply_rot_to_crack_rule(result, rot_crack_distance_vx=rot_crack_distance_vx)
     apply_crack_to_background_rule(
         result,
         crack_bark_distance_vx=crack_bark_distance_vx,
         crack_bark_fraction=crack_bark_fraction,
     )
+    if rot_convention == "enclosed":
+        apply_crack_in_rot_rule(result)
     apply_background_to_rot_rule(result, bg_max_size_vx=bg_max_size_vx)
 
     before_enclosed = result.copy()
@@ -255,6 +286,7 @@ def postprocess(
     stats = {
         "stray_wood_removed": int(((prediction == LABEL_WOOD) & (result != LABEL_WOOD)).sum()),
         "rot_to_crack": int(((prediction == LABEL_ROT) & (result == LABEL_CRACK)).sum()),
+        "crack_to_rot": int(((prediction == LABEL_CRACK) & (result == LABEL_ROT)).sum()),
         "crack_to_bg": int(((prediction == LABEL_CRACK) & (result == LABEL_BACKGROUND)).sum()),
         "bg_to_rot": int(((prediction == LABEL_BACKGROUND) & (result == LABEL_ROT)).sum()),
         "enclosed_to_defect": int((was_non_defect & is_now_defect).sum()),
