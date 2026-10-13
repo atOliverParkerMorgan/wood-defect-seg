@@ -351,6 +351,49 @@ Per log, `rot/` holds `levels.nii.gz` (0, 1 core, 2 wide, 3 soft), `objects.nii.
 `meta.json` (proposal, convention), `img/` (review images), `history/` (earlier revisions, so object
 choices move to the new objects after a rerun) and `status.json` after `apply`.
 
+## Cracks redrawn from the CT
+
+A crack is labelled as its air gap plus one voxel on each side, computed from the CT the same way on every
+volume (definition in `ANNOTATION_GUIDELINE.md`, design in `docs/superpowers/specs/2026-10-11-crack-labels-design.md`).
+The models' (or CVAT's) crack labels are the seeds: they say where a crack is; the CT says its width.
+Rules: the gap under lifting bark is background, the pith is not a crack, thin networks in one cross-section
+go to Insect, a crack runs at least 10 mm along the log.
+
+```bash
+# the 21 annotated parts: gold v2 crack (data/raw/labels_crack_v2/) and the held-out check
+GOLD=1 sbatch --array=0-20%6 scripts/submit_crack.sh
+EVAL=1 sbatch --array=0-20%6 scripts/submit_crack.sh
+sbatch --partition=cpu --time=00:20:00 --mem=4G --wrap "poetry run wood-seg annotate crack-eval-report"
+# the 31 logs: redraw, possible missed cracks, review images (final labels are not touched)
+sbatch --array=0-30%6 scripts/submit_crack.sh
+sbatch --partition=cpu --time=01:00:00 --mem=8G --wrap "poetry run wood-seg annotate crack-report"
+# laptop
+scripts/annotation_sync.sh pull crack_review       # open data/annotation/crack_review/index.html
+scripts/annotation_sync.sh push-crack ~/Downloads/human_crack_<date>.json
+# cluster: mark the cracks applied (approved and unreviewed logs; flagged logs are held) and rebuild
+APPLY=1 sbatch --array=0-30%6 scripts/submit_crack.sh
+# or, for one later rebuild of everything: poetry run wood-seg annotate crack-apply --index i --no-rebuild
+```
+
+On the review page you approve or flag each log, keep or delete up to three possible missed cracks, and accept
+or reject that your insect→crack relabels of thin cross-section networks go back to Insect. Decisions belong to
+a revision of the log's codes (`crack/stats.json` "rev"); a rerun makes a new revision. `crack-apply` reruns a log
+whose review kept a candidate or rejected the reversal, then rebuilds its final labels. Where you did not review a log, its
+proposal is applied (your decision of 2026-10-13); a flagged log is held.
+
+Held-out check, 2026-10-12 (models against the old CVAT cracks → both redrawn):
+
+| log | Dice | surface Dice 1 mm | clDice |
+|---|---|---|---|
+| dub_1 | 0.834 → 0.933 | 0.928 → 0.959 | 0.949 → 0.943 |
+| dub_11 | 0.767 → 0.873 | 0.755 → 0.854 | 0.807 → 0.837 |
+| dub_3 | 0.778 → 0.871 | 0.922 → 0.924 | 0.901 → 0.899 |
+| dub_37 | 0.790 → 0.926 | 0.846 → 0.930 | 0.870 → 0.919 |
+| dub_5 | 0.270 → 0.672 | 0.364 → 0.711 | 0.356 → 0.681 |
+
+dub_5's old score was mostly the gap under lifting bark, which CVAT labelled Crack; under it, dub_5 has fine
+radial drying checks the models still miss.
+
 ## Corrections in 3D Slicer with nnInteractive (optional)
 
 ```bash

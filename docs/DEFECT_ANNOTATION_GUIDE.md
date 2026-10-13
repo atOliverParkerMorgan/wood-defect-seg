@@ -99,23 +99,33 @@ ring-porous with broad rays, which show as bright radial lines.
 - *Surface drying checks* are wedge-shaped, open at the surface, and taper inward.
 - They are continuous along the log, so in a longitudinal view they are long lines.
 - A crack narrower than a voxel is not black but only partly darkened (partial volume). A plain
-  air threshold misses thin cracks and makes wide ones too wide. Expect the label width to be a
-  convention, and ask the user what it should be (air gap only, or a band).
+  air threshold misses thin cracks and makes wide ones too wide. Decided 2026-10-11: the gap plus
+  a one-voxel margin, computed from the CT (`annotation/crack/`, spec
+  `docs/superpowers/specs/2026-10-11-crack-labels-design.md`).
+- **Oak's earlywood rings are as dark as a thin crack** (darkness ≈ 0.25). A thin-line detector
+  that is free to roam adds a ladder of ring pieces along every crack. The redraw keeps a thin
+  crack's centre line inside the seed band (the models' or CVAT's label) and takes the darkest
+  voxel along the band's normal; finding unlabelled cracks uses the tangential direction (a radial
+  crack is a darkness maximum along the tangent, a ring never is).
 - *Polar frame* (from the bark work, `bark/polar.py`): radial cracks become vertical lines and
   ring shakes horizontal ones. That makes orientation an easy feature and a good diagnostic view.
 - Things that look like cracks:
   - reconstruction streaks;
   - the gap between lifting bark and wood, which is background by convention;
   - furrows in bark, which are air inside the bark layer and are notches, not cracks;
-  - insect galleries cut lengthwise (the user relabelled 37 insect components as cracks);
+  - insect galleries: 33 of the 37 the user relabelled to crack are thin branched networks in one
+    cross-section (1–3 mm along the log), the same shape as 362 kept as insect; decided: insect
+    (ambrosia-beetle galleries), except pieces of longitudinal cracks;
   - oak's dark earlywood vessel bands, which mimic ring shakes.
 
   Bright rays crossing a radial crack can break it into pieces.
 - Conventions in `postprocessing/rules.py`:
   - a gap hugging the bark is background;
-  - rot touching a crack becomes crack.
+  - rot touching a crack becomes crack (not used for the labels since 2026-10-11).
 
-  Both rules depend on the bark mask, which has just been redefined as a layer, so re-check them.
+  The crack redraw sends the air sheet under lifting bark to Background by its orientation near
+  the bark layer. The "8 % of crack volume no model proposed" above is mostly that gap, which CVAT
+  labelled Crack on dub_5 (and Bark on dub_11 and dub_37).
 
 **Knots** are embedded branch bases.
 - They are cones from the pith outward, the axis roughly across the stem and tilted upward,
@@ -186,7 +196,7 @@ design `docs/superpowers/specs/2026-10-11-rot-levels-design.md`):
 - Does discoloration without decay count as rot?
 - Should types of crack be told apart (ČSN EN 1310/1311)? (Sound and dead knots: no, one class;
   bark around a dead knot: Knot. Answered 2026-10-11.)
-- How wide should a crack label be?
+- How wide should a crack label be? (Decided 2026-10-11: gap plus one voxel.)
 - Are bark-zone insect galleries and surface checks labelled right? They keep their label over
   Bark since 2026-10-11.
 

@@ -644,8 +644,8 @@ def _background_step(case_dir: Path, meta: dict, labels, before, layer):
 
 
 def _decided(case_dir: Path, agent: List[Path], human: List[Path], min_agent_conf: float) -> dict:
-    """A log's labels from its component decisions (human > agent > default), with the rot levels (step 1b),
-    before the knot step and the bark layer."""
+    """A log's labels from its component decisions (human > agent > default), with the rot levels (step 1b) and the
+    redrawn cracks (once `crack-apply` marked them), before the knot step and the bark layer."""
     import numpy as np
 
     from wood_seg.annotation import apply as apply_mod
@@ -668,6 +668,9 @@ def _decided(case_dir: Path, agent: List[Path], human: List[Path], min_agent_con
         from wood_seg.annotation.rot.pipeline import apply_case_levels
 
         final, prov = apply_case_levels(case_dir, meta["case"], final, voters, human_d, prov)
+    from wood_seg.annotation.crack.logs import apply_if_ready
+
+    final = apply_if_ready(case_dir, final)          # redrawn cracks, once their review is applied (crack-apply)
     return {"meta": meta, "voters": voters, "affine": cons.affine, "records": records, "decisions": decisions,
             "labels": final, "provenance": prov}
 
@@ -857,10 +860,12 @@ def review_queue(
 
 
 from wood_seg.annotation.bark import commands as _bark  # noqa: E402
+from wood_seg.annotation.crack import commands as _crack  # noqa: E402
 from wood_seg.annotation.rot import commands as _rot  # noqa: E402
 
 _bark.register(app)
 _rot.register(app)
+_crack.register(app)
 
 from wood_seg.annotation import knot_commands as _knot  # noqa: E402
 

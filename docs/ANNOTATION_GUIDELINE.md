@@ -12,7 +12,7 @@ agent reviewer receives this file verbatim, so keep it short and concrete.
 | 2 | Knot | The part of a branch embedded in the stem, live or dead. |
 | 3 | Rot | Wood degraded by fungal decay. |
 | 4 | Bark | The layer between the log's outer surface and the bark/wood boundary (see below). Ingrown bark is not labelled. |
-| 5 | Crack | A separation of the wood fibres: radial checks and shakes from the pith, ring shakes along a growth ring, drying checks from the surface. |
+| 5 | Crack | A separation of the wood fibres along the grain: radial checks and shakes from the pith, ring shakes along a growth ring, drying checks from the surface. Labelled as the air gap plus a one-voxel margin. |
 | 6 | Insect damage | Galleries and holes bored by insects. |
 
 ## How each class looks in CT (brighter = denser)
@@ -45,8 +45,14 @@ agent reviewer receives this file verbatim, so keep it short and concrete.
   A loose bark fragment within 10 mm of the log is bark. Air in rind fissures is background.
   Ingrown bark (inside the wood) is not labelled; this dataset's annotation never had it.
 - **Crack**: very dark (air), thin and sheet-like: sharp, one to a few voxels wide, and
-  continuing over many slices. Radial cracks point at the pith. Ring shakes follow a growth
-  ring. Drying checks start at the surface.
+  continuing over many slices along the log. Radial cracks point at the pith. Ring shakes follow
+  a growth ring. Drying checks start at the surface. The label is the gap (voxels at least half
+  air-dark against the wood around them) plus one voxel on each side; a crack thinner than a
+  voxel is its darkest line plus one voxel on each side, three voxels wide. A crack runs at least
+  10 mm along the log. A check open at the surface is Crack up to the log's smoothed outline,
+  through the bark. Not cracks: the gap under lifting bark (background), the pith, oak's dark
+  earlywood bands, cavities and decay pockets (rot work), and thin branched networks confined to
+  one cross-section, which are insect galleries.
 - **Insect damage**: small dark tunnels, roughly round in cross-section (about 1–5 mm), that
   meander through several slices. They are mostly in the sapwood not far below the bark. They
   may be partly filled with bore dust, which looks mottled.
@@ -55,8 +61,10 @@ agent reviewer receives this file verbatim, so keep it short and concrete.
 
 These are applied automatically by the postprocessing. A reviewer should not undo them.
 
-- A dark gap hugging the bark belongs to the background, not to Crack.
-- Rot touching a crack is labelled Crack.
+- A dark gap hugging the bark, and the air sheet under lifting bark, belong to the background,
+  not to Crack.
+- Rot touching a crack stays Rot: a crack is the air gap (the old postprocessing rule "rot touching
+  a crack becomes crack" is not used for the labels, 2026-10-11).
 - Small holes enclosed by a defect belong to that defect.
 - The log is one piece. Wood-like islands outside it are background.
 
