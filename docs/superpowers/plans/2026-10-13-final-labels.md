@@ -1,0 +1,44 @@
+# Final labels: progress (2026-10-13)
+
+The task is in the user's final-run prompt (copied in the session's first message; the decisions
+are in memory `project_final_run.md`). This file is the resume point after a compaction or restart.
+Cluster working dir for this run: `~/final_run/` (scripts, logs, snapshots). Integration branch: `final-labels`.
+
+## Sessions (2026-10-13)
+- wood-defect-seg-4d = rot-levels (head 0b54be4). The user told it to finish rot: **it runs GPU stage 2**
+  and the `annotate rot` rerun (enclosed). It fixes: stored-voter keys in apply_case_levels/run_job, 1b growing
+  into crack, insect check. It will report job ids, then when the branch is final.
+- wood-defect-seg-fd = crack-labels (head 3b02fdf). Phase 2 array 14493 via ~/crack_diag/phase2.sh (ends with
+  crack-report → crack_review/). Then, from the merged branch: `crack-apply --index i --no-rebuild` (31), then my apply.
+  Gold: labels_crack_v2 done; for labels_final apply gold_crack/<part>/crack/codes.nii.gz with rules.apply_codes AFTER knot-gold.
+- wood-defect-seg-8a = knot-bark (code final 72326f4, docs commit to come). 14500/14501 write only */knot/ reports, then
+  knot-report → knot_review/. After merge: apply-all runs the knot gate (effective(): DUB_14/17/18/22/39/40 leave, rest apply);
+  `knot-gold --gold-v2 data/raw/labels_final` after the bark layer is in labels_final.
+- GPU stage 2: array 14541 (rot session), outputs data/annotation/rot_stage2/<d2|d11>/<case>.nii.gz, then rot-stage2-finish
+  sets meta["raw_voters"] and reruns `annotate rot`.
+- Integrated `_apply_case` order: `_decided` = build → 1b rot → crack codes (apply_if_ready); then knot near_bark +
+  apply_layer(keep=stub) → background/wood step → _write_final (label 7).
+- Final gold (agreed with crack session): data/raw/labels_final/ = copy labels_bark_v2 (has Q5 fix) → knot-gold → crack codes → bg/wood.
+
+## Steps
+- [x] 0. Inventory: `~/final_run/inventory_before.json` (status files, final class volumes per log, meta wood stats).
+      Branch heads: master cc8adc4, rot-levels 0b54be4, knot-bark bd5ff77, crack-labels 704ac46.
+- [ ] 1. GPU stage 2 (rot session) → `annotate rot` enclosed; carried-over vs new objects reported.
+- [ ] 2. Background / healthy-wood step: measure, design, implement in `_apply_case`, tests, gold Dice check, meta wood stats.
+- [ ] 3. Merge rot-levels, knot-bark, crack-labels + step into `final-labels`; full tests; merge to master; push; cluster checkout.
+- [ ] 4. Final rebuild once from master: 31 logs (APPLY arrays, --exclusive), gold for 21 parts in `data/raw/labels_final/`, scoring.
+- [ ] 5. QA (labels 0–7, shapes/affines, seg.nrrd, insect identical, human decisions, volumes, overview images).
+- [ ] 6. Release folder, docs, memory, final report artifact.
+
+## Notes
+- Knot gold (14500, bd5ff77 params): mean knot Dice vs CVAT+stubs 0.7605 → 0.7598 (dub_11_part4 0.823→0.825,
+  dub_37_part3 0.754→0.737: two CVAT "knot" pieces along a radial crack under the bark removed, likely frost-crack
+  callus; a judgment call to report). 26.4 % of CVAT in-bark knot kept as stub.
+- Step 2 findings so far (probe `~/final_run/bg_probe.py`, results `~/final_run/bg_probe/`):
+  - Logs: the models label AIR in the image corners / around the scanner tube as Healthy wood: DUB_13 4.2 L, DUB_14 7.1 L,
+    DUB_15 2.8 L, DUB_16 3.0 L, DUB_18 8.8 L, DUB_17 0.85 L (more to come; DUB_24/28 known ≈ 32/39 L).
+  - Gold v2 dub_5_part0/1: whole slice runs where CVAT filled all the air as wood (0.98 L, 2.3 L). Gold error; the final
+    gold gets the step. Held-out pred on the 21 parts: 1-voxel wood rim outside the surface (3–15 cm³/part), bg on material 1–6 cm³.
+  - The per-slice envelope (largest material piece, bark's `_envelope`) fails where cracks split the section: gold dub_37_part2
+    z≈34–104, DUB_13 z≈1533 (there the split half became a bark-layer "fragment" → whole wood piece labelled Bark).
+    The step needs a split-robust log mask; frag probe (`frag_probe.py`, jobs 14570/14571) measures pieces off the envelope.
