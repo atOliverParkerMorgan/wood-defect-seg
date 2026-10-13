@@ -135,3 +135,10 @@ Cluster working dir for this run: `~/final_run/` (scripts, logs, snapshots). Int
   new_vs_final 0.797 (wood .991 knot .803 rot .763 bark .996 crack .871 insect .359); old_vs_final 0.701;
   new_vs_cvat 0.684. Caveat: bark and crack (and crack-coded insect) in the final gold come from the same
   procedures as the prediction, so their agreement partly measures procedure consistency.
+- Release built 15047: data/release/final_labels_2026-10-13 (453 files, 539 MB, SHA256SUMS verified on the cluster and
+  on the laptop copy). crack_review rebuilt (15046: 29 candidates, 6 logs with relabels back to insect) and pulled.
+  master 33d0f0a (docs merged). Crops after the fix: ~/final_run/report/human/ (first run: report/human_firstrun/).
+- Final review: self-review (this session's instructions do not allow spawning a reviewer). No critical/important.
+  Final: minor (deferred): a log flagged with `crack-apply --no-rebuild` and reviewed again before any rebuild reruns
+  log_job from final/ that still holds the redraw (status gone, so F1 does not trigger).
+  Final: minor (deferred): a rerun's review images draw the labels before the bark layer (the codes are unaffected).
