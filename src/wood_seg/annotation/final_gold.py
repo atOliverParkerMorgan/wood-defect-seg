@@ -209,9 +209,13 @@ def summary(out: Path = OUT) -> dict:
     for key in ("crack_old_vs_final", "crack_new_vs_final"):
         rows = [d[key] for d in docs if key in d]
         if rows:
-            crack[key] = {k: float(np.nanmean([r[k] for r in rows if isinstance(r.get(k), (int, float))]))
-                          for k in rows[0] if isinstance(rows[0][k], (int, float))}
-    return {"logs": logs, "parts": [d["case"] for d in docs], "table": table, "crack_metrics_mean_over_parts": crack}
+            from wood_seg.annotation.crack import metrics
+
+            crack[key] = {lg: metrics.summarize([d[key] for d in docs if key in d and _log_of(d["case"]) == lg])
+                          for lg in logs}
+            vals = {m: [v[m] for v in crack[key].values() if math.isfinite(v[m])] for m in ("dice", "nsd1", "cldice")}
+            crack[key]["mean_over_logs"] = {m: sum(x) / len(x) if x else math.nan for m, x in vals.items()}
+    return {"logs": logs, "parts": [d["case"] for d in docs], "table": table, "crack_metrics": crack}
 
 
 def register(app) -> None:
@@ -260,3 +264,5 @@ def register(app) -> None:
             m = s["table"][v]["mean"]
             typer.echo(v.ljust(14) + "".join(f"{m[nm]:11.3f}" for nm in names)
                        + f"   {s['table'][v]['mean_of_classes_1_6']:.3f}")
+        for key, per in s["crack_metrics"].items():
+            typer.echo(f"{key}: " + json.dumps({k: round(x, 3) for k, x in per["mean_over_logs"].items()}))
