@@ -48,7 +48,7 @@ Cluster working dir for this run: `~/final_run/` (scripts, logs, snapshots). Int
       and are merged again at step 6. Cost if wrong: one extra merge commit.
       Done 17:05: master f9cae75 (--no-ff merge of final-labels 0db8ae4), pushed; cluster ~/wood-defect-seg on master f9cae75
       (poetry env imports its src). ~/final_run scripts identical to scripts/final_labels/.
-- [~] 4. Final rebuild once from master: 31 logs (APPLY arrays, --exclusive), gold for 21 parts in `data/raw/labels_final/`, scoring.
+- [x] 4. Final rebuild once from master: 31 logs (APPLY arrays, --exclusive), gold for 21 parts in `data/raw/labels_final/`, scoring.
       Submitted 17:10 from ~/final_run: apply 14855 (final_apply.sh, 0-30%8; backups → ~/final_run/final_before,
       insect check → ~/final_run/qa/<log>.insect.json), gold 14856 (CMD=final-gold, 0-20%4), score 14857
       (CMD=final-score, afterany gold), report 14858 (final-score-report, afterany score). Logs ~/final_run/logs/.
@@ -65,7 +65,14 @@ Cluster working dir for this run: `~/final_run/` (scripts, logs, snapshots). Int
       Score 14857 21/21, report 14858 (data/annotation/final_gold/summary.json): identical to the dry run. Mean over 5
       logs, classes 1-6: old_vs_cvat 0.709, new_vs_final 0.797 (wood .991 knot .803 rot .763 bark .996 crack .871
       insect .359). Crack new vs final: Dice 0.871, NSD 1 mm 0.893, clDice 0.871 (old: 0.691 / 0.811 / 0.826).
-      Log QA 14952 (qa.sh 0-30, afterany apply) queued.
+      Apply 14855: 31/31 COMPLETED 0:0 (10–54 min each), 17:10–20:40. Insect over 31 logs: 0 voxels lost, 87,999 added,
+      all crack-coded (DUB_36 +6495, DUB_40 +14879 below their codes for the same rot reason as DUB_22).
+- [~] 5. QA (labels 0–7, shapes/affines, seg.nrrd, insect identical, human decisions, volumes, overview images).
+      Gold QA 14908 21/21, log QA 14952 31/31; qa_summary.py → ~/final_run/qa_summary.json: FAIL list empty.
+      Human component decisions: 1,004 (keep ok 867, delete ok 33, relabel ok 30; keep not 51, relabel not 23).
+      Of the 74 not reflected, most became label 7 (scan ends); 7 are the crack Q4 reversals to insect (DUB_18/36/40);
+      9 insect→crack relabels became wood/background; 3 knot keeps became bark on knot "leave" logs (DUB_17/22/40);
+      the rest are small bark/crack keeps (≤ 816 vx). human_diff.py (jobs 14983-14985) compares backup vs final per item.
 - [ ] 5. QA (labels 0–7, shapes/affines, seg.nrrd, insect identical, human decisions, volumes, overview images).
 - [ ] 6. Release folder, docs, memory, final report artifact.
 
