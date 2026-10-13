@@ -222,12 +222,13 @@ def register(app) -> None:
         index: Optional[int] = typer.Option(None, help="Only the part at this position, e.g. $SLURM_ARRAY_TASK_ID."),
         only: Optional[str] = typer.Option(None, help="Only this part."),
         out: Path = typer.Option(FINAL, help="Where the final gold labels go."),
+        report: Path = typer.Option(OUT, help="Where the per-part step records go."),
     ) -> None:
         """The final gold of the annotated parts: gold v2 + knot stubs + crack redraw + background/wood."""
         names = parts()
         names = [only] if only else ([names[index]] if index is not None else names)
         for case in names:
-            doc = build_part(case, out=out)
+            doc = build_part(case, out=out, report=report)
             typer.echo(f"[final-gold] {case}: {doc['changed_vs_v2']} voxels changed from gold v2 "
                        f"(knot stubs {doc['knot_stubs_to_knot']}, crack {doc['crack_changed']}, "
                        f"background/wood {doc['background']}); insect unchanged: {doc['insect_same_as_v2']}")
@@ -236,12 +237,14 @@ def register(app) -> None:
     def final_score(
         index: Optional[int] = typer.Option(None, help="Only the part at this position."),
         only: Optional[str] = typer.Option(None, help="Only this part."),
+        final: Path = typer.Option(FINAL, help="The final gold labels to score against."),
+        out: Path = typer.Option(OUT, help="Where the per-part scores go."),
     ) -> None:
         """Zero-labour labels of the annotated parts (held-out folds, every step) against the final gold."""
         names = parts()
         names = [only] if only else ([names[index]] if index is not None else names)
         for case in names:
-            doc = score_part(case)
+            doc = score_part(case, final=final, out=out)
             typer.echo(f"[final-score] {case}: {doc['seconds']} s, steps {doc['steps']}")
 
     @app.command("final-score-report")
