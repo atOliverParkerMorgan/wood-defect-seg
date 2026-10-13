@@ -153,6 +153,18 @@ The physics, on which the current method (candidate D, `bark/polar.py`) rests:
   features at case creation.
 - The login node's `python3` has no numpy. Read JSON there with the standard library, or run in a job.
 
+## The final labels (2026-10-13)
+
+- Built once from master (f9cae75, crack fix 26c2bf6 on 6 logs) by `scripts/final_labels/` (cluster `~/final_run/`).
+  Release folder: `data/release/final_labels_2026-10-13/` (logs, gold, overview, provenance, qa.json, volumes.csv,
+  README, SHA256SUMS). Backups of the labels before the run: `~/final_run/final_before/`.
+- Gold: `data/raw/labels_final/` (21 parts). Zero-labour score of the procedure vs it: mean Dice 0.797 (classes 1-6).
+- Review pages stay live (bark, rot, knot, crack). A later export changes a log on its next `_apply_case`; for crack,
+  `crack-apply` reruns the log from the labels before the redraw (fixed 2026-10-13: it used to read `final/`).
+- QA lesson: check every human decision against the final labels and against the labels before the run
+  (`human_diff.py`). That is how the dropped crack relabels (air left as Background inside the wood) were found;
+  the class-volume tables did not show them.
+
 ## Lessons from building the pipelines
 
 - Synthetic phantoms pass while real data fails. Every bark fix since the first run came from
