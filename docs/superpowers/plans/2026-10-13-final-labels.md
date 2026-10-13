@@ -72,7 +72,26 @@ Cluster working dir for this run: `~/final_run/` (scripts, logs, snapshots). Int
       Human component decisions: 1,004 (keep ok 867, delete ok 33, relabel ok 30; keep not 51, relabel not 23).
       Of the 74 not reflected, most became label 7 (scan ends); 7 are the crack Q4 reversals to insect (DUB_18/36/40);
       9 insect→crack relabels became wood/background; 3 knot keeps became bark on knot "leave" logs (DUB_17/22/40);
-      the rest are small bark/crack keeps (≤ 816 vx). human_diff.py (jobs 14983-14985) compares backup vs final per item.
+      the rest are small bark/crack keeps (≤ 816 vx). human_diff.py (jobs 14983-14985) compares backup vs final per item:
+      44 were already so before this run (scan ends, bark layer, knot keeps on knot "leave" logs DUB_17/22/40); 21 changed
+      as designed (7 Q4 reversals, crack width); 9 insect→crack relabels (DUB_16 ×2, 17, 18 ×2, 20, 36, 40 ×2) lost all
+      crack: their AIR became Background inside the wood and their margin wood (crops ~/final_run/report/human/, 14986).
+      Cause: under 15 mm across (not transverse → no insect code) and under 10 mm along the log (size rules drop them);
+      codes() makes removed non-material Background. Not shown on the crack page (reversal needs ≥ 50 % insect code).
+      Scale check (interior_bg.py, 14987): background enclosed in the logs 1,243 cm³, 609 near bark; 93-99 % of it was
+      background before this run (the models' air pockets); crack codes add 29 cm³ on logs, 3.6 on gold (short model
+      cracks dropped by design). Only the user's relabels are wrong.
+      Also found: a later crack review (kept candidate / rejected reversal) reruns log_job, which read final/, i.e. the
+      applied redraw, so its codes would be applied to the pre-crack labels and bring the old band back; a rejected
+      reversal never kept the relabels as crack (size rules); a flag after an apply did nothing.
+      Ruling: fix in crack (a4e8e68, TDD, 4 tests): reverse_dropped (a relabel the redraw keeps < 50 % of → Insect, a
+      reversal on the page), reject spares the size rules too, log_job on an applied log starts from _decided(crack=False),
+      flag undoes an earlier apply. Why: Background inside wood where the user said crack is wrong under every
+      convention; insect follows their Q4 answer and matches the 7 sibling reversals, and the page can reject it.
+      Cost if wrong: 9 components (~3.2 cm³) insect where the user might want crack; one click on the page reverses it.
+      Ruling: merge the fix into master and rebuild only the 6 affected logs (crack rerun → apply → QA), not all 31;
+      gold is untouched (no relabels, keep_crack never set). Cost if wrong: the other 25 logs keep codes made before the
+      rot rerun (as validated), so they differ from what a full rerun would give by the crack→rot voxels only.
 - [ ] 5. QA (labels 0–7, shapes/affines, seg.nrrd, insect identical, human decisions, volumes, overview images).
 - [ ] 6. Release folder, docs, memory, final report artifact.
 
