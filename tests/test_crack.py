@@ -375,6 +375,8 @@ def test_misses_drops_bark_gaps_near_the_surface_and_pockets():
     tube = (((yy - 70) ** 2 + (xx - 35) ** 2) * 0.77 ** 2 <= 2.6 ** 2)[..., None] & (np.arange(80) >= 20)[None, None, :] \
         & (np.arange(80) < 60)[None, None, :]
     ct[tube] = AIR                                                # a pocket 5 mm across, 16 mm along: not a sheet
+    for z in range(10, 70):                                       # a gallery 2.3 mm across drifting along the log
+        ct[60:63, 55 + (z - 10) // 4:58 + (z - 10) // 4, z] = AIR
     labels, layer = _labels_layer(ct)
     env, mat, centre, _ = envelope_and_material(ct, 2, SP)
     cand, rows = misses(ct, labels, layer, env, mat, SP, 2, air_level(ct, ~env), centre)

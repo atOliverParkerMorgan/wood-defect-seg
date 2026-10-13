@@ -4,8 +4,8 @@ Only the gap (at least half air in a 3-slice mean) is proposed. A free search fo
 tried on DUB_14 and DUB_13 (2026-10-12): oak's earlywood bands reach the same darkness (0.25–0.4 on dried logs)
 and CT noise gives isolated maxima, so it returned rings, noise and blobs that grew together (about 20
 candidates per 24 mm of log). The air audit of all 31 logs found little air inside the wood that no label
-covers, so the list is short. Thin unlabelled cracks are not proposed, and voids thicker than 6 mm
-(heartwood cavities) are left to the rot work.
+covers, so the list is short. Thin unlabelled cracks are not proposed, voids thicker than 6 mm
+(heartwood cavities) are left to the rot work, and tunnels along the grain (insect galleries) are not cracks.
 """
 from __future__ import annotations
 
@@ -22,6 +22,7 @@ BARK_ZONE_MM = 4.0
 MIN_ACROSS_MM = 5.0     # a crack is a sheet: a dark tube along the log (pith, vessel, gallery) is not
 MAX_HALF_MM = 3.0       # ... and thin: a void more than 6 mm thick is a cavity (rot work), not a crack
 MAX_SD_MIN_MM = 1.2     # ... and planar: spread across its thinnest direction at most this (a pocket is not a sheet)
+MIN_SD_MID_MM = 2.0     # ... and wide in two directions: a tunnel along the grain (insect gallery) is not a sheet
 SURFACE_FRAC = 0.75     # beyond this share of the radius, a sheet running along the surface is a bark gap
 TANGENTIAL_COS = 0.87   # sheet normal within 30 degrees of the radius: it runs along the surface
 
@@ -76,6 +77,8 @@ def misses(ct: np.ndarray, labels: np.ndarray, layer, envelope: np.ndarray, mate
         w, v = np.linalg.eigh(np.cov(mm.T) + 1e-9 * np.eye(3))
         if np.sqrt(max(w[0], 0.0)) > MAX_SD_MIN_MM:
             continue                                         # not planar: a pocket
+        if np.sqrt(max(w[1], 0.0)) < MIN_SD_MID_MM:
+            continue                                         # narrow in two directions: a tunnel (insect gallery)
         zc = int(np.clip(round(c[axis]), 0, n - 1))
         if np.all(np.isfinite(centre[zc])):
             rad = np.zeros(3)
