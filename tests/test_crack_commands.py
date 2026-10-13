@@ -200,3 +200,19 @@ def test_crack_apply_applies_unreviewed_logs_and_skips_flagged_ones(tmp_path, mo
                                                         "logs": {"L": "flagged"}, "notes": {"L": "wrong"}}))
     res = CliRunner().invoke(app, ["crack-apply", "--only", "L"] + args)
     assert "flagged" in res.output and not (d / "crack" / "status.json").exists()
+
+
+def test_candidates_only_keeps_codes_and_revision(tmp_path):
+    import json
+
+    d, _ = _case(tmp_path)
+    args = ["--cases-root", str(tmp_path / "cases"), "--human", str(tmp_path / "human"), "--human-crack", str(tmp_path / "hc")]
+    CliRunner().invoke(app, ["crack", "--only", "L"] + args)
+    codes = (d / "crack" / "codes.nii.gz").read_bytes()
+    rev = json.loads((d / "crack" / "stats.json").read_text())["rev"]
+    (d / "crack" / "candidates.json").write_text("[]")
+    res = CliRunner().invoke(app, ["crack", "--only", "L", "--candidates-only"] + args)
+    assert res.exit_code == 0, res.output
+    assert (d / "crack" / "codes.nii.gz").read_bytes() == codes
+    assert json.loads((d / "crack" / "stats.json").read_text())["rev"] == rev
+    assert len(json.loads((d / "crack" / "candidates.json").read_text())) == 1 and (d / "crack" / "cand_1.png").exists()

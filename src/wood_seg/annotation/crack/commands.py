@@ -186,16 +186,22 @@ def register(app: typer.Typer) -> None:
         cases_root: Path = typer.Option(Path("data/annotation/cases"), help="The unannotated logs (without --gold)."),
         human: Path = typer.Option(Path("data/annotation/human"), help="Component review exports (insect relabels)."),
         human_crack: Path = typer.Option(Path("data/annotation/human_crack"), help="Crack review exports."),
+        candidates_only: bool = typer.Option(False, "--candidates-only",
+                                             help="Logs: recompute only the possible misses; codes and revision stay."),
     ) -> None:
         """Redraw the crack labels from the CT: the gap plus a one-voxel margin, with the rules of the spec.
 
         Without --gold: per log, from its final labels, into the log's crack/ folder (codes, possible misses, images
         for the review page). The final labels are not touched; `crack-apply` writes them after the review."""
         if not gold:
-            from wood_seg.annotation.crack.logs import log_job
+            from wood_seg.annotation.crack.logs import log_job, refresh_candidates
 
             names = sorted(d.name for d in Path(cases_root).iterdir() if (d / "meta.json").exists())
             for case in _select(names, index, only):
+                if candidates_only:
+                    st = refresh_candidates(Path(cases_root) / case)
+                    typer.echo(f"[crack] {case}: {st['candidates']} candidates (codes unchanged, rev {st['rev']})")
+                    continue
                 st = log_job(Path(cases_root) / case, human, human_crack)
                 typer.echo(f"[crack] {case}: {st['crack_mm3_before'] / 1e3:.1f} -> {st['crack_mm3_after'] / 1e3:.1f} cm3, "
                            f"{st['candidates']} candidates, {st['reversals']} relabels back to insect, rev {st['rev']}")

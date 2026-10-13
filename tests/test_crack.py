@@ -361,6 +361,26 @@ def test_misses_finds_an_unlabelled_open_crack_not_rings():
     assert cand[30, 50, 40] == 1 and not cand[:, :, :15].any()
 
 
+def test_misses_drops_bark_gaps_near_the_surface_and_pockets():
+    from wood_seg.annotation.crack.candidates import misses
+    from wood_seg.annotation.crack.darkness import air_level
+    from wood_seg.annotation.crack.redraw import envelope_and_material
+
+    ct = _log()
+    yy, xx = np.mgrid[:100, :100]
+    r = np.hypot(yy - 50, xx - 50)
+    th = np.degrees(np.arctan2(yy - 50, xx - 50))
+    ct[(r >= 35) & (r < 37) & (np.abs(th + 90) <= 25)] = AIR      # a gap under a bark plate the layer does not know
+    ct[20:45, 49:51, 20:60] = AIR                                 # an open radial crack
+    tube = (((yy - 70) ** 2 + (xx - 35) ** 2) * 0.77 ** 2 <= 2.6 ** 2)[..., None] & (np.arange(80) >= 20)[None, None, :] \
+        & (np.arange(80) < 60)[None, None, :]
+    ct[tube] = AIR                                                # a pocket 5 mm across, 16 mm along: not a sheet
+    labels, layer = _labels_layer(ct)
+    env, mat, centre, _ = envelope_and_material(ct, 2, SP)
+    cand, rows = misses(ct, labels, layer, env, mat, SP, 2, air_level(ct, ~env), centre)
+    assert len(rows) == 1 and 20 <= rows[0]["c"][0] <= 45
+
+
 def test_keep_crack_exempts_a_component_from_the_transverse_rule():
     from wood_seg.annotation.crack.rules import CODE_CRACK, CODE_INSECT, crack_case
 

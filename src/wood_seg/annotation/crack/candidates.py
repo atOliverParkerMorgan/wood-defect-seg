@@ -21,6 +21,9 @@ EXCLUDE_LABELS = (2, 3, 5, 6, 7)
 BARK_ZONE_MM = 4.0
 MIN_ACROSS_MM = 5.0     # a crack is a sheet: a dark tube along the log (pith, vessel, gallery) is not
 MAX_HALF_MM = 3.0       # ... and thin: a void more than 6 mm thick is a cavity (rot work), not a crack
+MAX_SD_MIN_MM = 1.2     # ... and planar: spread across its thinnest direction at most this (a pocket is not a sheet)
+SURFACE_FRAC = 0.75     # beyond this share of the radius, a sheet running along the surface is a bark gap
+TANGENTIAL_COS = 0.87   # sheet normal within 30 degrees of the radius: it runs along the surface
 
 
 def misses(ct: np.ndarray, labels: np.ndarray, layer, envelope: np.ndarray, material: np.ndarray, zooms: Sequence[float],
@@ -65,7 +68,23 @@ def misses(ct: np.ndarray, labels: np.ndarray, layer, envelope: np.ndarray, mate
         half = float(ndi.distance_transform_edt(np.pad(m, 1), sampling=zooms).max())
         if half > MAX_HALF_MM:
             continue
-        c = np.argwhere(m).mean(axis=0) + [q.start for q in sl]
+        pts = np.argwhere(m) + [q.start for q in sl]
+        c = pts.mean(axis=0)
+        mm = (pts - c) * np.asarray(zooms, float)
+        if len(mm) > 50_000:
+            mm = mm[:: len(mm) // 50_000 + 1]
+        w, v = np.linalg.eigh(np.cov(mm.T) + 1e-9 * np.eye(3))
+        if np.sqrt(max(w[0], 0.0)) > MAX_SD_MIN_MM:
+            continue                                         # not planar: a pocket
+        zc = int(np.clip(round(c[axis]), 0, n - 1))
+        if np.all(np.isfinite(centre[zc])):
+            rad = np.zeros(3)
+            rad[inpl_axes[0]], rad[inpl_axes[1]] = (c[inpl_axes] - centre[zc]) * np.asarray(zooms, float)[inpl_axes]
+            r_mm = float(np.linalg.norm(rad))
+            r_log = float(np.sqrt(envelope[_sl(axis, zc, zc + 1)].sum() * np.prod([zooms[j] for j in inpl_axes]) / np.pi))
+            if r_mm >= SURFACE_FRAC * r_log and abs(float(v[:, 0] @ rad)) / max(r_mm, 1e-6) >= TANGENTIAL_COS:
+                continue                                     # a sheet along the surface: the gap under bark
+
         md = float(dark[sl][m].mean())
         ext_along = (b - a) * zooms[axis]
         rows.append({"k": i, "mm3": round(float(size[i] * vox), 1), "along_mm": round(ext_along, 1),

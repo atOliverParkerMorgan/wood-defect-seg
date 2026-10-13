@@ -132,6 +132,43 @@ def log_job(case_dir: Path, human_dir: Path = HUMAN, human_crack: Path = HUMAN_C
     return stats
 
 
+def refresh_candidates(case_dir: Path) -> dict:
+    """Recompute only the possible misses (and their crops) of a log already redrawn: the codes, their revision and
+    the other images stay as they are."""
+    from wood_seg.annotation import volumes
+    from wood_seg.annotation.crack import candidates, render, rules
+    from wood_seg.annotation.crack.darkness import air_level
+    from wood_seg.annotation.crack.redraw import envelope_and_material
+
+    case_dir = Path(case_dir)
+    case, cdir = case_dir.name, case_dir / "crack"
+    meta = json.loads((case_dir / "meta.json").read_text())
+    ct = volumes.load(meta["ct"]).data
+    zooms, axis = tuple(float(z) for z in meta["zooms"]), int(meta["axis"])
+    finalv = volumes.load(case_dir / "final" / f"{case}.nii.gz", np.uint8)
+    lp = case_dir / "bark" / "layer.nii.gz"
+    layer = volumes.load(lp, np.uint8).data if lp.exists() else None
+    new = rules.apply_codes(finalv.data, volumes.load(cdir / "codes.nii.gz", np.uint8).data)
+    env, mat, centre, _ = envelope_and_material(ct, axis, zooms)
+    cand, rows = candidates.misses(ct, new, layer, env, mat, zooms, axis, air_level(ct, ~env), centre)
+    for old in cdir.glob("cand_*.png"):
+        old.unlink()
+    volumes.save_labels(cdir / "candidates.nii.gz", cand, finalv.affine)
+    for r in rows:
+        r["id"] = f"{case}:{r['id']}"
+    (cdir / "candidates.json").write_text(json.dumps(rows, indent=1))
+    stats = json.loads((cdir / "stats.json").read_text())
+    stats["candidates"] = len(rows)
+    (cdir / "stats.json").write_text(json.dumps(stats, indent=1))
+    window = meta.get("window") or np.percentile(ct[::4, ::4, ::4], [1, 99.5]).tolist()
+    new_c = new == 5
+    for j, r in enumerate(rows, start=1):
+        render.crop(ct, [(new_c, render.NEW), (cand == j, render.CAND)], axis, zooms, r["c"], window,
+                    cdir / f"cand_{j}.png", f"{r['id']}: possible missed crack (yellow), {r['along_mm']} mm along the "
+                    f"log, darkness {r['mean_dark']}; red = cracks already labelled")
+    return stats
+
+
 def build_page(cases_root: Path, out: Path, human_crack: Path = HUMAN_CRACK) -> List[dict]:
     from wood_seg.annotation.crack import decisions
 
