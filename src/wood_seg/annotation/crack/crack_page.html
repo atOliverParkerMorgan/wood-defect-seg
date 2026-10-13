@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crack Review</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --panel: #ffffff; --ink: #1d1c1a; --muted: #6b6760; --line: #e3e0da;
+    --accent: #2f6fdb; --keep: #1f8a4c; --open: #8a6d1f; --flag: #b3412e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #141413; --panel: #1f1e1c; --ink: #ecebe7; --muted: #a29e96; --line: #33312d;
+      --accent: #6b9bf0; --keep: #4cc07c; --open: #d6b24a; --flag: #e0705c;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #141413; --panel: #1f1e1c; --ink: #ecebe7; --muted: #a29e96; --line: #33312d;
+    --accent: #6b9bf0; --keep: #4cc07c; --open: #d6b24a; --flag: #e0705c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+           padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel);
+           position: sticky; top: 0; z-index: 2; }
+  header h1 { font-size: 16px; margin: 0; }
+  .progress { color: var(--muted); font-variant-numeric: tabular-nums; }
+  main { max-width: 1120px; margin: 0 auto; padding: 16px; }
+  .intro { color: var(--muted); margin: 0 0 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin-bottom: 18px; }
+  .card h2 { font-size: 17px; margin: 0; }
+  .head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .chip { display: inline-block; padding: 1px 10px; border-radius: 999px; color: #fff; font-size: 13px; }
+  .chip.approved { background: var(--keep); } .chip.open { background: var(--open); } .chip.flagged { background: var(--flag); }
+  img.shot { width: 100%; height: auto; display: block; border-radius: 6px; background: #000; margin: 6px 0; }
+  .item { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; }
+  .item p { margin: 0 0 4px; color: var(--muted); font-size: 13px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; align-items: center; }
+  button, label.btn { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--ink);
+         border-radius: 8px; padding: 9px 14px; cursor: pointer; min-height: 44px; }
+  button:hover, label.btn:hover { border-color: var(--accent); }
+  button.primary { background: var(--keep); border-color: var(--keep); color: #fff; }
+  button.chosen { outline: 3px solid var(--accent); outline-offset: 1px; }
+  textarea { width: 100%; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
+             border-radius: 8px; padding: 8px; min-height: 44px; }
+  .spacer { flex: 1; }
+  input[type=file] { display: none; }
+  @media (max-width: 640px) { button, label.btn { flex: 1 1 auto; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Crack review</h1>
+  <span class="progress" id="progress"></span>
+  <span class="spacer"></span>
+  <label class="btn">Import<input type="file" id="importFile" accept=".json"></label>
+  <button class="primary" id="exportBtn">Export decisions</button>
+</header>
+<main>
+  <p class="intro">Cracks are redrawn from the CT: the air gap plus one voxel, the gap under lifting bark is background,
+  thin networks in one cross-section are insect galleries. Per log: unrolled cylinders (a long crack is a long line) and
+  three polar strips, blue dashed = old crack label, red = new. Under them, where the redraw changed most, the possible
+  missed cracks (yellow; <b>Keep</b> adds one as crack, otherwise it is not added), and your insect→crack relabels that the
+  rule turns back into insect (<b>Accept</b> is the default). Approve the log, or flag it with a note. Export when done and
+  send the file with <code>scripts/annotation_sync.sh push-crack FILE</code>.</p>
+  <div id="logs"></div>
+</main>
+<script src="tasks.js"></script>
+<script>
+(function () {
+  "use strict";
+  var data = (window.CRACK && window.CRACK.logs) || [];
+  var revKey = data.map(function (l) { return l.case + "=" + l.rev; }).join(",");
+  var h = 0;
+  for (var i = 0; i < revKey.length; i++) { h = (h * 31 + revKey.charCodeAt(i)) | 0; }
+  var KEY = "crack-review-" + (h >>> 0).toString(16);
+  var state = { logs: {}, notes: {}, candidates: {}, reversals: {} };
+  try {
+    var saved = JSON.parse(localStorage.getItem(KEY) || "null");
+    if (saved && saved.logs) { state = Object.assign(state, saved); }
+  } catch (e) { /* storage unavailable: start empty */ }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+  function el(tag, attrs, text) {
+    var n = document.createElement(tag);
+    for (var k in (attrs || {})) n.setAttribute(k, attrs[k]);
+    if (text !== undefined) n.textContent = text;
+    return n;
+  }
+  function choice(acts, label, isOn, onClick) {
+    var b = el("button", { type: "button", "class": isOn ? "chosen" : "" }, label);
+    b.addEventListener("click", onClick);
+    acts.appendChild(b);
+  }
+  function statusOf(log) { return state.logs[log.case] || log.status || "open"; }
+
+  function render() {
+    var root = document.getElementById("logs");
+    root.innerHTML = "";
+    var done = 0;
+    data.forEach(function (log) {
+      var st = statusOf(log);
+      if (st !== "open") done++;
+      var card = el("section", { "class": "card", id: "log-" + log.case });
+      var head = el("div", { "class": "head" });
+      head.appendChild(el("h2", {}, log.case));
+      head.appendChild(el("span", { "class": "chip " + st }, st));
+      head.appendChild(el("span", { "class": "muted" }, "crack " + log.before_cm3 + " → " + log.after_cm3 + " cm³"));
+      card.appendChild(head);
+      if (log.qa) card.appendChild(el("img", { "class": "shot", src: log.qa, alt: log.case + " cylinders and strips", loading: "lazy" }));
+      if (log.spots.length) {
+        var det = el("details", {});
+        det.appendChild(el("summary", {}, "Where the redraw changed most (" + log.spots.length + ")"));
+        log.spots.forEach(function (s) { det.appendChild(el("img", { "class": "shot", src: s, alt: "change", loading: "lazy" })); });
+        card.appendChild(det);
+      }
+      log.candidates.forEach(function (c) {
+        var box = el("div", { "class": "item" });
+        box.appendChild(el("p", {}, c.id + ": possible missed crack, " + c.along_mm + " mm along the log, " + c.mm3 + " mm³"));
+        if (c.image) box.appendChild(el("img", { "class": "shot", src: c.image, alt: c.id, loading: "lazy" }));
+        var acts = el("div", { "class": "actions" });
+        choice(acts, "Keep: a crack", state.candidates[c.id] === "keep", function () { state.candidates[c.id] = "keep"; save(); render(); });
+        choice(acts, "Delete: not a crack", state.candidates[c.id] === "delete", function () { state.candidates[c.id] = "delete"; save(); render(); });
+        box.appendChild(acts);
+        card.appendChild(box);
+      });
+      if (log.reversals.length) {
+        var rv = el("div", { "class": "item" });
+        rv.appendChild(el("p", {}, log.reversals.length + " of your insect→crack relabels are thin networks in one cross-section " +
+          "and go back to insect (examples below)."));
+        log.reversals.forEach(function (r) { if (r.image) rv.appendChild(el("img", { "class": "shot", src: r.image, alt: r.id, loading: "lazy" })); });
+        var acts2 = el("div", { "class": "actions" });
+        var cur = state.reversals[log.case] || "accept";
+        choice(acts2, "Accept: insect", cur === "accept", function () { state.reversals[log.case] = "accept"; save(); render(); });
+        choice(acts2, "Reject: keep them as crack", cur === "reject", function () { state.reversals[log.case] = "reject"; save(); render(); });
+        rv.appendChild(acts2);
+        card.appendChild(rv);
+      }
+      var note = el("textarea", { placeholder: "Note (what is wrong, if you flag the log)" });
+      note.value = state.notes[log.case] || log.note || "";
+      note.addEventListener("change", function () { state.notes[log.case] = note.value; save(); });
+      card.appendChild(note);
+      var acts3 = el("div", { "class": "actions" });
+      choice(acts3, st === "approved" ? "Approved" : "Approve log", st === "approved", function () { state.logs[log.case] = st === "approved" ? "open" : "approved"; save(); render(); });
+      choice(acts3, st === "flagged" ? "Flagged" : "Flag log", st === "flagged", function () { state.logs[log.case] = st === "flagged" ? "open" : "flagged"; save(); render(); });
+      card.appendChild(acts3);
+      root.appendChild(card);
+    });
+    document.getElementById("progress").textContent = done + " / " + data.length + " logs decided, " +
+      Object.keys(state.candidates).length + " candidates decided";
+  }
+
+  document.getElementById("exportBtn").addEventListener("click", function () {
+    var revs = {};
+    data.forEach(function (log) { revs[log.case] = log.rev; });
+    var doc = { kind: "crack", exported_at: new Date().toISOString(), revs: revs, logs: state.logs, notes: state.notes,
+                candidates: state.candidates, reversals: state.reversals };
+    var blob = new Blob([JSON.stringify(doc, null, 1)], { type: "application/json" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "human_crack_" + doc.exported_at.slice(0, 19).replace(/[:T]/g, "-") + ".json";
+    document.body.appendChild(a); a.click(); a.remove();
+  });
+  document.getElementById("importFile").addEventListener("change", function (ev) {
+    var f = ev.target.files[0];
+    if (!f) return;
+    f.text().then(function (t) {
+      var doc = JSON.parse(t);
+      if (doc.kind !== "crack") { alert("Not a crack review export."); return; }
+      ["logs", "notes", "candidates", "reversals"].forEach(function (k) { Object.assign(state[k], doc[k] || {}); });
+      save(); render();
+    });
+  });
+  render();
+})();
+</script>
+</body>
+</html>

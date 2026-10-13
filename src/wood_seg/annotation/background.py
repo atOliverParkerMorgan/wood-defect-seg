@@ -1,0 +1,187 @@
+"""Background and healthy wood from the CT's log geometry: the last labelling step before label 7.
+
+The models label air as Healthy wood: in the image corners and around the scanner tube (litres on some logs: DUB_18
+8.8 L, DUB_24 about 32 L, DUB_28 about 39 L) and as a one-voxel rim outside the log surface. CVAT did the same on whole
+runs of slices of dub_5. This step sets Background and Healthy wood from the CT after every other class is decided,
+so the user's priority (2026-10-11) holds: insect > crack > rot > bark > knot > background > healthy wood. It changes
+only Background, Healthy wood and Knot voxels, and Knot only off the log.
+
+Per slice, the log is the largest piece of material (CT above the Otsu air threshold, as for the bark) together with
+every other piece of at least PIECE_MM2 within PIECE_GAP_MM of it (a section split by a wide crack), closed with a
+CLOSE_MM disc and filled (the bark's envelope). On the logs and parts (2026-10-13) split-off pieces measured
+1,000-28,000 mm2 at 1-2 mm from the main piece, loose bark plates at most 960 mm2, and the scanner support 20-35 mm off
+the log. Then:
+
+- a split-off piece of at least SPLIT_MM2 that the bark layer made Bark gets back its label from before the layer
+  (*before*): the layer's "fragment" rule (a loose piece near the log, darker than its median) took whole sectors of
+  split sections as bark (224 cm3 on dub_37_part4, 2 slices of DUB_13). Those pieces measured 13,300-14,400 mm2 and
+  the log's grey (-1 to -30 HU against it); lifted bark plates, which stay Bark, at most 2,144 mm2 and 84-223 HU darker;
+
+- off the log, Healthy wood and Knot become Background (air, the scanner cradle);
+- log material labelled Background becomes Healthy wood;
+- an air pocket inside the log (labelled Background or Healthy wood) whose shell is mostly Rot becomes Rot: air
+  enclosed in rot is rot (the user's Q3, 2026-10-11);
+- a closed air pocket thicker than CAVITY_MM labelled Healthy wood becomes Background. Whether such cavities with
+  sound walls are something else is the user's open question; thinner voids are left to the crack step;
+- a closed Background speck smaller than SPECK_MM3 inside wood becomes Healthy wood (the component pipeline's
+  1 mm3 minimum: below it a hole is a few voxels of noise).
+
+Slices with no log (beyond the scanned length) are left alone; label 7 is written afterwards.
+"""
+from __future__ import annotations
+
+import math
+from typing import Dict, Optional, Sequence, Tuple
+
+import numpy as np
+from scipy import ndimage as ndi
+
+from wood_seg.annotation.bark.pipeline import slice_of
+from wood_seg.annotation.bark.surface import MIN_LOG_VOXELS, STRUCT8, _envelope, air_threshold
+
+BACKGROUND, WOOD, KNOT, ROT, BARK = 0, 1, 2, 3, 4
+CLOSE_MM = 5.0
+PIECE_MM2 = 1000.0
+PIECE_GAP_MM = 10.0
+SPLIT_MM2 = 5000.0
+CAVITY_MM = 6.0
+SPECK_MM3 = 1.0
+ROT_SHELL = 0.5
+S26 = np.ones((3, 3, 3), bool)
+PARAMS = {"close_mm": CLOSE_MM, "piece_mm2": PIECE_MM2, "piece_gap_mm": PIECE_GAP_MM, "split_mm2": SPLIT_MM2,
+          "cavity_mm": CAVITY_MM,
+          "speck_mm3": SPECK_MM3, "rot_shell": ROT_SHELL}
+
+
+def log_slice(material: np.ndarray, spacing: np.ndarray) -> Optional[Tuple[np.ndarray, np.ndarray]]:
+    """One cross-section's log (the largest material piece and the big pieces near it, closed and filled), and the
+    material of the joined pieces of at least SPLIT_MM2 (split-off parts of the section); None without a log."""
+    lab, k = ndi.label(material, structure=STRUCT8)
+    if not k:
+        return None
+    sizes = np.bincount(lab.ravel())
+    sizes[0] = 0
+    main = int(np.argmax(sizes))
+    if sizes[main] < MIN_LOG_VOXELS:
+        return None
+    joined = lab == main
+    big = [i for i in np.flatnonzero(sizes * float(np.prod(spacing)) >= PIECE_MM2) if i != main]
+    while big:
+        dist = ndi.distance_transform_edt(~joined, sampling=spacing)
+        near = [i for i in big if float(ndi.minimum(dist, lab, i)) <= PIECE_GAP_MM]
+        if not near:
+            break
+        joined |= np.isin(lab, near)
+        big = [i for i in big if i not in near]
+    split = np.isin(lab, [i for i in np.flatnonzero(sizes * float(np.prod(spacing)) >= SPLIT_MM2) if i != main])
+    return _envelope(joined, spacing, CLOSE_MM), split & joined
+
+
+def log_masks(ct: np.ndarray, axis: int, zooms: Sequence[float], thr: Optional[float] = None
+              ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """(log, material, split pieces, has_log): the log per slice, CT above the air threshold, the material of the
+    pieces joined to the largest one, and the slices that have a log."""
+    sp = np.array([z for i, z in enumerate(zooms) if i != axis], float)
+    thr = air_threshold(ct) if thr is None else thr
+    log = np.zeros(ct.shape, bool)
+    mat = np.zeros(ct.shape, bool)
+    pieces = np.zeros(ct.shape, bool)
+    has = np.zeros(ct.shape[axis], bool)
+    if thr is None:
+        return log, mat, pieces, has
+    for z in range(ct.shape[axis]):
+        m = np.asarray(slice_of(ct, axis, z)) > thr
+        slice_of(mat, axis, z)[...] = m
+        one = log_slice(m, sp)
+        if one is not None:
+            slice_of(log, axis, z)[...] = one[0]
+            slice_of(pieces, axis, z)[...] = one[1]
+            has[z] = True
+    return log, mat, pieces, has
+
+
+def _shell_counts(lab: np.ndarray, n: int, masks: Dict[str, np.ndarray]) -> Dict[str, np.ndarray]:
+    """Per component of *lab*: how many voxels of its 26-neighbour shell fall in each mask."""
+    grown = ndi.grey_dilation(lab, footprint=S26)
+    shell = (grown > 0) & (lab == 0)
+    out = {"shell": np.bincount(grown[shell], minlength=n + 1)}
+    for name, m in masks.items():
+        out[name] = np.bincount(grown[shell & m], minlength=n + 1)
+    return out
+
+
+def apply(labels: np.ndarray, ct: np.ndarray, axis: int, zooms: Sequence[float], thr: Optional[float] = None,
+          before: Optional[np.ndarray] = None, layer: Optional[np.ndarray] = None) -> Tuple[np.ndarray, Dict[str, int]]:
+    """The labels with Background and Healthy wood set from the CT; and voxel counts per rule.
+
+    *before*, *layer*: the labels before the bark layer and the layer, to undo the layer's Bark on split-off pieces."""
+    if labels.shape != ct.shape:
+        raise ValueError(f"labels {labels.shape} and CT {ct.shape} differ")
+    zooms = tuple(float(z) for z in zooms)
+    vox = float(np.prod(zooms))
+    log, mat, pieces, has = log_masks(ct, axis, zooms, thr)
+    region = np.zeros(labels.shape, bool)
+    for z in np.flatnonzero(has):
+        slice_of(region, axis, z)[...] = True
+    out = np.array(labels, np.uint8, copy=True)
+    stats: Dict[str, int] = {"split_piece_restored": 0}
+    if before is not None and layer is not None:
+        from wood_seg.annotation.bark.layer import BARK as LAYER_BARK
+
+        undo = pieces & (layer == LAYER_BARK) & (out == BARK) & (before != BARK)
+        out[undo] = before[undo]
+        stats["split_piece_restored"] = int(undo.sum())
+    del pieces
+
+    off = region & ~log & np.isin(out, (WOOD, KNOT))
+    out[off] = BACKGROUND
+    stats["off_log_to_background"] = int(off.sum())
+
+    inside = region & log
+    to_wood = inside & mat & (out == BACKGROUND)
+    out[to_wood] = WOOD
+    stats["material_to_wood"] = int(to_wood.sum())
+
+    # air pockets inside the log
+    void = inside & ~mat & np.isin(out, (BACKGROUND, WOOD))
+    lab, n = ndi.label(void, S26)
+    stats.update(air_in_rot_to_rot=0, cavity_to_background=0, speck_to_wood=0, cavities=[])
+    if n:
+        sc = _shell_counts(lab, n, {"rot": out == ROT, "outside": ~inside})
+        sizes = np.bincount(lab.ravel(), minlength=n + 1)
+        in_rot = (sc["rot"] >= ROT_SHELL * np.maximum(sc["shell"], 1)) & (sc["outside"] == 0)
+        in_rot[0] = False
+        m = in_rot[lab]
+        out[m] = ROT
+        stats["air_in_rot_to_rot"] = int(m.sum())
+        # closed pockets that can hold a ball CAVITY_MM across
+        min_vox = (math.pi / 6) * CAVITY_MM ** 3 / vox
+        cand = np.flatnonzero((sizes >= min_vox) & (sc["outside"] == 0) & ~in_rot)
+        cand = cand[cand > 0]
+        objs = ndi.find_objects(lab)
+        for i in cand:
+            o = objs[i - 1]
+            comp = lab[o] == i
+            pad = np.pad(comp, 1)
+            thick = 2 * float(ndi.distance_transform_edt(pad, sampling=zooms).max())
+            if thick > CAVITY_MM:
+                w = comp & (out[o] == WOOD)
+                out[o][w] = BACKGROUND
+                stats["cavity_to_background"] += int(w.sum())
+                centre = [int(round(float(x))) + s.start for x, s in zip(np.argwhere(comp).mean(axis=0), o)]
+                stats["cavities"].append({"centre": centre, "mm3": round(float(comp.sum()) * vox, 1),
+                                          "thick_mm": round(thick, 1), "wood_mm3": round(float(w.sum()) * vox, 1)})
+    del lab, void
+
+    # background specks in wood
+    hole = inside & (out == BACKGROUND)
+    lab, n = ndi.label(hole, S26)
+    if n:
+        sizes = np.bincount(lab.ravel(), minlength=n + 1)
+        sc = _shell_counts(lab, n, {"wood": out == WOOD, "outside": ~inside})
+        speck = (sizes * vox < SPECK_MM3) & (sc["outside"] == 0) & (sc["wood"] * 2 > sc["shell"])
+        speck[0] = False
+        m = speck[lab]
+        out[m] = WOOD
+        stats["speck_to_wood"] = int(m.sum())
+    return out, stats

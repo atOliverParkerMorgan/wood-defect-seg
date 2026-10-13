@@ -25,13 +25,25 @@ queue and `apply`. It is described in `AGENTIC_ANNOTATION.md`.
 | 6 | insect |
 | 7 | ignore (partial scan ends) |
 
-**How `final/<log>.nii.gz` is built, in this order:**
+**How `final/<log>.nii.gz` is built, in this order** (`cli._apply_case`, merged 2026-10-13; a test pins the order):
 1. Component decisions are merged and applied: human > agent (confidence ≥ 0.7) > default.
-2. The bark layer is applied (`bark/layer.nii.gz`). Inside the layer, insect damage, cracks and
-   rot keep their labels (the user's priority, 2026-10-11: insect > crack > rot > bark > knot >
-   background > healthy wood). Knots and healthy wood become Bark, and air stays background. Outside
-   the layer, old Bark becomes wood or background.
-3. Label 7 is written outside the valid slice range.
+2. Rot levels (step 1b, `rot/`): the chosen outline level per rot object, from the stage-2 voters (Q3: air
+   enclosed in rot is rot). Human component decisions and insect damage are never changed.
+3. The crack redraw (`crack/codes.nii.gz`, once `crack-apply` marked the log applied). Crack never overwrites
+   Rot, Insect or label 7; transverse networks become Insect (the user's crack Q4).
+4. The knot step for logs whose knot review says "apply" (`annotation/knot.py`): thin knot bands under the bark
+   become Healthy wood, and real stubs keep Knot inside the bark layer.
+5. The bark layer (`bark/layer.nii.gz`). Inside the layer, insect damage, cracks and rot keep their labels (the
+   user's priority, 2026-10-11: insect > crack > rot > bark > knot > background > healthy wood). Knots and healthy
+   wood become Bark. Outside the layer, old Bark becomes wood or background.
+6. Background and healthy wood from the CT's log geometry (`annotation/background.py`, 2026-10-13): off the log
+   Healthy wood and Knot become Background; log material is never Background; air enclosed in rot is Rot; closed
+   air pockets thicker than 6 mm are Background; specks under 1 mm³ in wood are wood; a crack-split piece the bark
+   layer took as a loose bark fragment gets its labels back. It changes only Background, Healthy wood and Knot
+   (and Bark on such pieces). The log's healthy-wood grey in `meta.json` is recomputed from the result.
+7. Label 7 is written outside the valid slice range.
+
+Steps 1–3 are `cli._decided` (also what `annotate knot` reads), 4–7 `cli._apply_case`.
 
 Anything you produce has to fit into this order, or change it on purpose.
 
@@ -95,23 +107,33 @@ ring-porous with broad rays, which show as bright radial lines.
 - *Surface drying checks* are wedge-shaped, open at the surface, and taper inward.
 - They are continuous along the log, so in a longitudinal view they are long lines.
 - A crack narrower than a voxel is not black but only partly darkened (partial volume). A plain
-  air threshold misses thin cracks and makes wide ones too wide. Expect the label width to be a
-  convention, and ask the user what it should be (air gap only, or a band).
+  air threshold misses thin cracks and makes wide ones too wide. Decided 2026-10-11: the gap plus
+  a one-voxel margin, computed from the CT (`annotation/crack/`, spec
+  `docs/superpowers/specs/2026-10-11-crack-labels-design.md`).
+- **Oak's earlywood rings are as dark as a thin crack** (darkness ≈ 0.25). A thin-line detector
+  that is free to roam adds a ladder of ring pieces along every crack. The redraw keeps a thin
+  crack's centre line inside the seed band (the models' or CVAT's label) and takes the darkest
+  voxel along the band's normal; finding unlabelled cracks uses the tangential direction (a radial
+  crack is a darkness maximum along the tangent, a ring never is).
 - *Polar frame* (from the bark work, `bark/polar.py`): radial cracks become vertical lines and
   ring shakes horizontal ones. That makes orientation an easy feature and a good diagnostic view.
 - Things that look like cracks:
   - reconstruction streaks;
   - the gap between lifting bark and wood, which is background by convention;
   - furrows in bark, which are air inside the bark layer and are notches, not cracks;
-  - insect galleries cut lengthwise (the user relabelled 37 insect components as cracks);
+  - insect galleries: 33 of the 37 the user relabelled to crack are thin branched networks in one
+    cross-section (1–3 mm along the log), the same shape as 362 kept as insect; decided: insect
+    (ambrosia-beetle galleries), except pieces of longitudinal cracks;
   - oak's dark earlywood vessel bands, which mimic ring shakes.
 
   Bright rays crossing a radial crack can break it into pieces.
 - Conventions in `postprocessing/rules.py`:
   - a gap hugging the bark is background;
-  - rot touching a crack becomes crack.
+  - rot touching a crack becomes crack (not used for the labels since 2026-10-11).
 
-  Both rules depend on the bark mask, which has just been redefined as a layer, so re-check them.
+  The crack redraw sends the air sheet under lifting bark to Background by its orientation near
+  the bark layer. The "8 % of crack volume no model proposed" above is mostly that gap, which CVAT
+  labelled Crack on dub_5 (and Bark on dub_11 and dub_37).
 
 **Knots** are embedded branch bases.
 - They are cones from the pith outward, the axis roughly across the stem and tilted upward,
@@ -124,12 +146,27 @@ ring-porous with broad rays, which show as bright radial lines.
 - Rot often enters through dead branch stubs, so knot and rot touch.
 - **False knots along the bark (measured 2026-10-11).** On the bright-bark logs the models label
   the bright bark as Knot: 43 % of DUB_22's knot voxels, 36 % of DUB_40's and 26 % of DUB_18's lie
-  inside the bark layer. Even on ordinary logs, such as DUB_2, thin knot bands follow the bark/wood
-  boundary. The bark layer overrides the part inside it, but the bands just below the boundary are
-  still labelled Knot in the final labels. Remove them in any knot work.
-- Their boundary errors dominate their Dice. A knot is a 3-D object with an axis, which is the
-  structure to exploit: one axis per knot, a radius per (distance along the axis, angle), smooth.
-  This is the knot counterpart of the bark solver. It is an idea, not tested.
+  inside the bark layer. On DUB_2/35/39 knot bands 0–3 mm under the bark hold 13–21 % of the final
+  knot (gold: 6 %); on DUB_2 they chain dozens of knots into one 878 cm³ component. The knot step
+  (`annotation/knot.py`, spec `docs/superpowers/specs/2026-10-11-knot-near-bark-design.md`) removes
+  them: a knot voxel near the bark is real when a 3-D path through knot leads from it 10 mm deep with
+  at most 6 mm of sideways travel, and a removed band takes the ring rim below it down to 8 mm. A ray
+  in one slice fails (knots near the surface run tilted along the log); a path without the sideways
+  limit keeps the bands (they touch the knots); an 8 mm zone removes real shallow knots (dub_37). Stubs
+  through the bark keep Knot only straight out over their knot. Knot Dice on the parts: 0.7605 →
+  0.7598; on the 31 logs 1,390 cm³ of band go (5.1 % of all knot, nearly all on DUB_2/29/35/39). On DUB_2/29/35/39 the band is a bright stripe 3–4 mm thick right under the bark layer; the
+  user calls it wood (a growth ring, 2026-10-13).
+- **Knot outlines are not the lever (measured 2026-10-11).** On the 21 parts, knot Dice is 0.786 and
+  about 96 % of the error is outline, but the models' volume is 0.99× CVAT's and CVAT's outlines carry
+  drawing artifacts (boxes, 1-voxel stripes, bridges, one hollow knot). In the knot's own axis frame,
+  on 109 real knots, a CT-edge outline and smoothed model outlines both lost to the plain model
+  outline (median polar Dice 0.63 / 0.72 vs 0.74). Where the two disagree, 64–70 % of the model-only
+  voxels look like knot in the CT, against 35–44 % of the CVAT-only ones. The knot-axis solver idea
+  was tested and dropped. The frame is still a good view for looking at knots.
+- **User's conventions (2026-10-11):** one Knot class; a dead knot's bark rim is Knot; a knot ends
+  at its bright core (CVAT's narrow trace to the surface is not followed); a stub through the bark is
+  Knot inside the layer when it continues below the bark/wood boundary. No knot with a resolvable
+  bark rim was found in about 130 inspected; dark rims were cracks beside knots, air or cavities.
 
 **Rot** is fungal decay.
 - *Heart rot* runs as columns along the log in the central heartwood. Other rot spreads from
@@ -146,11 +183,28 @@ ring-porous with broad rays, which show as bright radial lines.
     A "darker than wood" rule will fire on it;
   - discoloured but sound heartwood. Whether that counts as rot is an open question for the user.
 
+**Rot: decided 2026-10-11** (the rot session; report https://claude.ai/artifact/SPRaDaEBemSukgPuAogwWR,
+design `docs/superpowers/specs/2026-10-11-rot-levels-design.md`):
+- Rot is knot rot here: dark mottled cores of dead knots, dark seams along a knot's flank, grey halos.
+  No heart-rot columns were seen. Rot is the decayed tissue only (Q1, Q6); stained wood with intact
+  rings and the dried sapwood band are wood. A dark knot centre thinner than 3 mm is knot (Q4).
+- Seams are rot where they are tissue; open air in them is crack (Q2). Air enclosed in rot is rot; only
+  a crack that continues into sound wood is crack (Q3). The old rule that turned a whole rot object
+  touching a crack into crack cost 0.126 Dice on dub_11.
+- dub_37's CVAT rot on surface branch stubs and on the band under the bark is not rot (Q5);
+  `annotate rot-gold-fix` removes it from gold v2.
+- Measured on held-out folds: rot error is 68 % outline, 30 % missed, 2 % false. On clear cores the
+  models match CVAT within a voxel; dilating, eroding, CT thresholds and growing into the knot all lose.
+- Done 2026-10-13: the user reviewed rot as levels per log with per-object exceptions (`annotate rot`,
+  `rot-report`). Their choices score 0.761 against gold v2 on the annotated logs (proposal 0.763, Core
+  0.756, Wide 0.760). They prefer Core, tighter than CVAT's style. The 31 logs' final labels were rebuilt
+  from branch `rot-levels`; rebuild final labels only from a branch that contains it.
+
 **Open questions only the user can answer.** Ask them early and in one message:
 - Does discoloration without decay count as rot?
-- Should sound and dead knots, or types of crack, be told apart (ČSN EN 1310/1311)?
-- Is bark around a dead knot Knot or Bark?
-- How wide should a crack label be?
+- Should types of crack be told apart (ČSN EN 1310/1311)? (Sound and dead knots: no, one class;
+  bark around a dead knot: Knot. Answered 2026-10-11.)
+- How wide should a crack label be? (Decided 2026-10-11: gap plus one voxel.)
 - Are bark-zone insect galleries and surface checks labelled right? They keep their label over
   Bark since 2026-10-11.
 

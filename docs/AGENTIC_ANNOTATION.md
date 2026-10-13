@@ -246,6 +246,196 @@ and the review page's overview images are where such misses show. Bark thinner t
 labelled. Ingrown bark is not labelled. The deviations from the original design are listed at the
 end of the spec.
 
+## Knots near the bark
+
+Two knot problems sit at the bark (the conventions are yours, 2026-10-11; the measurements are in
+`DEFECT_ANNOTATION_GUIDE.md`):
+
+- the models call a thin bright band directly under the bark "knot": on DUB_2/35/39 it holds 13–21 %
+  of the final knot and chains real knots into one long component;
+- since the bark layer took over, real branch stubs that cross the bark became Bark, including four
+  of your knot keeps.
+
+The knot step fixes both, per log. A knot voxel up to 4 mm under the bark is real when a path through
+knot leads from it 10 mm deep with at most 6 mm of sideways travel; otherwise it becomes Healthy wood,
+unless its piece is no larger than 12 mm (a small knot), and it takes the ring rim below it down to 8 mm.
+A knot voxel in the bark layer stays Knot when it lies straight out (within about 25°) from a knot at
+least 6 mm below the bark/wood boundary. Your knot keeps are never removed and always stay Knot in the
+bark. Nothing else of the knots changes: away from the bark the models' outlines stay (a knot-axis
+outline solver was tested and lost to them). The images draw only knot that stays Knot.
+
+`apply` runs the step unless you chose "leave as is": your decision on the current version counts,
+else your latest one on an earlier version, else the proposal, apply (2026-10-13). The page proposes
+your earlier decision and has "Accept all proposals".
+
+On the cluster (the step writes `knot/report.json` and images per log; no labels change):
+
+```bash
+sbatch --array=0-30%8 scripts/submit_knot.sh               # the 31 logs (~10 min each)
+GOLD=1 sbatch --array=0-20%8 scripts/submit_knot.sh        # the annotated parts: knot Dice before/after
+sbatch --partition=cpu --time=00:30:00 --mem=8G --wrap "poetry run wood-seg annotate knot-report"
+```
+
+Your review, then the labels:
+
+```bash
+# laptop
+scripts/annotation_sync.sh pull knot_review      # open data/annotation/knot_review/index.html
+scripts/annotation_sync.sh push-knot ~/Downloads/human_knot_<date>.json
+# cluster: rebuild the final labels (the knot step runs for logs marked apply)
+sbatch --partition=cpu --time=04:00:00 --mem=48G --wrap "poetry run wood-seg annotate apply-all"
+sbatch --partition=cpu --time=01:00:00 --mem=24G --wrap "poetry run wood-seg annotate knot-gold"   # gold v2
+```
+
+`knot-gold` gives CVAT's knot stubs through the bark back to gold v2 (about 0.13 % of the gold knot)
+and touches no other voxel. Do not use `APPLY=1 GOLD=1 submit_bark.sh` for this: it rebuilds gold v2
+from the CVAT labels and would undo later fixes to gold v2, such as the rot fix on dub_37
+(2026-10-12).
+
+A decision belongs to one revision: the thresholds and the log's `bark/layer.nii.gz`. A new bark
+layer or new thresholds void it, and the log is assembled as before until you decide again. When the
+step ran, `knot/applied.json` holds its counts.
+
+## Rot as outline levels
+
+Rot (label 3) is chosen per log as a nested outline level, with exceptions per object. The design, the
+user's conventions (Q1–Q6, 2026-10-11) and what was measured are in
+`docs/superpowers/specs/2026-10-11-rot-levels-design.md`. In short:
+
+- **Levels** per voxel: **Core** = both models (the consensus, today's labels), **Wide** = either model,
+  **Soft** = the two models' mean rot probability ≥ 0.3 (only where probability maps exist). An object
+  is a connected piece of all levels.
+- **Conventions.** Rot is decayed tissue only (dark, mottled, rings broken, cavities). Stained wood with
+  intact rings and the dried sapwood band are wood. A dark knot centre thinner than 3 mm is knot. Air
+  enclosed in rot is rot; only a crack that runs on into sound wood is crack (`postprocess(...,
+  rot_convention="enclosed")`). On the 31 logs the stored voters still carry the old rule (rot touching a
+  crack becomes crack); that changes only with a re-prediction (GPU stage 2, not run).
+- **Proposal.** Wide per log, Core on a dried-sapwood log whose Wide adds rot near the surface. Proposed
+  not rot: a small dark knot centre (`small_knot_core`), an object off the log, outside the convex hull of
+  its cross-section (`outside_log`, the scanner cradle), and an object mostly in rot the component filter
+  deleted (`filter_deleted`). Objects mostly beyond the valid scan range (`scan_end`) become label 7 and
+  are not shown.
+- **Soft** is hidden on the page: on the annotated parts no probability threshold (0.05–0.3) beat Wide.
+- **Q5 gold fix.** `rot-gold-fix` rebuilds dub_37's gold v2 as CVAT + bark layer + fix: CVAT rot pieces
+  under 15 mm deep that the models call bark/air or knot, except voxels a model calls rot. 25.8 of 68.4
+  cm³ removed. The gallery `data/annotation/rot_review/gold_fix/index.html` shows them. The crack
+  session derives `labels_crack_v2` from `labels_bark_v2`: tell it before changing `labels_bark_v2`.
+- **The old crack rule on the 31 logs** cannot be undone from the stored voters (turning tissue-dense
+  crack voxels back into rot drops dub_1 from 0.80 to 0.11). Only GPU stage 2 (re-prediction, about 50
+  GPU-hours) brings the Q3 convention to them.
+- **Your earlier component decisions win.** An object mostly inside rot you deleted is not rot; voxels of
+  any other component you decided, and all insect damage, are never changed.
+- **Where it fits.** Step 1b of `apply`, after the component decisions and before the bark layer.
+
+On the cluster (from the repo root):
+
+```bash
+sbatch --array=0-9%4 scripts/submit_rot_probs.sh        # GPU stage 1: probabilities of the 21 parts
+GOLD=1 sbatch --array=0-20%6 scripts/submit_rot.sh      # levels of the 21 annotated parts (calibration)
+sbatch --array=0-30%6 scripts/submit_rot.sh             # levels, objects, images of the 31 logs
+poetry run wood-seg annotate rot-gold-fix               # Q5: dub_37's stub and band rot out of gold v2
+sbatch --partition=cpu --time=01:00:00 --mem=8G --wrap "poetry run wood-seg annotate rot-report"
+```
+
+Review and apply:
+
+```bash
+scripts/annotation_sync.sh pull rot_review              # open data/annotation/rot_review/index.html
+scripts/annotation_sync.sh push-rot ~/Downloads/human_rot_<date>.json
+poetry run wood-seg annotate rot-score                  # your choices on the 5 annotated logs vs gold v2
+APPLY=1 sbatch --array=0-30%6 scripts/submit_rot.sh     # rebuild final labels with your levels
+```
+
+Per log, `rot/` holds `levels.nii.gz` (0, 1 core, 2 wide, 3 soft), `objects.nii.gz` (object ids),
+`objects.json` (per object: volumes per level, depth, thickness, shell classes, kinds, sample voxels),
+`meta.json` (proposal, convention), `img/` (review images), `history/` (earlier revisions, so object
+choices move to the new objects after a rerun) and `status.json` after `apply`.
+
+## Cracks redrawn from the CT
+
+A crack is labelled as its air gap plus one voxel on each side, computed from the CT the same way on every
+volume (definition in `ANNOTATION_GUIDELINE.md`, design in `docs/superpowers/specs/2026-10-11-crack-labels-design.md`).
+The models' (or CVAT's) crack labels are the seeds: they say where a crack is; the CT says its width.
+Rules: the gap under lifting bark is background, the pith is not a crack, thin networks in one cross-section
+go to Insect, a crack runs at least 10 mm along the log.
+
+```bash
+# the 21 annotated parts: gold v2 crack (data/raw/labels_crack_v2/) and the held-out check
+GOLD=1 sbatch --array=0-20%6 scripts/submit_crack.sh
+EVAL=1 sbatch --array=0-20%6 scripts/submit_crack.sh
+sbatch --partition=cpu --time=00:20:00 --mem=4G --wrap "poetry run wood-seg annotate crack-eval-report"
+# the 31 logs: redraw, possible missed cracks, review images (final labels are not touched)
+sbatch --array=0-30%6 scripts/submit_crack.sh
+sbatch --partition=cpu --time=01:00:00 --mem=8G --wrap "poetry run wood-seg annotate crack-report"
+# laptop
+scripts/annotation_sync.sh pull crack_review       # open data/annotation/crack_review/index.html
+scripts/annotation_sync.sh push-crack ~/Downloads/human_crack_<date>.json
+# cluster: mark the cracks applied (approved and unreviewed logs; flagged logs are held) and rebuild
+APPLY=1 sbatch --array=0-30%6 scripts/submit_crack.sh
+# or, for one later rebuild of everything: poetry run wood-seg annotate crack-apply --index i --no-rebuild
+```
+
+On the review page you approve or flag each log, keep or delete up to three possible missed cracks, and accept
+or reject that your insect→crack relabels of thin cross-section networks go back to Insect. Decisions belong to
+a revision of the log's codes (`crack/stats.json` "rev"); a rerun makes a new revision. `crack-apply` reruns a log
+whose review kept a candidate or rejected the reversal, then rebuilds its final labels. Where you did not review a log, its
+proposal is applied (your decision of 2026-10-13); a flagged log is held.
+
+Held-out check, 2026-10-12 (models against the old CVAT cracks → both redrawn):
+
+| log | Dice | surface Dice 1 mm | clDice |
+|---|---|---|---|
+| dub_1 | 0.834 → 0.933 | 0.928 → 0.959 | 0.949 → 0.943 |
+| dub_11 | 0.767 → 0.873 | 0.755 → 0.854 | 0.807 → 0.837 |
+| dub_3 | 0.778 → 0.871 | 0.922 → 0.924 | 0.901 → 0.899 |
+| dub_37 | 0.790 → 0.926 | 0.846 → 0.930 | 0.870 → 0.919 |
+| dub_5 | 0.270 → 0.672 | 0.364 → 0.711 | 0.356 → 0.681 |
+
+dub_5's old score was mostly the gap under lifting bark, which CVAT labelled Crack; under it, dub_5 has fine
+radial drying checks the models still miss.
+
+## Background and healthy wood
+
+The models label air as Healthy wood. It happens in the image corners outside the reconstruction circle and around
+the scanner support: DUB_18 8.8 L, DUB_14 7.1 L, DUB_13 4.2 L, DUB_16 3.0 L, DUB_15 2.8 L, and most of the field of
+view on DUB_24 and DUB_28. They also put a one-voxel rim of wood outside the log surface. The cause is in the
+training data: on dub_5_part0/1, CVAT filled the air of whole runs of slices as wood (1.0 L and 2.3 L). This also
+broke the per-log wood grey in `meta.json` (about −900 on DUB_24/28).
+
+The last step of `apply` (`annotation/background.py`) sets Background and Healthy wood from the CT, after every
+other class:
+
+- **The log**, per slice, is the largest material piece (CT above the Otsu air threshold, as for the bark) plus every
+  piece of at least 1,000 mm² within 10 mm of it, closed with a 5 mm disc and filled. Cracks that split a section
+  leave pieces of 13,000–28,000 mm² 1–2 mm away. Lifted bark plates are at most 2,144 mm². The scanner support
+  lies 20–35 mm off the log.
+- **Off the log**, Healthy wood and Knot become Background. Log material labelled Background becomes Healthy wood.
+- **Air enclosed in rot** (a pocket whose shell is mostly Rot) becomes Rot. **A closed pocket thicker than 6 mm** labelled
+  wood becomes Background. That last rule is an open question for you, and `background.json` lists each such
+  cavity. **Specks** of Background under 1 mm³ in wood become wood.
+- **Split pieces.** The bark layer's "fragment" rule (a loose piece near the log, darker than it) took a
+  crack-split sector of gold dub_37_part4 (39 slices, 1.19 M voxels) and two slices of DUB_13 as Bark. A piece of at
+  least 5,000 mm² gets back its labels from before the layer.
+
+On the 21 annotated parts (held-out folds, mean over the 5 logs) the step moves the prediction towards the gold:
+against gold v2, Background 0.9851 → 0.9856. Healthy wood was 0.9787 → 0.9791 before the split rule; with it,
+0.9783, because gold v2 has the dub_37 sector as Bark. Against the corrected gold, Background 0.9980 → 0.9985,
+Healthy wood 0.9889 → 0.9903 and Bark 0.9781 → 0.9960. No other class changes.
+
+Per log, `background.json` holds the step's counts and cavities. `meta.json` gets the new wood grey, with the old one
+kept as `wood_consensus`.
+
+## Final gold and the zero-labour score
+
+```bash
+poetry run wood-seg annotate final-gold          # data/raw/labels_final/: gold v2 + knot stubs + crack redraw + background/wood
+poetry run wood-seg annotate final-score         # each part's held-out prediction through every step, vs labels_final
+poetry run wood-seg annotate final-score-report  # mean over logs per class; data/annotation/final_gold/summary.json
+```
+
+`data/raw/labels` (CVAT) and `data/raw/labels_bark_v2` (gold v2) stay as they are. `labels_final` is rebuilt from
+them each time, so the command can be rerun.
+
 ## Corrections in 3D Slicer with nnInteractive (optional)
 
 ```bash

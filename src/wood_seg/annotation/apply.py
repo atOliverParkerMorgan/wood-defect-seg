@@ -46,6 +46,26 @@ def merge(defaults: Dict[str, dict], agent_rows: Iterable[dict], human: Dict[str
     return final
 
 
+def _written(comp: np.ndarray, votes: np.ndarray, n: int) -> np.ndarray:
+    """The voxels a kept component contributes: its majority core, or all of it if it has none."""
+    core = comp & (votes.astype(np.uint16) * 2 > n)
+    return core if core.any() else comp
+
+
+def kept_mask(voters: Sequence[np.ndarray], records: Sequence[dict], decisions: Dict[str, dict], cls: int,
+              sources: Sequence[str] = ("human",)) -> np.ndarray:
+    """The voxels `build` writes for keep decisions of *cls* that came from *sources*."""
+    votes, lab, _ = label_class(voters, cls)
+    out = np.zeros(lab.shape, bool)
+    for r in records:
+        d = decisions.get(r["id"]) or {}
+        if r["cls"] != cls or d.get("decision") != "keep" or d.get("source") not in sources:
+            continue
+        sl = bbox_slices(r)
+        out[sl] |= _written(lab[sl] == r["k"], votes[sl], len(voters))
+    return out
+
+
 def build(voters: Sequence[np.ndarray], consensus: np.ndarray, records: Sequence[dict],
           decisions: Dict[str, dict]) -> tuple:
     """Deletes (and the old voxels of relabels) first, then keeps and relabels.
@@ -83,10 +103,7 @@ def build(voters: Sequence[np.ndarray], consensus: np.ndarray, records: Sequence
             if d["decision"] == "delete":
                 continue
             sl = bbox_slices(r)
-            comp = lab[sl] == r["k"]
-            core = comp & (votes[sl].astype(np.uint16) * 2 > n)
-            if not core.any():
-                core = comp
+            core = _written(lab[sl] == r["k"], votes[sl], n)
             final[sl][core] = c if d["decision"] == "keep" else int(d["cls"])
     provenance = [{"cls": c, "decision": dec, "source": src, "components": k}
                   for (c, dec, src), k in sorted(tally.items())]
