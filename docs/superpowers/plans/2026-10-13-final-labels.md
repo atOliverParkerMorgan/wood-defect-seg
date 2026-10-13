@@ -25,7 +25,7 @@ Cluster working dir for this run: `~/final_run/` (scripts, logs, snapshots). Int
       Branch heads: master cc8adc4, rot-levels 0b54be4, knot-bark bd5ff77, crack-labels 704ac46.
 - [~] 1. GPU stage 2 (rot session): 14541 + resubmit 14679 done, s2check 14686 ok, raw_voters on 31 meta.json.
       rot-levels abffafc has 5a/5b fixes; `annotate rot` rerun via ~/rot_diag/after_stage2.sh (started ~10:45). Waiting for its report.
-- [~] 2. Background / healthy-wood step: `annotation/background.py` + hook `_background_step` in `_apply_case` (final-labels d92cf2e),
+- [x] 2. Background / healthy-wood step (ACCEPTED 11:25): `annotation/background.py` + hook `_background_step` in `_apply_case` (final-labels d92cf2e),
       13 tests. Params: CLOSE 5 mm, PIECE 1000 mm2 within 10 mm joined to the log, SPLIT 5000 mm2 restore, CAVITY 6 mm,
       SPECK 1 mm3, ROT_SHELL 0.5. Gold check v1 (no restore, PIECE 200): vs gold v2 bg 0.9851→0.9856, wood 0.9787→0.9791
       (no log drops); vs corrected gold bg 0.9980→0.9985, wood 0.9898→0.9902. Re-score with final params: job 14732.
@@ -53,3 +53,10 @@ Cluster working dir for this run: `~/final_run/` (scripts, logs, snapshots). Int
   transverse networks are insect). Crack to_insect_vox: DUB_14 8476, DUB_17 7934, DUB_18 37453, DUB_22 13621, DUB_23 1083,
   DUB_36 6582, DUB_40 15411. Reversed user insect→crack relabels (default "accept", crack page can reject):
   DUB_18 2 comps 6055 vx, DUB_36 4 / 4600, DUB_40 1 / 5370. Report as an override the user may want.
+- Step 2 gold check, final params (job 14732, ~/final_run/score_bg, table ~/final_run/score_bg_table.json), mean over 5 logs:
+  vs gold v2: bg 0.9851→0.9856, wood 0.9787→0.9783, bark 0.9965→0.9782; vs corrected gold (G2 = step on gold v2,
+  before=CVAT): bg 0.9980→0.9985, wood 0.9889→0.9903, bark 0.9781→0.9960. The only drops vs gold v2 are dub_37_part4,
+  where gold v2 labels a whole sector (39 slices z=123–219, 1.19 M vx, CVAT wood, log grey) Bark: the bark layer's
+  fragment rule took a crack-split sector (evidence ~/final_run/report/g37p4_split.png). Without the restore (run v1)
+  wood vs gold v2 rose 0.9787→0.9791. Other classes unchanged. Cavities > 6 mm: none on the 21 parts.
+  Step on gold: 17.9 M vx off-log wood → bg (dub_5_part0/1 CVAT air fill: 17.3 M), 1.19 M split restore.
