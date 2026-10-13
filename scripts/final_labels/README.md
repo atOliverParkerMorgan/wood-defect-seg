@@ -9,6 +9,6 @@ report images) and run from the data repo `~/wood-defect-seg`. The progress reco
 2. `final_apply.sh` → `final_apply.py <i>`: per log, back up `final/` and `meta.json` to `~/final_run/final_before/`,
    `crack-apply --no-rebuild`, then `_apply_case` (all steps), then an insect check against the backup.
 3. `final_gold.sh`: `CMD=final-gold` (data/raw/labels_final) and `CMD=final-score` (zero labour vs final gold).
-4. `qa_log.py log|gold <i>`, then `qa_summary.py`: values, shapes, affines, seg.nrrd, human decisions, volumes,
+4. `qa.sh` (array 0-51: logs 0-30, gold parts 31-51) → `qa_log.py log|gold <i>`, then `qa_summary.py`: values, shapes, affines, seg.nrrd, human decisions, volumes,
    overview images. `cavity_crops.py`: crops of the cavities made Background.
 5. `build_release.py <out> <sha>` with `RELEASE_README.md`: the release folder with checksums.

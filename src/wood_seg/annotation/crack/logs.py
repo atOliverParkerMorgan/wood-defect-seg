@@ -73,9 +73,15 @@ def log_job(case_dir: Path, human_dir: Path = HUMAN, human_crack: Path = HUMAN_C
     lp = case_dir / "bark" / "layer.nii.gz"
     layer = volumes.load(lp, np.uint8).data if lp.exists() else None
     cdir = case_dir / "crack"
+    st = cdir / "status.json"
+    if st.exists() and json.loads(st.read_text()).get("applied"):
+        # final/ holds this log's redraw already: start from the labels the codes are applied to
+        from wood_seg.annotation.cli import _decided
+
+        final = _decided(case_dir, [], [], 0.7, crack=False)["labels"]
 
     # decisions made on the previous revision: kept candidates seed, a rejected reversal spares the relabels
-    extra, keep_crack = None, None
+    extra, keep_crack, reject = None, None, False
     rel_ids = relabelled_to_crack(human_dir, case)
     masks = component_masks(case_dir, meta, rel_ids, final.shape)
     if (cdir / "codes.nii.gz").exists():
@@ -83,7 +89,8 @@ def log_job(case_dir: Path, human_dir: Path = HUMAN, human_crack: Path = HUMAN_C
         kept = [int(cid.split(":")[1]) for cid, v in dec["candidates"].items() if v == "keep"]
         if kept and (cdir / "candidates.nii.gz").exists():
             extra = np.isin(volumes.load(cdir / "candidates.nii.gz", np.uint8).data, kept)
-        if dec["reversal"] == "reject" and masks:
+        reject = dec["reversal"] == "reject"
+        if reject and masks:
             keep_crack = np.zeros(final.shape, bool)
             for m in masks.values():
                 keep_crack |= m
@@ -91,6 +98,10 @@ def log_job(case_dir: Path, human_dir: Path = HUMAN, human_crack: Path = HUMAN_C
     geom = envelope_and_material(ct, axis, zooms)
     env, mat, centre, radius = geom
     code, stats = rules.crack_case(ct, final, layer, zooms, axis, extra_seeds=extra, keep_crack=keep_crack, geom=geom)
+    if masks and not reject:                      # relabels the redraw drops go back to insect (listed as reversals)
+        code = rules.reverse_dropped(code, masks.values())
+        stats.update({f"to_{k}_vox": int((code == c).sum()) for k, c in
+                      (("insect", rules.CODE_INSECT), ("wood", rules.CODE_WOOD), ("background", rules.CODE_BACKGROUND))})
     new = rules.apply_codes(final, code)
     cand, rows = candidates.misses(ct, new, layer, env, mat, zooms, axis, air_level(ct, ~env), centre)
 
@@ -220,8 +231,8 @@ def apply_if_ready(case_dir: Path, labels: np.ndarray) -> np.ndarray:
 
 def apply_log(case_dir: Path, human_dir: Path = HUMAN, human_crack: Path = HUMAN_CRACK, rebuild: bool = True) -> str:
     """Apply the redraw of one log: approved, or not reviewed (the proposal, the user's decision of 2026-10-13);
-    a flagged log is held. Rerun it first if the review kept a candidate or rejected the reversal, then mark it
-    applied and, with *rebuild*, rebuild the final labels."""
+    a flagged log is held (an earlier apply is undone). Rerun it first if the review kept a candidate or rejected the
+    reversal, then mark it applied and, with *rebuild*, rebuild the final labels."""
     from wood_seg.annotation.crack import decisions
 
     case_dir = Path(case_dir)
@@ -231,7 +242,16 @@ def apply_log(case_dir: Path, human_dir: Path = HUMAN, human_crack: Path = HUMAN
     reviewed = rev_of(cdir)
     dec = decisions.log_decisions(decisions.read_docs(human_crack), case, reviewed)
     if dec["status"] == "flagged":
-        return f"{case}: flagged{': ' + dec['note'] if dec['note'] else ''}; held, left as it is"
+        st = cdir / "status.json"
+        undone = st.exists() and bool(json.loads(st.read_text()).get("applied"))
+        if undone:                                # applied before the review: the rebuild restores the earlier cracks
+            st.unlink()
+            if rebuild:
+                from wood_seg.annotation.cli import _apply_case
+
+                _apply_case(case_dir, [], [], 0.7)
+        return (f"{case}: flagged{': ' + dec['note'] if dec['note'] else ''}; held, "
+                f"{'the earlier apply undone' if undone else 'left as it is'}")
     kept = sorted(cid for cid, v in dec["candidates"].items() if v == "keep")
     if kept or dec["reversal"] == "reject":
         log_job(case_dir, human_dir, human_crack)

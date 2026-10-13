@@ -33,7 +33,7 @@ Cluster working dir for this run: `~/final_run/` (scripts, logs, snapshots). Int
       13 tests. Params: CLOSE 5 mm, PIECE 1000 mm2 within 10 mm joined to the log, SPLIT 5000 mm2 restore, CAVITY 6 mm,
       SPECK 1 mm3, ROT_SHELL 0.5. Gold check v1 (no restore, PIECE 200): vs gold v2 bg 0.9851→0.9856, wood 0.9787→0.9791
       (no log drops); vs corrected gold bg 0.9980→0.9985, wood 0.9898→0.9902. Re-score with final params: job 14732.
-- [~] 3. Merge rot-levels, knot-bark, crack-labels + step into `final-labels`; full tests; merge to master; push; cluster checkout.
+- [x] 3. Merge rot-levels, knot-bark, crack-labels + step into `final-labels`; full tests; merge to master; push; cluster checkout.
       All three final heads (rot abffafc, knot ad3e417, crack 7fd289a) are in final-labels cbf72e3. Tests at cbf72e3:
       local 279 passed (torch files ignored); cluster (poetry env) 293 passed, 1 skipped. The nnU-Net smoke test
       (1 epoch on CPU) hit a 40 min srun limit (14851) with the venv bin on PATH; without it, it fails on the missing
@@ -46,7 +46,52 @@ Cluster working dir for this run: `~/final_run/` (scripts, logs, snapshots). Int
       and candidates reach labels only when a review keeps one (none exists). Cost if wrong: the gold scores in step 4 differ from the dry run.
       Ruling: master gets a --no-ff merge of final-labels (as e3cd97c did for bark); later doc commits go on final-labels
       and are merged again at step 6. Cost if wrong: one extra merge commit.
-- [ ] 4. Final rebuild once from master: 31 logs (APPLY arrays, --exclusive), gold for 21 parts in `data/raw/labels_final/`, scoring.
+      Done 17:05: master f9cae75 (--no-ff merge of final-labels 0db8ae4), pushed; cluster ~/wood-defect-seg on master f9cae75
+      (poetry env imports its src). ~/final_run scripts identical to scripts/final_labels/.
+- [x] 4. Final rebuild once from master: 31 logs (APPLY arrays, --exclusive), gold for 21 parts in `data/raw/labels_final/`, scoring.
+      Submitted 17:10 from ~/final_run: apply 14855 (final_apply.sh, 0-30%8; backups → ~/final_run/final_before,
+      insect check → ~/final_run/qa/<log>.insect.json), gold 14856 (CMD=final-gold, 0-20%4), score 14857
+      (CMD=final-score, afterany gold), report 14858 (final-score-report, afterany score). Logs ~/final_run/logs/.
+      Gold 14856: 21/21 COMPLETED (1.3–3.2 min each); every part's build line is identical to the dry run 14750.
+      data/raw/labels_final/ has 21 files. Insect changed only on dub_37_part1 (+884 vx = the crack codes' to_insect)
+      and dub_37_part4 (0 → 28,485 vx, CVAT crack that is a transverse network); additions only, from crack Q4.
+      Apply 14855: DUB_10 done in 10 min, insect identical (113), rot 8.2k → 30.0k vx, crack 576k → 485k vx.
+      By 19:50, 26 logs: no insect voxel lost, all additions crack-coded insect (DUB_14 +8476, DUB_17 +7934,
+      DUB_18 +37453, DUB_22 +11679, DUB_23 +1083). DUB_22's codes say 13621: apply_codes turns only Wood or Crack into
+      Insect, and after the rot rerun ~1.9k of those voxels are Rot (air enclosed in rot), so they stay Rot (~0.5 cm³).
+      Gold QA 14908 (qa.sh 31-51) submitted early; parts take ~10 s each. 21/21 ok (values 0-6, shape, affine, insect
+      none lost, additions crack-coded). Gold v2 → final cm³: crack 2018 → 1403, wood 133472 → 130744, bark 12183 → 11962,
+      insect 21.4 → 26.7, background +3561, knot and rot unchanged.
+      Score 14857 21/21, report 14858 (data/annotation/final_gold/summary.json): identical to the dry run. Mean over 5
+      logs, classes 1-6: old_vs_cvat 0.709, new_vs_final 0.797 (wood .991 knot .803 rot .763 bark .996 crack .871
+      insect .359). Crack new vs final: Dice 0.871, NSD 1 mm 0.893, clDice 0.871 (old: 0.691 / 0.811 / 0.826).
+      Apply 14855: 31/31 COMPLETED 0:0 (10–54 min each), 17:10–20:40. Insect over 31 logs: 0 voxels lost, 87,999 added,
+      all crack-coded (DUB_36 +6495, DUB_40 +14879 below their codes for the same rot reason as DUB_22).
+- [~] 5. QA (labels 0–7, shapes/affines, seg.nrrd, insect identical, human decisions, volumes, overview images).
+      Gold QA 14908 21/21, log QA 14952 31/31; qa_summary.py → ~/final_run/qa_summary.json: FAIL list empty.
+      Human component decisions: 1,004 (keep ok 867, delete ok 33, relabel ok 30; keep not 51, relabel not 23).
+      Of the 74 not reflected, most became label 7 (scan ends); 7 are the crack Q4 reversals to insect (DUB_18/36/40);
+      9 insect→crack relabels became wood/background; 3 knot keeps became bark on knot "leave" logs (DUB_17/22/40);
+      the rest are small bark/crack keeps (≤ 816 vx). human_diff.py (jobs 14983-14985) compares backup vs final per item:
+      44 were already so before this run (scan ends, bark layer, knot keeps on knot "leave" logs DUB_17/22/40); 21 changed
+      as designed (7 Q4 reversals, crack width); 9 insect→crack relabels (DUB_16 ×2, 17, 18 ×2, 20, 36, 40 ×2) lost all
+      crack: their AIR became Background inside the wood and their margin wood (crops ~/final_run/report/human/, 14986).
+      Cause: under 15 mm across (not transverse → no insect code) and under 10 mm along the log (size rules drop them);
+      codes() makes removed non-material Background. Not shown on the crack page (reversal needs ≥ 50 % insect code).
+      Scale check (interior_bg.py, 14987): background enclosed in the logs 1,243 cm³, 609 near bark; 93-99 % of it was
+      background before this run (the models' air pockets); crack codes add 29 cm³ on logs, 3.6 on gold (short model
+      cracks dropped by design). Only the user's relabels are wrong.
+      Also found: a later crack review (kept candidate / rejected reversal) reruns log_job, which read final/, i.e. the
+      applied redraw, so its codes would be applied to the pre-crack labels and bring the old band back; a rejected
+      reversal never kept the relabels as crack (size rules); a flag after an apply did nothing.
+      Ruling: fix in crack (a4e8e68, TDD, 4 tests): reverse_dropped (a relabel the redraw keeps < 50 % of → Insect, a
+      reversal on the page), reject spares the size rules too, log_job on an applied log starts from _decided(crack=False),
+      flag undoes an earlier apply. Why: Background inside wood where the user said crack is wrong under every
+      convention; insect follows their Q4 answer and matches the 7 sibling reversals, and the page can reject it.
+      Cost if wrong: 9 components (~3.2 cm³) insect where the user might want crack; one click on the page reverses it.
+      Ruling: merge the fix into master and rebuild only the 6 affected logs (crack rerun → apply → QA), not all 31;
+      gold is untouched (no relabels, keep_crack never set). Cost if wrong: the other 25 logs keep codes made before the
+      rot rerun (as validated), so they differ from what a full rerun would give by the crack→rot voxels only.
 - [ ] 5. QA (labels 0–7, shapes/affines, seg.nrrd, insect identical, human decisions, volumes, overview images).
 - [ ] 6. Release folder, docs, memory, final report artifact.
 
