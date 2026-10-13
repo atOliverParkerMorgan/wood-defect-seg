@@ -132,11 +132,12 @@ ring-porous with broad rays, which show as bright radial lines.
   knot (gold: 6 %); on DUB_2 they chain dozens of knots into one 878 cm³ component. The knot step
   (`annotation/knot.py`, spec `docs/superpowers/specs/2026-10-11-knot-near-bark-design.md`) removes
   them: a knot voxel near the bark is real when a 3-D path through knot leads from it 10 mm deep with
-  at most 6 mm of sideways travel. A ray in one slice fails (knots near the surface run tilted along
-  the log); a path without the sideways limit keeps the bands (they touch the knots). Result: 1,106 cm³
-  of bands on the 31 logs (4.1 % of all knot, nearly all on DUB_2/29/35/39/14), knot Dice on the
-  parts unchanged (0.7601). On DUB_2/29/35/39 the band is a bright stripe 2–3 mm thick right under
-  the bark layer: possibly inner bark that line A leaves in the wood (open question for the user).
+  at most 6 mm of sideways travel, and a removed band takes the ring rim below it down to 8 mm. A ray
+  in one slice fails (knots near the surface run tilted along the log); a path without the sideways
+  limit keeps the bands (they touch the knots); an 8 mm zone removes real shallow knots (dub_37). Stubs
+  through the bark keep Knot only straight out over their knot. Knot Dice on the parts: 0.7605 →
+  0.7598; on the 31 logs 1,390 cm³ of band go (5.1 % of all knot, nearly all on DUB_2/29/35/39). On DUB_2/29/35/39 the band is a bright stripe 3–4 mm thick right under the bark layer; the
+  user calls it wood (a growth ring, 2026-10-13).
 - **Knot outlines are not the lever (measured 2026-10-11).** On the 21 parts, knot Dice is 0.786 and
   about 96 % of the error is outline, but the models' volume is 0.99× CVAT's and CVAT's outlines carry
   drawing artifacts (boxes, 1-voxel stripes, bridges, one hollow knot). In the knot's own axis frame,

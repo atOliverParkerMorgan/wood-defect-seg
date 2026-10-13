@@ -256,13 +256,17 @@ Two knot problems sit at the bark (the conventions are yours, 2026-10-11; the me
 - since the bark layer took over, real branch stubs that cross the bark became Bark, including four
   of your knot keeps.
 
-The knot step fixes both, per log, and only for logs you mark "apply". A knot voxel up to 4 mm under
-the bark is real when a path through knot leads from it 10 mm deep with at most 6 mm of sideways
-travel; otherwise it becomes Healthy wood, unless its piece is no larger than 12 mm (a small knot). A
-knot voxel in the bark layer stays Knot when it lies outward of a knot that crosses the bark/wood
-boundary and continues 6 mm below it. Your knot keeps are
-never removed and always stay Knot in the bark. Nothing else of the knots changes: away from the bark
-the models' outlines stay (a knot-axis outline solver was tested and lost to them).
+The knot step fixes both, per log. A knot voxel up to 4 mm under the bark is real when a path through
+knot leads from it 10 mm deep with at most 6 mm of sideways travel; otherwise it becomes Healthy wood,
+unless its piece is no larger than 12 mm (a small knot), and it takes the ring rim below it down to 8 mm.
+A knot voxel in the bark layer stays Knot when it lies straight out (within about 25°) from a knot at
+least 6 mm below the bark/wood boundary. Your knot keeps are never removed and always stay Knot in the
+bark. Nothing else of the knots changes: away from the bark the models' outlines stay (a knot-axis
+outline solver was tested and lost to them). The images draw only knot that stays Knot.
+
+`apply` runs the step unless you chose "leave as is": your decision on the current version counts,
+else your latest one on an earlier version, else the proposal, apply (2026-10-13). The page proposes
+your earlier decision and has "Accept all proposals".
 
 On the cluster (the step writes `knot/report.json` and images per log; no labels change):
 
