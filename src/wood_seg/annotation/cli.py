@@ -870,3 +870,7 @@ _crack.register(app)
 from wood_seg.annotation import knot_commands as _knot  # noqa: E402
 
 _knot.register(app)
+
+from wood_seg.annotation import final_gold as _final  # noqa: E402
+
+_final.register(app)
