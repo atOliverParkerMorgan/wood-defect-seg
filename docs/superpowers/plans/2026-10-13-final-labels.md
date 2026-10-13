@@ -52,6 +52,10 @@ Cluster working dir for this run: `~/final_run/` (scripts, logs, snapshots). Int
       Submitted 17:10 from ~/final_run: apply 14855 (final_apply.sh, 0-30%8; backups → ~/final_run/final_before,
       insect check → ~/final_run/qa/<log>.insect.json), gold 14856 (CMD=final-gold, 0-20%4), score 14857
       (CMD=final-score, afterany gold), report 14858 (final-score-report, afterany score). Logs ~/final_run/logs/.
+      Gold 14856: 21/21 COMPLETED (1.3–3.2 min each); every part's build line is identical to the dry run 14750.
+      data/raw/labels_final/ has 21 files. Insect changed only on dub_37_part1 (+884 vx = the crack codes' to_insect)
+      and dub_37_part4 (0 → 28,485 vx, CVAT crack that is a transverse network); additions only, from crack Q4.
+      Apply 14855: DUB_10 done in 10 min, insect identical (113), rot 8.2k → 30.0k vx, crack 576k → 485k vx.
 - [ ] 5. QA (labels 0–7, shapes/affines, seg.nrrd, insect identical, human decisions, volumes, overview images).
 - [ ] 6. Release folder, docs, memory, final report artifact.
 
