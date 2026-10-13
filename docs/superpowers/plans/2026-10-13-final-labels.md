@@ -100,9 +100,9 @@ Cluster working dir for this run: `~/final_run/` (scripts, logs, snapshots). Int
       1,004, 930 hold; 74 not: 44 scan ends / superseded before (bark layer, knot leave), 16 gallery relabels → Insect,
       14 crack outlines redrawn.
 - [x] 5. QA done.
-- [~] 6. Release: build_release.py → ~/wood-defect-seg/data/release/final_labels_2026-10-13 (job 15047, sha 26c2bf6).
+- [x] 6. Release: build_release.py → ~/wood-defect-seg/data/release/final_labels_2026-10-13 (job 15047, sha 26c2bf6).
 - [ ] 5. QA (labels 0–7, shapes/affines, seg.nrrd, insect identical, human decisions, volumes, overview images).
-- [~] 6. Release folder, docs, memory, final report artifact (see the end of step 5's notes).
+- [x] 6. Release folder, docs, memory, final report artifact: https://claude.ai/artifact/621j1QY4EZj8ijxqdMDppp (run finished 2026-10-13 ~23:45).
 
 ## Notes
 - Knot gold (14500, bd5ff77 params): mean knot Dice vs CVAT+stubs 0.7605 → 0.7598 (dub_11_part4 0.823→0.825,
