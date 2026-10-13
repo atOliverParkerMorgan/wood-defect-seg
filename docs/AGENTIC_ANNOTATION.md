@@ -376,10 +376,15 @@ APPLY=1 sbatch --array=0-30%6 scripts/submit_crack.sh
 ```
 
 On the review page you approve or flag each log, keep or delete up to three possible missed cracks, and accept
-or reject that your insect→crack relabels of thin cross-section networks go back to Insect. Decisions belong to
+or reject that your insect→crack relabels of thin cross-section networks go back to Insect. A relabel goes back
+when the transverse rule takes it, or when the redraw keeps less than half of it as crack (a network under 15 mm
+across and under 10 mm along the log); without that, its air became Background inside the wood (fixed 2026-10-13).
+Rejecting keeps them as crack, spared from the transverse rule and from the size rules. Decisions belong to
 a revision of the log's codes (`crack/stats.json` "rev"); a rerun makes a new revision. `crack-apply` reruns a log
-whose review kept a candidate or rejected the reversal, then rebuilds its final labels. Where you did not review a log, its
-proposal is applied (your decision of 2026-10-13); a flagged log is held.
+whose review kept a candidate or rejected the reversal, then rebuilds its final labels. A rerun of a log whose redraw is
+already applied starts from the labels before the redraw (`_decided` without the crack codes), not from `final/`.
+Where you did not review a log, its proposal is applied (your decision of 2026-10-13); a flagged log is held, and an
+earlier apply of it is undone.
 
 Held-out check, 2026-10-12 (models against the old CVAT cracks → both redrawn):
 

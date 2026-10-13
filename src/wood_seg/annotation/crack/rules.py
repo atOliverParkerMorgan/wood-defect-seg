@@ -154,6 +154,17 @@ def codes(labels: np.ndarray, crack: np.ndarray, insect_from: np.ndarray, to_bac
     return out
 
 
+def reverse_dropped(code: np.ndarray, masks) -> np.ndarray:
+    """Insect components the user relabelled to crack that the redraw keeps less than half of go back to Insect
+    (the models' label, and the user's Q4: a transverse network is insect), not to air (background) and wood."""
+    out = code.copy()
+    for m in masks:
+        n = int(m.sum())
+        if n and int((code[m] == CODE_CRACK).sum()) < 0.5 * n:
+            out[m & np.isin(code, (CODE_WOOD, CODE_BACKGROUND))] = CODE_INSECT
+    return out
+
+
 def apply_codes(labels: np.ndarray, code: np.ndarray) -> np.ndarray:
     """Removals first, then additions. Crack never overwrites Rot, Insect or ignore; Insect only Wood or Crack."""
     out = np.array(labels, np.uint8, copy=True)
@@ -201,6 +212,11 @@ def crack_case(ct: np.ndarray, labels: np.ndarray, layer: Optional[np.ndarray], 
     sheet = under_bark_gap(core, layer, env, zooms, axis, centre)
     core &= ~sheet
     crack = finish(core, env, zooms, axis, p)
+    if keep_crack is not None and (keep_crack & core).any():
+        # the user kept these as crack (a rejected reversal): not dropped as too short or too small either
+        lab, _ = ndi.label(core, STRUCT26)
+        crack |= finish(np.isin(lab, np.unique(lab[keep_crack & core])), env, zooms, axis, p, sizes=False)
+        del lab
     code = codes(labels, crack, trans, sheet, mat, env)
     vox = float(np.prod(zooms))
     stats = {"air": air, "pith_vox": int(pith_m.sum()), "transverse_vox": int(trans.sum()),

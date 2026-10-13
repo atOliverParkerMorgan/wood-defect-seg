@@ -394,3 +394,35 @@ def test_keep_crack_exempts_a_component_from_the_transverse_rule():
     labels[net] = 5
     codes, _ = crack_case(ct, labels, layer, SP, 2, keep_crack=net)
     assert not (codes[net] == CODE_INSECT).any()
+
+
+def test_keep_crack_component_stays_crack_though_short_along_the_log():
+    from wood_seg.annotation.crack.rules import CODE_CRACK, crack_case
+
+    ct = _log()
+    ct[50, 25:75, 38:42] = _dark(0.6)                   # 1.6 mm along the log: the size rules would drop it
+    labels, layer = _labels_layer(ct)
+    net = np.zeros(ct.shape, bool)
+    net[50, 25:75, 38:42] = True
+    labels[net] = 5
+    codes, _ = crack_case(ct, labels, layer, SP, 2, keep_crack=net)
+    assert (codes[net] == CODE_CRACK).all()
+
+
+def test_relabel_the_redraw_drops_goes_back_to_insect():
+    from wood_seg.annotation.crack.rules import CODE_BACKGROUND, CODE_CRACK, CODE_INSECT, CODE_WOOD, crack_case, reverse_dropped
+
+    ct = _log()
+    ct[50, 40:55, 38:42] = _dark(0.6)                   # 11.6 mm across (not transverse), 1.6 mm along (dropped)
+    ct[30, 40:55, 10:70] = _dark(0.6)                   # a crack 24 mm along the log
+    labels, layer = _labels_layer(ct)
+    small, long_ = np.zeros(ct.shape, bool), np.zeros(ct.shape, bool)
+    small[50, 40:55, 38:42] = True
+    long_[30, 40:55, 10:70] = True
+    labels[small | long_] = 5
+    codes, _ = crack_case(ct, labels, layer, SP, 2)
+    assert np.isin(codes[small], (CODE_WOOD, CODE_BACKGROUND)).all()       # dropped: air and margin, no defect
+    out = reverse_dropped(codes, [small, long_])
+    assert (out[small] == CODE_INSECT).all()
+    assert (out[long_] == CODE_CRACK).all()
+    assert np.array_equal(out[~small], codes[~small])

@@ -216,3 +216,44 @@ def test_candidates_only_keeps_codes_and_revision(tmp_path):
     assert (d / "crack" / "codes.nii.gz").read_bytes() == codes
     assert json.loads((d / "crack" / "stats.json").read_text())["rev"] == rev
     assert len(json.loads((d / "crack" / "candidates.json").read_text())) == 1 and (d / "crack" / "cand_1.png").exists()
+
+
+def test_crack_rerun_after_apply_starts_from_the_labels_before_the_redraw(tmp_path, monkeypatch):
+    """A review after the apply (a kept candidate, a rejected reversal) reruns the log; final/ then holds the redraw,
+    so the rerun must start from the labels the codes are applied to, or the old band comes back."""
+    from wood_seg.annotation import cli as acli
+
+    monkeypatch.setattr(acli, "HUMAN_ROOT", tmp_path / "human")
+    d, final = _case(tmp_path)
+    _apply_ready(d, final)
+    args = ["--cases-root", str(tmp_path / "cases"), "--human", str(tmp_path / "human"), "--human-crack", str(tmp_path / "hc")]
+    CliRunner().invoke(app, ["crack", "--only", "L"] + args)
+    res = CliRunner().invoke(app, ["crack-apply", "--only", "L"] + args)
+    assert res.exit_code == 0, res.output
+    res = CliRunner().invoke(app, ["crack", "--only", "L"] + args)
+    assert res.exit_code == 0, res.output
+    acli._apply_case(d, [], [], 0.7)
+    out = np.asarray(nib.load(str(d / "final" / "L.nii.gz")).dataobj)
+    assert np.flatnonzero(out[:, 70, 40] == 5).tolist() == [49, 50, 51]
+
+
+def test_crack_apply_undoes_an_earlier_apply_when_the_log_is_flagged(tmp_path, monkeypatch):
+    import json
+
+    from wood_seg.annotation import cli as acli
+
+    monkeypatch.setattr(acli, "HUMAN_ROOT", tmp_path / "human")
+    d, final = _case(tmp_path)
+    _apply_ready(d, final)
+    args = ["--cases-root", str(tmp_path / "cases"), "--human", str(tmp_path / "human"), "--human-crack", str(tmp_path / "hc")]
+    CliRunner().invoke(app, ["crack", "--only", "L"] + args)
+    CliRunner().invoke(app, ["crack-apply", "--only", "L"] + args)                    # not reviewed: the proposal
+    rev = json.loads((d / "crack" / "stats.json").read_text())["rev"]
+    (tmp_path / "hc").mkdir()
+    (tmp_path / "hc" / "x.json").write_text(json.dumps({"kind": "crack", "exported_at": "t", "revs": {"L": rev},
+                                                        "logs": {"L": "flagged"}, "notes": {"L": "wrong"}}))
+    res = CliRunner().invoke(app, ["crack-apply", "--only", "L"] + args)
+    assert res.exit_code == 0, res.output
+    assert "flagged" in res.output and not (d / "crack" / "status.json").exists()
+    out = np.asarray(nib.load(str(d / "final" / "L.nii.gz")).dataobj)
+    assert np.flatnonzero(out[:, 70, 40] == 5).tolist() == [48, 49, 50, 51, 52, 53]      # the cracks before the redraw
