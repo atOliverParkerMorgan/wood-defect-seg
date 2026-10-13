@@ -394,6 +394,48 @@ Held-out check, 2026-10-12 (models against the old CVAT cracks → both redrawn)
 dub_5's old score was mostly the gap under lifting bark, which CVAT labelled Crack; under it, dub_5 has fine
 radial drying checks the models still miss.
 
+## Background and healthy wood
+
+The models label air as Healthy wood. It happens in the image corners outside the reconstruction circle and around
+the scanner support: DUB_18 8.8 L, DUB_14 7.1 L, DUB_13 4.2 L, DUB_16 3.0 L, DUB_15 2.8 L, and most of the field of
+view on DUB_24 and DUB_28. They also put a one-voxel rim of wood outside the log surface. The cause is in the
+training data: on dub_5_part0/1, CVAT filled the air of whole runs of slices as wood (1.0 L and 2.3 L). This also
+broke the per-log wood grey in `meta.json` (about −900 on DUB_24/28).
+
+The last step of `apply` (`annotation/background.py`) sets Background and Healthy wood from the CT, after every
+other class:
+
+- **The log**, per slice, is the largest material piece (CT above the Otsu air threshold, as for the bark) plus every
+  piece of at least 1,000 mm² within 10 mm of it, closed with a 5 mm disc and filled. Cracks that split a section
+  leave pieces of 13,000–28,000 mm² 1–2 mm away. Lifted bark plates are at most 2,144 mm². The scanner support
+  lies 20–35 mm off the log.
+- **Off the log**, Healthy wood and Knot become Background. Log material labelled Background becomes Healthy wood.
+- **Air enclosed in rot** (a pocket whose shell is mostly Rot) becomes Rot. **A closed pocket thicker than 6 mm** labelled
+  wood becomes Background. That last rule is an open question for you, and `background.json` lists each such
+  cavity. **Specks** of Background under 1 mm³ in wood become wood.
+- **Split pieces.** The bark layer's "fragment" rule (a loose piece near the log, darker than it) took a
+  crack-split sector of gold dub_37_part4 (39 slices, 1.19 M voxels) and two slices of DUB_13 as Bark. A piece of at
+  least 5,000 mm² gets back its labels from before the layer.
+
+On the 21 annotated parts (held-out folds, mean over the 5 logs) the step moves the prediction towards the gold:
+against gold v2, Background 0.9851 → 0.9856. Healthy wood was 0.9787 → 0.9791 before the split rule; with it,
+0.9783, because gold v2 has the dub_37 sector as Bark. Against the corrected gold, Background 0.9980 → 0.9985,
+Healthy wood 0.9889 → 0.9903 and Bark 0.9781 → 0.9960. No other class changes.
+
+Per log, `background.json` holds the step's counts and cavities. `meta.json` gets the new wood grey, with the old one
+kept as `wood_consensus`.
+
+## Final gold and the zero-labour score
+
+```bash
+poetry run wood-seg annotate final-gold          # data/raw/labels_final/: gold v2 + knot stubs + crack redraw + background/wood
+poetry run wood-seg annotate final-score         # each part's held-out prediction through every step, vs labels_final
+poetry run wood-seg annotate final-score-report  # mean over logs per class; data/annotation/final_gold/summary.json
+```
+
+`data/raw/labels` (CVAT) and `data/raw/labels_bark_v2` (gold v2) stay as they are. `labels_final` is rebuilt from
+them each time, so the command can be rerun.
+
 ## Corrections in 3D Slicer with nnInteractive (optional)
 
 ```bash

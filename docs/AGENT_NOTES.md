@@ -58,13 +58,16 @@ things they do not say.
 
 ## Data
 
-- `data/raw/{images,labels}`: the 21 annotated parts (`dub_<n>_part<k>`). They are never written;
-  gold v2 labels go to `data/raw/labels_bark_v2/`.
+- `data/raw/{images,labels}`: the 21 annotated parts (`dub_<n>_part<k>`). They are never written.
+  Gold v2 (CVAT + bark layer + the dub_37 rot fix) is in `data/raw/labels_bark_v2/`; the final gold
+  (+ knot stubs + crack redraw + background/wood, 2026-10-13) in `data/raw/labels_final/`, built by
+  `annotate final-gold`. `labels_crack_v2` belongs to the crack session.
 - `data/annotation/cases/<log>/`: the 31 unannotated logs. Per log:
   - `meta.json` (CT and voter paths);
   - `valid_range.json` (scan ends, label 7 = ignore);
   - `bark/` (`boundary.npz`, `sectors.json`, `qa.png`, `layer.nii.gz`, `status.json`);
-  - `final/` (labels).
+  - `rot/`, `crack/`, `knot/` (each step's files and status), `background.json`;
+  - `final/` (labels, `seg.nrrd`, `provenance.json`).
 - The voters are the nnU-Net teacher (`d2:e02_baseline`) and student (`d11:e02_baseline`), the
   same models that pseudo-labelled the logs. On the annotated parts, use held-out predictions
   (`cli._held_out_prediction`), never the fold that trained on the part.
@@ -134,6 +137,21 @@ The physics, on which the current method (candidate D, `bark/polar.py`) rests:
 - **Final labels:** `_apply_case` applies `crack/codes.nii.gz` after the component decisions, but only once
   `crack/status.json` says applied (`annotate crack-apply`, after the user's crack review). Keep that step when
   merging other branches that touch `_apply_case`, or a rebuild drops the redrawn cracks.
+
+## Background and healthy wood: what is known (2026-10-13)
+
+- The models call air Healthy wood, by the litre: in the image corners outside the reconstruction circle,
+  around the scanner support, and as a one-voxel rim outside the log surface. The training data explains it:
+  CVAT filled the air of whole slice runs of dub_5_part0/1 as wood. `annotation/background.py` fixes it from
+  the CT, after every other class.
+- The bark's per-slice envelope (largest material piece) misses half of a section split by a through-going crack.
+  The bark layer's fragment rule then calls that half loose bark (gold dub_37_part4, 39 slices; DUB_13, 2 slices).
+  The background step joins pieces ≥ 1,000 mm² within 10 mm and gives pieces ≥ 5,000 mm² their labels back. Any
+  per-slice "largest component" logic has this failure; measure pieces before trusting it.
+- `meta.json` "wood" is the median/IQR of the consensus wood, so it was air on DUB_24/28. After the step it comes
+  from the final wood; `wood_consensus` keeps the old value. Nothing downstream reads it except component
+  features at case creation.
+- The login node's `python3` has no numpy. Read JSON there with the standard library, or run in a job.
 
 ## Lessons from building the pipelines
 

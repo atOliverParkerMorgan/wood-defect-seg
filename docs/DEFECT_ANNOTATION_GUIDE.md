@@ -25,17 +25,25 @@ queue and `apply`. It is described in `AGENTIC_ANNOTATION.md`.
 | 6 | insect |
 | 7 | ignore (partial scan ends) |
 
-**How `final/<log>.nii.gz` is built, in this order:**
+**How `final/<log>.nii.gz` is built, in this order** (`cli._apply_case`, merged 2026-10-13; a test pins the order):
 1. Component decisions are merged and applied: human > agent (confidence ≥ 0.7) > default.
-2. The bark layer is applied (`bark/layer.nii.gz`). Inside the layer, insect damage, cracks and
-   rot keep their labels (the user's priority, 2026-10-11: insect > crack > rot > bark > knot >
-   background > healthy wood). Knots and healthy wood become Bark, and air stays background. Outside
-   the layer, old Bark becomes wood or background.
-3. Label 7 is written outside the valid slice range.
+2. Rot levels (step 1b, `rot/`): the chosen outline level per rot object, from the stage-2 voters (Q3: air
+   enclosed in rot is rot). Human component decisions and insect damage are never changed.
+3. The crack redraw (`crack/codes.nii.gz`, once `crack-apply` marked the log applied). Crack never overwrites
+   Rot, Insect or label 7; transverse networks become Insect (the user's crack Q4).
+4. The knot step for logs whose knot review says "apply" (`annotation/knot.py`): thin knot bands under the bark
+   become Healthy wood, and real stubs keep Knot inside the bark layer.
+5. The bark layer (`bark/layer.nii.gz`). Inside the layer, insect damage, cracks and rot keep their labels (the
+   user's priority, 2026-10-11: insect > crack > rot > bark > knot > background > healthy wood). Knots and healthy
+   wood become Bark. Outside the layer, old Bark becomes wood or background.
+6. Background and healthy wood from the CT's log geometry (`annotation/background.py`, 2026-10-13): off the log
+   Healthy wood and Knot become Background; log material is never Background; air enclosed in rot is Rot; closed
+   air pockets thicker than 6 mm are Background; specks under 1 mm³ in wood are wood; a crack-split piece the bark
+   layer took as a loose bark fragment gets its labels back. It changes only Background, Healthy wood and Knot
+   (and Bark on such pieces). The log's healthy-wood grey in `meta.json` is recomputed from the result.
+7. Label 7 is written outside the valid slice range.
 
-Since the knot work (branch `knot-bark`, 2026-10-12), a knot step sits between 1 and 2 for logs whose
-knot review says "apply" (`annotation/knot.py`): thin knot bands under the bark become Healthy wood,
-and real stubs keep Knot inside the bark layer.
+Steps 1–3 are `cli._decided` (also what `annotate knot` reads), 4–7 `cli._apply_case`.
 
 Anything you produce has to fit into this order, or change it on purpose.
 
