@@ -8,10 +8,10 @@ Cluster working dir for this run: `~/final_run/` (scripts, logs, snapshots). Int
 - wood-defect-seg-4d = rot-levels (head 0b54be4). The user told it to finish rot: **it runs GPU stage 2**
   and the `annotate rot` rerun (enclosed). It fixes: stored-voter keys in apply_case_levels/run_job, 1b growing
   into crack, insect check. It will report job ids, then when the branch is final.
-- wood-defect-seg-fd = crack-labels (head 3b02fdf). Phase 2 array 14493 via ~/crack_diag/phase2.sh (ends with
+- wood-defect-seg-fd = crack-labels (head 3b02fdf; Phase 2 + crack-report DONE 03:22, 75 candidates). Phase 2 array 14493 via ~/crack_diag/phase2.sh (ends with
   crack-report → crack_review/). Then, from the merged branch: `crack-apply --index i --no-rebuild` (31), then my apply.
   Gold: labels_crack_v2 done; for labels_final apply gold_crack/<part>/crack/codes.nii.gz with rules.apply_codes AFTER knot-gold.
-- wood-defect-seg-8a = knot-bark (code final 72326f4, docs commit to come). 14500/14501 write only */knot/ reports, then
+- wood-defect-seg-8a = knot-bark: FINAL ad3e417 (code = 72326f4); knot_review rebuilt (14717). 14500/14501 write only */knot/ reports, then
   knot-report → knot_review/. After merge: apply-all runs the knot gate (effective(): DUB_14/17/18/22/39/40 leave, rest apply);
   `knot-gold --gold-v2 data/raw/labels_final` after the bark layer is in labels_final.
 - GPU stage 2: array 14541 (rot session), outputs data/annotation/rot_stage2/<d2|d11>/<case>.nii.gz, then rot-stage2-finish
@@ -23,8 +23,12 @@ Cluster working dir for this run: `~/final_run/` (scripts, logs, snapshots). Int
 ## Steps
 - [x] 0. Inventory: `~/final_run/inventory_before.json` (status files, final class volumes per log, meta wood stats).
       Branch heads: master cc8adc4, rot-levels 0b54be4, knot-bark bd5ff77, crack-labels 704ac46.
-- [ ] 1. GPU stage 2 (rot session) → `annotate rot` enclosed; carried-over vs new objects reported.
-- [ ] 2. Background / healthy-wood step: measure, design, implement in `_apply_case`, tests, gold Dice check, meta wood stats.
+- [~] 1. GPU stage 2 (rot session): 14541 + resubmit 14679 done, s2check 14686 ok, raw_voters on 31 meta.json.
+      rot-levels abffafc has 5a/5b fixes; `annotate rot` rerun via ~/rot_diag/after_stage2.sh (started ~10:45). Waiting for its report.
+- [~] 2. Background / healthy-wood step: `annotation/background.py` + hook `_background_step` in `_apply_case` (final-labels d92cf2e),
+      13 tests. Params: CLOSE 5 mm, PIECE 1000 mm2 within 10 mm joined to the log, SPLIT 5000 mm2 restore, CAVITY 6 mm,
+      SPECK 1 mm3, ROT_SHELL 0.5. Gold check v1 (no restore, PIECE 200): vs gold v2 bg 0.9851→0.9856, wood 0.9787→0.9791
+      (no log drops); vs corrected gold bg 0.9980→0.9985, wood 0.9898→0.9902. Re-score with final params: job 14732.
 - [ ] 3. Merge rot-levels, knot-bark, crack-labels + step into `final-labels`; full tests; merge to master; push; cluster checkout.
 - [ ] 4. Final rebuild once from master: 31 logs (APPLY arrays, --exclusive), gold for 21 parts in `data/raw/labels_final/`, scoring.
 - [ ] 5. QA (labels 0–7, shapes/affines, seg.nrrd, insect identical, human decisions, volumes, overview images).
