@@ -60,3 +60,8 @@ Cluster working dir for this run: `~/final_run/` (scripts, logs, snapshots). Int
   fragment rule took a crack-split sector (evidence ~/final_run/report/g37p4_split.png). Without the restore (run v1)
   wood vs gold v2 rose 0.9787→0.9791. Other classes unchanged. Cavities > 6 mm: none on the 21 parts.
   Step on gold: 17.9 M vx off-log wood → bg (dub_5_part0/1 CVAT air fill: 17.3 M), 1.19 M split restore.
+- Dry run of final-gold + final-score (integration code, ~/final_run/dry, job 14750), mean over 5 logs, classes 1–6:
+  old_vs_cvat 0.709 (= the documented zero labour: wood .971 knot .802 rot .699 bark .811 crack .688 insect .282);
+  new_vs_final 0.797 (wood .991 knot .803 rot .763 bark .996 crack .871 insect .359); old_vs_final 0.701;
+  new_vs_cvat 0.684. Caveat: bark and crack (and crack-coded insect) in the final gold come from the same
+  procedures as the prediction, so their agreement partly measures procedure consistency.
