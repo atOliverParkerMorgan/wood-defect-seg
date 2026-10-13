@@ -11,4 +11,7 @@ report images) and run from the data repo `~/wood-defect-seg`. The progress reco
 3. `final_gold.sh`: `CMD=final-gold` (data/raw/labels_final) and `CMD=final-score` (zero labour vs final gold).
 4. `qa.sh` (array 0-51: logs 0-30, gold parts 31-51) → `qa_log.py log|gold <i>`, then `qa_summary.py`: values, shapes, affines, seg.nrrd, human decisions, volumes,
    overview images. `cavity_crops.py`: crops of the cavities made Background.
+   Follow-ups: `human_diff.py` (human decisions not reflected: labels before vs after), `human_crops.py` (crops of
+   the changed relabels), `interior_bg.py` (background enclosed in the log), `fix_crack.sh` (array over the logs
+   whose dropped crack relabels needed 26c2bf6: crack rerun, apply, QA again).
 5. `build_release.py <out> <sha>` with `RELEASE_README.md`: the release folder with checksums.

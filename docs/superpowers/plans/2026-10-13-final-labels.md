@@ -67,7 +67,7 @@ Cluster working dir for this run: `~/final_run/` (scripts, logs, snapshots). Int
       insect .359). Crack new vs final: Dice 0.871, NSD 1 mm 0.893, clDice 0.871 (old: 0.691 / 0.811 / 0.826).
       Apply 14855: 31/31 COMPLETED 0:0 (10–54 min each), 17:10–20:40. Insect over 31 logs: 0 voxels lost, 87,999 added,
       all crack-coded (DUB_36 +6495, DUB_40 +14879 below their codes for the same rot reason as DUB_22).
-- [~] 5. QA (labels 0–7, shapes/affines, seg.nrrd, insect identical, human decisions, volumes, overview images).
+- [x] 5. QA (labels 0–7, shapes/affines, seg.nrrd, insect identical, human decisions, volumes, overview images).
       Gold QA 14908 21/21, log QA 14952 31/31; qa_summary.py → ~/final_run/qa_summary.json: FAIL list empty.
       Human component decisions: 1,004 (keep ok 867, delete ok 33, relabel ok 30; keep not 51, relabel not 23).
       Of the 74 not reflected, most became label 7 (scan ends); 7 are the crack Q4 reversals to insect (DUB_18/36/40);
@@ -92,8 +92,17 @@ Cluster working dir for this run: `~/final_run/` (scripts, logs, snapshots). Int
       Ruling: merge the fix into master and rebuild only the 6 affected logs (crack rerun → apply → QA), not all 31;
       gold is untouched (no relabels, keep_crack never set). Cost if wrong: the other 25 logs keep codes made before the
       rot rerun (as validated), so they differ from what a full rerun would give by the crack→rot voxels only.
+      Fix chain 15040 (fix_crack.sh on DUB_16/17/18/20/36/40, master 26c2bf6; old crack/ in ~/final_run/crack_before):
+      6/6 COMPLETED. 18 reversals (7 earlier + 9 dropped + 2 in the scan ends); all 16 relabels outside the ends are
+      Insect; insect lost 0, all additions crack-coded; QA ok. Volumes vs the first build within ±1.3 cm³ except DUB_36
+      crack 899.4 → 888.6 (the rerun starts from labels with the rot rerun). crack-report 15046.
+      QA summary again: FAIL []; bark approved 31/31, crack applied 31/31, knot applied 25 (6 leave). Human decisions:
+      1,004, 930 hold; 74 not: 44 scan ends / superseded before (bark layer, knot leave), 16 gallery relabels → Insect,
+      14 crack outlines redrawn.
+- [x] 5. QA done.
+- [~] 6. Release: build_release.py → ~/wood-defect-seg/data/release/final_labels_2026-10-13 (job 15047, sha 26c2bf6).
 - [ ] 5. QA (labels 0–7, shapes/affines, seg.nrrd, insect identical, human decisions, volumes, overview images).
-- [ ] 6. Release folder, docs, memory, final report artifact.
+- [~] 6. Release folder, docs, memory, final report artifact (see the end of step 5's notes).
 
 ## Notes
 - Knot gold (14500, bd5ff77 params): mean knot Dice vs CVAT+stubs 0.7605 → 0.7598 (dub_11_part4 0.823→0.825,
