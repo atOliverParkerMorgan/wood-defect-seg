@@ -100,9 +100,9 @@ Cluster working dir for this run: `~/final_run/` (scripts, logs, snapshots). Int
       1,004, 930 hold; 74 not: 44 scan ends / superseded before (bark layer, knot leave), 16 gallery relabels → Insect,
       14 crack outlines redrawn.
 - [x] 5. QA done.
-- [~] 6. Release: build_release.py → ~/wood-defect-seg/data/release/final_labels_2026-10-13 (job 15047, sha 26c2bf6).
+- [x] 6. Release: build_release.py → ~/wood-defect-seg/data/release/final_labels_2026-10-13 (job 15047, sha 26c2bf6).
 - [ ] 5. QA (labels 0–7, shapes/affines, seg.nrrd, insect identical, human decisions, volumes, overview images).
-- [~] 6. Release folder, docs, memory, final report artifact (see the end of step 5's notes).
+- [x] 6. Release folder, docs, memory, final report artifact: https://claude.ai/artifact/621j1QY4EZj8ijxqdMDppp (run finished 2026-10-13 ~23:45).
 
 ## Notes
 - Knot gold (14500, bd5ff77 params): mean knot Dice vs CVAT+stubs 0.7605 → 0.7598 (dub_11_part4 0.823→0.825,
@@ -135,3 +135,10 @@ Cluster working dir for this run: `~/final_run/` (scripts, logs, snapshots). Int
   new_vs_final 0.797 (wood .991 knot .803 rot .763 bark .996 crack .871 insect .359); old_vs_final 0.701;
   new_vs_cvat 0.684. Caveat: bark and crack (and crack-coded insect) in the final gold come from the same
   procedures as the prediction, so their agreement partly measures procedure consistency.
+- Release built 15047: data/release/final_labels_2026-10-13 (453 files, 539 MB, SHA256SUMS verified on the cluster and
+  on the laptop copy). crack_review rebuilt (15046: 29 candidates, 6 logs with relabels back to insect) and pulled.
+  master 33d0f0a (docs merged). Crops after the fix: ~/final_run/report/human/ (first run: report/human_firstrun/).
+- Final review: self-review (this session's instructions do not allow spawning a reviewer). No critical/important.
+  Final: minor (deferred): a log flagged with `crack-apply --no-rebuild` and reviewed again before any rebuild reruns
+  log_job from final/ that still holds the redraw (status gone, so F1 does not trigger).
+  Final: minor (deferred): a rerun's review images draw the labels before the bark layer (the codes are unaffected).
