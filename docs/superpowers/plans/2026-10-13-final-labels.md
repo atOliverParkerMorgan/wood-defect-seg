@@ -46,3 +46,10 @@ Cluster working dir for this run: `~/final_run/` (scripts, logs, snapshots). Int
   - The per-slice envelope (largest material piece, bark's `_envelope`) fails where cracks split the section: gold dub_37_part2
     z≈34–104, DUB_13 z≈1533 (there the split half became a bark-layer "fragment" → whole wood piece labelled Bark).
     The step needs a split-robust log mask; frag probe (`frag_probe.py`, jobs 14570/14571) measures pieces off the envelope.
+- Integration (2026-10-13 ~11:00): final-labels = master + bg step + knot-bark ad3e417 + rot-levels abffafc + crack-labels
+  3b02fdf; 292 tests pass (incl. step-order test). New: `annotate final-gold`, `final-score`, `final-score-report`
+  (annotation/final_gold.py). Re-merge rot/crack final heads when the sessions report (crack expected 271ba6e).
+- Insect check definition: no insect voxel lost; insect added only where crack codes say Insect (user's crack Q4:
+  transverse networks are insect). Crack to_insect_vox: DUB_14 8476, DUB_17 7934, DUB_18 37453, DUB_22 13621, DUB_23 1083,
+  DUB_36 6582, DUB_40 15411. Reversed user insect→crack relabels (default "accept", crack page can reject):
+  DUB_18 2 comps 6055 vx, DUB_36 4 / 4600, DUB_40 1 / 5370. Report as an override the user may want.
