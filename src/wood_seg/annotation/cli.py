@@ -610,6 +610,37 @@ def _human_files(extra: List[Path], case_dir: Optional[Path] = None) -> List[Pat
     return sorted(files, key=exported) + [p for p in local if p.exists()] + list(extra)
 
 
+def _background_step(case_dir: Path, meta: dict, labels, before, layer):
+    """Background and healthy wood from the CT (`annotation.background`), after every other class; then the log's
+    healthy-wood grey in meta.json from the result (inside the valid range), the old value kept as wood_consensus."""
+    import numpy as np
+
+    from wood_seg.annotation import background, scan_range, volumes
+
+    ct = volumes.load(meta["ct"]).data
+    out, stats = background.apply(labels, ct, int(meta["axis"]), meta["zooms"], before=before, layer=layer)
+    wood = out == volumes.LABEL_WOOD
+    rng = scan_range.load_doc(case_dir)
+    if rng is not None:
+        start, end = scan_range.effective_range(rng, meta["case"])
+        view = np.moveaxis(wood, int(meta["axis"]), 0)
+        view[:start] = False
+        view[end:] = False
+    stats_wood = [round(x, 1) for x in volumes.wood_stats(ct, wood)]
+    del ct, wood
+    _dump(case_dir / "background.json", {"params": background.PARAMS, "stats": stats, "wood": stats_wood}, indent=1)
+    path = case_dir / "meta.json"
+    doc = json.loads(path.read_text())
+    if doc.get("wood") != stats_wood:
+        doc.setdefault("wood_consensus", doc.get("wood"))
+        doc["wood"] = stats_wood
+        tmp = path.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(doc, indent=1))
+        tmp.replace(path)
+    typer.echo(f"[apply] {meta['case']}: background/wood {stats}, wood grey {stats_wood}")
+    return out
+
+
 def _apply_case(case_dir: Path, agent: List[Path], human: List[Path], min_agent_conf: float) -> None:
     import numpy as np
 
@@ -630,10 +661,13 @@ def _apply_case(case_dir: Path, agent: List[Path], human: List[Path], min_agent_
                                 meta["lo"], meta["hi"])
     final, prov = apply_mod.build(voters, cons.data, records, decisions)
     layer_path = case_dir / "bark" / "layer.nii.gz"
+    layer, before_layer = None, final
     if layer_path.exists():
         from wood_seg.annotation.bark.layer import apply_layer
 
-        final = apply_layer(final, volumes.load(layer_path, np.uint8).data, meta["case"])
+        layer = volumes.load(layer_path, np.uint8).data
+        final = apply_layer(final, layer, meta["case"])
+    final = _background_step(case_dir, meta, final, before_layer, layer)
     _dump(case_dir / "decisions.json", decisions)
     doc = _write_final(case_dir, meta["case"], final, cons.affine, prov, meta["zooms"])
     conflicts = sum(1 for d in decisions.values() if "conflict" in d)

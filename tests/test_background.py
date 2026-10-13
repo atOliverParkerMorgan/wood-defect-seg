@@ -138,3 +138,82 @@ def test_slices_are_taken_along_the_log_axis():
     out, _ = bg.apply(lab_t, ct_t, 0, (SP[2], SP[0], SP[1]))
     assert (out[:, :15, :15] == 0).all()
     assert (out[:, 60:80, 60:80] == 1).all()
+
+
+def test_a_split_off_half_the_bark_layer_made_bark_gets_its_labels_back(monkeypatch):
+    from wood_seg.annotation.bark.layer import BARK as LB, WOOD as LW
+
+    monkeypatch.setattr(bg, "SPLIT_MM2", 1000.0)  # the phantom is small; real split pieces are > 13,000 mm2
+
+    ct, before = _log()
+    gap = slice(72, 76)                      # off centre: the piece right of it (about 1,100 mm2) is the smaller
+    ct[:, gap] = AIR
+    before[:, gap] = 0
+    _, _, r = _grid()
+    layer = np.zeros(ct.shape, np.uint8)
+    layer[r < R_LOG] = LW
+    layer[:, gap] = 0
+    half = np.zeros(ct.shape, bool)
+    half[:, 76:] = (r < R_LOG)[:, 76:, None]
+    layer[half] = LB                         # the layer's fragment rule took the whole piece as bark
+    after = before.copy()
+    after[half] = 4
+    out, stats = bg.apply(after, ct, 2, SP, before=before, layer=layer)
+    assert (out[half] == 1).all()
+    assert stats["split_piece_restored"] == int(half.sum())
+    out2, _ = bg.apply(after, ct, 2, SP)
+    assert (out2[half] == 4).all()          # without the labels from before the layer nothing is undone
+
+
+def test_a_bark_plate_smaller_than_a_split_piece_stays_bark():
+    from wood_seg.annotation.bark.layer import BARK as LB, WOOD as LW
+
+    ct, before = _log()
+    _, _, r = _grid()
+    plate = np.zeros(ct.shape, bool)
+    plate[:, :, :] = ((r >= R_LOG + 1.0) & (r < R_LOG + 4.0) & (np.arange(N)[None, :] > N // 2))[..., None]
+    ct[plate] = WOOD_HU                      # a lifted plate 1 mm off the log, about 140 mm2 per slice
+    layer = np.zeros(ct.shape, np.uint8)
+    layer[r < R_LOG] = LW
+    layer[plate] = LB
+    after = before.copy()
+    after[plate] = 4
+    out, stats = bg.apply(after, ct, 2, SP, before=before, layer=layer)
+    assert (out[plate] == 4).all() and stats["split_piece_restored"] == 0
+
+
+def test_apply_runs_the_step_last_and_records_the_wood_grey(tmp_path):
+    import json
+
+    import nibabel as nib
+    from typer.testing import CliRunner
+
+    from wood_seg.annotation.cli import app
+
+    ct, lab = _log()
+    ct += np.random.default_rng(0).normal(0, 5, ct.shape).astype(np.float32)
+    _, _, r = _grid()
+    air = ((r >= R_LOG + 2.0) & (np.arange(N)[None, :] < 60))[..., None] & np.ones(NZ, bool)
+    lab[air] = 1                             # more air called wood than there is log, as on DUB_24/28
+    aff = np.diag([SP[0], SP[1], SP[2], 1.0])
+    paths = {}
+    for name, arr in (("t", lab), ("s", lab), ("ct", ct.astype(np.int16))):
+        paths[name] = tmp_path / f"{name}.nii.gz"
+        nib.save(nib.Nifti1Image(arr, aff), str(paths[name]))
+    runner = CliRunner()
+    r = runner.invoke(app, ["case", "--case", "T", "--voter", str(paths["t"]), "--voter", str(paths["s"]),
+                            "--ct", str(paths["ct"]), "--out", str(tmp_path / "cases"),
+                            "--filter", str(tmp_path / "missing.joblib"), "--no-render"])
+    assert r.exit_code == 0, r.output
+    d = tmp_path / "cases" / "T"
+    wood_before = json.loads((d / "meta.json").read_text())["wood"]
+    assert wood_before[0] < -500                       # the corner air drags the log's "wood" grey towards air
+    r = runner.invoke(app, ["apply", str(d)])
+    assert r.exit_code == 0, r.output
+    final = np.asarray(nib.load(str(d / "final" / "T.nii.gz")).dataobj)
+    assert (final[air] == 0).all() and (final[60:80, 60:80] == 1).all()
+    meta = json.loads((d / "meta.json").read_text())
+    assert meta["wood_consensus"] == wood_before and abs(meta["wood"][0] - WOOD_HU) < 5
+    assert json.loads((d / "background.json").read_text())["stats"]["off_log_to_background"] == int(air.sum())
+    r = runner.invoke(app, ["apply", str(d)])         # a second rebuild changes nothing and keeps the old grey
+    assert json.loads((d / "meta.json").read_text())["wood_consensus"] == wood_before

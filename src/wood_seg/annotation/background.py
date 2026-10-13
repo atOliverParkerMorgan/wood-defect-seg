@@ -8,7 +8,14 @@ only Background, Healthy wood and Knot voxels, and Knot only off the log.
 
 Per slice, the log is the largest piece of material (CT above the Otsu air threshold, as for the bark) together with
 every other piece of at least PIECE_MM2 within PIECE_GAP_MM of it (a section split by a wide crack), closed with a
-CLOSE_MM disc and filled (the bark's envelope). Then:
+CLOSE_MM disc and filled (the bark's envelope). On the logs and parts (2026-10-13) split-off pieces measured
+1,000-28,000 mm2 at 1-2 mm from the main piece, loose bark plates at most 960 mm2, and the scanner support 20-35 mm off
+the log. Then:
+
+- a split-off piece of at least SPLIT_MM2 that the bark layer made Bark gets back its label from before the layer
+  (*before*): the layer's "fragment" rule (a loose piece near the log, darker than its median) took whole sectors of
+  split sections as bark (224 cm3 on dub_37_part4, 2 slices of DUB_13). Those pieces measured 13,300-14,400 mm2 and
+  the log's grey (-1 to -30 HU against it); lifted bark plates, which stay Bark, at most 2,144 mm2 and 84-223 HU darker;
 
 - off the log, Healthy wood and Knot become Background (air, the scanner cradle);
 - log material labelled Background becomes Healthy wood;
@@ -32,20 +39,23 @@ from scipy import ndimage as ndi
 from wood_seg.annotation.bark.pipeline import slice_of
 from wood_seg.annotation.bark.surface import MIN_LOG_VOXELS, STRUCT8, _envelope, air_threshold
 
-BACKGROUND, WOOD, KNOT, ROT = 0, 1, 2, 3
+BACKGROUND, WOOD, KNOT, ROT, BARK = 0, 1, 2, 3, 4
 CLOSE_MM = 5.0
-PIECE_MM2 = 200.0
+PIECE_MM2 = 1000.0
 PIECE_GAP_MM = 10.0
+SPLIT_MM2 = 5000.0
 CAVITY_MM = 6.0
 SPECK_MM3 = 1.0
 ROT_SHELL = 0.5
 S26 = np.ones((3, 3, 3), bool)
-PARAMS = {"close_mm": CLOSE_MM, "piece_mm2": PIECE_MM2, "piece_gap_mm": PIECE_GAP_MM, "cavity_mm": CAVITY_MM,
+PARAMS = {"close_mm": CLOSE_MM, "piece_mm2": PIECE_MM2, "piece_gap_mm": PIECE_GAP_MM, "split_mm2": SPLIT_MM2,
+          "cavity_mm": CAVITY_MM,
           "speck_mm3": SPECK_MM3, "rot_shell": ROT_SHELL}
 
 
-def log_slice(material: np.ndarray, spacing: np.ndarray) -> Optional[np.ndarray]:
-    """One cross-section's log: the largest material piece and the big pieces near it, closed and filled."""
+def log_slice(material: np.ndarray, spacing: np.ndarray) -> Optional[Tuple[np.ndarray, np.ndarray]]:
+    """One cross-section's log (the largest material piece and the big pieces near it, closed and filled), and the
+    material of the joined pieces of at least SPLIT_MM2 (split-off parts of the section); None without a log."""
     lab, k = ndi.label(material, structure=STRUCT8)
     if not k:
         return None
@@ -63,27 +73,31 @@ def log_slice(material: np.ndarray, spacing: np.ndarray) -> Optional[np.ndarray]
             break
         joined |= np.isin(lab, near)
         big = [i for i in big if i not in near]
-    return _envelope(joined, spacing, CLOSE_MM)
+    split = np.isin(lab, [i for i in np.flatnonzero(sizes * float(np.prod(spacing)) >= SPLIT_MM2) if i != main])
+    return _envelope(joined, spacing, CLOSE_MM), split & joined
 
 
 def log_masks(ct: np.ndarray, axis: int, zooms: Sequence[float], thr: Optional[float] = None
-              ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """(log, material, has_log): the log per slice, CT above the air threshold, and the slices that have a log."""
+              ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """(log, material, split pieces, has_log): the log per slice, CT above the air threshold, the material of the
+    pieces joined to the largest one, and the slices that have a log."""
     sp = np.array([z for i, z in enumerate(zooms) if i != axis], float)
     thr = air_threshold(ct) if thr is None else thr
     log = np.zeros(ct.shape, bool)
     mat = np.zeros(ct.shape, bool)
+    pieces = np.zeros(ct.shape, bool)
     has = np.zeros(ct.shape[axis], bool)
     if thr is None:
-        return log, mat, has
+        return log, mat, pieces, has
     for z in range(ct.shape[axis]):
         m = np.asarray(slice_of(ct, axis, z)) > thr
         slice_of(mat, axis, z)[...] = m
         one = log_slice(m, sp)
         if one is not None:
-            slice_of(log, axis, z)[...] = one
+            slice_of(log, axis, z)[...] = one[0]
+            slice_of(pieces, axis, z)[...] = one[1]
             has[z] = True
-    return log, mat, has
+    return log, mat, pieces, has
 
 
 def _shell_counts(lab: np.ndarray, n: int, masks: Dict[str, np.ndarray]) -> Dict[str, np.ndarray]:
@@ -96,19 +110,28 @@ def _shell_counts(lab: np.ndarray, n: int, masks: Dict[str, np.ndarray]) -> Dict
     return out
 
 
-def apply(labels: np.ndarray, ct: np.ndarray, axis: int, zooms: Sequence[float], thr: Optional[float] = None
-          ) -> Tuple[np.ndarray, Dict[str, int]]:
-    """The labels with Background and Healthy wood set from the CT; and voxel counts per rule."""
+def apply(labels: np.ndarray, ct: np.ndarray, axis: int, zooms: Sequence[float], thr: Optional[float] = None,
+          before: Optional[np.ndarray] = None, layer: Optional[np.ndarray] = None) -> Tuple[np.ndarray, Dict[str, int]]:
+    """The labels with Background and Healthy wood set from the CT; and voxel counts per rule.
+
+    *before*, *layer*: the labels before the bark layer and the layer, to undo the layer's Bark on split-off pieces."""
     if labels.shape != ct.shape:
         raise ValueError(f"labels {labels.shape} and CT {ct.shape} differ")
     zooms = tuple(float(z) for z in zooms)
     vox = float(np.prod(zooms))
-    log, mat, has = log_masks(ct, axis, zooms, thr)
+    log, mat, pieces, has = log_masks(ct, axis, zooms, thr)
     region = np.zeros(labels.shape, bool)
     for z in np.flatnonzero(has):
         slice_of(region, axis, z)[...] = True
     out = np.array(labels, np.uint8, copy=True)
-    stats: Dict[str, int] = {}
+    stats: Dict[str, int] = {"split_piece_restored": 0}
+    if before is not None and layer is not None:
+        from wood_seg.annotation.bark.layer import BARK as LAYER_BARK
+
+        undo = pieces & (layer == LAYER_BARK) & (out == BARK) & (before != BARK)
+        out[undo] = before[undo]
+        stats["split_piece_restored"] = int(undo.sum())
+    del pieces
 
     off = region & ~log & np.isin(out, (WOOD, KNOT))
     out[off] = BACKGROUND
