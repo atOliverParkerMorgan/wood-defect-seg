@@ -49,5 +49,29 @@ Where classes compete, the priority is insect > crack > rot > bark > knot > back
 - `qa.json`: per file, the checks on values, shapes, affines, the seg.nrrd copy and the human decisions.
   `volumes.csv`: class volumes in cm³.
 
+## How good the procedure is
+
+Every step that built `logs/` was also run, without any human decision, on held-out model predictions of the 21
+annotated parts and scored against `gold/` (Dice, mean over the 5 logs):
+
+| | wood | knot | rot | bark | crack | insect | mean |
+|---|---|---|---|---|---|---|---|
+| labels of 2026-10-01 vs CVAT | 0.971 | 0.802 | 0.699 | 0.811 | 0.688 | 0.282 | 0.709 |
+| final procedure vs `gold/` | 0.991 | 0.803 | 0.763 | 0.996 | 0.871 | 0.359 | 0.797 |
+
+Crack, final procedure vs `gold/`: Dice 0.871, surface Dice at 1 mm 0.893, clDice 0.871. Bark and crack in `gold/`
+come from the same procedures as the prediction, so for those two classes the score partly measures consistency.
+
+## Known points
+
+- Insect galleries: a thin branched network confined to one cross-section is Insect. 16 of the author's insect→crack relabels (DUB_16/17/18/20/36/40) are such
+  networks and are Insect (the author's answer to crack question 4). The crack review page lists them; rejecting
+  there makes them Crack again on the next rebuild.
+- Air pockets inside the wood that are not a crack, cavity or gallery are Background (most come from the models;
+  short model cracks the redraw drops leave their air as Background too).
+- Human component decisions: 1,004; 930 hold in the final labels. Of the other 74, 44 lie in the ignored
+  scan ends or were superseded before this release (bark layer, the knot step left off on 6 logs), 16 are the
+  gallery relabels above, and 14 are cracks whose outline the redraw changed.
+
 Voxels are about 0.8 × 0.8 mm in-plane and 0.4 mm along the log (0.77 mm on the annotated parts). The
 `.seg.nrrd` files open in 3D Slicer with named, coloured segments, and they equal the NIfTI files.
