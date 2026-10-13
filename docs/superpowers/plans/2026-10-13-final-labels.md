@@ -56,6 +56,16 @@ Cluster working dir for this run: `~/final_run/` (scripts, logs, snapshots). Int
       data/raw/labels_final/ has 21 files. Insect changed only on dub_37_part1 (+884 vx = the crack codes' to_insect)
       and dub_37_part4 (0 → 28,485 vx, CVAT crack that is a transverse network); additions only, from crack Q4.
       Apply 14855: DUB_10 done in 10 min, insect identical (113), rot 8.2k → 30.0k vx, crack 576k → 485k vx.
+      By 19:50, 26 logs: no insect voxel lost, all additions crack-coded insect (DUB_14 +8476, DUB_17 +7934,
+      DUB_18 +37453, DUB_22 +11679, DUB_23 +1083). DUB_22's codes say 13621: apply_codes turns only Wood or Crack into
+      Insect, and after the rot rerun ~1.9k of those voxels are Rot (air enclosed in rot), so they stay Rot (~0.5 cm³).
+      Gold QA 14908 (qa.sh 31-51) submitted early; parts take ~10 s each. 21/21 ok (values 0-6, shape, affine, insect
+      none lost, additions crack-coded). Gold v2 → final cm³: crack 2018 → 1403, wood 133472 → 130744, bark 12183 → 11962,
+      insect 21.4 → 26.7, background +3561, knot and rot unchanged.
+      Score 14857 21/21, report 14858 (data/annotation/final_gold/summary.json): identical to the dry run. Mean over 5
+      logs, classes 1-6: old_vs_cvat 0.709, new_vs_final 0.797 (wood .991 knot .803 rot .763 bark .996 crack .871
+      insect .359). Crack new vs final: Dice 0.871, NSD 1 mm 0.893, clDice 0.871 (old: 0.691 / 0.811 / 0.826).
+      Log QA 14952 (qa.sh 0-30, afterany apply) queued.
 - [ ] 5. QA (labels 0–7, shapes/affines, seg.nrrd, insect identical, human decisions, volumes, overview images).
 - [ ] 6. Release folder, docs, memory, final report artifact.
 
