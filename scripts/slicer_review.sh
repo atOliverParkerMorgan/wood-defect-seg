@@ -1,0 +1,55 @@
+#!/bin/bash
+# Open a case of the final-label release in 3D Slicer, CT underneath.
+#
+#   scripts/slicer_review.sh DUB_13          # a log: CT pulled from the cluster on first use
+#   scripts/slicer_review.sh dub_11_part0    # a gold part: CT is already local
+#   scripts/slicer_review.sh --fetch DUB_13 DUB_24 ...   # only pull CTs, don't open Slicer
+#
+# CTs are ~500 MB each and cached in data/release_ct/.
+set -euo pipefail
+
+HOST="${WOODSEG_CLUSTER:-cluster.in.fit.cvut.cz}"
+REMOTE="${WOODSEG_REMOTE_REPO:-wood-defect-seg}"
+SLICER="${SLICER:-$HOME/.local/share/Slicer/Slicer}"
+REL="${WOODSEG_RELEASE:-data/release/final_labels_2026-10-13}"
+CACHE="data/release_ct"
+cd "$(dirname "$0")/.."
+
+fetch() {  # prints the local CT path for case $1
+  local c="$1" meta="$REL/provenance/$1/meta.json"
+  if [ -f "$REL/gold/$c.seg.nrrd" ]; then
+    echo "data/raw/images/${c}_0000.nii.gz"
+    return
+  fi
+  [ -f "$REL/logs/$c.seg.nrrd" ] || { echo "no case $c in $REL" >&2; exit 1; }
+  local ct="$CACHE/${c}_0000.nii.gz"
+  if [ ! -f "$ct" ]; then
+    mkdir -p "$CACHE"
+    command -v nmcli >/dev/null && nmcli connection up fit-vpn >/dev/null 2>&1 || true
+    local remote_ct
+    remote_ct=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["ct"])' "$meta")
+    echo "pulling $remote_ct ..." >&2
+    scp -q "$HOST:$REMOTE/$remote_ct" "$ct.part"
+    mv "$ct.part" "$ct"
+  fi
+  echo "$ct"
+}
+
+if [ "${1:-}" = "--fetch" ]; then
+  shift
+  for c in "$@"; do fetch "$c" >/dev/null; echo "cached $c"; done
+  exit 0
+fi
+[ $# -eq 1 ] || { sed -n '2,8p' "$0"; exit 1; }
+
+c="$1"
+ct=$(fetch "$c")
+seg="$REL/logs/$c.seg.nrrd"
+[ -f "$seg" ] || seg="$REL/gold/$c.seg.nrrd"
+window=$(python3 -c 'import json,sys
+try: print(json.load(open(sys.argv[1]))["window"])
+except Exception: print(None)' "$REL/provenance/$c/meta.json")
+
+# one line: Slicer rejects --python-code containing newlines
+exec "$SLICER" --no-splash --python-code \
+  "exec(open(r'$PWD/slicer/review_final.py').read()); review_final(r'$PWD/$ct', r'$PWD/$seg', $window)"
