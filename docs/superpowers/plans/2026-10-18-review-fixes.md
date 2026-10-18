@@ -31,8 +31,16 @@ Release 2026-10-13 is not touched; fixed labels go to a new release folder.
       DUB_16 speckle -> wood; gold: dub_37_part2 near_surface 15 cm3 kept, dub_37_part4 crack air 14 cm3, insect 1 cm3.
       Rejected along the way: speckle by 3x3x3 mean alone (moved the bark/air edge by 5-56 cm3 per gold part); speckle
       before the component rules (bark-gap rims); "any outside contact = surface" (DUB_36 hollow knot open at one end).
-- [ ] 3. Cluster (worktree ~/wood-defect-seg-review at 4cedb39, data ~/wood-defect-seg): gold v2 15391 ->
-      data/raw/labels_final_v2 (labels_final untouched), score 15392 -> data/annotation/final_gold_v2; logs rebuild 15393
-      (~/review_fix/rv_apply.py: backup to ~/review_fix/final_before, _apply_case, diff -> ~/review_fix/qa/<log>.diff.json);
-      renders 15394 (~/review_fix/review_render.py -> ~/review_fix/page). Then QA (human_diff), release folder.
+- [x] 3. Cluster runs. The first rebuild (15393) and dry runs were cancelled when two more problems surfaced:
+      F5 (found 2026-10-18 night) the crack transverse rule (Q4) turned thin pieces of real radial checks into insect
+      slabs: gold dub_37_part4 28,485 vx (all of its insect codes), DUB_18 end checks; my first void step then filled
+      the whole check's air with insect. Fixes: 54b152a/a472c10 crack `transverse(seeds=...)` keeps a piece whose crack
+      runs on along the log (and spares it from the size rules); voids: a deep air sheet is crack before the insect rule.
+      F6 the void rot rule (rot >= 20 % of the shell) made a crack's air rot (dub_37_part3 prediction, 6.3 cm3); f784b5d:
+      rot only when enclosed (>= 50 %) or inside a decayed knot.
+      The cpu partition was down 04:05-~12:00 (all 10 nodes), so everything ran on the single amd node as ONE job each
+      (two jobs of the user on one node kill each other): ~/review_fix/amd_all.sh (15526: gold crack v2 -> gold v2 ->
+      score; 31 logs with crack rerun on DUB_14/16/17/18/20/22/23/36/40), then amd_post.sh (15527: the 13 logs where
+      the old rot rule fired, gold again, renders, audit, QA, human diff, crack-report). amd's MaxTime is 14 days now.
+      Insect per log vs 2026-10-13: no voxel lost except the slabs (DUB_18 21,541 -> crack/wood) and DUB_22 25 vx.
 - [ ] 4. Review page (data/annotation/final_review + artifact), report artifact, memory, notes.
