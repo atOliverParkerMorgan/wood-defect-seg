@@ -37,7 +37,8 @@ Steps, changing only Background voxels inside the log (the background step's log
    its voids too), over Healthy wood, Crack and Background only.
 3. Speckle in walled components and gaps under the bark: a voxel that is not clear air itself (above the midpoint
    between air and the air threshold), with at least SPECK_NEIGHBOURS of its 26 neighbours above the threshold and a
-   3x3x3 mean above it, sits in tissue (Bark inside the bark layer, else Healthy wood). The clear air
+   3x3x3 mean above it, sits in tissue and takes the tissue class most common around it (Healthy wood, Knot, Rot or
+   Bark). The clear air
    stays Background: a cavity with sound walls is the user's open question, and air under lifting bark is
    background (the partial-volume rims of that gap are material, as the crack work found).
 """
@@ -114,6 +115,23 @@ def neighbourhood(ct: np.ndarray, idx: Tuple[np.ndarray, ...], thr: float) -> Tu
     return n, acc / 27.0
 
 
+def majority_tissue(labels: np.ndarray, idx: Tuple[np.ndarray, ...]) -> np.ndarray:
+    """For each voxel in *idx*, the tissue class most common among its 26 neighbours (Healthy wood, Knot, Rot or Bark;
+    Healthy wood on a tie or with none): a speck at the bark/wood edge goes to the side it sits in (DUB_16: 22 % of
+    its speckle is surrounded by bark)."""
+    classes = (WOOD, KNOT, ROT, BARK)
+    counts = np.zeros((len(classes), len(idx[0])), np.int16)
+    hi = [s - 1 for s in labels.shape]
+    for off in product((-1, 0, 1), repeat=3):
+        if off == (0, 0, 0):
+            continue
+        v = labels[tuple(np.clip(i + o, 0, h) for i, o, h in zip(idx, off, hi))]
+        for k, c in enumerate(classes):
+            counts[k] += v == c
+    best = np.argmax(counts, axis=0)                 # ties go to the first, Healthy wood
+    return np.asarray(classes, np.uint8)[best]
+
+
 def air_level(ct: np.ndarray, inside: np.ndarray, max_samples: int = 1_000_000) -> float:
     """The CT of air: 5th percentile outside the log (on a sample)."""
     flat = np.asarray(ct)[~np.asarray(inside, bool)]
@@ -186,13 +204,16 @@ def load_rulings(path) -> Dict[str, List[dict]]:
 def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequence[float], thr: float,
           layer: Optional[np.ndarray] = None, rulings: Sequence[dict] = ()) -> Tuple[np.ndarray, Dict[str, object]]:
     """The labels with the air inside the log assigned (module doc); per kind the voxels it covered, the speckle
-    voxels, the rulings applied, and every component of at least BIG_MM3 (point, mm3, kind) for review."""
+    voxels, the rulings applied, and every component of at least BIG_MM3 (point, mm3, kind) for review.
+
+    *layer* is accepted for the background step's call and not used: the bark layer marks every air voxel outside,
+    deep cavities included, so it cannot tell the gap under the bark from a gallery (checked 2026-10-18)."""
     zooms = tuple(float(z) for z in zooms)
     vox = float(np.prod(zooms))
     inside = np.asarray(inside, bool)
     out = np.array(labels, np.uint8, copy=True)
     stats: Dict[str, object] = {k: 0 for k in KINDS}
-    stats.update(speckle_to_wood=0, speckle_to_bark=0, components=0, big=[], rulings=[])
+    stats.update(speckle_to_wood=0, speckle_to_bark=0, speckle_to_other=0, components=0, big=[], rulings=[])
 
     # 1. components of the air inside the log
     lab, n = ndi.label(inside & (out == BACKGROUND), S26)
@@ -268,12 +289,9 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequenc
         own = np.asarray(ct)[idx]
         tissue = (n_mat >= SPECK_NEIGHBOURS) & (mean > thr) & (own > (air + thr) / 2.0)
         sel = tuple(i[tissue] for i in idx)
-        to = np.full(len(sel[0]), WOOD, np.uint8)
-        if layer is not None:
-            from wood_seg.annotation.bark.layer import BARK as LAYER_BARK
-
-            to[np.asarray(layer)[sel] == LAYER_BARK] = BARK
+        to = majority_tissue(out, sel)
         out[sel] = to
         stats["speckle_to_wood"] = int((to == WOOD).sum())
         stats["speckle_to_bark"] = int((to == BARK).sum())
+        stats["speckle_to_other"] = int(((to != WOOD) & (to != BARK)).sum())
     return out, stats
