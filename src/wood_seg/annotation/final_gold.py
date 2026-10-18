@@ -237,12 +237,13 @@ def register(app) -> None:
         only: Optional[str] = typer.Option(None, help="Only this part."),
         out: Path = typer.Option(FINAL, help="Where the final gold labels go."),
         report: Path = typer.Option(OUT, help="Where the per-part step records go."),
+        gold_crack: Path = typer.Option(GOLD_CRACK, help="The parts' crack codes (<part>/crack/codes.nii.gz)."),
     ) -> None:
         """The final gold of the annotated parts: gold v2 + knot stubs + crack redraw + background/wood."""
         names = parts()
         names = [only] if only else ([names[index]] if index is not None else names)
         for case in names:
-            doc = build_part(case, out=out, report=report)
+            doc = build_part(case, out=out, report=report, gold_crack=gold_crack)
             typer.echo(f"[final-gold] {case}: {doc['changed_vs_v2']} voxels changed from gold v2 "
                        f"(knot stubs {doc['knot_stubs_to_knot']}, crack {doc['crack_changed']}, "
                        f"background/wood {doc['background']}); insect unchanged: {doc['insect_same_as_v2']}")

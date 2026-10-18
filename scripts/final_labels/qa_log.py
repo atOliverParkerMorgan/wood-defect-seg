@@ -173,6 +173,8 @@ def main():
         from wood_seg.annotation.crack.rules import CODE_INSECT
         from wood_seg.annotation.final_gold import GOLD_CRACK, GOLD_V2
 
+        GOLD_CRACK = Path(os.environ.get("GOLD_CRACK", str(GOLD_CRACK)))
+
         v2 = np.asarray(nib.load(str(GOLD_V2 / f"{case}.nii.gz")).dataobj).astype(np.uint8)
         code = np.asarray(nib.load(str(GOLD_CRACK / case / "crack" / "codes.nii.gz")).dataobj).astype(np.uint8)
         ib, ia = v2 == 6, lab == 6
