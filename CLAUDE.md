@@ -28,7 +28,7 @@ way — check this before setting `--time`/`--mem`/`--partition` on any `sbatch`
 | `gpu2` | 15 min | ~63GB | 1x a100_40 | |
 | `gpu` | **7 days** | ~63GB | 1x (a100_40 / a100_80 / l40_48 / p100_16 / v100_32, varies by node) | main GPU queue for training/prediction |
 | `cpu` | **7 days** | ~63GB | none | same RAM ceiling as `gpu` — does NOT help with OOM, only gives more time |
-| `amd` | **4h (confirmed via `scontrol` — the publicly documented "6h" is wrong/stale)** | **~500GB** | AMD Instinct MI210 (ROCm, NOT usable — our PyTorch is CUDA-only, `+cu124`) | **only 1 node right now** (`cf-prod-node-051`, `TotalNodes=1` per `scontrol show partition amd`) — despite two nodes being documented, only one was actually in the partition when checked. The only real high-RAM option, but the 4h cap is real and jobs requesting more just sit `PD (PartitionTimeLimit)` forever. Array-job concurrency (`%N`) is meaningless here beyond 1 — everything serializes on the single node regardless. |
+| `amd` | **14 days per `scontrol` on 2026-10-18 (it was 4h on an earlier check, documented "6h"; check again)** | **~500GB** | AMD Instinct MI210 (ROCm, NOT usable — our PyTorch is CUDA-only, `+cu124`) | **only 1 node right now** (`cf-prod-node-051`, `TotalNodes=1` per `scontrol show partition amd`) — despite two nodes being documented, only one was actually in the partition when checked. The only real high-RAM option, but the 4h cap is real and jobs requesting more just sit `PD (PartitionTimeLimit)` forever. Array-job concurrency (`%N`) is meaningless here beyond 1 — everything serializes on the single node regardless. |
 | `vip` | 24h | ~63GB | | |
 
 **Key gotcha #1**: `gpu`/`gpu2`/`cpu`/`fast`/`long`/`serial` nodes all have the same
