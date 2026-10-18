@@ -40,6 +40,8 @@ def main():
         ap.add_argument(a, required=True)
     ap.add_argument("--release", default="data/release/final_labels_2026-10-19")
     ap.add_argument("--sha", default="")
+    ap.add_argument("--smoke", default="", help="one sentence on the smoke tests")
+    ap.add_argument("--gpu-plan", default="", help="the GPU plan sentence")
     a = ap.parse_args()
     qa = Path(a.qa)
     img = json.loads(Path(a.images).read_text())
@@ -91,6 +93,7 @@ def main():
         ins_old=f(to["mean"]["Insect damage"], 3), ins_new_p=f(tn["mean_present"]["Insect damage"], 3),
         m_old=f(to["mean_of_classes_1_6"], 3), m_new=f(tn["mean_of_classes_1_6"], 3),
         m_new_p=f(tn["mean_of_classes_1_6_present"], 3),
+        smoke=html.escape(a.smoke), gpu_plan=html.escape(a.gpu_plan),
         rot37_old=f(to["per_log"]["dub_37"]["Rot"], 3), rot37_new=f(tn["per_log"]["dub_37"]["Rot"], 3),
         **{f"img_{k}": v for k, v in img.items()})
     Path(a.out).write_text(body)

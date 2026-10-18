@@ -168,21 +168,45 @@ figcaption { font-size: 13px; color: var(--muted); }
 </section>
 
 <section>
+  <h2>Models: should you switch to transformers now?</h2>
+  <p><b>No, not as the main model.</b> Keep nnU-Net ResEnc-L, add a transformer as a benchmark baseline, and spend
+  GPU time on training with the 31 corrected logs first. The evidence:</p>
+  <ul>
+    <li><b>nnU-Net Revisited</b> (MICCAI 2024): with matched training, CNN U-Nets beat SwinUNETR, nnFormer, CoTr and
+    U-Mamba.</li>
+    <li><b>Primus</b> (the nnU-Net group's transformer, TMLR 2026): mean Dice ResEnc-L 81.5, nnU-Net 80.7, Primus-M 78.8,
+    SwinUNETR 76.2. It is weakest on small datasets and tiny structures (brain metastases 55.5 against 64.0) because one
+    8×8×8 token is bigger than the object. Your cracks and galleries are 1-3 voxels wide.</li>
+    <li><b>Pretraining</b> is where transformers gain: MAE pretraining added 3.4 Dice to Primus-M and 0.4 to ResEnc-L
+    (OpenMind, ICCV 2025). MedNeXt-v2 (Dec 2025) gains +0.6 from CT pretraining and +0.75 more from a larger patch.</li>
+    <li><b>Your "more data"</b> is 10× the labelled voxels but one species, one scanner and labels from the same model
+    family. It adds little of the diversity transformers need, and with 5 test logs a 1-2 Dice difference stays inside
+    the bootstrap interval.</li>
+  </ul>
+  <p><b>Ready to run</b> (branch <code>review-fixes</code>, <code>scripts/benchmark/</code>, <code>docs/BENCHMARK_MODELS.md</code>):
+  Dataset012 (21 gold parts + 31 logs, the same plans as before), folds 0-4 leave one gold log out and fold 5 trains on
+  the logs and tests all gold; four arms at 1000 epochs: ResEnc-L with your recipe, ResEnc-L vanilla, PrimusV2-M and
+  Primus-M with your recipe (same loss and sampling, so the comparison measures the architecture); a scorer with per-class
+  Dice, surface Dice, clDice, insect detection F1 and bootstrap intervals. $smoke</p>
+  <p>Next in line: a longer patch along the log (it covers 51 mm now), then pretraining (in-domain MAE on all wood CTs,
+  or the OpenMind checkpoints), then MedNeXt-v2 once its code is out. One caveat for every benchmark number: the 31
+  logs' labels were made with models trained on the gold logs.</p>
+</section>
+
+<section>
   <h2>Plan</h2>
   <ol>
     <li><b>You, about 45 minutes:</b> open the review page; mark each case (start with the flagged ones: DUB_36, DUB_39,
     DUB_18, DUB_14, dub_37_part4); then the Audit tab, 120 clicks.</li>
     <li><b>Me, after that:</b> apply your reverts and notes, rebuild the affected logs and gold, rescore, rebuild the release;
     then you decide on merging <code>review-fixes</code> into master.</li>
-    <li><b>Retrain on the final labels</b> (21 gold parts + 31 logs, leave-one-log-out on the 5 gold logs) and compare with
-    the e02 baseline per class. <span class="cost">About 5 folds × 1-2 GPU-days on the gpu partition, which is mostly down
-    today.</span> This is the experiment that says whether the relabelling improves the models.</li>
+    <li><b>Benchmark runs:</b> $gpu_plan This is the experiment that says whether the relabelling improves the models.</li>
     <li><b>Report the evaluation the thesis can defend:</b> per-log Dice, surface Dice for crack, detection F1 for insect
     galleries, bootstrap intervals over the 5 logs, CVAT-based Dice for knot and rot next to the procedure-based gold.</li>
     <li><b>Insect gold is thin:</b> three logs, and the models find none of dub_37's. A small insect gold on one stored log
     (DUB_14 or DUB_17, which carry most of the insect damage) from 50-100 reviewed crops would make the class measurable.</li>
-    <li><b>Smaller:</b> re-export DUB_32 (truncated zip); CLAUDE.md's amd limit is 14 days now, not 4 hours; the cluster's cpu
-    nodes have been down since 04:05 today.</li>
+    <li><b>Smaller:</b> re-export DUB_32 (truncated zip); CLAUDE.md's amd limit is 14 days now, not 4 hours (corrected); the cpu
+    partition was down from 04:05 to about noon today.</li>
   </ol>
 </section>
 
