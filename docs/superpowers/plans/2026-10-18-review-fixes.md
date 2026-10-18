@@ -23,7 +23,16 @@ Release 2026-10-13 is not touched; fixed labels go to a new release folder.
 - Scan ends: label 7 covers 5-19 % of slices; at most 45 slices (18 mm) of full cross-section per log. Fine.
 
 ## Steps
-- [ ] 1. Probes: void_probe array (15297), labels_probe local.
-- [ ] 2. Fixes on review-fixes (TDD), measured on gold.
-- [ ] 3. Rebuild logs + gold on the cluster, score, QA (human_diff), new release folder.
-- [ ] 4. Review page (cluster render), report artifact, memory, notes.
+- [x] 1. Probes: void_probe (15297/15349, ~/review_probe/out), labels_probe (scratch). Big voids >= 1 cm3: 58 on 16
+      cases; real air ones only DUB_36 (299 hollow knot, 109 lattice), DUB_23 8, a few 1-4 cm3; the rest speckle bands.
+- [x] 2. Fixes on review-fixes: f43b87f (voids step, rulings, insect mean_present), 4cedb39 (near-surface sheets stay
+      background; knot keeps survive the layer on leave logs). Local tests 298 passed.
+      Local prototype (release labels, bark-label proxy for the layer): DUB_36 rulings -> Rot 299 + 122 cm3 (walls 12);
+      DUB_16 speckle -> wood; gold: dub_37_part2 near_surface 15 cm3 kept, dub_37_part4 crack air 14 cm3, insect 1 cm3.
+      Rejected along the way: speckle by 3x3x3 mean alone (moved the bark/air edge by 5-56 cm3 per gold part); speckle
+      before the component rules (bark-gap rims); "any outside contact = surface" (DUB_36 hollow knot open at one end).
+- [ ] 3. Cluster (worktree ~/wood-defect-seg-review at 4cedb39, data ~/wood-defect-seg): gold v2 15391 ->
+      data/raw/labels_final_v2 (labels_final untouched), score 15392 -> data/annotation/final_gold_v2; logs rebuild 15393
+      (~/review_fix/rv_apply.py: backup to ~/review_fix/final_before, _apply_case, diff -> ~/review_fix/qa/<log>.diff.json);
+      renders 15394 (~/review_fix/review_render.py -> ~/review_fix/page). Then QA (human_diff), release folder.
+- [ ] 4. Review page (data/annotation/final_review + artifact), report artifact, memory, notes.
