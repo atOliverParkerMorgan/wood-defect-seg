@@ -109,16 +109,45 @@ def split_volumes(
 
 
 @app.command("gen-splits")
-def gen_splits(dataset_id: int = typer.Option(config.DATASET_ID)) -> None:
+def gen_splits(
+    dataset_id: int = typer.Option(config.DATASET_ID),
+    benchmark: bool = typer.Option(False, help="Benchmark folds: leave one gold log out (whole logs always train), "
+                                               "then the official split (train whole logs, test all gold parts)."),
+) -> None:
     """Write a leave-one-log-out ``splits_final.json``."""
     _prep_env()
-    from wood_seg.data.splits import write_leave_one_log_out_splits
+    from wood_seg.data.splits import write_benchmark_splits, write_leave_one_log_out_splits
 
     d = _preprocessed_dataset_dir(dataset_id)
     if d is None:
         typer.echo("No preprocessed dataset found — run `wood-seg plan` first.")
         raise typer.Exit(1)
-    write_leave_one_log_out_splits(d)
+    (write_benchmark_splits if benchmark else write_leave_one_log_out_splits)(d)
+
+
+@app.command("bench-eval")
+def bench_eval(
+    pred_dir: Path = typer.Option(..., help="A model's predictions (<case>.nii.gz)."),
+    gold_dir: Path = typer.Option(Path("data/raw/labels_final_v2"), help="The gold parts."),
+    out: Path = typer.Option(..., help="Where the result JSON goes (e.g. results/bench/<model>.json)."),
+) -> None:
+    """Score predictions against the gold parts: Dice, surface Dice and clDice per class and log, insect
+    detection, bootstrap intervals over logs (evaluation/benchmark.py)."""
+    from wood_seg.evaluation import benchmark
+
+    r = benchmark.evaluate(pred_dir, gold_dir)
+    benchmark.save(r, out)
+    typer.echo(benchmark.table({out.stem: r}))
+
+
+@app.command("bench-table")
+def bench_table(results: List[Path] = typer.Argument(..., help="bench-eval result JSONs")) -> None:
+    """One markdown table over several models' bench-eval results."""
+    import json as _json
+
+    from wood_seg.evaluation import benchmark
+
+    typer.echo(benchmark.table({p.stem: _json.loads(p.read_text()) for p in results}))
 
 
 @app.command("register-trainer")

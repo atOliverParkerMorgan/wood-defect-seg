@@ -1,0 +1,11 @@
+# B02 benchmark: ResEnc-L as plain nnU-Net would train it (DC + CE, nnU-Net's foreground oversampling 0.33, no
+# rare-class case copies), 1000 epochs. What the wood recipe buys over the framework default.
+planner: nnUNetPlannerResEncL
+plans: nnUNetResEncUNetLPlans
+configuration: 3d_fullres
+num_epochs: 1000
+
+imbalance:
+  oversample_foreground_percent: 0.33
+  case_oversample_factor: 0
+  rare_label_idx: 6

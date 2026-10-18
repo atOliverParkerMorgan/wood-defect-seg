@@ -18,6 +18,25 @@ from pathlib import Path
 
 TRAINER_CLASS = "nnUNetTrainerWoodDefect"
 _INSTALLED_NAME = "nnUNetTrainerWoodDefect.py"
+_ARCH_INSTALLED_NAME = "nnUNetTrainerWoodDefectArch.py"
+_ARCH_BASES = {"resenc": TRAINER_CLASS, "primus_m": "nnUNetTrainerWoodDefectPrimusM",
+               "primus_v2m": "nnUNetTrainerWoodDefectPrimusV2M"}
+
+
+def _has_primus() -> bool:
+    try:
+        import nnunetv2.training.nnUNetTrainer.primus.primus_trainers  # noqa: F401
+    except Exception:
+        return False
+    return True
+
+
+def base_class_for(architecture: str) -> tuple:
+    """(module, class) of the trainer an experiment with *architecture* inherits."""
+    if architecture not in _ARCH_BASES:
+        raise ValueError(f"unknown architecture {architecture!r}; known: {', '.join(_ARCH_BASES)}")
+    module = "nnUNetTrainerWoodDefect" if architecture == "resenc" else "nnUNetTrainerWoodDefectArch"
+    return module, _ARCH_BASES[architecture]
 
 
 def _variants_dir() -> Path:
@@ -33,6 +52,7 @@ def register_trainer(verbose: bool = True) -> Path:
     src = Path(__file__).resolve().parent / "nnunet_trainer.py"
     if not src.is_file():
         raise FileNotFoundError(f"Trainer source not found: {src}")
+    arch_src = Path(__file__).resolve().parent / "nnunet_trainer_arch.py"
 
     variants = _variants_dir()
     if not variants.is_dir():
@@ -47,12 +67,17 @@ def register_trainer(verbose: bool = True) -> Path:
             print(f"[register] installed {TRAINER_CLASS} -> {dst}")
     elif verbose:
         print(f"[register] {TRAINER_CLASS} already up to date at {dst}")
+    arch_dst = variants / _ARCH_INSTALLED_NAME
+    if arch_src.is_file() and _has_primus() and (not arch_dst.exists() or arch_src.stat().st_mtime > arch_dst.stat().st_mtime):
+        shutil.copyfile(arch_src, arch_dst)
+        if verbose:
+            print(f"[register] installed the architecture trainers -> {arch_dst}")
 
     _verify(verbose)
     return dst
 
 
-def register_experiment(name: str, verbose: bool = True) -> str:
+def register_experiment(name: str, verbose: bool = True, architecture: str = None) -> str:
     """Install the alias trainer for *name* and return its class name."""
     if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", name):
         raise ValueError(
@@ -60,16 +85,16 @@ def register_experiment(name: str, verbose: bool = True) -> str:
         )
     register_trainer(verbose=False)
 
+    if architecture is None:
+        from wood_seg.config import load_settings
+
+        architecture = load_settings().train.architecture
+    module, base = base_class_for(architecture)
+    if architecture != "resenc" and not _has_primus():
+        raise RuntimeError(f"architecture {architecture!r} needs nnunetv2 with the Primus trainers (>= 2.6)")
     cls_name = f"{TRAINER_CLASS}_{name}"
     dst = _variants_dir() / f"{cls_name}.py"
-    content = (
-        '"""Auto-generated wood-seg experiment alias — do not edit by hand."""\n'
-        f"from nnunetv2.training.nnUNetTrainer.variants.{TRAINER_CLASS} import {TRAINER_CLASS}\n"
-        "\n"
-        "\n"
-        f"class {cls_name}({TRAINER_CLASS}):\n"
-        "    pass\n"
-    )
+    content = alias_source(cls_name, module, base)
     if not dst.exists() or dst.read_text(encoding="utf-8") != content:
         dst.write_text(content, encoding="utf-8")
         if verbose:
@@ -77,6 +102,18 @@ def register_experiment(name: str, verbose: bool = True) -> str:
     elif verbose:
         print(f"[register] experiment trainer {cls_name} already up to date")
     return cls_name
+
+
+def alias_source(cls_name: str, module: str, base: str) -> str:
+    """The generated alias trainer file: a do-nothing subclass of *base* (from nnU-Net's variants.*module*)."""
+    return (
+        '"""Auto-generated wood-seg experiment alias — do not edit by hand."""\n'
+        f"from nnunetv2.training.nnUNetTrainer.variants.{module} import {base}\n"
+        "\n"
+        "\n"
+        f"class {cls_name}({base}):\n"
+        "    pass\n"
+    )
 
 
 def _verify(verbose: bool) -> None:

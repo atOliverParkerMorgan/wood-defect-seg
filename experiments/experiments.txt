@@ -13,3 +13,7 @@ e09_focal_tversky
 # is this file's line order, so inserting above would silently remap every earlier index.
 e10_copy_paste_v2
 e02b_baseline_repeat
+b01_resenc_wood
+b02_resenc_vanilla
+b03_primus_v2m_wood
+b04_primus_m_wood
