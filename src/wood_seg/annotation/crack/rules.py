@@ -1,7 +1,9 @@
 """Rules on the redrawn crack core, and the codes that write it into a labelmap.
 
 - the pith is a dark tube along the log, not a crack (the user's deletes, 2026-10-11);
-- a thin network confined to one cross-section is an insect gallery (ambrosia beetles), not a crack;
+- a thin network confined to one cross-section is an insect gallery (ambrosia beetles), not a crack; a piece of a
+  crack that runs on along the log is not (the review of 2026-10-19: radial checks the redraw had cut into thin
+  pieces became insect slabs, 28,485 voxels on gold dub_37_part4 and the end checks of DUB_18);
 - the air sheet under lifting bark is background; the mouth of a radial check through the bark is crack.
 """
 from __future__ import annotations
@@ -29,6 +31,8 @@ BARK_NEAR_MM = 4.0
 SHEET_COS = math.cos(math.radians(30))
 LONG_INSECT_ALONG_MM = 15.0
 LONG_INSECT_COS = 0.5
+CONTINUE_SLICES = 3
+CONTINUE_FRAC = 0.5
 
 
 def _components(mask: np.ndarray):
@@ -50,7 +54,39 @@ def _pts(lab, s, k, zooms) -> np.ndarray:
     return (np.argwhere(lab[s] == k) + [q.start for q in s]) * np.asarray(zooms, float)
 
 
-def transverse(core: np.ndarray, zooms: Sequence[float], axis: int, exempt: Optional[np.ndarray] = None) -> np.ndarray:
+def continues_along(piece: np.ndarray, s: Tuple[slice, ...], seeds: np.ndarray, axis: int) -> bool:
+    """Whether the crack *seeds* run on past a core piece (bool array over the box *s*) along the log: in one of the
+    CONTINUE_SLICES slices just before or after it, seeds lie within two voxels of at least CONTINUE_FRAC of its
+    footprint (its projection onto the cross-section). A gallery network confined to a cross-section has no
+    crack beyond it; a piece the redraw cut out of a check has the rest of the check there."""
+    inpl = [i for i in range(3) if i != axis]
+    lo = [max(s[j].start - 2, 0) for j in inpl]
+    hi = [min(s[j].stop + 2, seeds.shape[j]) for j in inpl]
+    f0 = piece.any(axis=axis)
+    fp = np.zeros((hi[0] - lo[0], hi[1] - lo[1]), bool)
+    r0, c0 = s[inpl[0]].start - lo[0], s[inpl[1]].start - lo[1]
+    fp[r0:r0 + f0.shape[0], c0:c0 + f0.shape[1]] = f0
+    n = int(fp.sum())
+    if not n:
+        return False
+    zs = list(range(max(s[axis].start - CONTINUE_SLICES, 0), s[axis].start)) + \
+        list(range(s[axis].stop, min(s[axis].stop + CONTINUE_SLICES, seeds.shape[axis])))
+    for z in zs:
+        idx = [slice(None)] * 3
+        idx[axis] = z
+        idx[inpl[0]] = slice(lo[0], hi[0])
+        idx[inpl[1]] = slice(lo[1], hi[1])
+        near = ndi.binary_dilation(np.asarray(seeds[tuple(idx)]), iterations=2)
+        if int((near & fp).sum()) >= CONTINUE_FRAC * n:
+            return True
+    return False
+
+
+def transverse(core: np.ndarray, zooms: Sequence[float], axis: int, exempt: Optional[np.ndarray] = None,
+               seeds: Optional[np.ndarray] = None) -> np.ndarray:
+    """Core components that are thin networks confined to one cross-section (insect galleries): at most
+    TRANSVERSE_ALONG_MM along the log, at least TRANSVERSE_ACROSS_MM across, sheet normal along the log, and (with
+    *seeds*) not a piece of a crack that runs on along the log (`continues_along`)."""
     lab, k, sls = _components(core)
     keep = np.zeros(k + 1, bool)
     spared = set(np.unique(lab[exempt & core]).tolist()) if exempt is not None else set()
@@ -60,6 +96,8 @@ def transverse(core: np.ndarray, zooms: Sequence[float], axis: int, exempt: Opti
         across = max((s[j].stop - s[j].start) * zooms[j] for j in inpl)
         if i not in spared and along <= TRANSVERSE_ALONG_MM and across >= TRANSVERSE_ACROSS_MM:
             keep[i] = _normal_cos(_pts(lab, s, i, zooms), axis) >= TRANSVERSE_COS
+            if keep[i] and seeds is not None and continues_along(lab[s] == i, s, seeds, axis):
+                keep[i] = False
     return keep[lab]
 
 
@@ -207,7 +245,7 @@ def crack_case(ct: np.ndarray, labels: np.ndarray, layer: Optional[np.ndarray], 
     core, _ = redraw(ct, seeds, env, mat, zooms, axis, air, p)
     pith_m = pith(core, zooms, axis, centre, radius)
     core &= ~pith_m
-    trans = transverse(core, zooms, axis, exempt=keep_crack)
+    trans = transverse(core, zooms, axis, exempt=keep_crack, seeds=seeds)
     core &= ~trans
     sheet = under_bark_gap(core, layer, env, zooms, axis, centre)
     core &= ~sheet

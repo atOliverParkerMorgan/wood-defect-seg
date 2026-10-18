@@ -228,6 +228,24 @@ def test_transverse_network_goes_to_insect():
     assert stats["transverse_vox"] > 0
 
 
+def test_a_piece_of_a_crack_that_runs_on_along_the_log_is_not_a_transverse_network():
+    from wood_seg.annotation.crack.rules import transverse
+
+    shape, sp = (100, 100, 80), (0.8, 0.8, 0.4)
+    core = np.zeros(shape, bool)
+    seeds = np.zeros(shape, bool)
+    # a cross-shaped piece 2 slices thick (a network in the cross-section) cut out of a crack that runs along the log
+    core[10:50, 30, 20:22] = core[30, 10:50, 20:22] = True
+    seeds[10:50, 30, 0:60] = seeds[30, 10:50, 0:60] = True
+    # the same shape confined to its two slices: a gallery network
+    core[55:95, 75, 70:72] = core[75, 55:95, 70:72] = True
+    seeds[55:95, 75, 70:72] = seeds[75, 55:95, 70:72] = True
+    without = transverse(core, sp, 2)
+    assert without[30, 30, 20] and without[75, 75, 70]                  # the old rule takes both
+    out = transverse(core, sp, 2, seeds=seeds)
+    assert not out[30, 30, 20] and out[75, 75, 70]
+
+
 def test_pith_core_dropped_but_attached_check_kept():
     from wood_seg.annotation.crack.rules import CODE_CRACK, crack_case
 

@@ -18,6 +18,10 @@ Steps, changing only Background voxels inside the log (the background step's log
    - outside the log at least SURFACE_SHARE of the shell: a furrow or a mouth open to the surface, left as it is,
      so the air/bark edge of the log does not move;
    - bark at least SURFACE_SHARE: the gap under lifting bark, Background (the bark convention), step 3 for speckle;
+   - a sheet (wide in two directions, its spread along the middle principal axis at least SHEET_MID_SD_MM and along
+     the thinnest at most SHEET_THIN_SD_MM, a gap up to about 3 mm) deeper than SHEET_MM -> Crack, whatever it touches: the open air of a
+     check or shake (DUB_18: a split through the pith, end checks the transverse rule had cut into insect slabs);
+     a gallery is long in one direction only;
    - insect at least INSECT_SHARE of the shell (and INSECT_MIN voxels), and at least as much as crack -> Insect: a
      gallery's open middle touches the models' insect only at its ends (DUB_14: 7 % of the shell);
    - rot + knot at least ENCLOSED with some rot, or rot at least ROT_SHARE -> Rot;
@@ -60,21 +64,28 @@ BIG_MM3 = 1000.0
 RULINGS = Path(__file__).resolve().parents[3] / "configs" / "rulings" / "voids.json"   # with the code
 SPECK_NEIGHBOURS = 16
 SHEET_MM = 8.0
+SHEET_MID_SD_MM = 2.0
+SHEET_THIN_SD_MM = 0.9          # a gap up to about 3 mm thick (sd = thickness / sqrt 12)
+SHEET_RATIO = 3.0
+SHAPE_MIN_VOX = 200
 PARAMS = {"surface_share": SURFACE_SHARE, "insect_share": INSECT_SHARE, "insect_min": INSECT_MIN, "rot_share": ROT_SHARE,
           "enclosed": ENCLOSED, "hollow_mm": HOLLOW_MM, "crack_share": CRACK_SHARE, "decay_close_mm": DECAY_CLOSE_MM,
-          "speck_neighbours": SPECK_NEIGHBOURS, "sheet_mm": SHEET_MM}
-KINDS = ("outside", "under_bark", "near_surface", "insect", "rot", "hollow_knot", "knot", "crack", "walled")
+          "speck_neighbours": SPECK_NEIGHBOURS, "sheet_mm": SHEET_MM, "sheet_mid_sd_mm": SHEET_MID_SD_MM,
+          "sheet_thin_sd_mm": SHEET_THIN_SD_MM, "sheet_ratio": SHEET_RATIO}
+KINDS = ("outside", "under_bark", "near_surface", "sheet", "insect", "rot", "hollow_knot", "knot", "crack", "walled")
 
 
-def classify(shell: Dict[int, int], outside: int, thick_mm: float) -> Tuple[str, int]:
-    """(kind, label) for an air component from its shell counts per label, its shell voxels outside the log and its
-    thickness in mm. 'outside', 'under_bark' and 'walled' keep Background."""
+def classify(shell: Dict[int, int], outside: int, thick_mm: float, sheet: bool = False) -> Tuple[str, int]:
+    """(kind, label) for an air component from its shell counts per label, its shell voxels outside the log, its
+    thickness in mm and whether it is a sheet. 'outside', 'under_bark' and 'walled' keep Background."""
     tot = max(sum(shell.values()) + outside, 1)
     f = {k: shell.get(k, 0) / tot for k in (WOOD, KNOT, ROT, BARK, CRACK, INSECT)}
     if outside / tot >= SURFACE_SHARE:
         return "outside", BACKGROUND
     if f[BARK] >= SURFACE_SHARE:
         return "under_bark", BACKGROUND
+    if sheet:
+        return "sheet", CRACK
     if f[INSECT] >= INSECT_SHARE and shell.get(INSECT, 0) >= INSECT_MIN and f[INSECT] >= f[CRACK]:
         return "insect", INSECT
     if (f[ROT] > 0 and f[ROT] + f[KNOT] >= ENCLOSED) or f[ROT] >= ROT_SHARE:
@@ -106,6 +117,20 @@ def air_level(ct: np.ndarray, inside: np.ndarray, max_samples: int = 1_000_000) 
     if flat.size == 0:
         return float(np.min(ct))
     return float(np.percentile(flat[:: flat.size // max_samples + 1], 5))
+
+
+def is_sheet(lab: np.ndarray, i: int, o: Tuple[slice, ...], zooms: Sequence[float]) -> bool:
+    """Whether component *i* is a sheet: spread (sd, mm) along its middle principal axis at least SHEET_MID_SD_MM and
+    along its thinnest at most SHEET_THIN_SD_MM, and the first at least SHEET_RATIO times the second."""
+    pts = np.argwhere(lab[o] == i).astype(np.float64)
+    if len(pts) < 4:
+        return False
+    if len(pts) > 50_000:
+        pts = pts[:: len(pts) // 50_000 + 1]
+    pts *= np.asarray(zooms, np.float64)
+    w = np.linalg.eigvalsh(np.cov((pts - pts.mean(axis=0)).T))
+    sd = np.sqrt(np.maximum(w, 0.0))            # ascending: thinnest first
+    return bool(sd[1] >= SHEET_MID_SD_MM and sd[0] <= SHEET_THIN_SD_MM and sd[1] >= SHEET_RATIO * sd[0])
 
 
 def depth_mm(inside: np.ndarray, lab: np.ndarray, i: int, o: Tuple[slice, ...], zooms: Sequence[float],
@@ -185,8 +210,9 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequenc
         if counts[KNOT][i] and objs[i - 1] is not None:
             comp = np.pad(lab[objs[i - 1]] == i, 1)
             thick = 2 * float(ndi.distance_transform_edt(comp, sampling=zooms).max())
-        kind, to = classify({k: int(counts[k][i]) for k in counts}, int(outside[i]), thick)
-        if kind == "crack" and depth_mm(inside, lab, i, objs[i - 1], zooms) <= SHEET_MM:
+        sheet = bool(sizes[i] >= SHAPE_MIN_VOX and is_sheet(lab, i, objs[i - 1], zooms))
+        kind, to = classify({k: int(counts[k][i]) for k in counts}, int(outside[i]), thick, sheet)
+        if kind in ("crack", "sheet") and depth_mm(inside, lab, i, objs[i - 1], zooms) <= SHEET_MM:
             kind, to = "near_surface", BACKGROUND
         new[i] = to
         walled[i] = kind in ("walled", "under_bark")

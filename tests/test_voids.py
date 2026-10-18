@@ -153,3 +153,15 @@ def test_crack_touching_a_sheet_along_the_surface_does_not_make_it_crack():
     assert (out[6:8, 20:60, 5:55] == vd.BACKGROUND).all()
     assert (out[40:42, 20:60, 5:55] == vd.CRACK).all()
     assert st["near_surface"] == 2 * 40 * 50
+
+
+def test_a_deep_air_sheet_is_crack_even_where_it_touches_insect():
+    ct, lab, inside = _log()
+    _void(ct, lab, (slice(30, 31), slice(15, 65), slice(5, 55)))         # a check: 0.8 mm thin, 40 x 20 mm
+    lab[31, 40:42, 20:24] = vd.INSECT                                     # an insect slab the transverse rule left
+    _void(ct, lab, (slice(50, 53), slice(50, 53), slice(5, 55)))         # a gallery along the grain, insect at its end
+    lab[50:53, 50:53, 55:58] = vd.INSECT
+    ct[50:53, 50:53, 55:58] = AIR
+    out, st = vd.apply(lab, ct, inside, SP, THR)
+    assert (out[30, 15:65, 5:55] == vd.CRACK).all() and st["sheet"] == 50 * 50
+    assert (out[50:53, 50:53, 5:55] == vd.INSECT).all()
