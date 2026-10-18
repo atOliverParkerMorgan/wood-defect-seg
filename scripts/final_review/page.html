@@ -115,6 +115,10 @@ td.up { color: var(--ok); } td.down { color: var(--bad); }
 .verdict textarea { width: 100%; min-height: 64px; border: 1px solid var(--line); border-radius: 6px; padding: 8px; background: var(--bg); resize: vertical; }
 .save { font-size: 12px; color: var(--muted); }
 #export { width: 100%; min-height: 120px; font-family: var(--mono); font-size: 12px; border: 1px solid var(--line); border-radius: 6px; padding: 8px; background: var(--surface); }
+.audit-card { display: grid; gap: 10px; }
+.audit-card .img { width: 100%; max-width: 100%; aspect-ratio: 1200 / 430; background-repeat: no-repeat; background-size: 100% auto; background-color: #fff; border: 1px solid var(--line); border-radius: 8px; }
+.audit-row { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.audit-nav { display: flex; gap: 8px; align-items: center; }
 kbd { font-family: var(--mono); font-size: 11px; border: 1px solid #3a474d; border-radius: 3px; padding: 0 4px; }
 
 @media (max-width: 860px) {
@@ -132,6 +136,7 @@ kbd { font-family: var(--mono); font-size: 11px; border: 1px solid #3a474d; bord
   <span class="spacer"></span>
   <span class="progress"><span id="prog-text"></span><span class="bar"><i id="prog-bar"></i></span></span>
   <button class="btn" id="btn-overview" type="button">Overview</button>
+  <button class="btn" id="btn-audit" type="button" hidden>Audit</button>
   <button class="btn" id="btn-copy" type="button">Copy decisions</button>
 </header>
 <div class="app">
@@ -147,6 +152,7 @@ kbd { font-family: var(--mono); font-size: 11px; border: 1px solid #3a474d; bord
   <main id="main"></main>
 </div>
 <script src="review_index.js"></script>
+<script src="audit_index.js"></script>
 <script>
 "use strict";
 const R = window.REVIEW;
@@ -258,9 +264,9 @@ function renderOverview() {
 }
 $("#main").addEventListener("click", e => { const b = e.target.closest("[data-open]"); if (b) openCase(b.dataset.open); });
 $("#btn-overview").addEventListener("click", () => { history.replaceState(null, "", "#overview"); renderOverview(); });
-function exportJSON() {
+let exportJSON = function () {
   return JSON.stringify({kind: "final_review", release: R.release, exported_at: new Date().toISOString(), cases: decisions}, null, 1);
-}
+};
 $("#btn-copy").addEventListener("click", async () => {
   const text = exportJSON();
   try { await navigator.clipboard.writeText(text); $("#btn-copy").textContent = "Copied"; }
@@ -486,9 +492,93 @@ document.addEventListener("keydown", e => {
   else if (e.key === "k" || e.key === "K") step(-1);
 });
 
+// ---------- audit ----------
+const A = window.AUDIT || null;
+let auditDec = {}, auditK = 0;
+try { auditDec = JSON.parse(localStorage.getItem(KEY + "-audit") || "{}"); } catch (e) { auditDec = {}; }
+const auditPending = {};
+function auditSave(id) {
+  try { localStorage.setItem(KEY + "-audit", JSON.stringify(auditDec)); } catch (e) {}
+  if (!db) return;
+  clearTimeout(auditPending[id]);
+  auditPending[id] = setTimeout(async () => {
+    try { await db.doc("audit/" + id.replace(/[^A-Za-z0-9_\-.~:@+]/g, "_")).set(Object.assign({id, release: R.release, updated_at: new Date().toISOString()}, auditDec[id])); } catch (e) {}
+  }, 300);
+}
+function auditStatus() {
+  if (!A) return;
+  const done = A.items.filter(it => auditDec[it.id] && auditDec[it.id].decision).length;
+  $("#btn-audit").textContent = `Audit ${done} / ${A.items.length}`;
+}
+function auditTable() {
+  const rows = A.classes.map(c => {
+    const its = A.items.filter(it => it.cls_name === c), d = its.filter(it => auditDec[it.id] && auditDec[it.id].decision);
+    const keep = d.filter(it => auditDec[it.id].decision === "keep").length;
+    const prev = A.previous[c];
+    return `<tr><td>${esc(c)}</td><td>${d.length} / ${its.length}</td><td>${d.length ? fmt(100 * keep / d.length, 0) + " %" : "–"}</td><td>${prev ? fmt(prev, 0) + " %" : "–"}</td></tr>`;
+  }).join("");
+  return `<div class="scroll"><table><thead><tr><th>Class</th><th>Judged</th><th>Kept now</th><th>Kept, audit of 7 Oct</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+function renderAudit() {
+  current = null; renderList(); history.replaceState(null, "", "#audit");
+  const its = [...A.items].sort((a, b) => a.n - b.n), it = its[auditK], d = auditDec[it.id] || {};
+  const n = A.sprites[it.case], pos = n > 1 ? 100 * it.card / (n - 1) : 0;
+  const choice = (k, v, label) => `<button type="button" data-a="${k}" data-v="${v}" aria-pressed="${d[k] === v}">${label}</button>`;
+  $("#main").innerHTML = `
+  <section class="block"><h2>Blind audit of the new labels</h2>
+    <p class="lede">${A.intro}</p></section>
+  <section class="audit-card">
+    <div class="audit-nav"><button class="btn" type="button" id="a-prev">← Previous</button>
+      <span class="mono num">item ${auditK + 1} of ${its.length}</span>
+      <button class="btn" type="button" id="a-next">Next →</button>
+      <button class="btn" type="button" id="a-todo">Next not judged</button></div>
+    <div class="img" role="img" aria-label="Audit item: CT and labels with the object outlined" style="background-image:url('img/audit_${encodeURIComponent(it.case)}.jpg');background-position:0 ${pos}%"></div>
+    <p>Labelled <b>${esc(it.cls_name)}</b>, ${fmt(it.mm3, 1)} mm³, outlined in yellow (bottom row; the top row is the CT alone).</p>
+    <div class="audit-row"><span>Is it ${esc(it.cls_name.toLowerCase())}?</span>
+      <span class="seg" role="group" aria-label="Decision">${choice("decision", "keep", "Yes <kbd>1</kbd>")}${choice("decision", "delete", "Not a defect <kbd>2</kbd>")}${choice("decision", "relabel", "Another class <kbd>3</kbd>")}</span>
+      <label ${d.decision === "relabel" ? "" : "hidden"} id="a-to-wrap">which: <select id="a-to">${["", "Knot", "Rot", "Crack", "Insect damage", "Bark", "Healthy wood", "Background"].filter(c => c !== it.cls_name).map(c => `<option ${d.to === c ? "selected" : ""}>${c}</option>`).join("")}</select></label></div>
+    <div class="audit-row"><span>The outline:</span>
+      <span class="seg" role="group" aria-label="Outline">${choice("outline", "good", "Good")}${choice("outline", "big", "Too big")}${choice("outline", "small", "Too small")}${choice("outline", "na", "Can't tell")}</span></div>
+  </section>
+  <section class="block"><h2>Results so far</h2>${auditTable()}</section>`;
+  $("#a-prev").onclick = () => { auditK = (auditK - 1 + its.length) % its.length; renderAudit(); };
+  $("#a-next").onclick = () => { auditK = (auditK + 1) % its.length; renderAudit(); };
+  $("#a-todo").onclick = () => { const i = its.findIndex((x, i) => i > auditK && !(auditDec[x.id] || {}).decision); auditK = i >= 0 ? i : its.findIndex(x => !(auditDec[x.id] || {}).decision); if (auditK < 0) auditK = 0; renderAudit(); };
+  document.querySelectorAll("[data-a]").forEach(b => b.onclick = () => {
+    const v = auditDec[it.id] || (auditDec[it.id] = {}); v[b.dataset.a] = b.dataset.v; v.n = it.n; v.cls = it.cls_name;
+    auditSave(it.id); auditStatus();
+    if (v.decision && v.decision !== "relabel" && v.outline) { auditK = (auditK + 1) % its.length; }
+    renderAudit();
+  });
+  $("#a-to").onchange = e => { const v = auditDec[it.id] || (auditDec[it.id] = {}); v.to = e.target.value; auditSave(it.id); };
+  auditStatus(); window.scrollTo(0, 0);
+}
+if (A) {
+  $("#btn-audit").hidden = false;
+  $("#btn-audit").addEventListener("click", renderAudit);
+  document.addEventListener("keydown", e => {
+    if (location.hash !== "#audit" || (e.target && e.target.closest && e.target.closest("textarea, input, select"))) return;
+    const map = {"1": "keep", "2": "delete", "3": "relabel"};
+    if (map[e.key]) { const b = document.querySelector(`[data-a=decision][data-v=${map[e.key]}]`); if (b) b.click(); }
+    else if (e.key === "ArrowRight") $("#a-next").click();
+    else if (e.key === "ArrowLeft") $("#a-prev").click();
+  });
+  (async () => {
+    const d2 = window.claude && window.claude.use ? await window.claude.use("db").catch(() => null) : null;
+    if (!d2) return;
+    d2.collection("audit").onSnapshot(snap => {
+      for (const doc of snap.docs) { const v = doc.data(); if (v && v.id && !auditPending[v.id]) auditDec[v.id] = {decision: v.decision, to: v.to, outline: v.outline, n: v.n, cls: v.cls}; }
+      auditStatus();
+    }, () => {});
+  })();
+  auditStatus();
+}
+const exportBase = exportJSON;
+exportJSON = function () { const o = JSON.parse(exportBase()); if (A) o.audit = auditDec; return JSON.stringify(o, null, 1); };
+
 // ---------- start ----------
 $("#subtitle").textContent = R.subtitle;
 renderList(); renderStatus();
 const start = decodeURIComponent((location.hash || "").slice(1));
-if (byName[start]) openCase(start); else renderOverview();
+if (start === "audit" && A) renderAudit(); else if (byName[start]) openCase(start); else renderOverview();
 </script>

@@ -46,6 +46,7 @@ def main():
         ap.add_argument(a, required=True)
     ap.add_argument("--out", default=str(REPO / "data/annotation/final_review"))
     ap.add_argument("--release", default="2026-10-19")
+    ap.add_argument("--audit", default=None, help="the pulled ~/review_fix/audit (cards/<log>.json)")
     args = ap.parse_args()
     page, qa, gb, out = Path(args.page), Path(args.qa), Path(args.gold_build), Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -128,6 +129,18 @@ def main():
             "intro": INTRO, "cases": cases, "volumes": vols, "findings": FINDINGS,
             "scores": {"note": SCORE_NOTE, "rows": rows}}
     (out / "review_index.js").write_text("window.REVIEW = " + json.dumps(data) + ";\n")
+    if args.audit and (Path(args.audit) / "cards").is_dir():
+        items, sprites = [], {}
+        for f in sorted((Path(args.audit) / "cards").glob("*.json")):
+            its = json.loads(f.read_text())
+            if its:
+                sprites[f.stem] = len(its)
+            for o in its:
+                items.append({"id": o["id"], "case": o["case"], "cls_name": NAMES[o["cls"]], "mm3": o["mm3"],
+                              "card": o["card"], "n": o["n"]})
+        audit = {"items": items, "sprites": sprites, "classes": ["Knot", "Rot", "Crack", "Insect damage"],
+                 "previous": {"Knot": 77, "Rot": 84, "Crack": 68, "Insect damage": 94}, "intro": AUDIT_INTRO}
+        (out / "audit_index.js").write_text("window.AUDIT = " + json.dumps(audit) + ";\n")
     for sub in ("img", "cases"):
         if (page / sub).resolve() != (out / sub).resolve():
             shutil.copytree(page / sub, out / sub, dirs_exist_ok=True)
@@ -148,6 +161,11 @@ SCORE_NOTE = ("Each step that builds the logs' labels, run without any human dec
               "Bark, crack and now void labels in the gold come from the same procedures as the prediction, so for "
               "those classes the score partly measures consistency. The insect mean of the first two rows counts Dice "
               "0 on dub_11 and dub_5, whose gold has no insect damage; the last row leaves them out.")
+AUDIT_INTRO = ("120 objects drawn at random from the new labels of the 31 logs, 30 per class (seed 20261019), shown in "
+               "a shuffled order. Say whether each is what its label says, as in your random audit of 7 October "
+               "(knot 77 %, rot 84 %, crack 68 % kept; insect 94 % kept over all 880 you reviewed), and how good its "
+               "outline is. The result is the precision of the release on logs nobody annotated. Keys: 1 yes, 2 not a "
+               "defect, 3 another class, arrows to move.")
 FINDINGS = []   # filled by findings.json next to this script if present
 
 
