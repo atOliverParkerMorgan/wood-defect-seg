@@ -244,6 +244,8 @@ def test_a_piece_of_a_crack_that_runs_on_along_the_log_is_not_a_transverse_netwo
     assert without[30, 30, 20] and without[75, 75, 70]                  # the old rule takes both
     out = transverse(core, sp, 2, seeds=seeds)
     assert not out[30, 30, 20] and out[75, 75, 70]
+    out, cont = transverse(core, sp, 2, seeds=seeds, continued=True)
+    assert cont[30, 30, 20] and not cont[75, 75, 70]
 
 
 def test_pith_core_dropped_but_attached_check_kept():

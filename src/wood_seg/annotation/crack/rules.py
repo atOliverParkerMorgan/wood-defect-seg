@@ -83,12 +83,15 @@ def continues_along(piece: np.ndarray, s: Tuple[slice, ...], seeds: np.ndarray, 
 
 
 def transverse(core: np.ndarray, zooms: Sequence[float], axis: int, exempt: Optional[np.ndarray] = None,
-               seeds: Optional[np.ndarray] = None) -> np.ndarray:
+               seeds: Optional[np.ndarray] = None, continued: bool = False):
     """Core components that are thin networks confined to one cross-section (insect galleries): at most
     TRANSVERSE_ALONG_MM along the log, at least TRANSVERSE_ACROSS_MM across, sheet normal along the log, and (with
-    *seeds*) not a piece of a crack that runs on along the log (`continues_along`)."""
+    *seeds*) not a piece of a crack that runs on along the log (`continues_along`). With *continued*, also the mask
+    of those pieces of longer cracks: they are short along the log only because the redraw cut the crack there, so
+    the size rules must spare them."""
     lab, k, sls = _components(core)
     keep = np.zeros(k + 1, bool)
+    cont = np.zeros(k + 1, bool)
     spared = set(np.unique(lab[exempt & core]).tolist()) if exempt is not None else set()
     inpl = [i for i in range(3) if i != axis]
     for i, s in enumerate(sls, start=1):
@@ -97,8 +100,8 @@ def transverse(core: np.ndarray, zooms: Sequence[float], axis: int, exempt: Opti
         if i not in spared and along <= TRANSVERSE_ALONG_MM and across >= TRANSVERSE_ACROSS_MM:
             keep[i] = _normal_cos(_pts(lab, s, i, zooms), axis) >= TRANSVERSE_COS
             if keep[i] and seeds is not None and continues_along(lab[s] == i, s, seeds, axis):
-                keep[i] = False
-    return keep[lab]
+                keep[i], cont[i] = False, True
+    return (keep[lab], cont[lab]) if continued else keep[lab]
 
 
 def pith(core: np.ndarray, zooms: Sequence[float], axis: int, centre: np.ndarray, radius: np.ndarray) -> np.ndarray:
@@ -245,11 +248,14 @@ def crack_case(ct: np.ndarray, labels: np.ndarray, layer: Optional[np.ndarray], 
     core, _ = redraw(ct, seeds, env, mat, zooms, axis, air, p)
     pith_m = pith(core, zooms, axis, centre, radius)
     core &= ~pith_m
-    trans = transverse(core, zooms, axis, exempt=keep_crack, seeds=seeds)
+    trans, cont = transverse(core, zooms, axis, exempt=keep_crack, seeds=seeds, continued=True)
     core &= ~trans
     sheet = under_bark_gap(core, layer, env, zooms, axis, centre)
     core &= ~sheet
     crack = finish(core, env, zooms, axis, p)
+    if (cont & core).any():
+        # pieces of a longer crack the redraw cut short: not dropped as too short (the review of 2026-10-19)
+        crack |= finish(cont & core, env, zooms, axis, p, sizes=False)
     if keep_crack is not None and (keep_crack & core).any():
         # the user kept these as crack (a rejected reversal): not dropped as too short or too small either
         lab, _ = ndi.label(core, STRUCT26)
