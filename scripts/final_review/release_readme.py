@@ -40,6 +40,9 @@ def main():
   cross-section. Insect returned to crack/wood on the logs: {', '.join(f'{c} {n:,} vx' for c, n in sorted(slabs.items(), key=lambda x: -x[1])) or 'none over 100 voxels'};
   on the gold, dub_37_part4 lost 28,485 voxels of false insect and dub_37_part1 884.
 - **Knot keeps on 'leave' logs**: the author's knot keeps stay Knot inside the bark layer, {pair['4->2']:.2f} cm³.
+- The crack step was rerun on DUB_14/16/17/18/20/22/23/36/40, from their current labels (most had run before the rot rerun
+  of 2026-10-13): small redraw differences, the largest on DUB_23 ({per['5->2'].get('DUB_23', 0.0):.1f} cm³ of crack inside knots
+  no longer drawn, {per['1->5'].get('DUB_23', 0.0):.1f} cm³ newly drawn).
 - The 2026-10-13 release, `data/raw/labels_final` and master are unchanged; this release's gold is
   `data/raw/labels_final_v2` (crack codes `data/annotation/gold_crack_v2`)."""
 
