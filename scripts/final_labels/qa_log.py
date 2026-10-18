@@ -6,6 +6,7 @@ Checks: label values 0-7; shape and affine equal to the CT; seg.nrrd equals the 
 approved; per-class volumes against the backup taken before the final run.
 """
 import json
+import os
 import sys
 from collections import Counter
 from pathlib import Path
@@ -21,7 +22,7 @@ from wood_seg.annotation import volumes  # noqa: E402
 from wood_seg.annotation.bark.pipeline import slice_of  # noqa: E402
 from wood_seg.inference.slicer import from_slicer  # noqa: E402
 
-HOME = Path.home() / "final_run"
+HOME = Path(os.environ.get("FINAL_RUN_HOME", str(Path.home() / "final_run")))   # ~/review_fix for the 2026-10-19 run
 COL = np.array([(0, 0, 0), (0.2, 0.8, 0.2), (0.95, 0.6, 0.1), (0.6, 0.2, 0.85), (0.6, 0.4, 0.2), (1, 0, 0),
                 (0, 0.5, 1), (0.5, 0.5, 0.5)])
 
@@ -123,6 +124,7 @@ def main():
     else:
         from wood_seg.annotation.final_gold import FINAL, IMAGES, parts
 
+        FINAL = Path(os.environ.get("GOLD_FINAL", str(FINAL)))
         case = parts()[i]
         name = case
         ct_path, lab_path, seg_path = IMAGES / f"{case}_0000.nii.gz", FINAL / f"{case}.nii.gz", None
@@ -177,6 +179,12 @@ def main():
         doc["insect"] = {"v2": int(ib.sum()), "final": int(ia.sum()), "lost": int((ib & ~ia).sum()),
                          "added": int((ia & ~ib).sum()),
                          "added_not_crack_insect_code": int((ia & ~ib & (code != CODE_INSECT)).sum())}
+        prev_dir = os.environ.get("GOLD_PREV")       # the previous final gold: insect added over its Background is the void step
+        if prev_dir:
+            prev = np.asarray(nib.load(str(Path(prev_dir) / f"{case}.nii.gz")).dataobj).astype(np.uint8)
+            doc["insect"]["added_not_explained"] = int((ia & ~ib & (code != CODE_INSECT) & (prev != 0)).sum())
+            doc["changed_vs_prev"] = int((prev != lab).sum())
+            del prev
         cv = np.bincount(v2.ravel(), minlength=8)
         doc["volume_before_cm3"] = {str(c): round(float(cv[c]) * vox / 1e3, 3) for c in range(8)}
         doc["changed_voxels"] = int((v2 != lab).sum())

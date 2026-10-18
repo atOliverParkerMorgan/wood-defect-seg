@@ -14,12 +14,13 @@ python build_release.py <out_dir> <master_sha>
 import csv
 import hashlib
 import json
+import os
 import shutil
 import sys
 from pathlib import Path
 
 NAMES = ["Background", "Healthy wood", "Knot", "Rot", "Bark", "Crack", "Insect damage", "Ignore (partial scan)"]
-HOME = Path.home() / "final_run"
+HOME = Path(os.environ.get("FINAL_RUN_HOME", str(Path.home() / "final_run")))   # ~/review_fix for the 2026-10-19 run
 
 
 def sha256(p: Path) -> str:
@@ -59,11 +60,13 @@ def main():
         ov = HOME / "overview" / f"{case}.png"
         if ov.exists():
             shutil.copy2(ov, out / "overview" / ov.name)
-    for p in sorted(Path("data/raw/labels_final").glob("*.nii.gz")):
+    gold_final = Path(os.environ.get("GOLD_FINAL", "data/raw/labels_final"))
+    gold_report = Path(os.environ.get("GOLD_REPORT", "data/annotation/final_gold"))
+    for p in sorted(gold_final.glob("*.nii.gz")):
         part = p.name[: -len(".nii.gz")]
         shutil.copy2(p, out / "gold" / p.name)
         to_slicer(out / "gold" / p.name, out / "gold" / f"{part}.seg.nrrd")
-        b = Path("data/annotation/final_gold") / f"{part}.build.json"
+        b = gold_report / f"{part}.build.json"
         if b.exists():
             (out / "provenance" / "gold").mkdir(parents=True, exist_ok=True)
             shutil.copy2(b, out / "provenance" / "gold" / b.name)
@@ -80,7 +83,7 @@ def main():
         w.writeheader()
         w.writerows(rows)
     (out / "qa.json").write_text(json.dumps(qa, indent=1))
-    readme = Path(__file__).with_name("RELEASE_README.md").read_text().replace("{SHA}", sha)
+    readme = Path(__file__).with_name(os.environ.get("RELEASE_README", "RELEASE_README.md")).read_text().replace("{SHA}", sha)
     (out / "README.md").write_text(readme)
     files = sorted(p for p in out.rglob("*") if p.is_file() and p.name != "SHA256SUMS")
     (out / "SHA256SUMS").write_text("".join(f"{sha256(p)}  {p.relative_to(out)}\n" for p in files))

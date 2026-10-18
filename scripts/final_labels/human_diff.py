@@ -4,6 +4,7 @@ and after, and the crack codes over it, so the step that changed it can be named
 python human_diff.py <log> [<log> ...]   -> ~/final_run/qa/<log>.human_diff.json
 """
 import json
+import os
 import sys
 from collections import Counter
 from pathlib import Path
@@ -13,7 +14,7 @@ import numpy as np
 from wood_seg.annotation import volumes
 from wood_seg.annotation.components import bbox_slices, label_class
 
-HOME = Path.home() / "final_run"
+HOME = Path(os.environ.get("FINAL_RUN_HOME", str(Path.home() / "final_run")))   # ~/review_fix for the 2026-10-19 run
 
 
 def main():

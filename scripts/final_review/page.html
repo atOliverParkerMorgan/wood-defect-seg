@@ -1,0 +1,493 @@
+<title>Oak Log Label Review</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: case list on the left, the case on the right (stacked on phones); the CT always sits on a dark viewer panel */
+:root {
+  --bg: #f3f5f6; --surface: #ffffff; --sunk: #e8ecee; --fg: #1d2529; --muted: #56636a; --line: #d3dadd;
+  --accent: #2f6b4f; --accent-fg: #ffffff; --ok: #2f6b4f; --warn: #9a5b12; --bad: #a3322a; --hl: #ffd400;
+  --viewer: #0f1416; --viewer-fg: #d9e1e4;
+  --display: "IBM Plex Sans Condensed", "Arial Narrow", sans-serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  --c1: #33cc33; --c2: #f29919; --c3: #9933d9; --c4: #996633; --c5: #ff0000; --c6: #0080ff; --c7: #808080;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12181b; --surface: #1a2226; --sunk: #222c31; --fg: #e2e8ea; --muted: #9aa8ae; --line: #2f3b40;
+  --accent: #7cc4a0; --accent-fg: #0d1a13; --ok: #7cc4a0; --warn: #e0a85a; --bad: #ef8a80; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #12181b; --surface: #1a2226; --sunk: #222c31; --fg: #e2e8ea; --muted: #9aa8ae; --line: #2f3b40;
+  --accent: #7cc4a0; --accent-fg: #0d1a13; --ok: #7cc4a0; --warn: #e0a85a; --bad: #ef8a80; color-scheme: dark }
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font: 14px/1.5 var(--body); margin: 0; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--surface); }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mono { font-family: var(--mono); font-size: 12.5px; }
+.num { font-variant-numeric: tabular-nums; }
+h1, h2, h3 { font-family: var(--display); font-weight: 600; margin: 0; line-height: 1.2; text-wrap: balance; }
+
+header.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--surface); border-bottom: 1px solid var(--line);
+  padding-block: 10px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+header.top h1 { font-size: 19px; }
+header.top .sub { color: var(--muted); font-size: 13px; }
+header.top .spacer { flex: 1; }
+.progress { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.bar { width: 120px; height: 6px; background: var(--sunk); border-radius: 3px; overflow: hidden; }
+.bar > i { display: block; height: 100%; background: var(--accent); width: 0; }
+.btn { border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 5px 10px; font-size: 13px; }
+.btn:hover { border-color: var(--muted); }
+.btn.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.btn[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+
+.app { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 0; min-height: calc(100vh - 60px); }
+nav.cases { border-right: 1px solid var(--line); background: var(--surface); padding-block: 12px; padding-left: max(12px, env(safe-area-inset-left, 0px)); padding-right: 12px;
+  position: sticky; top: 58px; align-self: start; max-height: calc(100vh - 58px); overflow-y: auto; }
+.filters { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; }
+.filters button { border: 1px solid var(--line); background: transparent; border-radius: 999px; padding: 2px 9px; font-size: 12px; }
+.filters button[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+nav h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 14px 4px 6px; font-family: var(--body); font-weight: 600; }
+.case-row { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 8px; align-items: center; width: 100%; text-align: left;
+  border: 0; background: transparent; border-radius: 6px; padding: 5px 6px; }
+.case-row:hover { background: var(--sunk); }
+.case-row[aria-current="true"] { background: var(--sunk); box-shadow: inset 2px 0 0 var(--accent); }
+.case-row .name { font-family: var(--mono); font-size: 13px; }
+.case-row .meta { font-size: 11.5px; color: var(--muted); text-align: right; white-space: nowrap; }
+.dot { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--muted); }
+.dot.ok { background: var(--ok); border-color: var(--ok); }
+.dot.issue { background: var(--bad); border-color: var(--bad); }
+.dot.unsure { background: var(--warn); border-color: var(--warn); }
+.flag { color: var(--warn); font-weight: 600; }
+
+main { padding-block: 18px 60px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); min-width: 0; display: grid; gap: 22px; align-content: start; }
+section.block { display: grid; gap: 10px; min-width: 0; }
+section.block > h2 { font-size: 17px; }
+p { margin: 0; max-width: 72ch; }
+.lede { color: var(--muted); max-width: 80ch; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border: 1px solid var(--line); border-radius: 999px; padding: 1px 9px; font-size: 12px; background: var(--surface); }
+.chip b { font-weight: 600; }
+.chip.warn { border-color: var(--warn); color: var(--warn); }
+.scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 13px; }
+th, td { padding: 6px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+thead th { font: 500 11.5px var(--mono); color: var(--muted); }
+tbody tr:last-child td { border-bottom: 0; }
+td.up { color: var(--ok); } td.down { color: var(--bad); }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+
+.finding { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 12px 14px; display: grid; gap: 6px; }
+.finding h3 { font-size: 15px; }
+.finding .act { display: flex; gap: 8px; flex-wrap: wrap; }
+.findings { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+
+.viewer { background: var(--viewer); color: var(--viewer-fg); border-radius: 8px; padding: 10px; display: grid; gap: 8px; min-width: 0; }
+.viewer .controls { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; font-size: 12.5px; }
+.viewer .controls label { display: inline-flex; gap: 6px; align-items: center; }
+.viewer .vbtn { border: 1px solid #3a474d; background: #1b2427; color: var(--viewer-fg); border-radius: 5px; padding: 3px 8px; font-size: 12px; }
+.viewer .vbtn[aria-pressed="true"] { background: var(--viewer-fg); color: var(--viewer); }
+.classes { display: flex; flex-wrap: wrap; gap: 4px; }
+.cls { border: 1px solid #3a474d; background: #1b2427; color: var(--viewer-fg); border-radius: 5px; padding: 2px 7px; font-size: 12px; display: inline-flex; align-items: center; gap: 5px; }
+.cls[aria-pressed="false"] { opacity: .45; text-decoration: line-through; }
+.stage { position: relative; width: 100%; max-width: 720px; margin: 0 auto; }
+.stage canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+.stage canvas.ov { position: absolute; inset: 0; height: 100%; }
+.zrow { display: flex; gap: 10px; align-items: center; }
+.zrow input[type=range] { flex: 1; min-width: 0; accent-color: #9fd3b9; }
+.long { display: grid; gap: 6px; }
+.long .stage { max-width: none; cursor: crosshair; }
+.vcap { font-size: 11.5px; color: #93a3a9; }
+
+.cards { display: grid; gap: 14px; }
+.card { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); overflow: hidden; display: grid; }
+.card .img { width: 100%; max-width: 100%; aspect-ratio: 1200 / 520; background-repeat: no-repeat; background-size: 100% auto; background-color: #fff; }
+.card .cap { padding: 10px 12px; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; border-top: 1px solid var(--line); }
+.card .cap .what { flex: 1 1 320px; min-width: 0; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.seg button { border: 0; background: var(--surface); padding: 5px 10px; font-size: 12.5px; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+.why { font-size: 13px; color: var(--muted); max-width: 80ch; }
+.verdict { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 12px 14px; display: grid; gap: 10px; }
+.verdict textarea { width: 100%; min-height: 64px; border: 1px solid var(--line); border-radius: 6px; padding: 8px; background: var(--bg); resize: vertical; }
+.save { font-size: 12px; color: var(--muted); }
+#export { width: 100%; min-height: 120px; font-family: var(--mono); font-size: 12px; border: 1px solid var(--line); border-radius: 6px; padding: 8px; background: var(--surface); }
+kbd { font-family: var(--mono); font-size: 11px; border: 1px solid #3a474d; border-radius: 3px; padding: 0 4px; }
+
+@media (max-width: 860px) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  nav.cases { position: static; max-height: none; border-right: 0; border-bottom: 1px solid var(--line); padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  .case-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px; }
+  nav h3 { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<header class="top">
+  <h1>Oak Log Label Review</h1>
+  <span class="sub" id="subtitle"></span>
+  <span class="spacer"></span>
+  <span class="progress"><span id="prog-text"></span><span class="bar"><i id="prog-bar"></i></span></span>
+  <button class="btn" id="btn-overview" type="button">Overview</button>
+  <button class="btn" id="btn-copy" type="button">Copy decisions</button>
+</header>
+<div class="app">
+  <nav class="cases" aria-label="Cases">
+    <div class="filters" role="group" aria-label="Filter">
+      <button type="button" data-f="all" aria-pressed="true">All</button>
+      <button type="button" data-f="changed" aria-pressed="false">Changed</button>
+      <button type="button" data-f="todo" aria-pressed="false">Not reviewed</button>
+      <button type="button" data-f="issue" aria-pressed="false">Flagged</button>
+    </div>
+    <div class="case-list" id="case-list"></div>
+  </nav>
+  <main id="main"></main>
+</div>
+<script src="review_index.js"></script>
+<script>
+"use strict";
+const R = window.REVIEW;
+const NAMES = ["Background", "Healthy wood", "Knot", "Rot", "Bark", "Crack", "Insect damage", "Ignore"];
+const RGB = [[0,0,0],[51,204,51],[242,153,25],[153,51,217],[153,102,51],[255,0,0],[0,128,255],[128,128,128]];
+const ALPHA = [0, 0.16, 0.55, 0.75, 0.42, 0.8, 0.9, 0.35];
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const fmt = (x, d = 1) => (x == null || !isFinite(x)) ? "–" : Number(x).toLocaleString("en-GB", {minimumFractionDigits: d, maximumFractionDigits: d});
+
+// ---------- decisions: db when hosted, browser storage otherwise ----------
+const KEY = "oak-review-" + R.release;
+let decisions = {};
+try { decisions = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { decisions = {}; }
+let db = null;
+const pending = {};
+let saveNote = "Saved in this browser";
+function dec(c) { return decisions[c] || (decisions[c] = {verdict: null, note: "", changes: {}}); }
+function persist(c) {
+  try { localStorage.setItem(KEY, JSON.stringify(decisions)); } catch (e) {}
+  if (!db) { renderStatus(); return; }
+  clearTimeout(pending[c]);
+  pending[c] = setTimeout(async () => {
+    const body = Object.assign({}, dec(c), {case: c, updated_at: new Date().toISOString(), release: R.release});
+    try { await db.doc("reviews/" + c).set(body); saveNote = "Saved for Claude to read"; }
+    catch (e) { saveNote = "Could not save to the shared store (" + (e && e.code || "error") + "); kept in this browser"; }
+    renderStatus();
+  }, 500);
+}
+(async () => {
+  try { db = window.claude && window.claude.use ? await window.claude.use("db") : null; } catch (e) { db = null; }
+  if (!db) return;
+  saveNote = "Saved for Claude to read";
+  db.collection("reviews").onSnapshot(snap => {
+    for (const d of snap.docs) {
+      const v = d.data();
+      if (!v || !v.case) continue;
+      if (pending[v.case]) continue;
+      decisions[v.case] = {verdict: v.verdict || null, note: v.note || "", changes: v.changes || {}};
+    }
+    renderList(); renderStatus();
+    if (current) refreshVerdict();
+  }, () => {});
+})();
+
+// ---------- case list ----------
+let filter = "all", current = null;
+const byName = Object.fromEntries(R.cases.map(c => [c.case, c]));
+function verdictOf(c) { return (decisions[c] || {}).verdict; }
+function renderList() {
+  const list = $("#case-list");
+  const groups = [["Logs", R.cases.filter(c => c.kind === "log")], ["Gold parts", R.cases.filter(c => c.kind === "gold")]];
+  list.innerHTML = groups.map(([title, cs]) => {
+    const rows = cs.filter(c => filter === "all" || (filter === "changed" && c.changed_cm3 > 0.05)
+      || (filter === "todo" && !verdictOf(c.case)) || (filter === "issue" && ["issue", "unsure"].includes(verdictOf(c.case))));
+    if (!rows.length) return "";
+    return `<h3>${title} (${rows.length})</h3>` + rows.map(c => {
+      const v = verdictOf(c.case);
+      return `<button type="button" class="case-row" data-case="${esc(c.case)}" aria-current="${c.case === current}">
+        <span class="dot ${v || ""}" title="${v ? esc(v) : "not reviewed"}"></span>
+        <span class="name">${esc(c.case)}${c.rulings && c.rulings.length ? ' <span class="flag" title="ruling">●</span>' : ""}</span>
+        <span class="meta num">${c.changed_cm3 >= 0.05 ? fmt(c.changed_cm3, c.changed_cm3 < 10 ? 1 : 0) + " cm³" : ""}</span></button>`;
+    }).join("");
+  }).join("");
+}
+$("#case-list").addEventListener("click", e => { const b = e.target.closest(".case-row"); if (b) openCase(b.dataset.case); });
+document.querySelectorAll(".filters button").forEach(b => b.addEventListener("click", () => {
+  filter = b.dataset.f; document.querySelectorAll(".filters button").forEach(x => x.setAttribute("aria-pressed", x === b)); renderList();
+}));
+function renderStatus() {
+  const n = R.cases.length, done = R.cases.filter(c => verdictOf(c.case)).length;
+  $("#prog-text").textContent = `${done} / ${n} reviewed`;
+  $("#prog-bar").style.width = (100 * done / n) + "%";
+  const s = $("#save-state"); if (s) s.textContent = saveNote;
+}
+
+// ---------- overview ----------
+function scoreTable() {
+  const cls = ["Healthy wood", "Knot", "Rot", "Bark", "Crack", "Insect damage"];
+  const rows = R.scores.rows.map(r => `<tr><td>${esc(r.label)}</td>${cls.map(c => `<td>${fmt(r.mean[c], 3)}</td>`).join("")}<td><b>${fmt(r.mean16, 3)}</b></td></tr>`).join("");
+  return `<div class="scroll"><table><thead><tr><th></th>${cls.map(c => `<th>${c.replace(" damage", "")}</th>`).join("")}<th>Mean</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+function volumeTable() {
+  const rows = R.volumes.map(v => {
+    const d = v.after - v.before, pct = v.before ? 100 * d / v.before : 0;
+    return `<tr><td><span class="sw" style="background:rgb(${RGB[v.cls].join(",")})"></span>${NAMES[v.cls]}</td><td>${fmt(v.before, 1)}</td><td>${fmt(v.after, 1)}</td><td class="${d > 0 ? "up" : d < 0 ? "down" : ""}">${d >= 0 ? "+" : ""}${fmt(d, 1)}</td><td>${Math.abs(pct) < 0.05 ? "0.0" : (pct > 0 ? "+" : "") + fmt(pct, 1)} %</td></tr>`;
+  }).join("");
+  return `<div class="scroll"><table><thead><tr><th>Class, 31 logs</th><th>13 Oct (cm³)</th><th>New (cm³)</th><th>Change</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+function renderOverview() {
+  current = null; renderList();
+  const f = R.findings.map(x => `<div class="finding"><h3>${esc(x.title)}</h3><p>${x.html}</p>
+    <div class="act">${(x.cases || []).map(c => `<button class="btn" type="button" data-open="${esc(c)}">${esc(c)}</button>`).join("")}</div></div>`).join("");
+  $("#main").innerHTML = `
+  <section class="block"><h2>What this page is for</h2>
+    <p class="lede">${R.intro}</p>
+    <p class="lede">Keys in a case: <kbd>←</kbd> <kbd>→</kbd> step through the cross-sections, <kbd>Space</kbd> labels on or off, <kbd>B</kbd> show the 13 October labels, <kbd>O</kbd> outlines, <kbd>J</kbd> <kbd>K</kbd> next or previous case.</p>
+  </section>
+  <section class="block"><h2>Changes since the 13 October release</h2><div class="findings">${f}</div></section>
+  <section class="block"><h2>Class volumes</h2>${volumeTable()}</section>
+  <section class="block"><h2>How good the procedure is</h2>
+    <p class="lede">${R.scores.note}</p>${scoreTable()}</section>
+  <section class="block"><h2>Decisions so far</h2>
+    <p class="lede">Your verdicts and change decisions, as Claude will read them. <span id="save-state" class="save"></span></p>
+    <textarea id="export" readonly aria-label="Decisions as JSON"></textarea></section>`;
+  $("#export").value = exportJSON();
+  renderStatus();
+  window.scrollTo(0, 0);
+}
+$("#main").addEventListener("click", e => { const b = e.target.closest("[data-open]"); if (b) openCase(b.dataset.open); });
+$("#btn-overview").addEventListener("click", () => { history.replaceState(null, "", "#overview"); renderOverview(); });
+function exportJSON() {
+  return JSON.stringify({kind: "final_review", release: R.release, exported_at: new Date().toISOString(), cases: decisions}, null, 1);
+}
+$("#btn-copy").addEventListener("click", async () => {
+  const text = exportJSON();
+  try { await navigator.clipboard.writeText(text); $("#btn-copy").textContent = "Copied"; }
+  catch (e) { renderOverview(); const t = $("#export"); t.focus(); t.select(); $("#btn-copy").textContent = "Select and copy below"; }
+  setTimeout(() => { $("#btn-copy").textContent = "Copy decisions"; }, 2500);
+});
+
+// ---------- one case ----------
+const caseData = {};
+function loadCase(c) {
+  if (caseData[c]) return Promise.resolve(caseData[c]);
+  return new Promise((ok, bad) => {
+    window.REVIEW_CASE = (name, d) => { caseData[name] = d; };
+    const s = document.createElement("script");
+    s.src = "cases/" + encodeURIComponent(c) + ".js";
+    s.onload = () => caseData[c] ? ok(caseData[c]) : bad(new Error("no data"));
+    s.onerror = () => bad(new Error("missing cases/" + c + ".js"));
+    document.head.appendChild(s);
+  });
+}
+function decodeLabels(uri) {
+  return new Promise((ok, bad) => {
+    const im = new Image();
+    im.onload = () => {
+      const cv = document.createElement("canvas"); cv.width = im.width; cv.height = im.height;
+      const x = cv.getContext("2d", {willReadFrequently: true}); x.drawImage(im, 0, 0);
+      const d = x.getImageData(0, 0, im.width, im.height).data, out = new Uint8Array(im.width * im.height);
+      for (let i = 0; i < out.length; i++) out[i] = d[i * 4];
+      ok({w: im.width, h: im.height, a: out});
+    };
+    im.onerror = bad; im.src = uri;
+  });
+}
+const view = {overlay: true, before: false, outline: false, opacity: 1, on: [false, true, true, true, true, true, true, true], k: 0};
+let C = null, L = null;   // case data, decoded labels
+async function openCase(c) {
+  if (!byName[c]) return renderOverview();
+  current = c; renderList();
+  history.replaceState(null, "", "#" + c);
+  $("#main").innerHTML = `<p class="lede">Loading ${esc(c)}…</p>`;
+  let d;
+  try { d = await loadCase(c); } catch (e) { $("#main").innerHTML = `<p class="lede">${esc(c)}: the case's images are missing (${esc(e.message)}).</p>`; return; }
+  if (current !== c) return;
+  C = d;
+  const [nw, od, lnw, lod] = await Promise.all([d.labels.new, d.labels.old, d.labels.long_new, d.labels.long_old].map(decodeLabels));
+  if (current !== c) return;
+  L = {nw, od, lnw, lod};
+  view.k = Math.min(view.k, d.z.length - 1);
+  if (!caseData[c]._seen) { view.k = Math.floor(d.z.length / 2); caseData[c]._seen = true; }
+  renderCase();
+}
+function chipsFor(m) {
+  const out = [];
+  if (m.kind === "log") {
+    out.push(`<span class="chip">bark line <b>${esc(m.bark || "–")}</b></span>`);
+    out.push(`<span class="chip${m.knot_ruling ? " warn" : ""}">knot step <b>${esc(m.knot || "–")}</b>${m.knot_ruling ? " (ruling)" : ""}</span>`);
+    if (m.rot) out.push(`<span class="chip">rot choices <b>${esc(m.rot)}</b></span>`);
+    if (m.human) out.push(`<span class="chip">your decisions <b>${m.human.n}</b>, ${m.human.hold} hold</span>`);
+  } else out.push(`<span class="chip">gold part of <b>${esc(m.log)}</b></span>`);
+  if (m.family) out.push(`<span class="chip">${esc(m.family)}</span>`);
+  return out.join("");
+}
+function volRows(m) {
+  return [1, 2, 3, 4, 5, 6].map(k => {
+    const a = (m.before || {})[k] || 0, b = (m.after || {})[k] || 0, dd = b - a;
+    return `<tr><td><span class="sw" style="background:rgb(${RGB[k].join(",")})"></span>${NAMES[k]}</td><td>${fmt(a, 1)}</td><td>${fmt(b, 1)}</td><td class="${dd > 0.05 ? "up" : dd < -0.05 ? "down" : ""}">${Math.abs(dd) < 0.05 ? "" : (dd > 0 ? "+" : "") + fmt(dd, 1)}</td></tr>`;
+  }).join("");
+}
+function renderCase() {
+  const m = byName[current], d = C;
+  const rul = (m.rulings || []).map(r => `<div class="finding"><h3>Ruling: ${esc(r.title)}</h3><p class="why">${esc(r.why)}</p></div>`).join("");
+  const cards = (d.changes || []).map((ch, i) => {
+    const n = d.changes.length, pos = n > 1 ? (100 * i / (n - 1)) : 0;
+    const fr = Object.entries(ch.from).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${fmt(v, 2)}`).join(", ");
+    const to = Object.entries(ch.to).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${fmt(v, 2)}`).join(", ");
+    const why = ch.why ? `<p class="why">${esc(ch.why)}</p>` : "";
+    const sel = (dec(current).changes || {})[ch.id] || "keep";
+    return `<div class="card"><div class="img" role="img" aria-label="Change ${i + 1}: CT, 13 October labels and new labels" style="background-image:url('img/${encodeURIComponent(current)}_chg.jpg');background-position:0 ${pos}%"></div>
+      <div class="cap"><div class="what"><b class="num">${fmt(ch.cm3, 2)} cm³</b> <span class="mono">${esc(ch.id)}</span><br>
+        <span class="why">was ${esc(fr)} → now ${esc(to)}; ${ch.extent_mm.map(x => fmt(x, 0)).join(" × ")} mm</span>${why}</div>
+        <span class="seg" role="group" aria-label="Decision for ${esc(ch.id)}">
+          <button type="button" data-ch="${esc(ch.id)}" data-v="keep" aria-pressed="${sel === "keep"}">Keep change</button>
+          <button type="button" data-ch="${esc(ch.id)}" data-v="revert" aria-pressed="${sel === "revert"}">Revert</button></span>
+        <button class="btn" type="button" data-goto="${ch.point[2]}">Show in viewer</button></div></div>`;
+  }).join("");
+  $("#main").innerHTML = `
+  <section class="block"><h2 class="mono" style="font-size:22px">${esc(current)}</h2><div class="chips">${chipsFor(m)}</div>
+    ${m.summary ? `<p class="lede">${m.summary}</p>` : ""}</section>
+  ${rul}
+  <section class="viewer" aria-label="CT viewer">
+    <div class="controls">
+      <button class="vbtn" type="button" id="v-ov" aria-pressed="${view.overlay}">Labels <kbd>Space</kbd></button>
+      <button class="vbtn" type="button" id="v-b" aria-pressed="${view.before}">13 October <kbd>B</kbd></button>
+      <button class="vbtn" type="button" id="v-o" aria-pressed="${view.outline}">Outlines <kbd>O</kbd></button>
+      <label>Opacity <input type="range" id="v-op" min="0.2" max="1" step="0.05" value="${view.opacity}"></label>
+      <span class="classes" id="v-cls">${[1, 2, 3, 4, 5, 6, 7].map(k => `<button type="button" class="cls" data-k="${k}" aria-pressed="${view.on[k]}"><span class="sw" style="background:rgb(${RGB[k].join(",")})"></span>${NAMES[k].replace(" damage", "").replace(" (partial scan)", "")}</button>`).join("")}</span>
+    </div>
+    <div class="zrow"><input type="range" id="v-z" min="0" max="${d.z.length - 1}" value="${view.k}" aria-label="Cross-section"><span class="mono" id="v-zt"></span></div>
+    <div class="stage" id="st-x"><canvas id="x-ct" role="img" aria-label="CT cross-section"></canvas><canvas id="x-ov" class="ov"></canvas></div>
+    <div class="vcap" id="x-cap"></div>
+    <div class="long">
+      <div class="vcap">Along the log through its centre (click to jump to the nearest cross-section; the line marks the one shown)</div>
+      <div class="stage" id="st-l0"><canvas id="l0-ct" role="img" aria-label="CT along the log, first plane"></canvas><canvas id="l0-ov" class="ov"></canvas></div>
+      <div class="stage" id="st-l1"><canvas id="l1-ct" role="img" aria-label="CT along the log, second plane"></canvas><canvas id="l1-ov" class="ov"></canvas></div>
+    </div>
+  </section>
+  <section class="block"><h2>Volumes, 13 October → new (cm³)</h2>
+    <div class="scroll"><table><thead><tr><th>Class</th><th>13 Oct</th><th>New</th><th>Change</th></tr></thead><tbody>${volRows(m)}</tbody></table></div></section>
+  <section class="block"><h2>${d.changes && d.changes.length ? `The ${d.changes.length} biggest changes` : "No change since 13 October"}</h2>
+    ${d.changes && d.changes.length ? `<p class="lede">Rows: CT, the 13 October labels, the new labels (yellow outline: what changed). Columns: the cross-section, then two planes along the log. "Revert" puts the 13 October labels back on that change at the next rebuild.</p>` : ""}
+    <div class="cards">${cards}</div></section>
+  <section class="verdict" aria-label="Verdict"><h2 style="font-size:17px">Your verdict on ${esc(current)}</h2>
+    <span class="seg" role="group" aria-label="Verdict">
+      <button type="button" data-verdict="ok">Looks right</button>
+      <button type="button" data-verdict="issue">Needs work</button>
+      <button type="button" data-verdict="unsure">Not sure</button></span>
+    <textarea id="note" placeholder="What is wrong, and where (slice, class). Claude reads this."></textarea>
+    <span class="save" id="save-state"></span>
+    <div class="act" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" type="button" id="next">Next case <kbd>J</kbd></button></div>
+  </section>`;
+  bindCase(); refreshVerdict(); drawAll(); renderStatus();
+}
+function refreshVerdict() {
+  if (!current || !$("#note")) return;
+  const v = dec(current);
+  document.querySelectorAll("[data-verdict]").forEach(b => b.setAttribute("aria-pressed", v.verdict === b.dataset.verdict));
+  if (document.activeElement !== $("#note")) $("#note").value = v.note || "";
+  document.querySelectorAll("[data-ch]").forEach(b => b.setAttribute("aria-pressed", ((v.changes || {})[b.dataset.ch] || "keep") === b.dataset.v));
+}
+function bindCase() {
+  $("#v-z").addEventListener("input", e => { view.k = +e.target.value; drawAll(); });
+  $("#v-ov").addEventListener("click", () => { view.overlay = !view.overlay; drawAll(); });
+  $("#v-b").addEventListener("click", () => { view.before = !view.before; drawAll(); });
+  $("#v-o").addEventListener("click", () => { view.outline = !view.outline; drawAll(); });
+  $("#v-op").addEventListener("input", e => { view.opacity = +e.target.value; drawAll(); });
+  $("#v-cls").addEventListener("click", e => { const b = e.target.closest(".cls"); if (!b) return; const k = +b.dataset.k; view.on[k] = !view.on[k]; drawAll(); });
+  [0, 1].forEach(j => $("#st-l" + j).addEventListener("click", e => {
+    const r = e.currentTarget.getBoundingClientRect(), z = (e.clientX - r.left) / r.width * C.long.width * C.long.z_step;
+    gotoZ(z);
+  }));
+  document.querySelectorAll("[data-goto]").forEach(b => b.addEventListener("click", () => { gotoZ(+b.dataset.goto); $("#st-x").scrollIntoView({behavior: "smooth", block: "center"}); }));
+  document.querySelectorAll("[data-verdict]").forEach(b => b.addEventListener("click", () => {
+    const v = dec(current); v.verdict = v.verdict === b.dataset.verdict ? null : b.dataset.verdict; persist(current); refreshVerdict(); renderList();
+  }));
+  document.querySelectorAll("[data-ch]").forEach(b => b.addEventListener("click", () => {
+    const v = dec(current); v.changes = v.changes || {}; v.changes[b.dataset.ch] = b.dataset.v; persist(current); refreshVerdict();
+  }));
+  let t = null;
+  $("#note").addEventListener("input", e => { clearTimeout(t); const c = current; t = setTimeout(() => { dec(c).note = e.target.value; persist(c); }, 600); });
+  $("#next").addEventListener("click", () => step(1));
+}
+function gotoZ(z) {
+  let best = 0; C.z.forEach((v, i) => { if (Math.abs(v - z) < Math.abs(C.z[best] - z)) best = i; });
+  view.k = best; $("#v-z").value = best; drawAll();
+}
+function overlayData(lab, x0, y0, w, h, ctx) {
+  const img = ctx.createImageData(w, h), px = img.data, A = lab.a, W = lab.w;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y0 + y) * W + x0 + x, c = A[i];
+    if (!view.on[c] || c === 0) continue;
+    if (view.outline) {
+      const l = x > 0 ? A[i - 1] : c, r = x < w - 1 ? A[i + 1] : c, u = y > 0 ? A[i - W] : c, dn = y < h - 1 ? A[i + W] : c;
+      if (l === c && r === c && u === c && dn === c) continue;
+    }
+    const o = 4 * (y * w + x), rgb = RGB[c];
+    px[o] = rgb[0]; px[o + 1] = rgb[1]; px[o + 2] = rgb[2]; px[o + 3] = 255 * Math.min(1, (view.outline ? 1 : ALPHA[c]) * view.opacity * (view.outline ? 1 : 1.15));
+  }
+  return img;
+}
+const ctCache = {};
+function ctImage(src) { if (!ctCache[src]) { const im = new Image(); im.src = src; ctCache[src] = im; } return ctCache[src]; }
+function drawAll() {
+  if (!C || !L) return;
+  ["v-ov", "v-b", "v-o"].forEach((id, i) => { const el = $("#" + id); if (el) el.setAttribute("aria-pressed", [view.overlay, view.before, view.outline][i]); });
+  document.querySelectorAll(".cls").forEach(b => b.setAttribute("aria-pressed", view.on[+b.dataset.k]));
+  const [tw, th] = C.tile, cols = C.cols, k = view.k, z = C.z[k];
+  $("#v-zt").textContent = `${k + 1} / ${C.z.length} · slice ${z} · ${fmt(z * C.zooms[2] / 10, 1)} cm along`;
+  // cross-section: crop the sprite into a canvas-backed image
+  const sx = (k % cols) * tw, sy = Math.floor(k / cols) * th;
+  const ct = ctImage("img/" + encodeURIComponent(current) + "_ct.jpg");
+  const draw = () => {
+    const cv = $("#x-ct"); if (!cv) return;
+    cv.width = tw; cv.height = th;
+    cv.getContext("2d").drawImage(ct, sx, sy, tw, th, 0, 0, tw, th);
+  };
+  if (ct.complete && ct.naturalWidth) draw(); else ct.addEventListener("load", draw, {once: true});
+  const ov = $("#x-ov"); ov.width = tw; ov.height = th;
+  const ox = ov.getContext("2d"); ox.clearRect(0, 0, tw, th);
+  if (view.overlay) ox.putImageData(overlayData(view.before ? L.od : L.nw, sx, sy, tw, th, ox), 0, 0);
+  $("#x-cap").textContent = `${view.before ? "13 October labels" : "new labels"} · ${fmt(tw * C.zooms[0] / 10, 1)} × ${fmt(th * C.zooms[1] / 10, 1)} cm field`;
+  // along the log
+  const lim = ctImage("img/" + encodeURIComponent(current) + "_long.jpg");
+  const W = C.long.width, rows = C.long.rows;
+  const drawLong = () => {
+    [0, 1].forEach(j => {
+      const y0 = j ? rows[0] : 0, h = rows[j];
+      const c1 = $("#l" + j + "-ct"), c2 = $("#l" + j + "-ov"); if (!c1) return;
+      // a pixel along the log is z_step slices; across, one in-plane voxel: show it at true proportions
+      const sy = C.zooms[j ? 0 : 1], sxm = C.zooms[2] * C.long.z_step, ratio = sy / sxm;
+      c1.width = W; c1.height = h; c1.style.aspectRatio = `${W} / ${h * ratio}`;
+      c1.getContext("2d").drawImage(lim, 0, y0, W, h, 0, 0, W, h);
+      c2.width = W; c2.height = h;
+      const x2 = c2.getContext("2d"); x2.clearRect(0, 0, W, h);
+      if (view.overlay) x2.putImageData(overlayData(view.before ? L.lod : L.lnw, 0, y0, W, h, x2), 0, 0);
+      x2.fillStyle = "#ffd400"; x2.fillRect(Math.round(z / C.long.z_step), 0, 1.5, h);
+    });
+  };
+  if (lim.complete && lim.naturalWidth) drawLong(); else lim.addEventListener("load", drawLong, {once: true});
+}
+function step(dir) {
+  const order = R.cases.map(c => c.case), i = order.indexOf(current);
+  openCase(order[(i + dir + order.length) % order.length]);
+}
+document.addEventListener("keydown", e => {
+  if (!current || e.target.closest("textarea, input[type=text]") || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === "ArrowRight" || e.key === "ArrowLeft") { if (e.target.type === "range" && e.target.id === "v-z") return;
+    view.k = Math.max(0, Math.min(C.z.length - 1, view.k + (e.key === "ArrowRight" ? 1 : -1))); $("#v-z").value = view.k; drawAll(); e.preventDefault(); }
+  else if (e.key === " ") { view.overlay = !view.overlay; drawAll(); e.preventDefault(); }
+  else if (e.key === "b" || e.key === "B") { view.before = !view.before; drawAll(); }
+  else if (e.key === "o" || e.key === "O") { view.outline = !view.outline; drawAll(); }
+  else if (e.key === "j" || e.key === "J") step(1);
+  else if (e.key === "k" || e.key === "K") step(-1);
+});
+
+// ---------- start ----------
+$("#subtitle").textContent = R.subtitle;
+renderList(); renderStatus();
+const start = decodeURIComponent((location.hash || "").slice(1));
+if (byName[start]) openCase(start); else renderOverview();
+</script>
