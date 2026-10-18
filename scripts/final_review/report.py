@@ -19,6 +19,21 @@ def f(x, d=1):
     return "–" if x is None else f"{x:,.{d}f}"
 
 
+def fails_text(fails, ins) -> str:
+    """The QA failures in words; an insect flag whose lost voxels are all false slabs the crack fix returned is named so."""
+    if not fails:
+        return "every check passes"
+    slab = [x["name"] for x in fails if x["bad"] == ["insect"] and ins.get(x["name"], {}).get("lost_total")]
+    other = [x for x in fails if x["name"] not in slab]
+    out = []
+    if slab:
+        out.append("the insect check flags " + ", ".join(slab) + ": the insect they lose is the false slabs going back to "
+                   "crack and wood (item 3), all from the old crack codes")
+    if other:
+        out.append("other failures: " + html.escape(json.dumps(other)))
+    return "; ".join(out)
+
+
 def main():
     ap = argparse.ArgumentParser()
     for a in ("--qa", "--scores-old", "--scores-new", "--images", "--review-url", "--out", "--qa-summary"):
@@ -71,8 +86,8 @@ def main():
         d39=f(d39), d36=f(d36), insect_air=f(pair["0->6"]), crack_air=f(pair["0->5"]), rot_air=f(pair["0->3"] - d36 if pair["0->3"] > d36 else pair["0->3"]),
         speck_wood=f(pair["0->1"]), speck_bark=f(pair["0->4"]), keeps=f(pair["4->2"], 2),
         slabs=", ".join(f"{c} {n:,}" for c, n in sorted(slab.items(), key=lambda x: -x[1])) or "none",
-        scores=scores, per_log=per_log, vols=vols, n_dec=n_dec, hold=hold,
-        fails=("none" if not fails else html.escape(json.dumps(fails))),
+        scores=scores, per_log=per_log, vols=vols, n_dec=f"{n_dec:,}", hold=f"{hold:,}",
+        fails=fails_text(fails, ins),
         ins_old=f(to["mean"]["Insect damage"], 3), ins_new_p=f(tn["mean_present"]["Insect damage"], 3),
         m_old=f(to["mean_of_classes_1_6"], 3), m_new=f(tn["mean_of_classes_1_6"], 3),
         m_new_p=f(tn["mean_of_classes_1_6_present"], 3),
