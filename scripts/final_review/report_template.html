@@ -1,0 +1,198 @@
+<title>Oak Label Review Fixes</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column; evidence crops at full column width; tables in their own scroll boxes */
+:root {
+  --bg: #f3f5f6; --surface: #ffffff; --fg: #1d2529; --muted: #56636a; --line: #d3dadd;
+  --accent: #2f6b4f; --ok: #2f6b4f; --warn: #9a5b12; --bad: #a3322a;
+  --display: "IBM Plex Sans Condensed", "Arial Narrow", sans-serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12181b; --surface: #1a2226; --fg: #e2e8ea; --muted: #9aa8ae; --line: #2f3b40;
+  --accent: #7cc4a0; --ok: #7cc4a0; --warn: #e0a85a; --bad: #ef8a80; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #12181b; --surface: #1a2226; --fg: #e2e8ea; --muted: #9aa8ae; --line: #2f3b40;
+  --accent: #7cc4a0; --ok: #7cc4a0; --warn: #e0a85a; --bad: #ef8a80; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font: 15px/1.6 var(--body); margin: 0; }
+main { max-width: 800px; margin: 0 auto; padding-block: 32px 72px; padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 30px; }
+h1, h2, h3 { font-family: var(--display); font-weight: 600; margin: 0; line-height: 1.2; text-wrap: balance; }
+h1 { font-size: 31px; } h2 { font-size: 21px; padding-top: 10px; border-top: 1px solid var(--line); } h3 { font-size: 16.5px; }
+section { display: grid; gap: 12px; min-width: 0; }
+p, ul, ol { margin: 0; max-width: 70ch; }
+ul, ol { padding-left: 22px; display: grid; gap: 6px; }
+.lede { color: var(--muted); }
+.status { display: inline-flex; gap: 8px; align-items: center; font: 500 12px var(--mono); letter-spacing: .05em; text-transform: uppercase; color: var(--warn); }
+.status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
+code, .mono { font-family: var(--mono); font-size: 13px; }
+a { color: var(--accent); }
+.scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 13.5px; }
+th, td { text-align: right; padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+thead th { font: 500 11.5px var(--mono); color: var(--muted); letter-spacing: .03em; }
+tbody tr:last-child td { border-bottom: 0; }
+td.up { color: var(--ok); } td.down { color: var(--bad); }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.c1 { background: #33cc33; } .c2 { background: #f29919; } .c3 { background: #9933d9; } .c4 { background: #996633; } .c5 { background: #ff0000; } .c6 { background: #0080ff; }
+.item { display: grid; gap: 8px; }
+.item .meta { font-size: 13px; color: var(--muted); }
+figure { margin: 0; display: grid; gap: 6px; }
+figure img { width: 100%; max-width: 100%; border-radius: 4px; border: 1px solid var(--line); background: #fff; }
+figcaption { font-size: 13px; color: var(--muted); }
+.callout { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 12px 16px; display: grid; gap: 6px; }
+.links { display: grid; gap: 4px; }
+.cost { color: var(--muted); }
+</style>
+<main>
+<header style="display:grid;gap:10px">
+  <span class="status">Waiting for your review</span>
+  <h1>Oak label review fixes</h1>
+  <p class="lede">I reviewed the 13 October release on all 31 logs and 21 gold parts, found seven problems, fixed them on the
+  branch <code>review-fixes</code>, rebuilt the labels and the gold, and built a page to review the result. Master and the
+  13 October release are untouched; merging is your call.</p>
+  <div class="callout links">
+    <div><b>Review page:</b> <a href="$review_url">$review_url</a> (also at <code>data/annotation/final_review/index.html</code>)</div>
+    <div><b>New release:</b> <code>$release</code>, branch <code>review-fixes</code> at <code>$sha</code></div>
+    <div><b>Your 1,004 component decisions:</b> $hold of $n_dec hold in the new labels (QA failures: $fails)</div>
+  </div>
+</header>
+
+<section>
+  <h2>What I found and fixed</h2>
+
+  <div class="item"><h3>1. DUB_39: the stripe under the bark was still Knot</h3>
+    <p>You ruled the bright stripe 3-4 mm under the bark of DUB_2/29/35/39 wood on 13 October. On 12 October you had left the
+    knot step off on DUB_39, on images the knot session fixed afterwards, so the stripe stayed Knot there while the other three
+    logs lost it: 21 % of DUB_39's knot. A ruling in <code>configs/rulings/knot.json</code> applies the step:
+    <b>$d39 cm³</b> of knot band became wood. The other five "leave" logs keep your choice; their bands are 1-10 cm³.</p>
+    <figure><img src="$img_dub39" alt="DUB_39 knot band: a 4 mm red stripe right under the bark, in a cross-section and along the log"><figcaption>DUB_39: the knot band (red) the step removes, cross-section and along the log.</figcaption></figure></div>
+
+  <div class="item"><h3>2. DUB_36: a hollow knot and a block of cubical rot were Background</h3>
+    <p>A 300 cm³ cavity inside a ring of knot that runs out to the surface along the branch's path (a rotted-out branch), and a
+    6 × 6 × 18 cm block of cube-shaped voids near the pith (wood broken into cubes: brown cubical rot by appearance). Both were
+    Background. Your Q4 makes a hollow knot centre rot; your Q1 and Q3 make decay with cavities rot, with the air in it.
+    Two rulings in <code>configs/rulings/voids.json</code> make them Rot: <b>$d36 cm³</b>, on a log that had 32 cm³ of rot.</p>
+    <figure><img src="$img_dub36" alt="DUB_36 cross-section: CT, the 13 October labels with the lattice and the cavity in magenta, the new labels with both in purple"><figcaption>DUB_36, slice 862: CT; 13 October (magenta = Background inside the log); new (purple = Rot).</figcaption></figure></div>
+
+  <div class="item"><h3>3. Radial checks had become insect slabs, in the logs and in the gold</h3>
+    <p>The crack step turns a thin network confined to one cross-section into Insect (your crack Q4, about ambrosia
+    galleries). Where the redraw had cut a real radial check into pieces a few slices thick, the pieces passed that test.
+    DUB_18's end checks and two long checks of gold <b>dub_37_part4</b> (28,485 voxels) were Insect. The rule now keeps a piece
+    as crack when the crack runs on past it along the log, and spares such pieces from the size rule. Insect slabs removed:
+    $slabs voxels.</p>
+    <figure><img src="$img_g37p4" alt="dub_37_part4: two radial checks in the CT; CVAT labels them Crack; the 13 October gold has blue insect slabs on them"><figcaption>Gold dub_37_part4: CT, CVAT (red crack), the 13 October gold (blue insect slabs on the checks).</figcaption></figure></div>
+
+  <div class="item"><h3>4. Air inside a defect was Background</h3>
+    <p>After the background step, air no class claimed stayed Background even in the middle of a gallery, inside a wide crack or
+    in a rotten knot. A new last step (<code>annotation/voids.py</code>) gives each air pocket inside the log the class its
+    surroundings and shape say: Insect <b>$insect_air cm³</b> (gallery middles), Crack <b>$crack_air cm³</b> (open air of
+    checks and splits, a split through DUB_18's pith among them), Rot <b>$rot_air cm³</b> outside the DUB_36 rulings (air
+    enclosed in rot or in a decayed knot). Air sheets within 8 mm of the surface (gaps under lifting bark) and cavities with
+    sound walls stay Background.</p>
+    <figure><img src="$img_dub14" alt="DUB_14: an oval tunnel along the grain, labelled Insect only at one end and Background (magenta) for the rest"><figcaption>DUB_14: a gallery along the grain, Insect (blue) at its end, Background (magenta) for the rest on 13 October.</figcaption></figure></div>
+
+  <div class="item"><h3>5. Speckle in the dried band of the stored logs</h3>
+    <p>Voxels just below the air threshold but surrounded by tissue were Background specks, mostly in the dark band under the
+    bark of DUB_16/23/4/17/22. They are partial-volume tissue: <b>$speck_wood cm³</b> became Healthy wood and
+    <b>$speck_bark cm³</b> Bark. Clear air keeps its label, and the bark/air edge of the log does not move.</p>
+    <figure><img src="$img_dub16" alt="DUB_16 near the bark: magenta specks of Background along the bark/wood edge on 13 October, mostly gone after the fix"><figcaption>DUB_16 slice 800: CT; 13 October (magenta specks); new.</figcaption></figure></div>
+
+  <div class="item"><h3>6. Your knot keeps on the "leave" logs had become Bark</h3>
+    <p>Where the knot step applies, your knot keeps are protected inside the bark layer; on the logs you left it off, the layer
+    turned them into Bark. They are protected on both now: <b>$keeps cm³</b> back to Knot.</p></div>
+
+  <div class="item"><h3>7. Two scores were inflated</h3>
+    <p>The insect mean of the 13 October run, $ins_old, averages Dice 0 on dub_11 and dub_5, whose gold has no insect damage.
+    It also scored dub_37 at 0.386 only because the gold and the procedure both had the false slabs of item 3. With both
+    fixed, the procedure finds none of dub_37's insect (0.001, as against plain CVAT before), and the insect mean over the
+    three logs that have insect is <b>$ins_new_p</b>.</p></div>
+</section>
+
+<section>
+  <h2>Results</h2>
+  <p class="lede">Every step, run without any human decision on held-out predictions of the 21 parts, scored against the gold
+  built with the same conventions. Dice, mean over the 5 logs.</p>
+  <div class="scroll"><table><thead><tr><th></th><th>Wood</th><th>Knot</th><th>Rot</th><th>Bark</th><th>Crack</th><th>Insect</th><th>Mean</th></tr></thead>
+  <tbody>$scores</tbody></table></div>
+  <p>The mean moves from $m_old to $m_new; leaving out the two logs without insect gives $m_new_p. Most of the drop is the
+  dub_37 insect artefact going away. Rot on dub_37 moves from $rot37_old to $rot37_new. Bark, crack and void labels in the
+  gold come from the same procedures as the prediction, so for them the score partly measures consistency; the blind audit
+  on the review page is the independent check.</p>
+  <div class="scroll"><table><thead><tr><th>Log</th><th>Wood</th><th>Knot</th><th>Rot</th><th>Bark</th><th>Crack</th><th>Insect</th></tr></thead>
+  <tbody>$per_log</tbody></table></div>
+  <h3>Class volumes on the 31 logs (cm³)</h3>
+  <div class="scroll"><table><thead><tr><th>Class</th><th>13 Oct</th><th>New</th><th>Change</th></tr></thead><tbody>$vols</tbody></table></div>
+</section>
+
+<section>
+  <h2>Where I disagree with what was reported</h2>
+  <ul>
+    <li><b>0.797 and the insect 0.359 overstate the procedure.</b> Both carried the dub_37 slab artefact, and the insect mean
+    counts two logs annotated without insect. Report insect per log, or over the logs that have it, and say the models miss
+    dub_37's insect entirely.</li>
+    <li><b>"dub_37_part4: CVAT crack that is a transverse network"</b> in the final-run notes is wrong: the CT shows two long
+    radial checks.</li>
+    <li><b>Scores against a gold the same procedure built are not accuracy.</b> For bark, crack and voids they measure
+    consistency. The independent numbers are your audit (keep / delete / relabel on random objects) and Dice against CVAT for
+    knot and rot.</li>
+    <li><b>DUB_39's "leave"</b> predates both your stripe ruling and the image fix, so I overrode it with a ruling instead of
+    treating it as final. I left the other five alone.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Calls you can overrule</h2>
+  <ul>
+    <li>The two DUB_36 rulings and the DUB_39 ruling: each has a Revert button on its change card.</li>
+    <li>An air sheet within 8 mm of the surface is the gap under lifting bark, Background. A shallow ring shake there stays
+    Background too (dub_37_part2: 15 cm³).</li>
+    <li>Cavities with sound walls stay Background, as before (your open question). The biggest are on DUB_18 (3.6 cm³) and
+    dub_11_part3.</li>
+    <li>Insect needs at least 1 % of a pocket's border to be insect and a tunnel shape; a sheet is crack whatever it touches.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Why the review page looks the way it does</h2>
+  <p>You asked for something to skim. Each case opens on its middle cross-section with the labels over the CT; arrow keys
+  step through 36 cross-sections, two planes along the log show where you are, and B swaps in the 13 October labels so every
+  change shows in context. Below that are the biggest changes as before/after cards with Keep and Revert, and one verdict and
+  note per case. Slicer shows more but costs a 500 MB download and minutes per log; a static gallery shows less and records
+  nothing. The Audit tab is the one place that measures: 120 random objects, 30 per class, the same keep / delete / relabel
+  as your audit of 7 October, so you get a before/after precision for the 31 logs nobody annotated. Your choices save to the
+  page, where I read them.</p>
+</section>
+
+<section>
+  <h2>Plan</h2>
+  <ol>
+    <li><b>You, about 45 minutes:</b> open the review page; mark each case (start with the flagged ones: DUB_36, DUB_39,
+    DUB_18, DUB_14, dub_37_part4); then the Audit tab, 120 clicks.</li>
+    <li><b>Me, after that:</b> apply your reverts and notes, rebuild the affected logs and gold, rescore, rebuild the release;
+    then you decide on merging <code>review-fixes</code> into master.</li>
+    <li><b>Retrain on the final labels</b> (21 gold parts + 31 logs, leave-one-log-out on the 5 gold logs) and compare with
+    the e02 baseline per class. <span class="cost">About 5 folds × 1-2 GPU-days on the gpu partition, which is mostly down
+    today.</span> This is the experiment that says whether the relabelling improves the models.</li>
+    <li><b>Report the evaluation the thesis can defend:</b> per-log Dice, surface Dice for crack, detection F1 for insect
+    galleries, bootstrap intervals over the 5 logs, CVAT-based Dice for knot and rot next to the procedure-based gold.</li>
+    <li><b>Insect gold is thin:</b> three logs, and the models find none of dub_37's. A small insect gold on one stored log
+    (DUB_14 or DUB_17, which carry most of the insect damage) from 50-100 reviewed crops would make the class measurable.</li>
+    <li><b>Smaller:</b> re-export DUB_32 (truncated zip); CLAUDE.md's amd limit is 14 days now, not 4 hours; the cluster's cpu
+    nodes have been down since 04:05 today.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>What I need from you</h2>
+  <ul>
+    <li>Your verdicts on the review page, and the audit.</li>
+    <li>Yes or no on the DUB_36 and DUB_39 rulings, if the cards leave you unsure.</li>
+    <li>Whether to merge <code>review-fixes</code> into master once you are happy.</li>
+    <li>Whether to start the retraining run, and on which GPUs once the cluster is back.</li>
+  </ul>
+</section>
+</main>
