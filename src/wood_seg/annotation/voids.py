@@ -22,7 +22,9 @@ Steps, changing only Background voxels inside the log (the background step's log
      gallery's open middle touches the models' insect only at its ends (DUB_14: 7 % of the shell);
    - rot + knot at least ENCLOSED with some rot, or rot at least ROT_SHARE -> Rot;
    - knot at least ENCLOSED (a hollow knot centre): Rot when at least HOLLOW_MM thick, else Knot;
-   - crack at least CRACK_SHARE -> Crack;
+   - crack at least CRACK_SHARE -> Crack, unless most of the void lies within SHEET_MM of the log's surface: there
+     it is the gap under lifting bark, or a shallow shake the bark layer missed, and stays Background
+     ("near_surface"; dub_37_part2: 13 cm3 of gap along the surface that one radial crack touches);
    - otherwise the component has sound walls ("walled"): step 3.
 2. Rulings (`rulings`, configs/rulings/voids.json): the component holding a ruling's point gets the ruling's class
    instead; with region "decayed" the class covers the component closed with a DECAY_CLOSE_MM ball (the walls between
@@ -57,10 +59,11 @@ DECAY_CLOSE_MM = 3.0
 BIG_MM3 = 1000.0
 RULINGS = Path(__file__).resolve().parents[3] / "configs" / "rulings" / "voids.json"   # with the code
 SPECK_NEIGHBOURS = 16
+SHEET_MM = 8.0
 PARAMS = {"surface_share": SURFACE_SHARE, "insect_share": INSECT_SHARE, "insect_min": INSECT_MIN, "rot_share": ROT_SHARE,
           "enclosed": ENCLOSED, "hollow_mm": HOLLOW_MM, "crack_share": CRACK_SHARE, "decay_close_mm": DECAY_CLOSE_MM,
-          "speck_neighbours": SPECK_NEIGHBOURS}
-KINDS = ("outside", "under_bark", "insect", "rot", "hollow_knot", "knot", "crack", "walled")
+          "speck_neighbours": SPECK_NEIGHBOURS, "sheet_mm": SHEET_MM}
+KINDS = ("outside", "under_bark", "near_surface", "insect", "rot", "hollow_knot", "knot", "crack", "walled")
 
 
 def classify(shell: Dict[int, int], outside: int, thick_mm: float) -> Tuple[str, int]:
@@ -103,6 +106,30 @@ def air_level(ct: np.ndarray, inside: np.ndarray, max_samples: int = 1_000_000) 
     if flat.size == 0:
         return float(np.min(ct))
     return float(np.percentile(flat[:: flat.size // max_samples + 1], 5))
+
+
+def depth_mm(inside: np.ndarray, lab: np.ndarray, i: int, o: Tuple[slice, ...], zooms: Sequence[float],
+             axis: int = 2) -> float:
+    """Median depth (mm, in-plane) of component *i* below the log's surface, from per-slice distance maps of
+    *inside* over the component's box padded by more than SHEET_MM; depths beyond the pad read as the pad."""
+    sp = [z for k, z in enumerate(zooms) if k != axis]
+    pad = [int(np.ceil((SHEET_MM + 2) / z)) for z in zooms]
+    pad[axis] = 0
+    oo = tuple(slice(max(s.start - q, 0), min(s.stop + q, dim)) for s, q, dim in zip(o, pad, inside.shape))
+    comp = lab[oo] == i
+    ins = np.asarray(inside[oo], bool)
+    d = []
+    for z in range(comp.shape[axis]):
+        sel = [slice(None)] * 3
+        sel[axis] = z
+        c = comp[tuple(sel)]
+        if not c.any():
+            continue
+        m = ins[tuple(sel)]
+        e = ndi.distance_transform_edt(np.pad(m, 1, constant_values=True), sampling=sp)[1:-1, 1:-1] \
+            if not m.all() else np.full(m.shape, np.inf)
+        d.append(e[c])
+    return float(np.median(np.concatenate(d))) if d else float("inf")
 
 
 def _ball(radius_mm: float, zooms: Sequence[float]) -> np.ndarray:
@@ -159,6 +186,8 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequenc
             comp = np.pad(lab[objs[i - 1]] == i, 1)
             thick = 2 * float(ndi.distance_transform_edt(comp, sampling=zooms).max())
         kind, to = classify({k: int(counts[k][i]) for k in counts}, int(outside[i]), thick)
+        if kind == "crack" and depth_mm(inside, lab, i, objs[i - 1], zooms) <= SHEET_MM:
+            kind, to = "near_surface", BACKGROUND
         new[i] = to
         walled[i] = kind in ("walled", "under_bark")
         stats[kind] += int(sizes[i])

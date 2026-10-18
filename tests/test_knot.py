@@ -401,6 +401,39 @@ def test_a_human_keep_survives_the_knot_step(tmp_path, monkeypatch):
     assert (volumes.load(case_dir / "final" / "T.nii.gz", np.uint8).data[5:9, 5:9, 4:8] == 2).all()
 
 
+def test_a_human_keep_stays_knot_inside_the_bark_layer_on_a_leave_log(tmp_path):
+    pytest.importorskip("matplotlib")
+    import nibabel as nib
+    from test_annotation import _case_fixture
+    from wood_seg.annotation import volumes
+
+    runner, app, case_dir = _case_fixture(tmp_path)
+    lab = np.asarray(nib.load(str(case_dir / "consensus.nii.gz")).dataobj)
+    layer = np.full(lab.shape, OUTSIDE, np.uint8)
+    layer[1:-1, 1:-1] = BARK                     # a thick bark ring: the fixture's knot (5:9) reaches into it
+    layer[7:-7, 7:-7] = WOOD
+    (case_dir / "bark").mkdir(exist_ok=True)
+    nib.save(nib.Nifti1Image(layer, np.diag([0.766, 0.766, 0.4, 1.0])), str(case_dir / "bark" / "layer.nii.gz"))
+    rev = knot.revision(case_dir / "bark" / "layer.nii.gz")
+    human = tmp_path / "human_knot"
+    _decide(human, "T", rev, "leave")
+    in_bark = np.zeros(lab.shape, bool)
+    in_bark[5:9, 5:9, 4:8] = True
+    in_bark &= layer == BARK
+
+    def final():
+        r = runner.invoke(app, ["apply", str(case_dir), "--knot-human", str(human)])
+        assert r.exit_code == 0, r.output
+        return volumes.load(case_dir / "final" / "T.nii.gz", np.uint8).data
+
+    assert in_bark.any() and (final()[in_bark] == 4).all()          # leave, no keep: the layer makes it Bark
+    knot_id = next(r["id"] for r in json.loads((case_dir / "components.json").read_text()) if r["cls"] == 2)
+    (case_dir / "human_decisions.json").write_text(json.dumps({"decisions": {knot_id: {"decision": "keep"}}}))
+    out = final()
+    assert (out[in_bark] == 2).all()                                 # the user's keep stays Knot
+    assert (out[(layer == BARK) & ~in_bark & (out != 0)] == 4).all()
+
+
 # ---------------------------------------------------------------- command and review page
 
 

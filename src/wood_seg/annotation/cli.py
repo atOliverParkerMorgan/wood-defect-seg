@@ -707,6 +707,13 @@ def _apply_case(case_dir: Path, agent: List[Path], human: List[Path], min_agent_
             typer.echo(f"[apply] {meta['case']}: knot near the bark {stats}")
         else:
             (case_dir / "knot" / "applied.json").unlink(missing_ok=True)
+            # the user's knot keeps stay Knot inside the bark layer on these logs too, as they do where the step
+            # applies (the review of 2026-10-19: 3 keeps on DUB_17/22/40 had become Bark)
+            from wood_seg.annotation.bark.layer import BARK as LAYER_BARK
+
+            protect = apply_mod.kept_mask(voters, records, decisions, knot.KNOT)
+            if protect.any():
+                keep = protect & (final == knot.KNOT) & (layer == LAYER_BARK)
         before_layer = final
         final = apply_layer(final, layer, meta["case"], keep=keep)
     final = _background_step(case_dir, meta, final, before_layer, layer)

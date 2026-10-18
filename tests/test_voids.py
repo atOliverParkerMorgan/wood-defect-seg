@@ -55,14 +55,14 @@ def test_gallery_middle_becomes_insect():
 
 def test_crack_air_becomes_crack_and_rot_in_knot_becomes_rot():
     ct, lab, inside = _log()
-    _void(ct, lab, (slice(20, 28), slice(10, 12), slice(5, 50)))        # wide crack air between crack margins
-    lab[20:28, 9, 5:50] = vd.CRACK
-    lab[20:28, 12, 5:50] = vd.CRACK
+    _void(ct, lab, (slice(20, 28), slice(30, 32), slice(5, 50)))        # wide crack air between crack margins
+    lab[20:28, 29, 5:50] = vd.CRACK
+    lab[20:28, 32, 5:50] = vd.CRACK
     lab[45:60, 45:60, 20:35] = vd.KNOT                                    # a knot with a hollow centre and some rot
     lab[50:55, 50:55, 25:30] = vd.ROT
     _void(ct, lab, (slice(51, 54), slice(51, 54), slice(26, 29)))
     out, _ = vd.apply(lab, ct, inside, SP, THR)
-    assert (out[20:28, 10:12, 5:50] == vd.CRACK).all()
+    assert (out[20:28, 30:32, 5:50] == vd.CRACK).all()
     assert (out[51:54, 51:54, 26:29] == vd.ROT).all()
 
 
@@ -141,3 +141,15 @@ def test_nothing_outside_the_log_or_off_background_changes():
     lab[20:30, 20:30, 20:30] = vd.KNOT
     out, _ = vd.apply(lab, ct, inside, SP, THR)
     assert (out == lab).all()
+
+
+def test_crack_touching_a_sheet_along_the_surface_does_not_make_it_crack():
+    ct, lab, inside = _log()
+    _void(ct, lab, (slice(6, 8), slice(20, 60), slice(5, 55)))           # gap 2 mm under the surface, along it
+    lab[8, 20:40, 5:55] = vd.CRACK                                        # crack labels along part of it
+    _void(ct, lab, (slice(40, 42), slice(20, 60), slice(5, 55)))         # the same sheet 30 mm deep
+    lab[42, 20:40, 5:55] = vd.CRACK
+    out, st = vd.apply(lab, ct, inside, SP, THR)
+    assert (out[6:8, 20:60, 5:55] == vd.BACKGROUND).all()
+    assert (out[40:42, 20:60, 5:55] == vd.CRACK).all()
+    assert st["near_surface"] == 2 * 40 * 50
