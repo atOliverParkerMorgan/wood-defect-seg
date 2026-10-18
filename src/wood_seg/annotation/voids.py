@@ -37,8 +37,9 @@ Steps, changing only Background voxels inside the log (the background step's log
    its voids too), over Healthy wood, Crack and Background only.
 3. Speckle in walled components and gaps under the bark: a voxel that is not clear air itself (above the midpoint
    between air and the air threshold), with at least SPECK_NEIGHBOURS of its 26 neighbours above the threshold and a
-   3x3x3 mean above it, sits in tissue and takes the tissue class most common around it (Healthy wood, Knot, Rot or
-   Bark). The clear air
+   3x3x3 mean above it, sits in tissue and takes the tissue class most common around it (Healthy wood, Knot or Rot);
+   one surrounded mostly by bark lies on the bark side of the gap under lifting bark and stays Background (Bark exists
+   only inside the bark layer). The clear air
    stays Background: a cavity with sound walls is the user's open question, and air under lifting bark is
    background (the partial-volume rims of that gap are material, as the crack work found).
 """
@@ -213,7 +214,7 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequenc
     inside = np.asarray(inside, bool)
     out = np.array(labels, np.uint8, copy=True)
     stats: Dict[str, object] = {k: 0 for k in KINDS}
-    stats.update(speckle_to_wood=0, speckle_to_bark=0, speckle_to_other=0, components=0, big=[], rulings=[])
+    stats.update(speckle_to_wood=0, speckle_bark_side_kept=0, speckle_to_other=0, components=0, big=[], rulings=[])
 
     # 1. components of the air inside the log
     lab, n = ndi.label(inside & (out == BACKGROUND), S26)
@@ -290,8 +291,11 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequenc
         tissue = (n_mat >= SPECK_NEIGHBOURS) & (mean > thr) & (own > (air + thr) / 2.0)
         sel = tuple(i[tissue] for i in idx)
         to = majority_tissue(out, sel)
-        out[sel] = to
+        # Bark exists only inside the bark layer (the user-approved line, which marks this air outside): a speck on
+        # the bark side of the gap under lifting bark stays Background, as the gap does
+        keep = to != BARK
+        out[tuple(i[keep] for i in sel)] = to[keep]
         stats["speckle_to_wood"] = int((to == WOOD).sum())
-        stats["speckle_to_bark"] = int((to == BARK).sum())
+        stats["speckle_bark_side_kept"] = int((to == BARK).sum())
         stats["speckle_to_other"] = int(((to != WOOD) & (to != BARK)).sum())
     return out, stats

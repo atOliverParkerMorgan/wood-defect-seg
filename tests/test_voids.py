@@ -100,7 +100,7 @@ def test_walled_cavity_keeps_air_and_speckle_becomes_tissue():
     assert st["speckle_to_wood"] == 1                                     # clear air (the cavity's corners) stays
 
 
-def test_speckle_inside_the_bark_layer_becomes_bark():
+def test_speckle_on_the_bark_side_stays_background():
     ct, lab, inside = _log()
     layer = np.ones(lab.shape, np.uint8)
     layer[4:10] = 2                                                       # bark layer code
@@ -111,7 +111,7 @@ def test_speckle_inside_the_bark_layer_becomes_bark():
     lab[20, 40, 30] = vd.BACKGROUND                                       # a speck in the wood
     ct[20, 40, 30] = -650.0
     out, st = vd.apply(lab, ct, inside, SP, THR, layer=layer)
-    assert out[7, 40, 30] == vd.BARK and out[20, 40, 30] == vd.WOOD
+    assert out[7, 40, 30] == vd.BACKGROUND and out[20, 40, 30] == vd.WOOD     # bark side stays, wood side is wood
     assert (out[10:12, 21:59, 11:49] == vd.BACKGROUND).all()             # the gap's air stays
     assert st["under_bark"] >= 2 * 40 * 40
 
