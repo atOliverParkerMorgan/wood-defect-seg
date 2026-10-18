@@ -1,0 +1,221 @@
+"""Air inside the log takes the class of the defect it belongs to (the review of the final labels, 2026-10-19).
+
+After the background step, Background inside the log is CT below the Otsu air threshold that no class claimed. The
+review found that most of it is one of these:
+
+- speckle in the dried band under the bark of stored logs (DUB_16/23/4/17/22/40): single voxels at about -650 HU
+  among tissue at about -450, i.e. low-density tissue at partial volume, not voids;
+- the open middle of an insect gallery whose ends the models called Insect (DUB_14, DUB_18, DUB_23);
+- air inside a decayed knot whose shell is rot, knot and crack (DUB_15): air enclosed in rot is rot (the user's
+  Q3), and a hollow knot centre of at least 3 mm is rot (Q4);
+- the open air of a crack wider than the redraw's gap + margin (dub_37_part2, DUB_23);
+- a few large objects that need a look each (DUB_36: a hollow knot of 300 cm3 and a lattice of cube-shaped voids,
+  brown cubical rot by appearance): rulings, see below.
+
+Steps, changing only Background voxels inside the log (the background step's log mask):
+
+1. Per 26-connected component of that air, from the labels of its one-voxel shell:
+   - outside the log at least SURFACE_SHARE of the shell: a furrow or a mouth open to the surface, left as it is,
+     so the air/bark edge of the log does not move;
+   - bark at least SURFACE_SHARE: the gap under lifting bark, Background (the bark convention), step 3 for speckle;
+   - insect at least INSECT_SHARE of the shell (and INSECT_MIN voxels), and at least as much as crack -> Insect: a
+     gallery's open middle touches the models' insect only at its ends (DUB_14: 7 % of the shell);
+   - rot + knot at least ENCLOSED with some rot, or rot at least ROT_SHARE -> Rot;
+   - knot at least ENCLOSED (a hollow knot centre): Rot when at least HOLLOW_MM thick, else Knot;
+   - crack at least CRACK_SHARE -> Crack;
+   - otherwise the component has sound walls ("walled"): step 3.
+2. Rulings (`rulings`, configs/rulings/voids.json): the component holding a ruling's point gets the ruling's class
+   instead; with region "decayed" the class covers the component closed with a DECAY_CLOSE_MM ball (the walls between
+   its voids too), over Healthy wood, Crack and Background only.
+3. Speckle in walled components and gaps under the bark: a voxel that is not clear air itself (above the midpoint
+   between air and the air threshold), with at least SPECK_NEIGHBOURS of its 26 neighbours above the threshold and a
+   3x3x3 mean above it, sits in tissue (Bark inside the bark layer, else Healthy wood). The clear air
+   stays Background: a cavity with sound walls is the user's open question, and air under lifting bark is
+   background (the partial-volume rims of that gap are material, as the crack work found).
+"""
+from __future__ import annotations
+
+from itertools import product
+from pathlib import Path
+from typing import Dict, List, Optional, Sequence, Tuple
+
+import numpy as np
+from scipy import ndimage as ndi
+
+BACKGROUND, WOOD, KNOT, ROT, BARK, CRACK, INSECT = 0, 1, 2, 3, 4, 5, 6
+NAMES = {"background": BACKGROUND, "wood": WOOD, "knot": KNOT, "rot": ROT, "bark": BARK, "crack": CRACK,
+         "insect": INSECT}
+S26 = np.ones((3, 3, 3), bool)
+SURFACE_SHARE = 0.2
+INSECT_SHARE = 0.01
+INSECT_MIN = 5
+ROT_SHARE = 0.2
+ENCLOSED = 0.5
+HOLLOW_MM = 3.0
+CRACK_SHARE = 0.05
+DECAY_CLOSE_MM = 3.0
+BIG_MM3 = 1000.0
+RULINGS = Path(__file__).resolve().parents[3] / "configs" / "rulings" / "voids.json"   # with the code
+SPECK_NEIGHBOURS = 16
+PARAMS = {"surface_share": SURFACE_SHARE, "insect_share": INSECT_SHARE, "insect_min": INSECT_MIN, "rot_share": ROT_SHARE,
+          "enclosed": ENCLOSED, "hollow_mm": HOLLOW_MM, "crack_share": CRACK_SHARE, "decay_close_mm": DECAY_CLOSE_MM,
+          "speck_neighbours": SPECK_NEIGHBOURS}
+KINDS = ("outside", "under_bark", "insect", "rot", "hollow_knot", "knot", "crack", "walled")
+
+
+def classify(shell: Dict[int, int], outside: int, thick_mm: float) -> Tuple[str, int]:
+    """(kind, label) for an air component from its shell counts per label, its shell voxels outside the log and its
+    thickness in mm. 'outside', 'under_bark' and 'walled' keep Background."""
+    tot = max(sum(shell.values()) + outside, 1)
+    f = {k: shell.get(k, 0) / tot for k in (WOOD, KNOT, ROT, BARK, CRACK, INSECT)}
+    if outside / tot >= SURFACE_SHARE:
+        return "outside", BACKGROUND
+    if f[BARK] >= SURFACE_SHARE:
+        return "under_bark", BACKGROUND
+    if f[INSECT] >= INSECT_SHARE and shell.get(INSECT, 0) >= INSECT_MIN and f[INSECT] >= f[CRACK]:
+        return "insect", INSECT
+    if (f[ROT] > 0 and f[ROT] + f[KNOT] >= ENCLOSED) or f[ROT] >= ROT_SHARE:
+        return "rot", ROT
+    if f[KNOT] >= ENCLOSED:
+        return ("hollow_knot", ROT) if thick_mm >= HOLLOW_MM else ("knot", KNOT)
+    if f[CRACK] >= CRACK_SHARE:
+        return "crack", CRACK
+    return "walled", BACKGROUND
+
+
+def neighbourhood(ct: np.ndarray, idx: Tuple[np.ndarray, ...], thr: float) -> Tuple[np.ndarray, np.ndarray]:
+    """For each voxel in *idx* (np.nonzero form): how many of its 26 neighbours are above *thr*, and the mean CT over
+    its 3x3x3 neighbourhood (clipped at the volume edge)."""
+    acc = np.zeros(len(idx[0]), np.float64)
+    n = np.zeros(len(idx[0]), np.int16)
+    hi = [s - 1 for s in ct.shape]
+    for off in product((-1, 0, 1), repeat=3):
+        v = ct[tuple(np.clip(i + o, 0, h) for i, o, h in zip(idx, off, hi))]
+        acc += v
+        if off != (0, 0, 0):
+            n += v > thr
+    return n, acc / 27.0
+
+
+def air_level(ct: np.ndarray, inside: np.ndarray, max_samples: int = 1_000_000) -> float:
+    """The CT of air: 5th percentile outside the log (on a sample)."""
+    flat = np.asarray(ct)[~np.asarray(inside, bool)]
+    if flat.size == 0:
+        return float(np.min(ct))
+    return float(np.percentile(flat[:: flat.size // max_samples + 1], 5))
+
+
+def _ball(radius_mm: float, zooms: Sequence[float]) -> np.ndarray:
+    r = [max(int(radius_mm / z), 1) for z in zooms]
+    g = np.ogrid[tuple(slice(-k, k + 1) for k in r)]
+    return sum((gi * z / radius_mm) ** 2 for gi, z in zip(g, zooms)) <= 1.0
+
+
+def _component_at(lab: np.ndarray, p: Tuple[int, ...], reach: int = 3) -> int:
+    """The component at voxel *p*, or the largest one within *reach* voxels of it; 0 if none."""
+    o = tuple(slice(max(a - reach, 0), min(a + reach + 1, s)) for a, s in zip(p, lab.shape))
+    if all(0 <= a < s for a, s in zip(p, lab.shape)) and lab[p]:
+        return int(lab[p])
+    ids = lab[o][lab[o] > 0]
+    return int(np.bincount(ids).argmax()) if ids.size else 0
+
+
+def load_rulings(path) -> Dict[str, List[dict]]:
+    """{case: [ruling]} from a rulings file (configs/rulings/voids.json); {} if it does not exist."""
+    import json
+
+    p = Path(path)
+    return json.loads(p.read_text()).get("rulings", {}) if p.exists() else {}
+
+
+def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequence[float], thr: float,
+          layer: Optional[np.ndarray] = None, rulings: Sequence[dict] = ()) -> Tuple[np.ndarray, Dict[str, object]]:
+    """The labels with the air inside the log assigned (module doc); per kind the voxels it covered, the speckle
+    voxels, the rulings applied, and every component of at least BIG_MM3 (point, mm3, kind) for review."""
+    zooms = tuple(float(z) for z in zooms)
+    vox = float(np.prod(zooms))
+    inside = np.asarray(inside, bool)
+    out = np.array(labels, np.uint8, copy=True)
+    stats: Dict[str, object] = {k: 0 for k in KINDS}
+    stats.update(speckle_to_wood=0, speckle_to_bark=0, components=0, big=[], rulings=[])
+
+    # 1. components of the air inside the log
+    lab, n = ndi.label(inside & (out == BACKGROUND), S26)
+    stats["components"] = int(n)
+    if not n:
+        return out, stats
+    grown = ndi.grey_dilation(lab, footprint=S26)
+    shell = (grown > 0) & (lab == 0)
+    counts = {k: np.bincount(grown[shell & (out == k)], minlength=n + 1) for k in (WOOD, KNOT, ROT, BARK, CRACK, INSECT)}
+    outside = np.bincount(grown[shell & ~inside], minlength=n + 1)
+    del grown, shell
+    sizes = np.bincount(lab.ravel(), minlength=n + 1)
+    objs = ndi.find_objects(lab)
+    new = np.zeros(n + 1, np.uint8)
+    walled = np.zeros(n + 1, bool)
+    for i in range(1, n + 1):
+        thick = 0.0
+        if counts[KNOT][i] and objs[i - 1] is not None:
+            comp = np.pad(lab[objs[i - 1]] == i, 1)
+            thick = 2 * float(ndi.distance_transform_edt(comp, sampling=zooms).max())
+        kind, to = classify({k: int(counts[k][i]) for k in counts}, int(outside[i]), thick)
+        new[i] = to
+        walled[i] = kind in ("walled", "under_bark")
+        stats[kind] += int(sizes[i])
+        if sizes[i] * vox >= BIG_MM3:
+            o = objs[i - 1]
+            pts = np.argwhere(lab[o] == i)
+            p = pts[len(pts) // 2] + [s.start for s in o]
+            stats["big"].append({"point": [int(x) for x in p], "mm3": round(float(sizes[i]) * vox, 1), "kind": kind,
+                                 "to": int(to), "bbox": [[s.start, s.stop] for s in o]})
+
+    # 2. rulings: the component holding each point gets the ruling's class instead of the rule's
+    ruled = []
+    for r in rulings:
+        p = tuple(int(x) for x in r["point"])
+        i = _component_at(lab, p)
+        if i:
+            new[i] = 0
+            walled[i] = False
+        ruled.append((r, p, i))
+    changed = new[lab]
+    m = changed > 0
+    out[m] = changed[m]
+    del changed, m
+    for r, p, i in ruled:
+        rec = {"point": list(p), "to": r["to"], "region": r.get("region", "air"), "component": i, "voxels": 0}
+        if i:
+            to = NAMES[r["to"]]
+            o = objs[i - 1]
+            if r.get("region") == "decayed":
+                ball = _ball(DECAY_CLOSE_MM, zooms)
+                pad = [max(int(k), 1) for k in np.array(ball.shape) // 2]
+                oo = tuple(slice(max(s.start - q, 0), min(s.stop + q, dim)) for s, q, dim in zip(o, pad, out.shape))
+                comp = np.pad(lab[oo] == i, [(q, q) for q in pad])
+                closed = ndi.binary_fill_holes(ndi.binary_closing(comp, ball))
+                closed = closed[tuple(slice(q, -q) for q in pad)] & inside[oo]
+                m = closed & np.isin(out[oo], (WOOD, CRACK, BACKGROUND))
+            else:
+                oo = o
+                m = lab[oo] == i
+            out[oo][m] = to
+            rec["voxels"] = int(m.sum())
+        stats["rulings"].append(rec)
+    # 3. speckle in voids with sound walls and gaps under the bark: tissue at partial volume, not air
+    idx = np.nonzero(walled[lab])
+    del lab
+    if len(idx[0]):
+        n_mat, mean = neighbourhood(ct, idx, thr)
+        air = air_level(ct, inside)
+        own = np.asarray(ct)[idx]
+        tissue = (n_mat >= SPECK_NEIGHBOURS) & (mean > thr) & (own > (air + thr) / 2.0)
+        sel = tuple(i[tissue] for i in idx)
+        to = np.full(len(sel[0]), WOOD, np.uint8)
+        if layer is not None:
+            from wood_seg.annotation.bark.layer import BARK as LAYER_BARK
+
+            to[np.asarray(layer)[sel] == LAYER_BARK] = BARK
+        out[sel] = to
+        stats["speckle_to_wood"] = int((to == WOOD).sum())
+        stats["speckle_to_bark"] = int((to == BARK).sum())
+    return out, stats

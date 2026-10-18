@@ -1,7 +1,9 @@
 """The user's per-log knot review: apply the near-bark knot step to a log, or leave it as it is.
 
 A log the user has not decided gets the proposal (apply), and a decision made on an earlier revision of
-the step stands until the user decides on the current one (the user, 2026-10-13)."""
+the step stands until the user decides on the current one (the user, 2026-10-13). A ruling
+(configs/rulings/knot.json, the review of 2026-10-19) comes between the two: it replaces a decision made on an
+earlier revision, and a decision on the current revision replaces it."""
 from __future__ import annotations
 
 import json
@@ -9,6 +11,7 @@ from pathlib import Path
 from typing import List, Optional
 
 HUMAN = Path("data/annotation/human_knot")
+RULINGS = Path(__file__).resolve().parents[3] / "configs" / "rulings" / "knot.json"   # with the code
 STATES = ("apply", "leave")
 
 
@@ -44,7 +47,17 @@ def previous(docs: List[dict], case: str) -> Optional[str]:
     return out
 
 
-def effective(docs: List[dict], case: str, rev: str) -> str:
-    """What `apply` does with *case*: the decision on this revision, else the latest one on an earlier revision
-    (the user, 2026-10-13: earlier exports stand), else the proposal, apply (not reviewed means proposed)."""
-    return state(docs, case, rev) or previous(docs, case) or "apply"
+def read_rulings(path: Path = RULINGS) -> dict:
+    """{case: "apply" | "leave"} from a rulings file; {} if it does not exist."""
+    p = Path(path)
+    if not p.exists():
+        return {}
+    logs = json.loads(p.read_text()).get("logs", {})
+    return {c: v["state"] for c, v in logs.items() if v.get("state") in STATES}
+
+
+def effective(docs: List[dict], case: str, rev: str, rulings: Optional[dict] = None) -> str:
+    """What `apply` does with *case*: the decision on this revision, else a ruling, else the latest decision on an
+    earlier revision (the user, 2026-10-13: earlier exports stand), else the proposal, apply (not reviewed means
+    proposed)."""
+    return state(docs, case, rev) or (rulings or {}).get(case) or previous(docs, case) or "apply"

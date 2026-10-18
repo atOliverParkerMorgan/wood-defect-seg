@@ -501,6 +501,32 @@ def test_previous_decisions_become_the_proposals():
     assert knot_review.effective(docs, "C", "new") == "apply"              # not reviewed: the proposal
 
 
+def test_ruling_replaces_an_earlier_revision_decision_but_not_a_current_one(tmp_path):
+    import json
+
+    from wood_seg.annotation import knot_review
+
+    old = [{"kind": "knot", "exported_at": "2026-10-12T22:25:32Z", "revs": {"A": "old"}, "logs": {"A": "leave"}}]
+    p = tmp_path / "knot.json"
+    p.write_text(json.dumps({"logs": {"A": {"state": "apply", "why": "x"}, "B": {"state": "bogus"}}}))
+    rulings = knot_review.read_rulings(p)
+    assert rulings == {"A": "apply"}
+    assert knot_review.read_rulings(tmp_path / "missing.json") == {}
+    assert knot_review.effective(old, "A", "new", rulings) == "apply"     # the ruling beats the earlier revision
+    now = old + [{"kind": "knot", "exported_at": "2026-10-19T08:00:00Z", "revs": {"A": "new"}, "logs": {"A": "leave"}}]
+    assert knot_review.effective(now, "A", "new", rulings) == "leave"     # the user's decision now beats the ruling
+    assert knot_review.effective(old, "A", "new") == "leave"              # no rulings: as before
+
+
+def test_repo_knot_rulings_parse():
+    from pathlib import Path
+
+    from wood_seg.annotation import knot_review
+
+    p = Path(__file__).resolve().parents[1] / "configs" / "rulings" / "knot.json"
+    assert knot_review.read_rulings(p).get("DUB_39") == "apply"
+
+
 def test_review_page_proposes_your_previous_decision(tmp_path):
     pytest.importorskip("matplotlib")
     pytest.importorskip("sklearn")

@@ -619,8 +619,12 @@ def _background_step(case_dir: Path, meta: dict, labels, before, layer):
 
     from wood_seg.annotation import background, scan_range, volumes
 
+    from wood_seg.annotation import voids
+
     ct = volumes.load(meta["ct"]).data
-    out, stats = background.apply(labels, ct, int(meta["axis"]), meta["zooms"], before=before, layer=layer)
+    rulings = voids.load_rulings(voids.RULINGS).get(meta["case"], [])
+    out, stats = background.apply(labels, ct, int(meta["axis"]), meta["zooms"], before=before, layer=layer,
+                                  rulings=rulings)
     wood = out == volumes.LABEL_WOOD
     rng = scan_range.load_doc(case_dir)
     if rng is not None:
@@ -694,7 +698,8 @@ def _apply_case(case_dir: Path, agent: List[Path], human: List[Path], min_agent_
         layer = volumes.load(layer_path, np.uint8).data
         keep = None
         rev = knot.revision(layer_path)
-        if knot_review.effective(knot_review.read_docs(knot_human), meta["case"], rev) == "apply":
+        if knot_review.effective(knot_review.read_docs(knot_human), meta["case"], rev,
+                                 knot_review.read_rulings(knot_review.RULINGS)) == "apply":
             # after the component decisions, before the bark layer (docs/superpowers/specs/2026-10-11-knot-near-bark-design.md)
             protect = apply_mod.kept_mask(voters, records, decisions, knot.KNOT)
             final, keep, stats = knot.near_bark(final, layer, int(meta["axis"]), meta["zooms"], protect)

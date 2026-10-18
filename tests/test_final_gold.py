@@ -38,3 +38,26 @@ def test_build_part_writes_the_final_gold_and_leaves_gold_v2(tmp_path):
     assert doc["insect_same_as_v2"] and (out == 6).sum() == (cvat == 6).sum()
     assert (np.asarray(nib.load(str(tmp_path / "v2" / "P.nii.gz")).dataobj) == cvat).all()
     assert json.loads((tmp_path / "report" / "P.build.json").read_text())["changed_vs_v2"] == doc["changed_vs_v2"]
+
+
+def test_summary_mean_present_skips_logs_annotated_without_the_class(tmp_path, monkeypatch):
+    import json
+    import math
+
+    from wood_seg.annotation import final_gold
+
+    monkeypatch.setattr("wood_seg.annotation.cli._log_of", lambda c: c.split("_part")[0])
+    z = [0, 0, 0]
+
+    def doc(case, insect):
+        counts = {str(c): (insect if c == 6 else [10, 0, 0]) for c in range(7)}
+        return {"case": case, **{v: counts for v in final_gold.VARIANTS}}
+
+    (tmp_path / "a_part0.score.json").write_text(json.dumps(doc("a_part0", [8, 2, 0])))   # has insect: Dice 0.889
+    (tmp_path / "b_part0.score.json").write_text(json.dumps(doc("b_part0", [0, 5, 0])))   # none in the reference
+    s = final_gold.summary(tmp_path)["table"]["new_vs_final"]
+    assert math.isclose(s["per_log"]["b"]["Insect damage"], 0.0)
+    assert math.isclose(s["mean"]["Insect damage"], (16 / 18) / 2)
+    assert math.isclose(s["mean_present"]["Insect damage"], 16 / 18)
+    assert s["present"]["b"]["Insect damage"] is False and s["absent_fp_vox"]["b"] == {"Insect damage": 5}
+    assert z == [0, 0, 0]

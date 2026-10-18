@@ -24,7 +24,10 @@ the log. Then:
 - a closed air pocket thicker than CAVITY_MM labelled Healthy wood becomes Background. Whether such cavities with
   sound walls are something else is the user's open question; thinner voids are left to the crack step;
 - a closed Background speck smaller than SPECK_MM3 inside wood becomes Healthy wood (the component pipeline's
-  1 mm3 minimum: below it a hole is a few voxels of noise).
+  1 mm3 minimum: below it a hole is a few voxels of noise);
+- last, the air left inside the log goes to the defect it belongs to (`annotation.voids`, 2026-10-19): insect
+  galleries, cracks, rotten or hollow knots by the labels around it, speckle with sound walls to tissue, and the
+  rulings on single voids (configs/rulings/voids.json).
 
 Slices with no log (beyond the scanned length) are left alone; label 7 is written afterwards.
 """
@@ -111,14 +114,17 @@ def _shell_counts(lab: np.ndarray, n: int, masks: Dict[str, np.ndarray]) -> Dict
 
 
 def apply(labels: np.ndarray, ct: np.ndarray, axis: int, zooms: Sequence[float], thr: Optional[float] = None,
-          before: Optional[np.ndarray] = None, layer: Optional[np.ndarray] = None) -> Tuple[np.ndarray, Dict[str, int]]:
+          before: Optional[np.ndarray] = None, layer: Optional[np.ndarray] = None, voids: bool = True,
+          rulings: Sequence[dict] = ()) -> Tuple[np.ndarray, Dict[str, int]]:
     """The labels with Background and Healthy wood set from the CT; and voxel counts per rule.
 
-    *before*, *layer*: the labels before the bark layer and the layer, to undo the layer's Bark on split-off pieces."""
+    *before*, *layer*: the labels before the bark layer and the layer, to undo the layer's Bark on split-off pieces.
+    *voids*: then assign the air left inside the log (`annotation.voids`), with *rulings* on single voids."""
     if labels.shape != ct.shape:
         raise ValueError(f"labels {labels.shape} and CT {ct.shape} differ")
     zooms = tuple(float(z) for z in zooms)
     vox = float(np.prod(zooms))
+    thr = air_threshold(ct) if thr is None else thr
     log, mat, pieces, has = log_masks(ct, axis, zooms, thr)
     region = np.zeros(labels.shape, bool)
     for z in np.flatnonzero(has):
@@ -184,4 +190,9 @@ def apply(labels: np.ndarray, ct: np.ndarray, axis: int, zooms: Sequence[float],
         m = speck[lab]
         out[m] = WOOD
         stats["speck_to_wood"] = int(m.sum())
+    del lab, hole
+    if voids and thr is not None:
+        from wood_seg.annotation import voids as voids_mod
+
+        out, stats["voids"] = voids_mod.apply(out, ct, inside, zooms, thr, layer=layer, rulings=rulings)
     return out, stats

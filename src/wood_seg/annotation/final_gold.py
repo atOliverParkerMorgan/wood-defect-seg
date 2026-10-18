@@ -189,7 +189,7 @@ def summary(out: Path = OUT) -> dict:
     names = list(config.CLASS_NAMES)
     table: Dict[str, dict] = {}
     for v in VARIANTS:
-        per_log = {}
+        per_log, present, absent_fp = {}, {}, {}
         for lg in logs:
             tot = {c: [0, 0, 0] for c in range(len(names))}
             for d in docs:
@@ -198,13 +198,23 @@ def summary(out: Path = OUT) -> dict:
                         if int(c) < len(names):
                             tot[int(c)] = [a + b for a, b in zip(tot[int(c)], cnt)]
             per_log[lg] = {names[c]: _dice(*tot[c]) for c in range(len(names))}
-        mean = {}
+            present[lg] = {names[c]: tot[c][0] + tot[c][2] > 0 for c in range(len(names))}
+            absent_fp[lg] = {names[c]: tot[c][1] for c in range(len(names)) if tot[c][0] + tot[c][2] == 0}
+        mean, mean_present = {}, {}
         for nm in names:
             vals = [per_log[lg][nm] for lg in logs if math.isfinite(per_log[lg][nm])]
             mean[nm] = sum(vals) / len(vals) if vals else math.nan
+            vals = [per_log[lg][nm] for lg in logs if math.isfinite(per_log[lg][nm]) and present[lg][nm]]
+            mean_present[nm] = sum(vals) / len(vals) if vals else math.nan
         defects = [mean[nm] for nm in names[1:] if math.isfinite(mean[nm])]
+        defects_p = [mean_present[nm] for nm in names[1:] if math.isfinite(mean_present[nm])]
+        # mean_present: over the logs whose reference has the class (dub_11 and dub_5 were annotated without insect
+        # damage, so any insect predicted there scores 0 in `mean`); absent_fp_vox: what was predicted there
         table[v] = {"per_log": per_log, "mean": mean,
-                    "mean_of_classes_1_6": sum(defects) / len(defects) if defects else math.nan}
+                    "mean_of_classes_1_6": sum(defects) / len(defects) if defects else math.nan,
+                    "present": present, "mean_present": mean_present,
+                    "mean_of_classes_1_6_present": sum(defects_p) / len(defects_p) if defects_p else math.nan,
+                    "absent_fp_vox": absent_fp}
     crack = {}
     for key in ("crack_old_vs_final", "crack_new_vs_final"):
         rows = [d[key] for d in docs if key in d]

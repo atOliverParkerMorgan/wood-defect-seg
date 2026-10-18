@@ -1,0 +1,143 @@
+"""Air inside the log takes the class of the defect it belongs to (annotation.voids, 2026-10-19)."""
+import numpy as np
+
+from wood_seg.annotation import voids as vd
+
+SP = (0.8, 0.8, 0.4)               # log axis = 2
+N, NZ = 80, 60
+AIR, TISSUE, THR = -1000.0, -300.0, -600.0
+
+
+def _log():
+    """CT of a square log of tissue filling the inside mask but a 4-voxel border of air, labelled Healthy wood."""
+    ct = np.full((N, N, NZ), AIR, np.float32)
+    lab = np.zeros((N, N, NZ), np.uint8)
+    inside = np.zeros((N, N, NZ), bool)
+    inside[4:-4, 4:-4] = True
+    ct[inside] = TISSUE
+    lab[inside] = vd.WOOD
+    return ct, lab, inside
+
+
+def _void(ct, lab, sl):
+    ct[sl] = AIR
+    lab[sl] = vd.BACKGROUND
+
+
+# ---- classify -------------------------------------------------------------------------------------------------
+def test_classify_by_shell():
+    W, K, R, B, C, I = vd.WOOD, vd.KNOT, vd.ROT, vd.BARK, vd.CRACK, vd.INSECT
+    assert vd.classify({W: 70}, outside=30, thick_mm=0) == ("outside", vd.BACKGROUND)
+    assert vd.classify({W: 70, B: 30}, outside=0, thick_mm=0) == ("under_bark", vd.BACKGROUND)
+    assert vd.classify({W: 90, I: 10}, outside=0, thick_mm=0) == ("insect", vd.INSECT)
+    assert vd.classify({W: 980, I: 20}, outside=0, thick_mm=0) == ("insect", vd.INSECT)   # 2 %: a gallery's end
+    assert vd.classify({W: 99, I: 1}, outside=0, thick_mm=0) == ("walled", vd.BACKGROUND)  # one stray voxel
+    assert vd.classify({W: 80, I: 6, C: 14}, outside=0, thick_mm=0) == ("crack", vd.CRACK)  # more crack than insect
+    assert vd.classify({W: 40, K: 40, R: 20}, outside=0, thick_mm=0) == ("rot", vd.ROT)
+    assert vd.classify({W: 75, R: 25}, outside=0, thick_mm=0) == ("rot", vd.ROT)
+    assert vd.classify({W: 30, K: 70}, outside=0, thick_mm=4.0) == ("hollow_knot", vd.ROT)
+    assert vd.classify({W: 30, K: 70}, outside=0, thick_mm=2.0) == ("knot", vd.KNOT)
+    assert vd.classify({W: 90, C: 10}, outside=0, thick_mm=0) == ("crack", vd.CRACK)
+    assert vd.classify({W: 98, C: 2}, outside=0, thick_mm=0) == ("walled", vd.BACKGROUND)
+    assert vd.classify({W: 95}, outside=5, thick_mm=0) == ("walled", vd.BACKGROUND)  # a little outside is not a mouth
+
+
+# ---- apply ----------------------------------------------------------------------------------------------------
+def test_gallery_middle_becomes_insect():
+    ct, lab, inside = _log()
+    _void(ct, lab, (slice(30, 33), slice(30, 33), slice(10, 40)))
+    lab[30:33, 30:33, 40:44] = vd.INSECT          # the models' insect at the end of the tunnel
+    ct[30:33, 30:33, 40:44] = AIR
+    out, st = vd.apply(lab, ct, inside, SP, THR)
+    assert (out[30:33, 30:33, 10:40] == vd.INSECT).all()
+    assert st["insect"] == 3 * 3 * 30
+
+
+def test_crack_air_becomes_crack_and_rot_in_knot_becomes_rot():
+    ct, lab, inside = _log()
+    _void(ct, lab, (slice(20, 28), slice(10, 12), slice(5, 50)))        # wide crack air between crack margins
+    lab[20:28, 9, 5:50] = vd.CRACK
+    lab[20:28, 12, 5:50] = vd.CRACK
+    lab[45:60, 45:60, 20:35] = vd.KNOT                                    # a knot with a hollow centre and some rot
+    lab[50:55, 50:55, 25:30] = vd.ROT
+    _void(ct, lab, (slice(51, 54), slice(51, 54), slice(26, 29)))
+    out, _ = vd.apply(lab, ct, inside, SP, THR)
+    assert (out[20:28, 10:12, 5:50] == vd.CRACK).all()
+    assert (out[51:54, 51:54, 26:29] == vd.ROT).all()
+
+
+def test_hollow_knot_centre_rot_when_thick_knot_when_thin():
+    ct, lab, inside = _log()
+    lab[10:30, 10:30, 10:40] = vd.KNOT
+    _void(ct, lab, (slice(15, 22), slice(15, 22), slice(15, 30)))       # 5.6 mm across
+    lab[40:60, 40:60, 10:40] = vd.KNOT
+    _void(ct, lab, (slice(50, 52), slice(50, 52), slice(20, 30)))       # 1.6 mm across
+    out, st = vd.apply(lab, ct, inside, SP, THR)
+    assert (out[15:22, 15:22, 15:30] == vd.ROT).all()
+    assert (out[50:52, 50:52, 20:30] == vd.KNOT).all()
+    assert st["hollow_knot"] and st["knot"]
+
+
+def test_gap_open_to_the_outside_stays():
+    ct, lab, inside = _log()
+    _void(ct, lab, (slice(4, 10), slice(30, 34), slice(5, 50)))         # a notch from the outside
+    lab[10, 30:34, 5:50] = vd.CRACK
+    out, st = vd.apply(lab, ct, inside, SP, THR)
+    assert (out[4:10, 30:34, 5:50] == vd.BACKGROUND).all()
+    assert st["outside"] == 6 * 4 * 45
+
+
+def test_walled_cavity_keeps_air_and_speckle_becomes_tissue():
+    ct, lab, inside = _log()
+    _void(ct, lab, (slice(30, 40), slice(30, 40), slice(20, 30)))       # a clear cavity with sound walls
+    lab[60, 60, 30] = vd.BACKGROUND                                       # a speck: low-density tissue, not air
+    ct[60, 60, 30] = -650.0
+    out, st = vd.apply(lab, ct, inside, SP, THR)
+    assert (out[31:39, 31:39, 21:29] == vd.BACKGROUND).all()
+    assert out[60, 60, 30] == vd.WOOD
+    assert st["speckle_to_wood"] == 1                                     # clear air (the cavity's corners) stays
+
+
+def test_speckle_inside_the_bark_layer_becomes_bark():
+    ct, lab, inside = _log()
+    layer = np.ones(lab.shape, np.uint8)
+    layer[4:10] = 2                                                       # bark layer code
+    lab[4:10] = vd.BARK
+    lab[7, 40, 30] = vd.BACKGROUND
+    ct[7, 40, 30] = -650.0
+    _void(ct, lab, (slice(10, 12), slice(20, 60), slice(10, 50)))        # a clear gap under lifting bark
+    lab[20, 40, 30] = vd.BACKGROUND                                       # a speck in the wood
+    ct[20, 40, 30] = -650.0
+    out, st = vd.apply(lab, ct, inside, SP, THR, layer=layer)
+    assert out[7, 40, 30] == vd.BARK and out[20, 40, 30] == vd.WOOD
+    assert (out[10:12, 21:59, 11:49] == vd.BACKGROUND).all()             # the gap's air stays
+    assert st["under_bark"] >= 2 * 40 * 40
+
+
+def test_ruling_decayed_region_covers_the_walls():
+    ct, lab, inside = _log()
+    for x in range(30, 50, 3):                                            # a lattice of voids, 1-voxel walls
+        for y in range(30, 50, 3):
+            _void(ct, lab, (slice(x, x + 2), slice(y, y + 2), slice(10, 50)))
+    _void(ct, lab, (slice(30, 50), slice(30, 50), slice(9, 10)))         # a floor joins them into one void
+    out0, _ = vd.apply(lab, ct, inside, SP, THR)
+    assert (out0[32, 32, 30] == vd.WOOD) and (out0[30, 30, 30] == vd.BACKGROUND)
+    out, st = vd.apply(lab, ct, inside, SP, THR, rulings=[{"point": [30, 30, 30], "to": "rot", "region": "decayed"}])
+    assert out[30, 30, 30] == vd.ROT and out[32, 32, 30] == vd.ROT        # void and wall
+    assert out[60, 60, 30] == vd.WOOD                                      # sound wood elsewhere
+    assert st["rulings"][0]["voxels"] > 0
+
+
+def test_ruling_point_off_by_a_voxel_still_finds_the_void():
+    ct, lab, inside = _log()
+    _void(ct, lab, (slice(30, 40), slice(30, 40), slice(20, 30)))
+    out, st = vd.apply(lab, ct, inside, SP, THR, rulings=[{"point": [29, 29, 19], "to": "rot"}])
+    assert (out[30:40, 30:40, 20:30] == vd.ROT).all()
+    assert st["rulings"][0]["component"] > 0
+
+
+def test_nothing_outside_the_log_or_off_background_changes():
+    ct, lab, inside = _log()
+    lab[20:30, 20:30, 20:30] = vd.KNOT
+    out, _ = vd.apply(lab, ct, inside, SP, THR)
+    assert (out == lab).all()
