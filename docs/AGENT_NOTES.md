@@ -165,6 +165,33 @@ The physics, on which the current method (candidate D, `bark/polar.py`) rests:
   (`human_diff.py`). That is how the dropped crack relabels (air left as Background inside the wood) were found;
   the class-volume tables did not show them.
 
+## The review of 2026-10-19 (branch `review-fixes`)
+
+- **Air inside the log** after the background step was Background even where it belongs to a defect. The void step
+  (`annotation/voids.py`, last in `background.apply`, so in both `_apply_case` and `final-gold`) assigns each air
+  component inside the log by the labels in its shell: insect (≥ 1 % and ≥ 5 voxels) → Insect, rot/knot → Rot (Q3/Q4,
+  hollow ≥ 3 mm), crack (≥ 5 %) → Crack unless it lies within 8 mm of the surface (gap under lifting bark), outside or
+  bark ≥ 20 % → left alone; partial-volume speckle in sound-walled voids and under-bark gaps → wood/bark.
+  - Probes that failed first: speckle by 3x3x3 mean alone moved the bark/air edge of every gold part by 5-56 cm³;
+    "any outside contact = surface" let DUB_36's 300 cm³ hollow knot through as Crack; the crack rule without the depth
+    test turned 13 cm³ of under-bark gap on dub_37_part2 into Crack. Look at before/after crops of every rule on gold
+    before running logs.
+- **Rulings** are Claude's decisions made while the user was away, kept apart from the user's exports:
+  `configs/rulings/voids.json` (single voids by a point; region "decayed" also takes the walls: DUB_36's hollow knot
+  and its block of cube-shaped voids, cubical rot by appearance) and `configs/rulings/knot.json` (DUB_39: knot step
+  apply, since the user's stripe ruling postdates their 'leave'). A user decision on the current revision beats a
+  ruling. They resolve relative to the code's repo, not the working directory.
+- On knot "leave" logs the user's knot keeps now stay Knot inside the bark layer, as on "apply" logs.
+- `final_gold.summary` adds `mean_present`: insect Dice over the logs whose gold has insect (dub_11 and dub_5 have none,
+  so the plain mean counts 0 for them).
+- Cluster: worktree `~/wood-defect-seg-review`, scripts and backups in `~/review_fix/` (labels before the run in
+  `final_before/`), gold v2 in `data/raw/labels_final_v2/` (labels_final = 2026-10-13, untouched), scores in
+  `data/annotation/final_gold_v2/`. QA/release scripts take `FINAL_RUN_HOME`, `GOLD_FINAL`, `GOLD_PREV`,
+  `GOLD_REPORT`, `RELEASE_README`.
+- Review page: `scripts/final_review/page.html` + `build.py` → `data/annotation/final_review/` (and an artifact). The
+  user's verdicts and keep/revert choices per change are in the artifact's db collection `reviews` (one doc per case),
+  or in a copied JSON (`kind: "final_review"`). A "revert" means: give that change's voxels their 2026-10-13 labels.
+
 ## Lessons from building the pipelines
 
 - Synthetic phantoms pass while real data fails. Every bark fix since the first run came from
