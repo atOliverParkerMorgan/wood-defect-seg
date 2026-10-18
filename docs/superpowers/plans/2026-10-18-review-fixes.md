@@ -43,4 +43,11 @@ Release 2026-10-13 is not touched; fixed labels go to a new release folder.
       score; 31 logs with crack rerun on DUB_14/16/17/18/20/22/23/36/40), then amd_post.sh (15527: the 13 logs where
       the old rot rule fired, gold again, renders, audit, QA, human diff, crack-report). amd's MaxTime is 14 days now.
       Insect per log vs 2026-10-13: no voxel lost except the slabs (DUB_18 21,541 -> crack/wood) and DUB_22 25 vx.
-- [ ] 4. Review page (data/annotation/final_review + artifact), report artifact, memory, notes.
+- [x] 4. Final (2026-10-18 ~14:30): gold v2 + scores (mean 0.784; 0.815 with insect over the 3 logs that have it; rot
+      dub_37 0.644 as before after the f784b5d fix); QA: 933/1004 human decisions hold (+3 knot keeps), the only flags
+      are the insect check on DUB_18/22/23 = the false slabs returning (all old crack code 2). Release
+      `data/release/final_labels_2026-10-19` (454 files, 532 MB, checksums ok; job 15528, code 66ab464), crack review
+      page rebuilt (31 candidates). Review page https://claude.ai/artifact/3D6AP6A6XjQo9x74CNxaX7 (db `reviews`,
+      `audit`; local copy data/annotation/final_review/index.html), report https://claude.ai/artifact/U1dvkcKPZ5coKJQomSLk7T.
+      Next: read the user's decisions from the artifact db, apply reverts (2026-10-13 labels on that change's voxels,
+      or drop a ruling), rebuild those logs, rescore, rebuild the release; merge only on the user's word.
