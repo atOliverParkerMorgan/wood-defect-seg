@@ -33,8 +33,10 @@ def test_classify_by_shell():
     assert vd.classify({W: 980, I: 20}, outside=0, thick_mm=0) == ("insect", vd.INSECT)   # 2 %: a gallery's end
     assert vd.classify({W: 99, I: 1}, outside=0, thick_mm=0) == ("walled", vd.BACKGROUND)  # one stray voxel
     assert vd.classify({W: 80, I: 6, C: 14}, outside=0, thick_mm=0) == ("crack", vd.CRACK)  # more crack than insect
-    assert vd.classify({W: 40, K: 40, R: 20}, outside=0, thick_mm=0) == ("rot", vd.ROT)
-    assert vd.classify({W: 75, R: 25}, outside=0, thick_mm=0) == ("rot", vd.ROT)
+    assert vd.classify({W: 25, K: 60, R: 15}, outside=0, thick_mm=0) == ("rot", vd.ROT)      # inside a decayed knot
+    assert vd.classify({W: 45, R: 55}, outside=0, thick_mm=0) == ("rot", vd.ROT)             # enclosed in rot
+    assert vd.classify({W: 70, R: 25, C: 5}, outside=0, thick_mm=0) == ("crack", vd.CRACK)   # a crack touching rot
+    assert vd.classify({W: 75, R: 25}, outside=0, thick_mm=0) == ("walled", vd.BACKGROUND)
     assert vd.classify({W: 30, K: 70}, outside=0, thick_mm=4.0) == ("hollow_knot", vd.ROT)
     assert vd.classify({W: 30, K: 70}, outside=0, thick_mm=2.0) == ("knot", vd.KNOT)
     assert vd.classify({W: 90, C: 10}, outside=0, thick_mm=0) == ("crack", vd.CRACK)

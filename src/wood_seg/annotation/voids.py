@@ -24,7 +24,9 @@ Steps, changing only Background voxels inside the log (the background step's log
      a gallery is long in one direction only;
    - insect at least INSECT_SHARE of the shell (and INSECT_MIN voxels), and at least as much as crack -> Insect: a
      gallery's open middle touches the models' insect only at its ends (DUB_14: 7 % of the shell);
-   - rot + knot at least ENCLOSED with some rot, or rot at least ROT_SHARE -> Rot;
+   - rot at least ENCLOSED of the shell (air enclosed in rot, the user's Q3, as in the background step), or rot at
+     least ROT_IN_KNOT and rot + knot at least KNOT_ROT_ENCLOSED (air inside a decayed knot) -> Rot. Air that only
+     touches rot stays with the rules below: a crack that continues into sound wood is crack (Q3);
    - knot at least ENCLOSED (a hollow knot centre): Rot when at least HOLLOW_MM thick, else Knot;
    - crack at least CRACK_SHARE -> Crack, unless most of the void lies within SHEET_MM of the log's surface: there
      it is the gap under lifting bark, or a shallow shake the bark layer missed, and stays Background
@@ -55,7 +57,8 @@ S26 = np.ones((3, 3, 3), bool)
 SURFACE_SHARE = 0.2
 INSECT_SHARE = 0.01
 INSECT_MIN = 5
-ROT_SHARE = 0.2
+ROT_IN_KNOT = 0.1
+KNOT_ROT_ENCLOSED = 0.7
 ENCLOSED = 0.5
 HOLLOW_MM = 3.0
 CRACK_SHARE = 0.05
@@ -68,7 +71,7 @@ SHEET_MID_SD_MM = 2.0
 SHEET_THIN_SD_MM = 0.9          # a gap up to about 3 mm thick (sd = thickness / sqrt 12)
 SHEET_RATIO = 3.0
 SHAPE_MIN_VOX = 200
-PARAMS = {"surface_share": SURFACE_SHARE, "insect_share": INSECT_SHARE, "insect_min": INSECT_MIN, "rot_share": ROT_SHARE,
+PARAMS = {"surface_share": SURFACE_SHARE, "insect_share": INSECT_SHARE, "insect_min": INSECT_MIN, "rot_in_knot": ROT_IN_KNOT, "knot_rot_enclosed": KNOT_ROT_ENCLOSED,
           "enclosed": ENCLOSED, "hollow_mm": HOLLOW_MM, "crack_share": CRACK_SHARE, "decay_close_mm": DECAY_CLOSE_MM,
           "speck_neighbours": SPECK_NEIGHBOURS, "sheet_mm": SHEET_MM, "sheet_mid_sd_mm": SHEET_MID_SD_MM,
           "sheet_thin_sd_mm": SHEET_THIN_SD_MM, "sheet_ratio": SHEET_RATIO}
@@ -88,7 +91,7 @@ def classify(shell: Dict[int, int], outside: int, thick_mm: float, sheet: bool =
         return "sheet", CRACK
     if f[INSECT] >= INSECT_SHARE and shell.get(INSECT, 0) >= INSECT_MIN and f[INSECT] >= f[CRACK]:
         return "insect", INSECT
-    if (f[ROT] > 0 and f[ROT] + f[KNOT] >= ENCLOSED) or f[ROT] >= ROT_SHARE:
+    if f[ROT] >= ENCLOSED or (f[ROT] >= ROT_IN_KNOT and f[ROT] + f[KNOT] >= KNOT_ROT_ENCLOSED):
         return "rot", ROT
     if f[KNOT] >= ENCLOSED:
         return ("hollow_knot", ROT) if thick_mm >= HOLLOW_MM else ("knot", KNOT)
