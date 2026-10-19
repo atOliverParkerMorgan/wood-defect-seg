@@ -72,7 +72,8 @@ def main():
         {"title": "Speckle in the dried band of stored logs",
          "html": f"Single voxels a little below the air threshold but surrounded by tissue were Background specks, mostly "
                  f"in the dark band under the bark of the stored logs. They are partial-volume tissue: {f1(pair['0->1'])} cm³ "
-                 f"became Healthy wood and {f1(pair['0->4'])} cm³ Bark. Clear air keeps its label.",
+                 f"surrounded mostly by wood became Healthy wood. Specks on the bark side of the gap under lifting bark "
+                 f"stay Background (Bark exists only inside your bark layer), and clear air keeps its label.",
          "cases": top("0->1", 3)},
         {"title": "Your knot keeps on the 'leave' logs",
          "html": f"On logs where you left the knot step off, the bark layer turned your knot keeps inside it into Bark; "

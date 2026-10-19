@@ -25,7 +25,7 @@
  },
  {
   "title": "Air inside a defect now belongs to it",
-  "html": "After the background step, air no class claimed stayed Background even inside galleries, cracks and rotten knots. A new last step gives it the class around it: Insect 30.3 cm\u00b3 (gallery middles), Crack 86.6 cm\u00b3 (open air of checks and splits, including a split through the pith of DUB_18), Rot 411.8 cm\u00b3 (air in rotten or hollow knots, with DUB_36). Gaps under lifting bark and sheets within 8 mm of the surface stay Background, as do cavities with sound walls (your open question).",
+  "html": "After the background step, air no class claimed stayed Background even inside galleries, cracks and rotten knots. A new last step gives it the class around it: Insect 30.3 cm\u00b3 (gallery middles), Crack 86.6 cm\u00b3 (open air of checks and splits, including a split through the pith of DUB_18), Rot 411.9 cm\u00b3 (air in rotten or hollow knots, with DUB_36). Gaps under lifting bark and sheets within 8 mm of the surface stay Background, as do cavities with sound walls (your open question).",
   "cases": [
    "DUB_22",
    "DUB_14",
@@ -35,7 +35,7 @@
  },
  {
   "title": "Speckle in the dried band of stored logs",
-  "html": "Single voxels a little below the air threshold but surrounded by tissue were Background specks, mostly in the dark band under the bark of the stored logs. They are partial-volume tissue: 916.9 cm\u00b3 became Healthy wood and 0.0 cm\u00b3 Bark. Clear air keeps its label.",
+  "html": "Single voxels a little below the air threshold but surrounded by tissue were Background specks, mostly in the dark band under the bark of the stored logs. They are partial-volume tissue: 640.8 cm\u00b3 surrounded mostly by wood became Healthy wood. Specks on the bark side of the gap under lifting bark stay Background (Bark exists only inside your bark layer), and clear air keeps its label.",
   "cases": [
    "DUB_16",
    "DUB_4",
