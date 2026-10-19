@@ -5,7 +5,7 @@
 #   sbatch scripts/benchmark/score.sh
 #SBATCH --job-name=bench-score
 #SBATCH --partition=cpu
-#SBATCH --time=06:00:00
+#SBATCH --time=2-00:00:00
 #SBATCH --mem=32G
 #SBATCH --output=slurm_logs/%x_%j.log
 set -uo pipefail
@@ -18,6 +18,7 @@ OUT=results/bench; mkdir -p $OUT
 R=data/nnUNet_results
 score() {  # name, fold dirs...
   local name=$1; shift
+  [ -s "$OUT/$name.json" ] && { echo "have $name"; return; }
   local tmp; tmp=$(mktemp -d)
   for d in "$@"; do for f in "$d"/validation/*.nii.gz; do [ -e "$f" ] && ln -sf "$PWD/$f" "$tmp/"; done; done
   n=$(ls "$tmp" | wc -l)
