@@ -22,6 +22,16 @@ Grey level cannot tell that band from bark. Texture can:
   angle and along the log. Checked against the coherence profiles of 9 logs (2026-10-25): around the approved line it
   rises from about 0.1-0.2 to 0.3-0.6 on all of them, so the line is right on average and the overreach is local.
 
+Checked on whole logs (2026-10-26): the ray signal is reliable only where it is strong, so the ray trim corrects
+local dips only - columns where the approved line lies at least DIP_MM below its own trend over +-DIP_COLS columns
+(the cambium is smooth; DUB_6's bulge), and not above that trend. Two more corrections:
+
+- lifted bark: a tangential air sheet under the surface (at least SHEET_RATIO times as wide as tall, LIFT_MIN_MM or more
+  above the line, its top within GAP_DEPTH_MM of the surface) is bark lifting off the wood, and the wood starts right
+  under it (AGENT_NOTES). On DUB_4 the line lay 2-5 mm under such sheets, in a darker band of dried wood;
+- a ruling per log (`configs/rulings/bark.json`, BARK_RULINGS): bark at most max_bark_mm under the surface, except under a
+  lifted sheet. DUB_4: the user's note of 2026-10-25, "the actual bark on this log is on the very very edge".
+
 The approved layer (`bark/layer.nii.gz`, the user's line choices) is not changed; the trimmed layer is written next to
 it (`layer_trim.nii.gz`), and `layer_path` returns it when it exists.
 """
@@ -53,15 +63,24 @@ ALPHA = 0.75              # wood is at least this fraction of the wood's own coh
 C_MIN = 0.25              # columns whose wood coherence is lower: rays too faint to judge
 SEP = 0.12                # and the wood's coherence exceeds the bark's by at least this
 GAP_MM = 0.75             # a run of wood may have breaks this long
-MIN_TRIM_MM = 2.5         # smaller moves are left alone
+MIN_TRIM_MM = 1.5         # smaller moves are left alone
 MIN_BARK_MM = 1.0         # bark kept under the outline at least
 SMOOTH_COLS = 21          # median of the move along the angle (about 5 degrees)
+DIP_MM = 2.0              # the ray trim corrects the line only where it dips this far below its trend ...
+DIP_COLS = 40             # ... the median over this many columns on each side (10 degrees)
+SHEET_RATIO = 2.0         # a lifted sheet is at least this many times as wide as tall ...
+SHEET_MIN_MM = 5.0        # ... and this wide
+LIFT_MIN_MM = 1.5         # and lies at least this far above the line
+GAP_DEPTH_MM = 15.0       # with its top this close under the surface
+BARK_RULINGS = Path(__file__).resolve().parents[4] / "configs" / "rulings" / "bark.json"
 SMOOTH_SLICES = 11        # and along the log
 PARAMS = {k: v for k, v in dict(N_THETA=N_THETA, DR=DR, SLAB=SLAB, RAY_DZ_MM=RAY_DZ_MM, WIN_COLS=WIN_COLS,
                                  HP_COLS=HP_COLS, REF_MM=REF_MM, BARK_REF_MM=BARK_REF_MM, ALPHA=ALPHA, C_MIN=C_MIN,
                                  SEP=SEP, GAP_MM=GAP_MM,
                                  MIN_TRIM_MM=MIN_TRIM_MM, MIN_BARK_MM=MIN_BARK_MM, SMOOTH_COLS=SMOOTH_COLS,
-                                 SMOOTH_SLICES=SMOOTH_SLICES).items()}
+                                 SMOOTH_SLICES=SMOOTH_SLICES, DIP_MM=DIP_MM, DIP_COLS=DIP_COLS,
+                                 SHEET_RATIO=SHEET_RATIO, SHEET_MIN_MM=SHEET_MIN_MM, LIFT_MIN_MM=LIFT_MIN_MM,
+                                 GAP_DEPTH_MM=GAP_DEPTH_MM).items()}
 
 
 def layer_path(bark_dir: Path) -> Path:
@@ -170,8 +189,52 @@ def column_trim(C: np.ndarray, dep: np.ndarray, line: np.ndarray, surface: np.nd
     return out
 
 
-def slice_trim(slab_mean: np.ndarray, layer2d: np.ndarray, sp: Sequence[float], air_thr: float) -> Optional[dict]:
-    """The polar frame of one cross-section and per angle the approved line (mm below the outline) and the raw move."""
+def read_ruling(case: str, path: Path = BARK_RULINGS) -> Optional[float]:
+    """The ruling's max_bark_mm for *case*, or None."""
+    import json
+
+    p = Path(path)
+    if not p.exists():
+        return None
+    r = json.loads(p.read_text()).get("logs", {}).get(case)
+    return float(r["max_bark_mm"]) if r and "max_bark_mm" in r else None
+
+
+def lifted_sheets(mat: np.ndarray, surface: np.ndarray, line: np.ndarray, rs: np.ndarray) -> np.ndarray:
+    """Per column, the row just under the deepest lifted-bark air sheet above the line (module doc); -1 where none."""
+    n_rows, n_cols = mat.shape
+    air = ~mat
+    air &= np.arange(n_rows)[:, None] > surface[None, :] + 1
+    lab, n = ndi.label(air)
+    out = np.full(n_cols, -1, int)
+    if not n:
+        return out
+    arc = 2 * np.pi * np.maximum(rs, 1.0) / n_cols                    # mm per column at the outline
+    top_lab = set(np.unique(lab[0])) - {0}
+    for i, o in enumerate(ndi.find_objects(lab), start=1):
+        if o is None or i in top_lab:
+            continue
+        rows, cols = o
+        m = lab[o] == i
+        cs = np.arange(cols.start, cols.stop)
+        h = (rows.stop - rows.start) * DR
+        w = float(arc[cs].mean()) * len(cs)
+        if w < SHEET_MIN_MM or w < SHEET_RATIO * h:
+            continue
+        if (rows.start - surface[cs]).min() * DR > GAP_DEPTH_MM:
+            continue
+        has = m.any(axis=0)
+        bottom = rows.start + m.shape[0] - 1 - np.argmax(m[::-1], axis=0)
+        for c, b, ok in zip(cs, bottom, has):
+            if ok and line[c] >= 0 and b + int(round(LIFT_MIN_MM / DR)) <= line[c]:
+                out[c] = max(out[c], b + 2)
+    return out
+
+
+def slice_trim(slab_mean: np.ndarray, layer2d: np.ndarray, sp: Sequence[float], air_thr: float,
+               max_bark_mm: Optional[float] = None) -> Optional[dict]:
+    """The polar frame of one cross-section and per angle the approved line (mm below the outline) and the raw move:
+    the largest of the ray trim on local dips, the lift under air sheets and the log's ruling."""
     if not (layer2d == BARK).any() or (layer2d == UNTOUCHED).all():
         return None
     inside = layer2d != OUTSIDE
@@ -190,12 +253,31 @@ def slice_trim(slab_mean: np.ndarray, layer2d: np.ndarray, sp: Sequence[float], 
     mat = P > air_thr
     surface = np.where(mat.any(axis=0), np.argmax(mat, axis=0), 0)
     C = coherence(P, ~mat)
-    move = column_trim(C, dep, line, surface)
-    return {"c": c, "th": th, "rs": rs, "line_mm": np.where(line >= 0, dep[np.maximum(line, 0)], np.nan), "move": move}
+    ray = column_trim(C, dep, line, surface)
+    # the ray trim only on local dips of the line, and not above its trend
+    lf = np.where(line >= 0, line, np.nan).astype(float)
+    good = np.isfinite(lf)
+    trend = np.full(lf.shape, np.nan)
+    if good.any():
+        filled = np.interp(np.arange(len(lf)), np.flatnonzero(good), lf[good], period=len(lf))
+        trend = ndi.median_filter(filled, 2 * DIP_COLS + 1, mode="wrap")
+    dip = (lf - trend) * DR
+    ray = np.where(dip >= DIP_MM, np.minimum(ray, dip), 0.0)
+    sheet = lifted_sheets(mat, surface, line, rs)
+    lift = np.where((sheet >= 0) & (line >= 0), (line - sheet) * DR, 0.0)
+    rule = np.zeros(len(lf))
+    if max_bark_mm is not None:
+        floor = surface + int(round(max_bark_mm / DR))
+        floor = np.where(sheet >= 0, np.maximum(floor, sheet), floor)
+        rule = np.where(line >= 0, np.clip((line - floor) * DR, 0.0, None), 0.0)
+    move = np.nan_to_num(np.maximum(np.maximum(ray, lift), rule))
+    return {"c": c, "th": th, "rs": rs, "line_mm": np.where(line >= 0, dep[np.maximum(line, 0)], np.nan), "move": move,
+            "parts": {"ray": float((ray > 0).sum()), "lift": float((lift > 0).sum()), "rule": float((rule > 0).sum())}}
 
 
 def trim_layer(ct: np.ndarray, layer: np.ndarray, axis: int, zooms: Sequence[float], air_thr: float,
-               zs: Optional[Sequence[int]] = None) -> Tuple[np.ndarray, Dict[str, float]]:
+               zs: Optional[Sequence[int]] = None, max_bark_mm: Optional[float] = None
+               ) -> Tuple[np.ndarray, Dict[str, float]]:
     """The layer with Bark turned Wood where the rays show wood above the line (module doc), and what moved."""
     sp = [float(z) for k, z in enumerate(zooms) if k != axis]
     n = ct.shape[axis]
@@ -207,11 +289,13 @@ def trim_layer(ct: np.ndarray, layer: np.ndarray, axis: int, zooms: Sequence[flo
             continue
         lo, hi = max(z - SLAB, 0), min(z + SLAB + 1, n)
         slab = np.mean([np.asarray(slice_of(ct, axis, k), np.float32) for k in range(lo, hi)], axis=0)
-        r = slice_trim(slab, L, sp, air_thr)
+        r = slice_trim(slab, L, sp, air_thr, max_bark_mm)
         if r is not None:
             per[z] = r
     out = np.array(layer, np.uint8, copy=True)
-    stats = {"slices": len(per), "moved_cols": 0, "cols": 0, "mean_move_mm": 0.0, "bark_to_wood_vox": 0}
+    stats = {"slices": len(per), "moved_cols": 0, "cols": 0, "mean_move_mm": 0.0, "bark_to_wood_vox": 0,
+             "raw_cols": {k: int(sum(per[z]["parts"][k] for z in per)) for k in ("ray", "lift", "rule")},
+             "max_bark_mm": max_bark_mm}
     if not per:
         return out, stats
     keys = sorted(per)

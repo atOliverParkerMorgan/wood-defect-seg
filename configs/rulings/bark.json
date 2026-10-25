@@ -1,0 +1,9 @@
+{
+ "about": "Rulings on the bark layer per log, applied by `annotate bark-trim` (annotation.bark.rays): bark at most max_bark_mm under the outline, except under a lifted-bark air sheet. Made by Claude in review 2 (2026-10-26) from the user's notes; the user can overturn each.",
+ "logs": {
+  "DUB_4": {
+   "max_bark_mm": 3.5,
+   "why": "The user's note of 2026-10-25 on DUB_4: 'The actual bark on this log is on the very very edge of the wood and has different texture ... it also predicts alot of false positive around the edges of this log since the wood tends to get a bit darker at the very edges which resembles bark but isn't.' Both candidate lines lie 9-12 mm deep there, on the edge of a darker band of dried sapwood whose rays continue up to 1-2 mm under the surface (polar strips, 2026-10-26)."
+  }
+ }
+}

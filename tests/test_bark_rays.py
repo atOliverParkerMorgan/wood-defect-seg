@@ -26,17 +26,17 @@ def _log(seed=0):
     return vol, r, th
 
 
-def _layer(r, th, deep_sector_mm=0.0):
-    """The approved layer: bark down to the true line, and *deep_sector_mm* deeper in the sector 20-80 degrees."""
+def _layer(r, th, deep_sector_mm=0.0, a0=46.0, a1=54.0):
+    """The approved layer: bark down to the true line, and *deep_sector_mm* deeper between *a0* and *a1* degrees."""
     line = np.full(r.shape, R_LOG - BARK_MM)
-    sector = (np.degrees(th) > 20) & (np.degrees(th) < 80)
+    sector = (np.degrees(th) > a0) & (np.degrees(th) < a1)
     line[sector] -= deep_sector_mm
     lay = np.where(r < R_LOG, WOOD, OUTSIDE).astype(np.uint8)
     lay[(r >= line) & (r < R_LOG)] = BARK
     return np.repeat(lay[..., None], NZ, axis=2), sector
 
 
-def test_a_line_too_deep_in_wood_with_rays_moves_up_and_a_right_line_stays():
+def test_a_local_dip_into_wood_with_rays_moves_up_and_a_right_line_stays():
     ct, r, th = _log()
     layer, sector = _layer(r, th, deep_sector_mm=6.0)
     new, st = rays.trim_layer(ct, layer, 2, SP, air_thr=-700.0)
@@ -44,7 +44,7 @@ def test_a_line_too_deep_in_wood_with_rays_moves_up_and_a_right_line_stays():
     gained = (layer[..., z] == BARK) & (new[..., z] == WOOD)
     band = sector & (r < R_LOG - BARK_MM - 1.0) & (r >= R_LOG - BARK_MM - 6.0)
     assert gained[band].mean() > 0.7                                  # the wood above the deep line is wood again
-    assert not gained[~sector & (np.abs(np.degrees(th) - 50) > 40)].any()   # elsewhere the line stays
+    assert not gained[~sector & (np.abs(np.degrees(th) - 50) > 15)].any()   # elsewhere the line stays
     assert not (gained & (r >= R_LOG - BARK_MM + 0.5)).any()           # the real bark stays bark
     assert st["bark_to_wood_vox"] > 0
 
@@ -55,3 +55,28 @@ def test_no_rays_no_trim():
     layer, _ = _layer(r, th, deep_sector_mm=6.0)
     new, st = rays.trim_layer(ct, layer, 2, SP, air_thr=-700.0)
     assert st["bark_to_wood_vox"] == 0
+
+
+def test_a_wide_deep_sector_is_not_a_dip_and_stays():
+    # the ray trim corrects local dips only: a whole sector drawn deeper stays as approved
+    ct, r, th = _log()
+    layer, sector = _layer(r, th, deep_sector_mm=6.0, a0=20.0, a1=110.0)
+    new, st = rays.trim_layer(ct, layer, 2, SP, air_thr=-700.0)
+    assert st["bark_to_wood_vox"] == 0
+
+
+def test_wood_starts_under_a_lifted_bark_sheet_and_a_ruling_thins_the_bark():
+    ct, r, th = _log()
+    sheet = (r >= R_LOG - BARK_MM - 2.0) & (r < R_LOG - BARK_MM - 0.8) & (np.degrees(th) > 0) & (np.degrees(th) < 90)
+    ct[sheet] = AIR                                                  # the bark lifted off over a quarter of the log
+    layer, _ = _layer(r, th)
+    deeper = (r >= R_LOG - BARK_MM - 6.0) & (r < R_LOG) & (np.degrees(th) > 0) & (np.degrees(th) < 90)
+    layer[deeper] = BARK                                            # the approved line 4 mm under the sheet
+    new, st = rays.trim_layer(ct, layer, 2, SP, air_thr=-700.0)
+    z = NZ // 2
+    under = (r < R_LOG - BARK_MM - 2.5) & (r >= R_LOG - BARK_MM - 5.5) & (np.degrees(th) > 15) & (np.degrees(th) < 75)
+    assert (new[..., z][under] == WOOD).mean() > 0.9 and st["raw_cols"]["lift"] > 0
+    # a ruling of 2 mm thins the bark everywhere else, but not above the sheet's bottom
+    new2, st2 = rays.trim_layer(ct, layer, 2, SP, air_thr=-700.0, max_bark_mm=2.0)
+    elsewhere = (r < R_LOG - 2.5) & (r >= R_LOG - BARK_MM + 0.5) & (np.degrees(th) < -20)
+    assert (new2[..., z][elsewhere] == WOOD).mean() > 0.9

@@ -294,7 +294,8 @@ def register(app: typer.Typer) -> None:
             ctv = volumes.load(job["ct"])
             lv = volumes.load(bdir / "layer.nii.gz", np.uint8)
             axis = volumes.infer_log_axis(ctv.data.shape, ctv.zooms)
-            new, stats = rays.trim_layer(ctv.data, lv.data, axis, ctv.zooms, float(air_threshold(ctv.data)))
+            new, stats = rays.trim_layer(ctv.data, lv.data, axis, ctv.zooms, float(air_threshold(ctv.data)),
+                                         max_bark_mm=rays.read_ruling(job["case"]))
             vox = float(np.prod(ctv.zooms)) / 1e3
             stats.update(bark_cm3_before=round(float((lv.data == BARK).sum()) * vox, 1),
                          bark_cm3_after=round(float((new == BARK).sum()) * vox, 1), params=rays.PARAMS,
