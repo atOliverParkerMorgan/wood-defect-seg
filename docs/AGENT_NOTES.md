@@ -202,3 +202,35 @@ The physics, on which the current method (candidate D, `bark/polar.py`) rests:
   carries over. The page's browser storage key is derived from the revisions.
 - Agents in cloud sessions were rarely confident on bark sectors (confidence 0.4–0.6). Only 2 of
   them passed the 0.7 threshold. Bark review has been the user's job so far.
+
+## Review 2 (2026-10-25/26, branch `review-2`)
+
+The user's notes on 11 logs of the 2026-10-19 release. Spec `docs/superpowers/specs/2026-10-25-review-2-design.md`,
+progress `docs/superpowers/plans/2026-10-25-review-2.md`. Cluster: worktree `~/wood-defect-seg-review2`, everything else
+in `~/rv2/` (spot dumps, census, run scripts `~/rv2/run/`, backups `final_before/`, `crack_before/`).
+
+- **Diagnose by dumping every intermediate layer** at the user's frames (CT, final, stored voters, stage-2 raw voters,
+  rot levels and objects, crack codes, bark layer, consensus: `~/rv2/dump_spots.py`). Each note had a different cause:
+  - rot choice carry-over: a small old object's choice spread to the big object it merged into (DUB_15 cavity);
+  - the stage-2 teacher calls a crack inside a knot "rot", and step 1b may grow rot over crack (DUB_10, DUB_13);
+  - the void step's sheet rule takes a flat decay pocket for a crack (DUB_9; ruling, the general rules miss it);
+  - the per-slice "largest piece" envelope and the bark layer's fragment rule drop a section split by a wide crack, so
+    the crack was coded Background (DUB_13 f36, DUB_18). The AGENT_NOTES warning about per-slice largest pieces holds;
+  - the knot step kept the stripe within 6 mm of any knot, and a band rising through its own 3-4 mm thickness earned
+    more (DUB_2);
+  - DUB_6's bark "bulge" is the approved line jumping 11 -> 22 mm deep in single slices.
+- **Rot vs crack is decided by the tissue around the air** (`annotation/reconcile.py`, last in `background.apply`):
+  porosity alone does not separate them (thin radial checks have high partial-volume porosity); the useful features
+  were: share of a crack piece near rot, knot/rot context of a cavity, and for rot on cracks: thin, mostly tissue,
+  not porous. Thresholds came from crops of 78 pieces on 12 logs (`~/rv2/pieces/`, `piece_crops.py`).
+- **Insect and crack** that touch are one object, Crack if >= 15 mm along the log (the user's choice). Most galleries
+  on DUB_14/17/36 join a crack network that spans the log, so they become crack.
+- **Bark texture (oak rays):** rays are visible in the wood and absent from bark, and the median coherence profile
+  rises at the approved line on every log; but per column it is too noisy (bright bark plates have vertical edges,
+  rays lose contrast in dried bands and break at the line). It is used only for local dips. What fixed DUB_4: the
+  lifted-bark rule (wood starts right under a tangential air sheet) and a per-log ruling from the user's note
+  (`configs/rulings/bark.json`). `bark-trim` writes `layer_trim.nii.gz`; `bark.rays.layer_path` makes every consumer
+  use it.
+- **Cluster:** the `cpu` partition was drained; only the single `amd` node ran. An `srun` debug job ending on that node
+  killed the batch job running there (SIGTERM, as before). Run one thing at a time on amd.
+- The laptop scratchpad is wiped when the session restarts; keep scripts on the cluster (`~/rv2`) or in the repo.
