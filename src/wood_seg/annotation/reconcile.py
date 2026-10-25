@@ -13,8 +13,10 @@ after the void step:
    into sound wood is crack). A crack piece (26-connected) becomes Rot when at least NEAR_SHARE of it lies within
    NEAR_ROT_MM of rot (a crack along the edge of rot or inside it: DUB_8, DUB_21, DUB_27, DUB_34), or when it is a cavity
    at least CAVITY_MM thick whose surroundings (a shell CONTEXT_MM out) are mostly knot and rot (a hollow, decayed knot:
-   DUB_15, DUB_28). On crops of 24 crack pieces bordering rot on 12 logs (2026-10-26) all were air in decayed knots or
-   along rot; a crack through a knot that runs on into the wood has wood around most of it and stays.
+   DUB_15, DUB_28). Only the piece's voxels within NEAR_ROT_MM of the rot (or of the decayed knot) change: where the
+   crack runs on into sound wood, that part stays crack (DUB_36: a thin crack leaving a cavity). On crops of 24 crack
+   pieces bordering rot on 12 logs (2026-10-26) all were air in decayed knots or along rot; a crack through a knot that
+   runs on into the wood has wood around most of it and stays.
 3. Rot -> Crack: a crack through a sound knot is crack (DUB_10, DUB_13: the stage-2 teacher called the part inside the
    knot rot). A rot piece that touches crack (at least TOUCH_SHARE of its shell), is at most THIN_MM thick, mostly tissue
    (at most AIR_MAX air: the voids of cubical rot on DUB_28/36 are rot) and not porous (POROUS_MAX, the share of
@@ -110,9 +112,9 @@ def crack_to_rot(labels: np.ndarray, zooms: Sequence[float]) -> Tuple[np.ndarray
         rot = L == ROT
         if not rot.any():
             continue
-        near = float((ndi.binary_dilation(rot, near_b) & m).sum()) / float(m.sum())
+        close = ndi.binary_dilation(rot, near_b) & m
         kind = None
-        if near >= NEAR_SHARE:
+        if float(close.sum()) / float(m.sum()) >= NEAR_SHARE:
             kind = "near_rot"
         else:
             ring = ndi.binary_dilation(m, c_out) & ~ndi.binary_dilation(m, c_in)
@@ -121,9 +123,10 @@ def crack_to_rot(labels: np.ndarray, zooms: Sequence[float]) -> Tuple[np.ndarray
             share = float(np.isin(ctx, (KNOT, ROT)).sum()) / max(int(tissue.sum()), 1)
             if share >= CONTEXT_SHARE and _thick_mm(m, zooms) >= CAVITY_MM:
                 kind = "decayed_knot_cavity"
+                close = ndi.binary_dilation(np.isin(L, (KNOT, ROT)), near_b) & m
         if kind:
-            L[m] = ROT
-            stats[kind] += int(m.sum())
+            L[close] = ROT
+            stats[kind] += int(close.sum())
     return out, stats
 
 

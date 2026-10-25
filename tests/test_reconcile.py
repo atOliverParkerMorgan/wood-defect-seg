@@ -57,3 +57,14 @@ def test_rot_on_a_crack_through_a_sound_knot_becomes_crack_and_knot_porous_rot_s
     ct2[30, 5:55, :] = AIR
     out2, st2 = rc.rot_to_crack(lab, ct2, SP, 2, AIR, WOOD)
     assert (out2[28:33, 25:35, :] == rc.ROT).all() and st2["pieces"] == 0
+
+
+def test_a_crack_running_on_from_rot_into_sound_wood_keeps_that_part():
+    lab = np.ones((60, 60, 60), np.uint8)
+    lab[10:20, 10:30, 10:40] = rc.ROT
+    lab[20, 10:30, 10:40] = rc.CRACK                 # along the rot ...
+    lab[21:24, 28:30, 10:40] = rc.CRACK              # ... and short bits joining it (keep the share near rot high)
+    lab[20, 30:36, 10:40] = rc.CRACK                 # ... running on 6 voxels into the wood
+    out, _ = rc.crack_to_rot(lab, SP)
+    assert (out[20, 10:30, 10:40] == rc.ROT).all()
+    assert (out[20, 34:36, 10:40] == rc.CRACK).all()  # more than 3 mm from the rot: still crack
