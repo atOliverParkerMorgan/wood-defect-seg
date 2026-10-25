@@ -80,3 +80,15 @@ def test_wood_starts_under_a_lifted_bark_sheet_and_a_ruling_thins_the_bark():
     new2, st2 = rays.trim_layer(ct, layer, 2, SP, air_thr=-700.0, max_bark_mm=2.0)
     elsewhere = (r < R_LOG - 2.5) & (r >= R_LOG - BARK_MM + 0.5) & (np.degrees(th) < -20)
     assert (new2[..., z][elsewhere] == WOOD).mean() > 0.9
+
+
+def test_a_single_slice_spike_of_the_line_is_flattened():
+    ct, r, th = _log()
+    layer, _ = _layer(r, th)
+    spike = (r >= R_LOG - BARK_MM - 8.0) & (r < R_LOG) & (np.degrees(th) > 100) & (np.degrees(th) < 130)
+    z = NZ // 2
+    layer[..., z][spike] = BARK                                     # one slice's line 8 mm deeper over 30 degrees
+    new, st = rays.trim_layer(ct, layer, 2, SP, air_thr=-700.0)
+    deep = spike & (r < R_LOG - BARK_MM - 1.0)
+    assert (new[..., z][deep] == WOOD).mean() > 0.9 and st["despiked_cols"] > 0
+    assert (new[..., z - 2] == layer[..., z - 2]).all()            # the slices around it stay

@@ -30,7 +30,10 @@ local dips only - columns where the approved line lies at least DIP_MM below its
   above the line, its top within GAP_DEPTH_MM of the surface) is bark lifting off the wood, and the wood starts right
   under it (AGENT_NOTES). On DUB_4 the line lay 2-5 mm under such sheets, in a darker band of dried wood;
 - a ruling per log (`configs/rulings/bark.json`, BARK_RULINGS): bark at most max_bark_mm under the surface, except under a
-  lifted sheet. DUB_4: the user's note of 2026-10-25, "the actual bark on this log is on the very very edge".
+  lifted sheet. DUB_4: the user's note of 2026-10-25, "the actual bark on this log is on the very very edge";
+- single-slice spikes: the cambium is smooth along the log too, so where a slice's line lies DESPIKE_MM or more below
+  the median of the SMOOTH_SLICES slices around it, it moves up to that median. DUB_6's "round bulge" (frames 19 and 21)
+  was the approved line jumping from about 11 to 22 mm deep in single slices (444, 456, 464) and back.
 
 The approved layer (`bark/layer.nii.gz`, the user's line choices) is not changed; the trimmed layer is written next to
 it (`layer_trim.nii.gz`), and `layer_path` returns it when it exists.
@@ -72,6 +75,7 @@ SHEET_RATIO = 2.0         # a lifted sheet is at least this many times as wide a
 SHEET_MIN_MM = 5.0        # ... and this wide
 LIFT_MIN_MM = 1.5         # and lies at least this far above the line
 GAP_DEPTH_MM = 15.0       # with its top this close under the surface
+DESPIKE_MM = 3.0          # a slice's line this far below the median of the slices around it is a spike
 BARK_RULINGS = Path(__file__).resolve().parents[4] / "configs" / "rulings" / "bark.json"
 SMOOTH_SLICES = 11        # and along the log
 PARAMS = {k: v for k, v in dict(N_THETA=N_THETA, DR=DR, SLAB=SLAB, RAY_DZ_MM=RAY_DZ_MM, WIN_COLS=WIN_COLS,
@@ -80,7 +84,7 @@ PARAMS = {k: v for k, v in dict(N_THETA=N_THETA, DR=DR, SLAB=SLAB, RAY_DZ_MM=RAY
                                  MIN_TRIM_MM=MIN_TRIM_MM, MIN_BARK_MM=MIN_BARK_MM, SMOOTH_COLS=SMOOTH_COLS,
                                  SMOOTH_SLICES=SMOOTH_SLICES, DIP_MM=DIP_MM, DIP_COLS=DIP_COLS,
                                  SHEET_RATIO=SHEET_RATIO, SHEET_MIN_MM=SHEET_MIN_MM, LIFT_MIN_MM=LIFT_MIN_MM,
-                                 GAP_DEPTH_MM=GAP_DEPTH_MM).items()}
+                                 GAP_DEPTH_MM=GAP_DEPTH_MM, DESPIKE_MM=DESPIKE_MM).items()}
 
 
 def layer_path(bark_dir: Path) -> Path:
@@ -303,6 +307,20 @@ def trim_layer(ct: np.ndarray, layer: np.ndarray, axis: int, zooms: Sequence[flo
     M = ndi.median_filter(M, size=(1, SMOOTH_COLS), mode="wrap")
     M = ndi.median_filter(M, size=(min(SMOOTH_SLICES, len(keys)), 1), mode="nearest")
     M = np.where(M >= MIN_TRIM_MM, M, 0.0)
+    # single-slice spikes of the approved line: up to the median of the slices around it
+    Lm = np.stack([per[z]["line_mm"] for z in keys])
+    k = min(SMOOTH_SLICES, len(keys)) // 2
+    if k:
+        padded = np.pad(Lm, ((k, k), (0, 0)), mode="edge")
+        win = np.lib.stride_tricks.sliding_window_view(padded, 2 * k + 1, axis=0)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            zmed = np.nanmedian(win, axis=-1)
+        spike = np.nan_to_num(Lm - zmed)
+        spike = np.where(spike >= DESPIKE_MM, spike, 0.0)
+        spike = ndi.median_filter(spike, size=(1, 9), mode="wrap")
+        stats["despiked_cols"] = int((spike > 0).sum())
+        M = np.maximum(M, spike)
     moved = []
     for i, z in enumerate(keys):
         r = per[z]
