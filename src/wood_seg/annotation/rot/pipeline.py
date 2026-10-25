@@ -175,7 +175,8 @@ def choices_for(rot_dir: Path, records: List[dict], meta: dict, lab: np.ndarray,
                 overrides: Optional[Dict[str, str]] = None) -> Dict[str, str]:
     case = meta["case"]
     lvl = choose.log_level(docs, meta["log"], meta["proposed"])
-    user = choose.object_choices(case, docs, choose.rev_of(rot_dir), lab, rot_dir / "history")
+    user = choose.object_choices(case, docs, choose.rev_of(rot_dir), lab, rot_dir / "history",
+                                 {r["id"]: float(r["vol_mm3"].get("wide", 0.0)) for r in records})
     return choose.resolve(records, lvl, user, overrides or {})
 
 

@@ -107,7 +107,8 @@ def score(gold_root: Path, human: Path, labels: Path) -> str:
         if meta["has_soft"]:
             variants["soft"] = {r["id"]: "soft" for r in recs}
         variants["proposal"] = choose.resolve(recs, meta["proposed"], {}, {})
-        mine = choose.object_choices(case, docs, choose.rev_of(rot), lab, rot / "history")
+        mine = choose.object_choices(case, docs, choose.rev_of(rot), lab, rot / "history",
+                                     {r["id"]: float(r["vol_mm3"].get("wide", 0.0)) for r in recs})
         if mine or any(log in (dd.get("levels") or {}) for dd in docs):
             from wood_seg.annotation.rot.pipeline import choices_for
 
