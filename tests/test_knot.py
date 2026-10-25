@@ -582,3 +582,26 @@ def test_review_page_proposes_your_previous_decision(tmp_path):
     log = json.loads((tmp_path / "rv" / "tasks.js").read_text()[len("window.KNOT = "):].rstrip().rstrip(";"))["logs"][0]
     assert log["state"] is None and log["previous"] == "leave" and log["proposed"] == "leave"
     assert 'id="acceptAll"' in (tmp_path / "rv" / "index.html").read_text()
+
+
+def test_a_knot_crosses_the_stripe_at_its_own_width():
+    # review 2 (2026-10-25), DUB_2: band within 6 mm of a knot survived, so knots flared along the stripe under the bark
+    from scipy import ndimage as ndi
+
+    lab, layer = _log()
+    k = _knot(0, z0_mm=16.0)
+    b = _band(-60, 0, 10, 22) & ~k
+    lab[k | b] = 2
+    out, _, _ = knot.near_bark(lab, layer, 2, SPACING)
+    assert (out[k] == 2).all()
+    flare = b & (ndi.distance_transform_edt(~k, sampling=SPACING) > 4.5)
+    assert flare.any() and (out[flare] == 1).all()
+
+
+@pytest.mark.parametrize("tilt", [45, 55])
+def test_a_steeply_tilted_knot_keeps_its_end_under_the_bark(tilt):
+    lab, layer = _log()
+    k = _knot(tilt)
+    lab[k] = 2
+    out, _, stats = knot.near_bark(lab, layer, 2, SPACING)
+    assert (out[k & (layer == WOOD)] == 2).mean() > 0.97

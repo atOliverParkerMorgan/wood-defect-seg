@@ -16,6 +16,13 @@ Physics and decisions (2026-10-11, docs/superpowers/specs/2026-10-11-knot-near-b
   or over a band that touches one (DUB_18/22/40), is not part of it. A stub that tilts along the log is
   followed only over its own crossing (a 26-neighbour step along the log and outward is 34 degrees off);
   the user asked for less bark taken as knot (2026-10-13);
+- where a real knot crosses the band, the band beside it is not the knot: within Z_BAND_MM of the bark a knot voxel
+  must be reached from the knot below the zone with at most ZONE_COST_MM of sideways travel, counted as the part of
+  each step across the depth direction in the slice plus the part along the log that rising does not explain (a knot
+  may run up to ZONE_TILT degrees off the depth direction along the log; a band runs along the surface both ways).
+  The 6 mm budget from D_KEEP_MM alone kept the stripe up to 6 mm on each side of every knot, and rising through the
+  band's own 3-4 mm thickness paid for more; on DUB_2, with knots every few cm along the log, that kept long stretches
+  of the stripe and made knots flare along it (review 2, 2026-10-25);
 - the bright ring under the bark the bands come from is up to 7 mm thick where the boundary undulates; a
   band takes the knot below it that is not deep, down to RIM_MM. A separate knot 4-12 mm under the bark
   that touches no band stays (dub_37: compact knots whose deep end lies outside the part);
@@ -52,6 +59,8 @@ PARAMS: Dict[str, float] = {
     "SMALL_MM": 12.0,     # a failing piece no larger than this along and across the log stays Knot
     "TOL_MM": 0.5,        # a step may get this much shallower (depth noise)
     "CLOSE_MM": 5.0,      # envelope closing: bridges crack mouths and rind fissures
+    "ZONE_COST_MM": 3.0,  # sideways travel allowed inside the band zone, from the knot below it
+    "ZONE_TILT": 60.0,    # degrees a knot may run along the log off the depth direction there
 }
 # 13 of the 26 neighbours; each pair is visited once and given edges both ways
 _HALF26 = [(dz, dr, dc) for dz in (0, 1) for dr in (-1, 0, 1) for dc in (-1, 0, 1) if (dz, dr, dc) > (0, 0, 0)]
@@ -141,6 +150,36 @@ def _reach(s, seed, pairs, params) -> np.ndarray:
     G = csr_matrix((np.concatenate(wt), (np.concatenate(src), np.concatenate(dst))), shape=(n + 1, n + 1))
     d = dijkstra(G, directed=True, indices=n, limit=params["COST_MM"] + 1e-3)
     return np.isfinite(d[:n]) & (d[:n] <= params["COST_MM"])
+
+
+def _cross(s, seed, pairs, params) -> np.ndarray:
+    """Voxels joined to a seed by a path whose sideways travel stays within ZONE_COST_MM: per step the part across
+    the depth direction in the slice plane, plus the part along the log beyond tan(ZONE_TILT) times the depth gained.
+    Depth gained earns nothing in the slice plane, so a band cannot pay for travel by rising through its thickness."""
+    from scipy.sparse import csr_matrix
+    from scipy.sparse.csgraph import dijkstra
+
+    n = len(s)
+    if n == 0 or not seed.any():
+        return np.zeros(n, bool)
+    tilt = float(np.tan(np.radians(params["ZONE_TILT"])))
+    src, dst, wt = [], [], []
+    for a, b, length, inplane in pairs:
+        along = float(np.sqrt(max(length ** 2 - inplane ** 2, 0.0)))
+        for u, v in ((a, b), (b, a)):
+            ok = s[v] <= s[u] + params["TOL_MM"]
+            gain = np.clip(s[u][ok] - s[v][ok], 0.0, None)
+            side = np.sqrt(np.clip(inplane ** 2 - gain ** 2, 0.0, None)) + np.clip(along - tilt * gain, 0.0, None)
+            src.append(u[ok])
+            dst.append(v[ok])
+            wt.append(np.maximum(side, 0.02 * length))
+    seeds = np.nonzero(seed)[0]
+    src.append(np.full(len(seeds), n))
+    dst.append(seeds)
+    wt.append(np.full(len(seeds), 1e-6))
+    G = csr_matrix((np.concatenate(wt), (np.concatenate(src), np.concatenate(dst))), shape=(n + 1, n + 1))
+    d = dijkstra(G, directed=True, indices=n, limit=params["ZONE_COST_MM"] + 1e-3)
+    return np.isfinite(d[:n]) & (d[:n] <= params["ZONE_COST_MM"])
 
 
 def _outward(s, start, pairs, ratio) -> np.ndarray:
@@ -238,6 +277,9 @@ def near_bark(labels: np.ndarray, layer: np.ndarray, axis: int, spacing: Sequenc
     prot = protect[idx] if protect is not None and len(lin) else np.zeros(len(lin), bool)
     pairs = _pairs(lin, shape2d, spacing3)
     deep = _reach(s, s >= params["D_KEEP_MM"], pairs, params)
+    # in the band zone only the knot's own crossing: reached from the knot below the zone with little sideways travel
+    upper = s <= params["Z_BAND_MM"]
+    deep &= ~upper | _cross(s, deep & ~upper, pairs, params)
     failing = zone & ~deep & ~prot
     band = failing & ~_small_pieces(lin, failing, pairs, shape2d, spacing3, params["SMALL_MM"])
     band |= _grow(band, rim & ~deep & ~prot, pairs)
