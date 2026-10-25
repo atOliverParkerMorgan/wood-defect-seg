@@ -1,0 +1,38 @@
+{
+ "about": "What changed per noted case, filled by the parent session after the rebuild; one string per line on the 'Your notes' card.",
+ "fixes": {
+  "DUB_2": [
+   "pending"
+  ],
+  "DUB_16": [
+   "pending"
+  ],
+  "DUB_4": [
+   "pending"
+  ],
+  "DUB_6": [
+   "pending"
+  ],
+  "DUB_8": [
+   "pending"
+  ],
+  "DUB_9": [
+   "pending"
+  ],
+  "DUB_10": [
+   "pending"
+  ],
+  "DUB_12": [
+   "pending"
+  ],
+  "DUB_13": [
+   "pending"
+  ],
+  "DUB_14": [
+   "pending"
+  ],
+  "DUB_15": [
+   "pending"
+  ]
+ }
+}

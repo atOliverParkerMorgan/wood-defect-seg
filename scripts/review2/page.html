@@ -1,0 +1,753 @@
+<title>Oak Log Pin Review</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: case list on the left, the case on the right (stacked on phones); the CT sits on a dark viewer panel, pins float over it */
+:root {
+  --bg: #f3f5f6; --surface: #ffffff; --sunk: #e8ecee; --fg: #1d2529; --muted: #56636a; --line: #d3dadd;
+  --accent: #2f6b4f; --accent-fg: #ffffff; --ok: #2f6b4f; --warn: #9a5b12; --bad: #a3322a;
+  --viewer: #0f1416; --viewer-fg: #d9e1e4; --viewer-line: #3a474d; --viewer-btn: #1b2427; --viewer-muted: #93a3a9;
+  --pin: #ffd400; --pin-fg: #1a1400; --pin-ring: #ffffff; --diff: #00e5ff; --slice: #ffd400;
+  --display: "IBM Plex Sans Condensed", "Arial Narrow", sans-serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12181b; --surface: #1a2226; --sunk: #222c31; --fg: #e2e8ea; --muted: #9aa8ae; --line: #2f3b40;
+  --accent: #7cc4a0; --accent-fg: #0d1a13; --ok: #7cc4a0; --warn: #e0a85a; --bad: #ef8a80; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #12181b; --surface: #1a2226; --sunk: #222c31; --fg: #e2e8ea; --muted: #9aa8ae; --line: #2f3b40;
+  --accent: #7cc4a0; --accent-fg: #0d1a13; --ok: #7cc4a0; --warn: #e0a85a; --bad: #ef8a80; color-scheme: dark }
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font: 14px/1.5 var(--body); margin: 0; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--surface); }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mono { font-family: var(--mono); font-size: 12.5px; }
+.num { font-variant-numeric: tabular-nums; }
+h1, h2, h3 { font-family: var(--display); font-weight: 600; margin: 0; line-height: 1.2; text-wrap: balance; }
+
+header.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--surface); border-bottom: 1px solid var(--line);
+  padding-block: 10px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+header.top h1 { font-size: 19px; }
+header.top .sub { color: var(--muted); font-size: 13px; }
+header.top .spacer { flex: 1; }
+.progress { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.bar { width: 120px; height: 6px; background: var(--sunk); border-radius: 3px; overflow: hidden; }
+.bar > i { display: block; height: 100%; background: var(--accent); width: 0; }
+.btn { border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 5px 10px; font-size: 13px; }
+.btn:hover { border-color: var(--muted); }
+.btn.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.btn[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.btn.danger { color: var(--bad); }
+
+.app { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 0; min-height: calc(100vh - 60px); }
+nav.cases { border-right: 1px solid var(--line); background: var(--surface); padding-block: 12px; padding-left: max(12px, env(safe-area-inset-left, 0px)); padding-right: 12px;
+  position: sticky; top: 58px; align-self: start; max-height: calc(100vh - 58px); overflow-y: auto; }
+.filters { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; }
+.filters button { border: 1px solid var(--line); background: transparent; border-radius: 999px; padding: 2px 9px; font-size: 12px; }
+.filters button[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+nav h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 14px 4px 6px; font-family: var(--body); font-weight: 600; }
+.case-row { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 8px; align-items: center; width: 100%; text-align: left;
+  border: 0; background: transparent; border-radius: 6px; padding: 5px 6px; }
+.case-row:hover { background: var(--sunk); }
+.case-row[aria-current="true"] { background: var(--sunk); box-shadow: inset 2px 0 0 var(--accent); }
+.case-row .name { font-family: var(--mono); font-size: 13px; }
+.case-row .meta { font-size: 11.5px; color: var(--muted); text-align: right; white-space: nowrap; }
+.dot { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--muted); }
+.dot.ok { background: var(--ok); border-color: var(--ok); }
+.dot.issue { background: var(--bad); border-color: var(--bad); }
+.dot.unsure { background: var(--warn); border-color: var(--warn); }
+.tag-note { color: var(--warn); font-weight: 600; }
+.pin-count { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--pin); color: var(--pin-fg); font: 600 11px/16px var(--mono); text-align: center; }
+
+main { padding-block: 18px 60px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); min-width: 0; display: grid; gap: 22px; align-content: start; }
+section.block { display: grid; gap: 10px; min-width: 0; }
+section.block > h2 { font-size: 17px; }
+p { margin: 0; max-width: 72ch; }
+.lede { color: var(--muted); max-width: 80ch; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border: 1px solid var(--line); border-radius: 999px; padding: 1px 9px; font-size: 12px; background: var(--surface); }
+.chip b { font-weight: 600; }
+.scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 13px; }
+th, td { padding: 6px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+td.text { text-align: left; white-space: normal; min-width: 220px; max-width: 520px; }
+thead th { font: 500 11.5px var(--mono); color: var(--muted); }
+tbody tr:last-child td { border-bottom: 0; }
+td.up { color: var(--ok); } td.down { color: var(--bad); }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+
+.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 12px; }
+.note-card { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 12px 14px; display: grid; gap: 8px; align-content: start; }
+.note-card h3 { font-family: var(--mono); font-size: 15px; font-weight: 500; }
+.note-card blockquote { margin: 0; padding-left: 10px; border-left: 3px solid var(--line); color: var(--fg); font-size: 13.5px; }
+.note-card .act { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.note-card .label { font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.note-card ul { margin: 0; padding-left: 18px; font-size: 13px; }
+
+.viewer { background: var(--viewer); color: var(--viewer-fg); border-radius: 8px; padding: 10px; display: grid; gap: 8px; min-width: 0; }
+.viewer .controls { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; font-size: 12.5px; }
+.viewer .controls label { display: inline-flex; gap: 6px; align-items: center; }
+.viewer .vbtn { border: 1px solid var(--viewer-line); background: var(--viewer-btn); color: var(--viewer-fg); border-radius: 5px; padding: 3px 8px; font-size: 12px; }
+.viewer .vbtn[aria-pressed="true"] { background: var(--viewer-fg); color: var(--viewer); }
+.classes { display: flex; flex-wrap: wrap; gap: 4px; }
+.cls { border: 1px solid var(--viewer-line); background: var(--viewer-btn); color: var(--viewer-fg); border-radius: 5px; padding: 2px 7px; font-size: 12px; display: inline-flex; align-items: center; gap: 5px; }
+.cls[aria-pressed="false"] { opacity: .45; text-decoration: line-through; }
+.stage { position: relative; width: 100%; max-width: 720px; margin: 0 auto; touch-action: manipulation; }
+.stage canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+.stage canvas.ov { position: absolute; inset: 0; height: 100%; pointer-events: none; }
+.stage.pinnable { cursor: crosshair; }
+.pins { position: absolute; inset: 0; pointer-events: none; }
+.pin { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px;
+  border: 1.5px solid var(--viewer); background: var(--pin); color: var(--pin-fg); font: 600 11px/17px var(--mono); text-align: center; }
+.pin[aria-current="true"] { box-shadow: 0 0 0 2px var(--pin-ring); }
+.pin.ghost { opacity: .55; pointer-events: none; height: 14px; min-width: 14px; font-size: 9px; line-height: 11px; padding: 0 3px; }
+.zrow { display: flex; gap: 10px; align-items: center; }
+.zrow input[type=range] { flex: 1; min-width: 0; accent-color: #9fd3b9; }
+.long { display: grid; gap: 6px; }
+.long .stage { max-width: none; }
+.vcap { font-size: 11.5px; color: var(--viewer-muted); }
+kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--viewer-line); border-radius: 3px; padding: 0 4px; }
+
+.pop { position: absolute; z-index: 20; width: min(340px, calc(100vw - 32px)); background: var(--surface); color: var(--fg); border: 1px solid var(--line);
+  border-radius: 8px; box-shadow: 0 8px 28px rgba(0, 0, 0, .28); padding: 12px; display: grid; gap: 8px; }
+.pop .where { font-size: 12px; color: var(--muted); }
+.pop textarea { width: 100%; min-height: 84px; border: 1px solid var(--line); border-radius: 6px; padding: 8px; background: var(--bg); resize: vertical; }
+.pop select { border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; background: var(--bg); }
+.pop .act { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.verdict { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 12px 14px; display: grid; gap: 10px; }
+.verdict textarea { width: 100%; min-height: 64px; border: 1px solid var(--line); border-radius: 6px; padding: 8px; background: var(--bg); resize: vertical; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.seg button { border: 0; background: var(--surface); padding: 5px 10px; font-size: 12.5px; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+.save { font-size: 12px; color: var(--muted); }
+#export { width: 100%; min-height: 120px; font-family: var(--mono); font-size: 12px; border: 1px solid var(--line); border-radius: 6px; padding: 8px; background: var(--surface); }
+.empty { color: var(--muted); font-size: 13px; }
+
+@media (max-width: 860px) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  nav.cases { position: static; max-height: none; border-right: 0; border-bottom: 1px solid var(--line); padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  .case-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px; }
+  nav h3 { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<header class="top">
+  <h1>Oak Log Pin Review</h1>
+  <span class="sub" id="subtitle"></span>
+  <span class="spacer"></span>
+  <span class="progress"><span id="prog-text"></span><span class="bar"><i id="prog-bar"></i></span></span>
+  <button class="btn" id="btn-overview" type="button">Overview</button>
+  <button class="btn" id="btn-notes" type="button">Your notes</button>
+  <button class="btn" id="btn-copy" type="button">Copy JSON</button>
+  <button class="btn" id="btn-download" type="button" hidden>Download JSON</button>
+</header>
+<div class="app">
+  <nav class="cases" aria-label="Cases">
+    <div class="filters" role="group" aria-label="Filter">
+      <button type="button" data-f="all" aria-pressed="true">All</button>
+      <button type="button" data-f="noted" aria-pressed="false">Your notes</button>
+      <button type="button" data-f="pins" aria-pressed="false">Has pins</button>
+      <button type="button" data-f="todo" aria-pressed="false">Not reviewed</button>
+      <button type="button" data-f="issue" aria-pressed="false">Flagged</button>
+    </div>
+    <div class="case-list" id="case-list"></div>
+  </nav>
+  <main id="main"></main>
+</div>
+<div class="pop" id="pop" hidden role="dialog" aria-label="Pin"></div>
+<script src="review_index.js"></script>
+<script>
+"use strict";
+const R = window.REVIEW;
+const NAMES = ["Background", "Healthy wood", "Knot", "Rot", "Bark", "Crack", "Insect damage", "Ignore"];
+const SHOULD = ["Background", "Healthy wood", "Knot", "Rot", "Bark", "Crack", "Insect damage"];
+const RGB = [[0,0,0],[51,204,51],[242,153,25],[153,51,217],[153,102,51],[255,0,0],[0,128,255],[128,128,128]];
+const ALPHA = [0, 0.16, 0.55, 0.75, 0.42, 0.8, 0.9, 0.35];
+const DIFF = [0, 229, 255];
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const fmt = (x, d = 1) => (x == null || !isFinite(x)) ? "–" : Number(x).toLocaleString("en-GB", {minimumFractionDigits: d, maximumFractionDigits: d});
+const BEFORE = R.before_release || "19 Oct";
+
+function setHash(h) { try { history.replaceState(null, "", h); } catch (e) {} }
+// ---------- where a click lands in the label volume ----------
+// cross-section tile = flipud(v[x0:x1, y0:y1, z].T): tile row r -> y = crop.y1 - 1 - r, column c -> x = crop.x0 + c
+function tileToVoxel(C, k, c, r) { return {x: C.crop.x[0] + c, y: C.crop.y[1] - 1 - r, z: C.z[k]}; }
+// planes along the log: plane 0 = v[cx, y, z] (rows y, flipped), plane 1 = v[x, cy, z] (rows x, flipped); column c -> z = c * z_step
+function longToVoxel(C, j, c, r) {
+  const z = c * C.long.z_step;
+  return j === 0 ? {x: C.long.cx, y: C.crop.y[1] - 1 - r, z} : {x: C.crop.x[1] - 1 - r, y: C.long.cy, z};
+}
+function voxelToLong(C, j, p) { return {c: p.z / C.long.z_step, r: j === 0 ? C.crop.y[1] - 1 - p.y : C.crop.x[1] - 1 - p.x}; }
+function nearestFrame(C, z) { let b = 0; C.z.forEach((v, i) => { if (Math.abs(v - z) < Math.abs(C.z[b] - z)) b = i; }); return b; }
+
+// ---------- verdicts and pins: the shared store when hosted, this browser otherwise ----------
+const KEY = "oak-review2-" + R.release;
+let decisions = {}, pins = {};
+try { decisions = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { decisions = {}; }
+try { pins = JSON.parse(localStorage.getItem(KEY + "-pins") || "{}"); } catch (e) { pins = {}; }
+let db = null, saveNote = "Saved in this browser only";
+const pendingDec = {}, pendingPin = {}, deleted = new Set(), known = new Set();   // known: pin ids the shared store has held
+function dec(c) { return decisions[c] || (decisions[c] = {verdict: null, note: ""}); }
+function keepLocal() {
+  try { localStorage.setItem(KEY, JSON.stringify(decisions)); localStorage.setItem(KEY + "-pins", JSON.stringify(pins)); } catch (e) {}
+}
+const docId = s => String(s).replace(/[^A-Za-z0-9_\-.~:@+]/g, "_");
+function persist(c) {
+  keepLocal();
+  if (!db) { renderStatus(); return; }
+  clearTimeout(pendingDec[c]);
+  pendingDec[c] = setTimeout(async () => {
+    const body = Object.assign({}, dec(c), {case: c, updated_at: new Date().toISOString(), release: R.release});
+    try { await db.doc("reviews/" + docId(c)).set(body); saveNote = "Saved for Claude to read"; }
+    catch (e) { saveNote = "Could not save to the shared store (" + (e && e.code || "error") + "); kept in this browser"; }
+    delete pendingDec[c]; renderStatus();
+  }, 500);
+}
+function savePin(id) {
+  keepLocal();
+  if (!db) { renderStatus(); return; }
+  clearTimeout(pendingPin[id]);
+  pendingPin[id] = setTimeout(async () => {
+    try {
+      if (deleted.has(id)) await db.doc("pins/" + docId(id)).delete();
+      else if (pins[id]) { await db.doc("pins/" + docId(id)).set(pins[id]); known.add(id); }
+      saveNote = "Saved for Claude to read";
+    } catch (e) { saveNote = "Could not save to the shared store (" + (e && e.code || "error") + "); kept in this browser"; }
+    delete pendingPin[id]; renderStatus();
+  }, 400);
+}
+(async () => {
+  try { db = window.claude && window.claude.use ? await window.claude.use("db") : null; } catch (e) { db = null; }
+  if (!db) return;
+  saveNote = "Saved for Claude to read";
+  db.collection("reviews").onSnapshot(snap => {
+    for (const d of snap.docs) {
+      const v = d.data();
+      if (!v || !v.case || pendingDec[v.case]) continue;
+      decisions[v.case] = {verdict: v.verdict || null, note: v.note || ""};
+    }
+    keepLocal(); renderList(); renderStatus();
+    if (current) refreshVerdict();
+  }, () => {});
+  db.collection("pins").onSnapshot(snap => {
+    const next = {};
+    for (const d of snap.docs) { const v = d.data(); if (v && v.id) { known.add(v.id); if (!deleted.has(v.id)) next[v.id] = v; } }
+    for (const id of Object.keys(pendingPin)) { if (pins[id]) next[id] = pins[id]; else delete next[id]; }
+    if (popId && pins[popId] && !next[popId]) next[popId] = pins[popId];
+    // pins made in this browser that the store has never held (made before it answered) go up once;
+    // a pin the store held and no longer has was deleted by someone else
+    for (const [id, p] of Object.entries(pins)) if (!next[id] && !deleted.has(id) && !known.has(id)) { next[id] = p; savePin(id); }
+    pins = next; keepLocal(); renderList(); renderStatus();
+    if (current && C) { drawPins(); renderPinList(); }
+    else if (location.hash === "#overview" || !location.hash) { const t = $("#all-pins"); if (t) t.innerHTML = allPinsTable(); }
+  }, () => {});
+})();
+let downloads = null;
+(async () => {
+  try { downloads = window.claude && window.claude.use ? await window.claude.use("downloads") : null; } catch (e) { downloads = null; }
+  if (downloads) $("#btn-download").hidden = false;
+})();
+
+// ---------- case list ----------
+let filter = "all", current = null;
+const byName = Object.fromEntries(R.cases.map(c => [c.case, c]));
+const verdictOf = c => (decisions[c] || {}).verdict;
+const pinsOf = c => Object.values(pins).filter(p => p.case === c).sort((a, b) => a.n - b.n);
+function renderList() {
+  const list = $("#case-list");
+  const groups = [["Logs", R.cases.filter(c => c.kind === "log")], ["Gold parts", R.cases.filter(c => c.kind === "gold")]];
+  list.innerHTML = groups.map(([title, cs]) => {
+    const rows = cs.filter(c => filter === "all" || (filter === "noted" && c.note) || (filter === "pins" && pinsOf(c.case).length)
+      || (filter === "todo" && !verdictOf(c.case)) || (filter === "issue" && ["issue", "unsure"].includes(verdictOf(c.case))));
+    if (!rows.length) return "";
+    return `<h3>${title} (${rows.length})</h3>` + rows.map(c => {
+      const v = verdictOf(c.case), n = pinsOf(c.case).length;
+      return `<button type="button" class="case-row" data-case="${esc(c.case)}" aria-current="${c.case === current}">
+        <span class="dot ${v || ""}" title="${v ? esc(v) : "not reviewed"}"></span>
+        <span class="name">${esc(c.case)}${c.note ? ' <span class="tag-note" title="you left a note on 25 Oct">●</span>' : ""}</span>
+        <span class="meta num">${n ? `<span class="pin-count" title="pins">${n}</span>` : (c.changed_cm3 >= 0.05 ? fmt(c.changed_cm3, c.changed_cm3 < 10 ? 1 : 0) + " cm³" : "")}</span></button>`;
+    }).join("");
+  }).join("");
+}
+$("#case-list").addEventListener("click", e => { const b = e.target.closest(".case-row"); if (b) openCase(b.dataset.case); });
+document.querySelectorAll(".filters button").forEach(b => b.addEventListener("click", () => {
+  filter = b.dataset.f; document.querySelectorAll(".filters button").forEach(x => x.setAttribute("aria-pressed", x === b)); renderList();
+}));
+function renderStatus() {
+  const n = R.cases.length, done = R.cases.filter(c => verdictOf(c.case)).length, np = Object.keys(pins).length;
+  $("#prog-text").textContent = `${done} / ${n} reviewed · ${np} pin${np === 1 ? "" : "s"}`;
+  $("#prog-bar").style.width = (100 * done / n) + "%";
+  document.querySelectorAll(".save-state").forEach(s => { s.textContent = saveNote; });
+}
+
+// ---------- export ----------
+function exportObj() {
+  const cases = {};
+  for (const [c, v] of Object.entries(decisions)) if (v.verdict || v.note) cases[c] = {verdict: v.verdict || null, note: v.note || ""};
+  const ps = Object.values(pins).slice()
+    .sort((a, b) => a.case < b.case ? -1 : a.case > b.case ? 1 : a.n - b.n);
+  return {kind: "review2", release: R.release, before_release: R.before_release, exported_at: new Date().toISOString(), cases, pins: ps};
+}
+const exportJSON = () => JSON.stringify(exportObj(), null, 1);
+$("#btn-copy").addEventListener("click", async () => {
+  const text = exportJSON();
+  try { await navigator.clipboard.writeText(text); $("#btn-copy").textContent = "Copied"; }
+  catch (e) { renderOverview(); const t = $("#export"); t.focus(); t.select(); $("#btn-copy").textContent = "Select and copy below"; }
+  setTimeout(() => { $("#btn-copy").textContent = "Copy JSON"; }, 2500);
+});
+$("#btn-download").addEventListener("click", async () => {
+  if (!downloads) return;
+  try { await downloads.save({filename: `review2_${R.release}_${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.json`, data: exportJSON()}); }
+  catch (e) { $("#btn-download").textContent = "Not saved"; setTimeout(() => { $("#btn-download").textContent = "Download JSON"; }, 2500); }
+});
+
+// ---------- overview ----------
+function scoreTable() {
+  if (!R.scores || !R.scores.rows || !R.scores.rows.length) return "";
+  const cls = ["Healthy wood", "Knot", "Rot", "Bark", "Crack", "Insect damage"];
+  const rows = R.scores.rows.map(r => `<tr><td>${esc(r.label)}</td>${cls.map(c => `<td>${fmt(r.mean[c], 3)}</td>`).join("")}<td><b>${fmt(r.mean16, 3)}</b></td></tr>`).join("");
+  return `<section class="block"><h2>How good the procedure is</h2><p class="lede">${esc(R.scores.note || "")}</p>
+    <div class="scroll"><table><thead><tr><th></th>${cls.map(c => `<th>${c.replace(" damage", "")}</th>`).join("")}<th>Mean</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+}
+function volumeTable() {
+  if (!R.volumes || !R.volumes.length) return "";
+  const rows = R.volumes.map(v => {
+    const d = v.after - v.before, pct = v.before ? 100 * d / v.before : 0;
+    return `<tr><td><span class="sw" style="background:rgb(${RGB[v.cls].join(",")})"></span>${NAMES[v.cls]}</td><td>${fmt(v.before, 1)}</td><td>${fmt(v.after, 1)}</td><td class="${d > 0 ? "up" : d < 0 ? "down" : ""}">${d >= 0 ? "+" : ""}${fmt(d, 1)}</td><td>${Math.abs(pct) < 0.05 ? "0.0" : (pct > 0 ? "+" : "") + fmt(pct, 1)} %</td></tr>`;
+  }).join("");
+  return `<section class="block"><h2>Class volumes, 31 logs</h2><div class="scroll"><table><thead><tr><th>Class</th><th>${esc(BEFORE)} (cm³)</th><th>New (cm³)</th><th>Change</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+}
+function whereText(p) {
+  return p.view === "x" ? `frame ${p.frame}, slice ${p.z}` : `along the log (${p.view === "long0" ? "upper" : "lower"} plane), slice ${p.z}`;
+}
+function allPinsTable() {
+  const ps = Object.values(pins).sort((a, b) => a.case < b.case ? -1 : a.case > b.case ? 1 : a.n - b.n);
+  if (!ps.length) return `<p class="empty">No pins yet. Open a log, then click on the cross-section or a plane along the log where something is wrong.</p>`;
+  return `<div class="scroll"><table><thead><tr><th>Case</th><th>Pin</th><th>Where</th><th>Label now</th><th>Should be</th><th>Comment</th><th></th></tr></thead><tbody>${ps.map(p =>
+    `<tr><td class="mono">${esc(p.case)}</td><td><span class="pin-count">${p.n}</span></td><td>${esc(whereText(p))}</td><td>${esc(p.label_new)}</td><td>${esc(p.should_be || "–")}</td><td class="text">${esc(p.comment || "")}</td><td><button class="btn" type="button" data-goto-pin="${esc(p.id)}">Go to</button></td></tr>`).join("")}</tbody></table></div>`;
+}
+function renderOverview() {
+  current = null; C = null; closePop(); renderList();
+  setHash("#overview");
+  $("#main").innerHTML = `
+  <section class="block"><h2>What this page is for</h2>
+    <p class="lede">${R.intro}</p>
+    <p class="lede">In a case: click the cross-section or a plane along the log to drop a pin and say what is wrong there; click a pin to change or delete it. Drag along a plane to scrub through the log. Keys: <kbd>←</kbd> <kbd>→</kbd> cross-sections, <kbd>Space</kbd> labels on or off, <kbd>B</kbd> the ${esc(BEFORE)} labels, <kbd>D</kbd> outline what changed, <kbd>O</kbd> outlines, <kbd>J</kbd> <kbd>K</kbd> next or previous case, <kbd>Esc</kbd> close a pin.</p>
+    <div class="chips"><button class="btn primary" type="button" id="go-notes">Start with your notes of 25 October</button></div>
+  </section>
+  ${volumeTable()}
+  ${scoreTable()}
+  <section class="block"><h2>All pins</h2><div id="all-pins">${allPinsTable()}</div></section>
+  <section class="block"><h2>Everything as Claude reads it</h2>
+    <p class="lede">Verdicts, notes and pins as JSON. <span class="save save-state"></span></p>
+    <textarea id="export" readonly aria-label="Review as JSON"></textarea></section>`;
+  $("#export").value = exportJSON();
+  $("#go-notes").onclick = renderNotes;
+  renderStatus(); window.scrollTo(0, 0);
+}
+function renderNotes() {
+  current = null; C = null; closePop(); renderList();
+  setHash("#notes");
+  const cards = R.notes.map(n => {
+    const fr = n.frames.map(k => `<button class="btn" type="button" data-open="${esc(n.case)}" data-frame="${k}">frame ${k}</button>`).join("");
+    const ex = n.examples.map(k => `<button class="btn" type="button" data-open="${esc(n.case)}" data-frame="${k}">frame ${k}</button>`).join("");
+    const fixes = (n.fixes || []).map(f => `<li>${esc(f)}</li>`).join("");
+    const np = pinsOf(n.case).length;
+    return `<article class="note-card"><h3>${esc(n.case)} ${np ? `<span class="pin-count" title="pins">${np}</span>` : ""}</h3>
+      <blockquote>${esc(n.note)}</blockquote>
+      ${fr ? `<div class="act"><span class="label">Frames you named</span>${fr}</div>` : ""}
+      ${ex ? `<div class="act"><span class="label">Frames to look at</span>${ex}</div>` : ""}
+      ${fr || ex ? "" : `<div class="act"><button class="btn" type="button" data-open="${esc(n.case)}">Open ${esc(n.case)}</button></div>`}
+      <div><span class="label">What changed</span><ul>${fixes || "<li>–</li>"}</ul></div></article>`;
+  }).join("");
+  $("#main").innerHTML = `
+  <section class="block"><h2>Your notes of 25 October</h2>
+    <p class="lede">Each card is a note you left on the ${esc(BEFORE)} page and what changed for it. A frame button opens the log at that cross-section; press <kbd>B</kbd> there to compare with the ${esc(BEFORE)} labels and <kbd>D</kbd> to outline what changed. If something is still wrong, drop a pin on it.</p></section>
+  <div class="notes">${cards}</div>`;
+  renderStatus(); window.scrollTo(0, 0);
+}
+$("#main").addEventListener("click", e => {
+  const b = e.target.closest("[data-open]");
+  if (b) { openCase(b.dataset.open, b.dataset.frame ? +b.dataset.frame - 1 : null); return; }
+  const g = e.target.closest("[data-goto-pin]");
+  if (g) gotoPin(g.dataset.gotoPin);
+});
+$("#btn-overview").addEventListener("click", renderOverview);
+$("#btn-notes").addEventListener("click", renderNotes);
+
+// ---------- one case ----------
+const caseData = {};
+function loadCase(c) {
+  if (caseData[c]) return Promise.resolve(caseData[c]);
+  return new Promise((ok, bad) => {
+    window.REVIEW_CASE = (name, d) => { caseData[name] = d; };
+    const s = document.createElement("script");
+    s.src = "cases/" + encodeURIComponent(c) + ".js";
+    s.onload = () => caseData[c] ? ok(caseData[c]) : bad(new Error("no data"));
+    s.onerror = () => bad(new Error("missing cases/" + c + ".js"));
+    document.head.appendChild(s);
+  });
+}
+function decodeLabels(uri) {
+  return new Promise((ok, bad) => {
+    const im = new Image();
+    im.onload = () => {
+      const cv = document.createElement("canvas"); cv.width = im.width; cv.height = im.height;
+      const x = cv.getContext("2d", {willReadFrequently: true}); x.drawImage(im, 0, 0);
+      const d = x.getImageData(0, 0, im.width, im.height).data, out = new Uint8Array(im.width * im.height);
+      for (let i = 0; i < out.length; i++) out[i] = d[i * 4];
+      ok({w: im.width, h: im.height, a: out});
+    };
+    im.onerror = bad; im.src = uri;
+  });
+}
+const view = {overlay: true, before: false, outline: false, diff: false, opacity: 1, on: [false, true, true, true, true, true, true, true], k: 0};
+let C = null, L = null;   // case data, decoded labels
+async function openCase(c, frame = null, thenPin = null) {
+  if (!byName[c]) return renderOverview();
+  closePop();
+  const same = current === c && C;
+  current = c; renderList();
+  setHash("#" + c);
+  if (!same) {
+    $("#main").innerHTML = `<p class="lede">Loading ${esc(c)}…</p>`;
+    let d;
+    try { d = await loadCase(c); } catch (e) { $("#main").innerHTML = `<p class="lede">${esc(c)}: the case's images are missing (${esc(e.message)}).</p>`; return; }
+    if (current !== c) return;
+    const [nw, od, lnw, lod] = await Promise.all([d.labels.new, d.labels.old, d.labels.long_new, d.labels.long_old].map(decodeLabels));
+    if (current !== c) return;
+    C = d; L = {nw, od, lnw, lod};
+    view.k = Math.floor(d.z.length / 2);
+  }
+  if (frame != null) view.k = Math.max(0, Math.min(C.z.length - 1, frame));
+  if (!same) renderCase(); else { $("#v-z").value = view.k; drawAll(); }
+  if (frame != null) $("#st-x").scrollIntoView({block: "center"});
+  if (thenPin) setTimeout(() => openPop(thenPin), 50);
+}
+function chipsFor(m) {
+  const out = [];
+  if (m.kind === "log") {
+    if (m.bark) out.push(`<span class="chip">bark line <b>${esc(m.bark)}</b></span>`);
+    if (m.knot) out.push(`<span class="chip">knot step <b>${esc(m.knot)}</b></span>`);
+  } else out.push(`<span class="chip">gold part of <b>${esc(m.log || "")}</b></span>`);
+  if (m.family) out.push(`<span class="chip">${esc(m.family)}</span>`);
+  if (m.changed_cm3 != null) out.push(`<span class="chip">changed since ${esc(BEFORE)} <b class="num">${fmt(m.changed_cm3, 1)} cm³</b></span>`);
+  return out.join("");
+}
+function volRows(m) {
+  if (!m.before || !m.after) return "";
+  const rows = [1, 2, 3, 4, 5, 6].map(k => {
+    const a = m.before[k] || 0, b = m.after[k] || 0, dd = b - a;
+    return `<tr><td><span class="sw" style="background:rgb(${RGB[k].join(",")})"></span>${NAMES[k]}</td><td>${fmt(a, 1)}</td><td>${fmt(b, 1)}</td><td class="${dd > 0.05 ? "up" : dd < -0.05 ? "down" : ""}">${Math.abs(dd) < 0.05 ? "" : (dd > 0 ? "+" : "") + fmt(dd, 1)}</td></tr>`;
+  }).join("");
+  return `<section class="block"><h2>Volumes, ${esc(BEFORE)} → new (cm³)</h2>
+    <div class="scroll"><table><thead><tr><th>Class</th><th>${esc(BEFORE)}</th><th>New</th><th>Change</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+}
+function renderCase() {
+  const m = byName[current], d = C;
+  const note = m.note ? `<section class="block"><h2>Your note of 25 October</h2><blockquote class="lede" style="margin:0;padding-left:10px;border-left:3px solid var(--line)">${esc(m.note)}</blockquote>
+    ${(m.fixes || []).length ? `<ul style="margin:0;padding-left:18px">${m.fixes.map(f => `<li>${esc(f)}</li>`).join("")}</ul>` : ""}</section>` : "";
+  $("#main").innerHTML = `
+  <section class="block"><h2 class="mono" style="font-size:22px">${esc(current)}</h2><div class="chips">${chipsFor(m)}</div></section>
+  ${note}
+  <section class="viewer" aria-label="CT viewer">
+    <div class="controls">
+      <button class="vbtn" type="button" id="v-ov" aria-pressed="${view.overlay}">Labels <kbd>Space</kbd></button>
+      <button class="vbtn" type="button" id="v-b" aria-pressed="${view.before}">${esc(BEFORE)} <kbd>B</kbd></button>
+      <button class="vbtn" type="button" id="v-d" aria-pressed="${view.diff}">What changed <kbd>D</kbd></button>
+      <button class="vbtn" type="button" id="v-o" aria-pressed="${view.outline}">Outlines <kbd>O</kbd></button>
+      <label>Opacity <input type="range" id="v-op" min="0.2" max="1" step="0.05" value="${view.opacity}"></label>
+      <span class="classes" id="v-cls">${[1, 2, 3, 4, 5, 6, 7].map(k => `<button type="button" class="cls" data-k="${k}" aria-pressed="${view.on[k]}"><span class="sw" style="background:rgb(${RGB[k].join(",")})"></span>${NAMES[k].replace(" damage", "")}</button>`).join("")}</span>
+    </div>
+    <div class="zrow"><input type="range" id="v-z" min="0" max="${d.z.length - 1}" value="${view.k}" aria-label="Cross-section"><span class="mono" id="v-zt"></span></div>
+    <div class="stage pinnable" id="st-x"><canvas id="x-ct" role="img" aria-label="CT cross-section; click to drop a pin"></canvas><canvas id="x-ov" class="ov"></canvas><div class="pins" id="x-pins"></div></div>
+    <div class="vcap" id="x-cap"></div>
+    <div class="long">
+      <div class="vcap">Along the log through its centre. Click to drop a pin, drag to scrub through the cross-sections; the yellow line marks the one shown.</div>
+      <div class="stage pinnable" id="st-l0"><canvas id="l0-ct" role="img" aria-label="CT along the log, upper plane; click to drop a pin"></canvas><canvas id="l0-ov" class="ov"></canvas><div class="pins" id="l0-pins"></div></div>
+      <div class="stage pinnable" id="st-l1"><canvas id="l1-ct" role="img" aria-label="CT along the log, lower plane; click to drop a pin"></canvas><canvas id="l1-ov" class="ov"></canvas><div class="pins" id="l1-pins"></div></div>
+    </div>
+  </section>
+  <section class="block"><h2 id="pins-h">Pins</h2><div id="pin-list"></div></section>
+  ${volRows(m)}
+  <section class="verdict" aria-label="Verdict"><h2 style="font-size:17px">Your verdict on ${esc(current)}</h2>
+    <span class="seg" role="group" aria-label="Verdict">
+      <button type="button" data-verdict="ok">Looks right</button>
+      <button type="button" data-verdict="issue">Needs work</button>
+      <button type="button" data-verdict="unsure">Not sure</button></span>
+    <textarea id="note" placeholder="Anything about the whole log. For a place on a frame, drop a pin instead."></textarea>
+    <span class="save save-state"></span>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" type="button" id="next">Next case <kbd>J</kbd></button></div>
+  </section>`;
+  bindCase(); refreshVerdict(); drawAll(); renderPinList(); renderStatus();
+}
+function refreshVerdict() {
+  if (!current || !$("#note")) return;
+  const v = dec(current);
+  document.querySelectorAll("[data-verdict]").forEach(b => b.setAttribute("aria-pressed", v.verdict === b.dataset.verdict));
+  if (document.activeElement !== $("#note")) $("#note").value = v.note || "";
+}
+function toggle(key) { view[key] = !view[key]; drawAll(); }
+function bindCase() {
+  $("#v-z").addEventListener("input", e => { view.k = +e.target.value; closePop(); drawAll(); });
+  $("#v-ov").addEventListener("click", () => toggle("overlay"));
+  $("#v-b").addEventListener("click", () => toggle("before"));
+  $("#v-d").addEventListener("click", () => toggle("diff"));
+  $("#v-o").addEventListener("click", () => toggle("outline"));
+  $("#v-op").addEventListener("input", e => { view.opacity = +e.target.value; drawAll(); });
+  $("#v-cls").addEventListener("click", e => { const b = e.target.closest(".cls"); if (!b) return; const k = +b.dataset.k; view.on[k] = !view.on[k]; drawAll(); });
+  bindStage("x", $("#st-x"));
+  bindStage("long0", $("#st-l0"));
+  bindStage("long1", $("#st-l1"));
+  document.querySelectorAll("[data-verdict]").forEach(b => b.addEventListener("click", () => {
+    const v = dec(current); v.verdict = v.verdict === b.dataset.verdict ? null : b.dataset.verdict; persist(current); refreshVerdict(); renderList();
+  }));
+  let t = null;
+  $("#note").addEventListener("input", e => { clearTimeout(t); const c = current; t = setTimeout(() => { dec(c).note = e.target.value; persist(c); }, 600); });
+  $("#next").addEventListener("click", () => step(1));
+}
+// a click drops a pin; on a plane along the log a drag scrubs the cross-section instead
+function bindStage(viewName, stage) {
+  let down = null;
+  const pixel = e => {
+    const cv = stage.querySelector("canvas"), r = cv.getBoundingClientRect();
+    return {c: Math.floor((e.clientX - r.left) / r.width * cv.width), r: Math.floor((e.clientY - r.top) / r.height * cv.height),
+            w: cv.width, h: cv.height};
+  };
+  stage.addEventListener("pointerdown", e => {
+    if (e.button !== 0 || e.target.closest(".pin")) return;
+    down = {x: e.clientX, y: e.clientY, moved: false};
+  });
+  stage.addEventListener("pointermove", e => {
+    if (!down) return;
+    if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) down.moved = true;
+    if (down.moved && viewName !== "x") { const p = pixel(e); gotoZ(Math.max(0, p.c) * C.long.z_step); }
+  });
+  stage.addEventListener("pointerup", e => {
+    if (!down) return;
+    const moved = down.moved; down = null;
+    if (moved || e.target.closest(".pin")) return;
+    const p = pixel(e);
+    if (p.c < 0 || p.r < 0 || p.c >= p.w || p.r >= p.h) return;
+    addPin(viewName, p.c, p.r);
+  });
+  stage.addEventListener("pointerleave", () => { down = null; });
+  stage.querySelector(".pins").addEventListener("click", e => { const b = e.target.closest(".pin[data-pin]"); if (b) { e.stopPropagation(); openPop(b.dataset.pin); } });
+}
+function gotoZ(z) { view.k = nearestFrame(C, z); $("#v-z").value = view.k; drawAll(); }
+function labelAt(viewName, c, r, before) {
+  if (viewName === "x") {
+    const lab = before ? L.od : L.nw, [tw, th] = C.tile, cols = C.cols;
+    const sx = (view.k % cols) * tw, sy = Math.floor(view.k / cols) * th;
+    return lab.a[(sy + r) * lab.w + sx + c];
+  }
+  const lab = before ? L.lod : L.lnw, y0 = viewName === "long1" ? C.long.rows[0] : 0;
+  return lab.a[(y0 + r) * lab.w + c];
+}
+function addPin(viewName, c, r) {
+  if (viewName !== "x") {
+    const h = C.long.rows[viewName === "long1" ? 1 : 0];
+    if (r >= h || c >= C.long.width) return;
+  }
+  const p = viewName === "x" ? tileToVoxel(C, view.k, c, r) : longToVoxel(C, viewName === "long0" ? 0 : 1, c, r);
+  const n = pinsOf(current).reduce((a, q) => Math.max(a, q.n), 0) + 1;
+  const now = new Date().toISOString();
+  const id = `${current}-p${n}-${Date.now().toString(36)}`;
+  pins[id] = {id, case: current, n, view: viewName, frame: viewName === "x" ? view.k + 1 : nearestFrame(C, p.z) + 1,
+    z: p.z, x: p.x, y: p.y, row: r, col: c, label_new: NAMES[labelAt(viewName, c, r, false)], label_before: NAMES[labelAt(viewName, c, r, true)],
+    comment: "", should_be: "", release: R.release, created_at: now, updated_at: now};
+  drawPins(); renderPinList(); renderList(); renderStatus();
+  openPop(id, true);
+}
+function pinPos(p, viewName, w, h) {
+  // percent position of pin p on a view; null when it does not belong there
+  if (viewName === "x") {
+    if (p.view !== "x" || p.frame !== view.k + 1) return null;
+    return {left: 100 * (p.col + 0.5) / w, top: 100 * (p.row + 0.5) / h, ghost: false};
+  }
+  const j = viewName === "long0" ? 0 : 1;
+  if (p.view === viewName) return {left: 100 * (p.col + 0.5) / w, top: 100 * (p.row + 0.5) / h, ghost: false};
+  const q = voxelToLong(C, j, p);   // a pin from another view, shown faint where it lies along the log
+  if (q.r < 0 || q.r >= h) return null;
+  return {left: 100 * (q.c + 0.5) / w, top: 100 * (q.r + 0.5) / h, ghost: true};
+}
+function drawPins() {
+  if (!C) return;
+  const ps = pinsOf(current);
+  const put = (id, viewName, w, h) => {
+    const el = $("#" + id); if (!el) return;
+    el.innerHTML = ps.map(p => {
+      const q = pinPos(p, viewName, w, h); if (!q) return "";
+      return q.ghost ? `<span class="pin ghost" style="left:${q.left}%;top:${q.top}%">${p.n}</span>`
+        : `<button type="button" class="pin" data-pin="${esc(p.id)}" aria-current="${p.id === popId}" style="left:${q.left}%;top:${q.top}%" title="${esc(p.comment || "pin " + p.n)}">${p.n}</button>`;
+    }).join("");
+  };
+  put("x-pins", "x", C.tile[0], C.tile[1]);
+  put("l0-pins", "long0", C.long.width, C.long.rows[0]);
+  put("l1-pins", "long1", C.long.width, C.long.rows[1]);
+}
+function renderPinList() {
+  const el = $("#pin-list"); if (!el) return;
+  const ps = pinsOf(current);
+  $("#pins-h").textContent = ps.length ? `Pins on ${current} (${ps.length})` : "Pins";
+  el.innerHTML = ps.length ? `<div class="scroll"><table><thead><tr><th>Pin</th><th>Where</th><th>Voxel x, y, z</th><th>Label now</th><th>${esc(BEFORE)}</th><th>Should be</th><th>Comment</th><th></th></tr></thead><tbody>${ps.map(p =>
+    `<tr><td><span class="pin-count">${p.n}</span></td><td>${esc(whereText(p))}</td><td class="mono">${p.x}, ${p.y}, ${p.z}</td><td>${esc(p.label_new)}</td><td>${esc(p.label_before)}</td><td>${esc(p.should_be || "–")}</td><td class="text">${esc(p.comment || "")}</td>
+      <td><button class="btn" type="button" data-goto-pin="${esc(p.id)}">Go to</button></td></tr>`).join("")}</tbody></table></div>`
+    : `<p class="empty">No pins on ${esc(current)} yet. Click on the cross-section or a plane along the log where a label is wrong.</p>`;
+}
+function gotoPin(id) {
+  const p = pins[id]; if (!p) return;
+  openCase(p.case, p.frame - 1, id);
+}
+
+// ---------- the pin popover ----------
+let popId = null, popNew = false;
+function closePop() {
+  const id = popId; popId = null; popNew = false;
+  $("#pop").hidden = true;
+  if (id && pins[id] && !pins[id].comment && !pins[id].should_be) { deletePin(id); return; }   // an empty pin goes away
+  if (C) drawPins();
+}
+function deletePin(id) {
+  if (!pins[id]) return;
+  delete pins[id]; deleted.add(id); savePin(id);
+  if (popId === id) { popId = null; $("#pop").hidden = true; }
+  drawPins(); renderPinList(); renderList(); renderStatus();
+}
+function openPop(id, isNew = false) {
+  const p = pins[id]; if (!p) return;
+  if (popId && popId !== id) closePop();
+  popId = id; popNew = isNew;
+  drawPins();
+  const pop = $("#pop");
+  pop.innerHTML = `
+    <div><b>Pin ${p.n}</b> <span class="mono">${esc(p.case)}</span></div>
+    <div class="where">${esc(whereText(p))} · voxel ${p.x}, ${p.y}, ${p.z}<br>label now <b>${esc(p.label_new)}</b>, ${esc(BEFORE)} <b>${esc(p.label_before)}</b></div>
+    <textarea id="pin-text" placeholder="What is wrong here? Claude reads this.">${esc(p.comment)}</textarea>
+    <label class="where">Should be <select id="pin-should"><option value="">–</option>${SHOULD.map(s => `<option ${p.should_be === s ? "selected" : ""}>${s}</option>`).join("")}</select></label>
+    <div class="act"><button class="btn primary" type="button" id="pin-done">Done</button>
+      <button class="btn danger" type="button" id="pin-del">Delete pin</button>
+      ${p.view !== "x" ? `<button class="btn" type="button" id="pin-x">Show this slice</button>` : ""}
+      <span class="save save-state"></span></div>`;
+  const upd = () => { const q = pins[id]; if (!q) return; q.comment = $("#pin-text").value; q.should_be = $("#pin-should").value; q.updated_at = new Date().toISOString(); savePin(id); renderPinList(); };
+  let t = null;
+  $("#pin-text").addEventListener("input", () => { clearTimeout(t); t = setTimeout(upd, 400); });
+  $("#pin-should").addEventListener("change", upd);
+  $("#pin-done").onclick = () => { clearTimeout(t); upd(); closePop(); };
+  $("#pin-del").onclick = () => deletePin(id);
+  if ($("#pin-x")) $("#pin-x").onclick = () => gotoZ(p.z);
+  pop.hidden = false;
+  placePop();
+  renderStatus();
+  $("#pin-text").focus({preventScroll: true});
+}
+function placePop() {
+  if (!popId) return;
+  const btn = document.querySelector(`.pin[data-pin="${CSS.escape(popId)}"]`), pop = $("#pop");
+  const r = btn ? btn.getBoundingClientRect() : ($("#st-x") || document.body).getBoundingClientRect();
+  const w = pop.offsetWidth, vw = document.documentElement.clientWidth;
+  const left = Math.max(8, Math.min(r.left + window.scrollX - w / 2 + r.width / 2, window.scrollX + vw - w - 8));
+  pop.style.left = left + "px";
+  pop.style.top = (r.bottom + window.scrollY + 8) + "px";
+}
+window.addEventListener("resize", placePop);
+document.addEventListener("pointerdown", e => {
+  if (!popId || e.target.closest("#pop") || e.target.closest(".pin") || e.target.closest(".stage")) return;
+  const q = pins[popId]; if (q) { const ta = $("#pin-text"); if (ta) { q.comment = ta.value; q.should_be = $("#pin-should").value; savePin(popId); } }
+  closePop();
+});
+
+// ---------- drawing ----------
+function overlayData(lab, other, x0, y0, w, h, ctx) {
+  const img = ctx.createImageData(w, h), px = img.data, A = lab.a, B = other.a, W = lab.w;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y0 + y) * W + x0 + x, c = A[i], o = 4 * (y * w + x);
+    if (view.diff && c !== B[i]) {
+      const e = (x > 0 && A[i - 1] === B[i - 1]) || (x < w - 1 && A[i + 1] === B[i + 1]) || (y > 0 && A[i - W] === B[i - W]) || (y < h - 1 && A[i + W] === B[i + W]);
+      if (e) { px[o] = DIFF[0]; px[o + 1] = DIFF[1]; px[o + 2] = DIFF[2]; px[o + 3] = 255; continue; }
+    }
+    if (!view.overlay || !view.on[c] || c === 0) continue;
+    if (view.outline) {
+      const l = x > 0 ? A[i - 1] : c, r = x < w - 1 ? A[i + 1] : c, u = y > 0 ? A[i - W] : c, dn = y < h - 1 ? A[i + W] : c;
+      if (l === c && r === c && u === c && dn === c) continue;
+    }
+    const rgb = RGB[c];
+    px[o] = rgb[0]; px[o + 1] = rgb[1]; px[o + 2] = rgb[2]; px[o + 3] = 255 * Math.min(1, (view.outline ? 1 : ALPHA[c]) * view.opacity * (view.outline ? 1 : 1.15));
+  }
+  return img;
+}
+const ctCache = {};
+function ctImage(src) { if (!ctCache[src]) { const im = new Image(); im.src = src; ctCache[src] = im; } return ctCache[src]; }
+function drawAll() {
+  if (!C || !L || !$("#x-ct")) return;
+  ["v-ov", "v-b", "v-d", "v-o"].forEach((id, i) => { const el = $("#" + id); if (el) el.setAttribute("aria-pressed", [view.overlay, view.before, view.diff, view.outline][i]); });
+  document.querySelectorAll(".cls").forEach(b => b.setAttribute("aria-pressed", view.on[+b.dataset.k]));
+  const [tw, th] = C.tile, cols = C.cols, k = view.k, z = C.z[k];
+  $("#v-zt").textContent = `frame ${k + 1} / ${C.z.length} · slice ${z} · ${fmt(z * C.zooms[2] / 10, 1)} cm along`;
+  const sx = (k % cols) * tw, sy = Math.floor(k / cols) * th;
+  const ct = ctImage("img/" + encodeURIComponent(current) + "_ct.jpg");
+  const draw = () => {
+    const cv = $("#x-ct"); if (!cv) return;
+    cv.width = tw; cv.height = th;
+    cv.getContext("2d").drawImage(ct, sx, sy, tw, th, 0, 0, tw, th);
+  };
+  if (ct.complete && ct.naturalWidth) draw(); else ct.addEventListener("load", draw, {once: true});
+  const ov = $("#x-ov"); ov.width = tw; ov.height = th;
+  const ox = ov.getContext("2d"); ox.clearRect(0, 0, tw, th);
+  const [A, B] = view.before ? [L.od, L.nw] : [L.nw, L.od];
+  ox.putImageData(overlayData(A, B, sx, sy, tw, th, ox), 0, 0);
+  $("#x-cap").textContent = `${view.before ? BEFORE + " labels" : "new labels"}${view.diff ? ", cyan: changed since " + BEFORE : ""} · ${fmt(tw * C.zooms[0] / 10, 1)} × ${fmt(th * C.zooms[1] / 10, 1)} cm field`;
+  const lim = ctImage("img/" + encodeURIComponent(current) + "_long.jpg");
+  const W = C.long.width, rows = C.long.rows;
+  const drawLong = () => {
+    [0, 1].forEach(j => {
+      const y0 = j ? rows[0] : 0, h = rows[j];
+      const c1 = $("#l" + j + "-ct"), c2 = $("#l" + j + "-ov"); if (!c1) return;
+      // a pixel along the log is z_step slices; across, one in-plane voxel: show it at true proportions
+      const syz = C.zooms[j ? 0 : 1], sxm = C.zooms[2] * C.long.z_step, ratio = syz / sxm;
+      c1.width = W; c1.height = h; c1.style.aspectRatio = `${W} / ${h * ratio}`;
+      c1.getContext("2d").drawImage(lim, 0, y0, W, h, 0, 0, W, h);
+      c2.width = W; c2.height = h;
+      const x2 = c2.getContext("2d"); x2.clearRect(0, 0, W, h);
+      const [LA, LB] = view.before ? [L.lod, L.lnw] : [L.lnw, L.lod];
+      x2.putImageData(overlayData(LA, LB, 0, y0, W, h, x2), 0, 0);
+      x2.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--slice").trim() || "#ffd400";
+      x2.fillRect(Math.round(z / C.long.z_step), 0, 1.5, h);
+    });
+    drawPins(); placePop();
+  };
+  if (lim.complete && lim.naturalWidth) drawLong(); else lim.addEventListener("load", drawLong, {once: true});
+  drawPins();
+}
+function step(dir) {
+  const order = R.cases.map(c => c.case), i = order.indexOf(current);
+  openCase(order[(i + dir + order.length) % order.length]);
+}
+document.addEventListener("keydown", e => {
+  const t = e.target && e.target.closest ? e.target : null;
+  if (e.key === "Escape" && popId) { const ta = $("#pin-text"); if (ta && pins[popId]) { pins[popId].comment = ta.value; savePin(popId); } closePop(); return; }
+  if (!current || !C || (t && t.closest("textarea, input[type=text], select")) || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === "ArrowRight" || e.key === "ArrowLeft") { if (t && t.id === "v-z") return;
+    closePop(); view.k = Math.max(0, Math.min(C.z.length - 1, view.k + (e.key === "ArrowRight" ? 1 : -1))); $("#v-z").value = view.k; drawAll(); e.preventDefault(); }
+  else if (e.key === " ") { toggle("overlay"); e.preventDefault(); }
+  else if (e.key === "b" || e.key === "B") toggle("before");
+  else if (e.key === "d" || e.key === "D") toggle("diff");
+  else if (e.key === "o" || e.key === "O") toggle("outline");
+  else if (e.key === "j" || e.key === "J") step(1);
+  else if (e.key === "k" || e.key === "K") step(-1);
+});
+
+// ---------- start ----------
+$("#subtitle").textContent = R.subtitle;
+renderList(); renderStatus();
+const start = decodeURIComponent((location.hash || "").slice(1));
+if (start === "notes") renderNotes(); else if (byName[start]) openCase(start); else renderOverview();
+</script>
