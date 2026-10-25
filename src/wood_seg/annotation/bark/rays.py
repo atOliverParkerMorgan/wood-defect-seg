@@ -27,6 +27,7 @@ it (`layer_trim.nii.gz`), and `layer_path` returns it when it exists.
 """
 from __future__ import annotations
 
+import warnings
 from pathlib import Path
 from typing import Dict, Optional, Sequence, Tuple
 
@@ -102,7 +103,9 @@ def coherence(P: np.ndarray, air: np.ndarray) -> np.ndarray:
     # the partial-volume walls of furrows and cracks are vertical lines too: take AIR_MARGIN_MM around air out as well
     air = ndi.binary_dilation(air, np.ones((2 * int(round(AIR_MARGIN_MM / DR)) + 1, 2 * AIR_MARGIN_COLS + 1), bool))
     if air.any():
-        med = np.nanmedian(np.where(air, np.nan, A), axis=1)
+        with warnings.catch_warnings():                     # rows that are all air (above the outline)
+            warnings.simplefilter("ignore", RuntimeWarning)
+            med = np.nanmedian(np.where(air, np.nan, A), axis=1)
         med = np.where(np.isfinite(med), med, np.nanmedian(A))
         A = np.where(air, med[:, None], A)
     A = ndi.uniform_filter1d(A, max(int(round(1.0 / DR)), 1), axis=0)
@@ -213,8 +216,8 @@ def trim_layer(ct: np.ndarray, layer: np.ndarray, axis: int, zooms: Sequence[flo
         return out, stats
     keys = sorted(per)
     M = np.stack([per[z]["move"] for z in keys])                       # slices x angles
-    M = ndi.median_filter(M, size=(1, SMOOTH_COLS), mode=("nearest", "wrap"))
-    M = ndi.median_filter(M, size=(min(SMOOTH_SLICES, len(keys)), 1), mode=("nearest", "wrap"))
+    M = ndi.median_filter(M, size=(1, SMOOTH_COLS), mode="wrap")
+    M = ndi.median_filter(M, size=(min(SMOOTH_SLICES, len(keys)), 1), mode="nearest")
     M = np.where(M >= MIN_TRIM_MM, M, 0.0)
     moved = []
     for i, z in enumerate(keys):

@@ -35,7 +35,9 @@ def _knot_job(job: dict, gold: bool) -> dict:
 
     case = job["case"]
     out = Path(job["out"])
-    layer_path = out / "bark" / "layer.nii.gz"
+    from wood_seg.annotation.bark.rays import layer_path as _layer_path
+
+    layer_path = _layer_path(out / "bark")
     if not layer_path.exists():
         raise typer.BadParameter(f"{case}: no bark/layer.nii.gz; run `annotate bark-apply` first")
     layer = volumes.load(layer_path, np.uint8).data

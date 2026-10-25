@@ -689,7 +689,9 @@ def _apply_case(case_dir: Path, agent: List[Path], human: List[Path], min_agent_
 
     d = _decided(case_dir, agent, human, min_agent_conf)
     meta, voters, records, decisions, final = d["meta"], d["voters"], d["records"], d["decisions"], d["labels"]
-    layer_path = case_dir / "bark" / "layer.nii.gz"
+    from wood_seg.annotation.bark.rays import layer_path as _layer_path
+
+    layer_path = _layer_path(case_dir / "bark")          # the ray-trimmed layer once `bark-trim` wrote it
     layer, before_layer = None, final
     if layer_path.exists():
         from wood_seg.annotation import knot, knot_review

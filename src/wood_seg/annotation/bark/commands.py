@@ -264,6 +264,45 @@ def register(app: typer.Typer) -> None:
         (Path(out) / "tasks.json").write_text(json.dumps({"set_id": "bark", "tasks": tasks}, indent=1))
         typer.echo(f"[bark-tasks] {len(tasks)} tasks -> {Path(out) / 'tasks.json'}")
 
+    @app.command("bark-trim")
+    def bark_trim(
+        index: Optional[int] = typer.Option(None, help="Only the log at this position (Slurm array index)."),
+        only: Optional[str] = typer.Option(None, help="Only this log."),
+        gold: bool = typer.Option(False, help="The annotated parts' layers (gold_root) instead of the logs'."),
+        cases_root: Path = typer.Option(Path("data/annotation/cases")),
+        images: Path = typer.Option(Path("data/raw/images")),
+        labels: Path = typer.Option(Path("data/raw/labels")),
+        gold_root: Path = typer.Option(GOLD_ROOT),
+    ) -> None:
+        """Thin the approved bark layer where oak's rays show wood above the line (`bark.rays`): writes
+        bark/layer_trim.nii.gz and bark/trim.json next to the approved layer, which stays as it is."""
+        import time
+
+        import numpy as np
+
+        from wood_seg.annotation import volumes
+        from wood_seg.annotation.bark import rays
+        from wood_seg.annotation.bark.layer import BARK
+        from wood_seg.annotation.bark.surface import air_threshold
+
+        for job in _select(jobs(cases_root, gold, images, labels, with_voters=False, gold_root=gold_root), index, only):
+            bdir = Path(job["out"]) / "bark"
+            if not (bdir / "layer.nii.gz").exists():
+                typer.echo(f"[bark-trim] {job['case']}: no bark/layer.nii.gz, skipped")
+                continue
+            t0 = time.time()
+            ctv = volumes.load(job["ct"])
+            lv = volumes.load(bdir / "layer.nii.gz", np.uint8)
+            axis = volumes.infer_log_axis(ctv.data.shape, ctv.zooms)
+            new, stats = rays.trim_layer(ctv.data, lv.data, axis, ctv.zooms, float(air_threshold(ctv.data)))
+            vox = float(np.prod(ctv.zooms)) / 1e3
+            stats.update(bark_cm3_before=round(float((lv.data == BARK).sum()) * vox, 1),
+                         bark_cm3_after=round(float((new == BARK).sum()) * vox, 1), params=rays.PARAMS,
+                         seconds=round(time.time() - t0, 1))
+            volumes.save_labels(bdir / "layer_trim.nii.gz", new, lv.affine)
+            (bdir / "trim.json").write_text(json.dumps(stats, indent=1))
+            typer.echo(f"[bark-trim] {job['case']}: {stats}")
+
     @app.command("bark-report")
     def bark_report(
         cases_root: Path = typer.Option(Path("data/annotation/cases")),

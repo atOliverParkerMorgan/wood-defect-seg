@@ -38,7 +38,9 @@ def _layer(gold_bark: Path, case: str):
 
     from wood_seg.annotation import volumes
 
-    p = Path(gold_bark) / case / "bark" / "layer.nii.gz"
+    from wood_seg.annotation.bark.rays import layer_path
+
+    p = layer_path(Path(gold_bark) / case / "bark")
     return volumes.load(p, np.uint8).data if p.exists() else None
 
 
