@@ -83,9 +83,11 @@ def build_part(case: str, images: Path = IMAGES, labels: Path = LABELS, gold_v2:
     before = lab
     lab = apply_codes(lab, code)
     doc["crack_changed"] = int((lab != before).sum())
+    gap = code == 1                                    # the redrawn crack (rules.CODE_CRACK), for the reconcile step
     del before, code
 
-    lab, doc["background"] = background.apply(lab, ctv.data, axis, zooms, before=raw, layer=layer)
+    lab, doc["background"] = background.apply(lab, ctv.data, axis, zooms, before=raw, layer=layer, gap=gap)
+    del gap
     doc["final"] = _counts(lab)
     doc["changed_vs_v2"] = int((lab != v2.data).sum())
     doc["insect_same_as_v2"] = bool(((lab == 6) == (v2.data == 6)).all())
@@ -149,11 +151,12 @@ def zero_labour(case: str, images: Path = IMAGES, gold_bark: Path = GOLD_BARK, g
     before = lab
     lab = apply_codes(lab, code)
     steps["crack_changed"] = int((lab != before).sum())
+    gap = code == 1
     del code, before
     lab, keep, steps["knot"] = knot.near_bark(lab, layer, axis, zooms)
     before = lab
     lab = apply_layer(lab, layer, case, keep=keep)
-    lab, steps["background"] = background.apply(lab, ctv.data, axis, zooms, before=before, layer=layer)
+    lab, steps["background"] = background.apply(lab, ctv.data, axis, zooms, before=before, layer=layer, gap=gap)
     return {"old": old, "new": lab, "steps": steps, "zooms": zooms, "axis": axis}
 
 

@@ -623,8 +623,14 @@ def _background_step(case_dir: Path, meta: dict, labels, before, layer):
 
     ct = volumes.load(meta["ct"]).data
     rulings = voids.load_rulings(voids.RULINGS).get(meta["case"], [])
+    gap = None
+    cdir = case_dir / "crack"
+    if (cdir / "codes.nii.gz").exists() and (cdir / "status.json").exists() and \
+            json.loads((cdir / "status.json").read_text()).get("applied"):
+        gap = volumes.load(cdir / "codes.nii.gz", np.uint8).data == 1      # the redrawn crack (rules.CODE_CRACK)
     out, stats = background.apply(labels, ct, int(meta["axis"]), meta["zooms"], before=before, layer=layer,
-                                  rulings=rulings)
+                                  rulings=rulings, gap=gap)
+    del gap
     wood = out == volumes.LABEL_WOOD
     rng = scan_range.load_doc(case_dir)
     if rng is not None:

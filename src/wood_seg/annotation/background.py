@@ -25,9 +25,11 @@ the log. Then:
   sound walls are something else is the user's open question; thinner voids are left to the crack step;
 - a closed Background speck smaller than SPECK_MM3 inside wood becomes Healthy wood (the component pipeline's
   1 mm3 minimum: below it a hole is a few voxels of noise);
-- last, the air left inside the log goes to the defect it belongs to (`annotation.voids`, 2026-10-19): insect
+- then the air left inside the log goes to the defect it belongs to (`annotation.voids`, 2026-10-19): insect
   galleries, cracks, rotten or hollow knots by the labels around it, speckle with sound walls to tissue, and the
-  rulings on single voids (configs/rulings/voids.json).
+  rulings on single voids (configs/rulings/voids.json);
+- last, defects that touch are decided as one object (`annotation.reconcile`, review 2, 2026-10-25): insect and crack
+  by their length along the log, crack in decayed tissue becomes rot, rot on a crack through a sound knot crack.
 
 Slices with no log (beyond the scanned length) are left alone; label 7 is written afterwards.
 """
@@ -115,11 +117,13 @@ def _shell_counts(lab: np.ndarray, n: int, masks: Dict[str, np.ndarray]) -> Dict
 
 def apply(labels: np.ndarray, ct: np.ndarray, axis: int, zooms: Sequence[float], thr: Optional[float] = None,
           before: Optional[np.ndarray] = None, layer: Optional[np.ndarray] = None, voids: bool = True,
-          rulings: Sequence[dict] = ()) -> Tuple[np.ndarray, Dict[str, int]]:
+          rulings: Sequence[dict] = (), reconcile: bool = True, gap: Optional[np.ndarray] = None
+          ) -> Tuple[np.ndarray, Dict[str, int]]:
     """The labels with Background and Healthy wood set from the CT; and voxel counts per rule.
 
     *before*, *layer*: the labels before the bark layer and the layer, to undo the layer's Bark on split-off pieces.
-    *voids*: then assign the air left inside the log (`annotation.voids`), with *rulings* on single voids."""
+    *voids*: then assign the air left inside the log (`annotation.voids`), with *rulings* on single voids.
+    *reconcile*: then decide touching defects as one object (`annotation.reconcile`); *gap*: the redrawn crack."""
     if labels.shape != ct.shape:
         raise ValueError(f"labels {labels.shape} and CT {ct.shape} differ")
     zooms = tuple(float(z) for z in zooms)
@@ -195,4 +199,13 @@ def apply(labels: np.ndarray, ct: np.ndarray, axis: int, zooms: Sequence[float],
         from wood_seg.annotation import voids as voids_mod
 
         out, stats["voids"] = voids_mod.apply(out, ct, inside, zooms, thr, layer=layer, rulings=rulings)
+    if reconcile and thr is not None:
+        from wood_seg.annotation import reconcile as reconcile_mod
+        from wood_seg.annotation import voids as voids_mod
+
+        air = voids_mod.air_level(ct, inside)
+        w = np.asarray(ct)[out == WOOD]
+        wood = float(np.median(w[:: max(w.size // 1_000_000, 1)])) if w.size else float(thr)
+        del w
+        out, stats["reconcile"] = reconcile_mod.apply(out, ct, zooms, axis, air, wood, gap=gap)
     return out, stats

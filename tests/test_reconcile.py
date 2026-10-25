@@ -18,3 +18,42 @@ def test_a_short_gallery_with_crack_tips_is_insect_and_a_long_check_is_crack():
     assert (out[30, 5:30, 10:60][lab[30, 5:30, 10:60] != 1] == rc.CRACK).all()
     assert (out[20, 5:10, 70:72] == rc.INSECT).all()
     assert st["objects"] == 2 and st["to_insect_vox"] == 16 and st["to_crack_vox"] == 15
+
+
+AIR, WOOD = -1000.0, -200.0
+
+
+def test_a_crack_along_rot_and_a_cavity_in_a_decayed_knot_become_rot_a_crack_in_wood_stays():
+    lab = np.ones((60, 60, 60), np.uint8)
+    lab[10:20, 10:30, 10:40] = rc.ROT
+    lab[20, 10:30, 10:40] = rc.CRACK                 # along the edge of the rot
+    lab[40:58, 5:55, 5:55] = rc.KNOT                 # a knot ...
+    lab[46:52, 22:32, 20:35] = rc.CRACK              # ... with a cavity 4.8 mm thick
+    lab[44, 22:32, 20:35] = rc.ROT                   # (rot in the knot, so the step runs)
+    lab[30, 35:58, 5:55] = rc.CRACK                  # a crack in sound wood
+    out, st = rc.crack_to_rot(lab, SP)
+    assert (out[20, 10:30, 10:40] == rc.ROT).all()
+    assert (out[46:52, 22:32, 20:35] == rc.ROT).all()
+    assert (out[30, 35:58, 5:55] == rc.CRACK).all()
+    assert st["near_rot"] > 0 and st["decayed_knot_cavity"] > 0
+
+
+def test_rot_on_a_crack_through_a_sound_knot_becomes_crack_and_knot_porous_rot_stays():
+    ct = np.full((60, 60, 60), WOOD, np.float32)
+    lab = np.ones(ct.shape, np.uint8)
+    lab[15:45, 25:35, :] = rc.KNOT
+    ct[15:45, 25:35, :] = WOOD + 150                 # a bright, sound knot
+    ct[30, 5:55, :] = AIR                            # a crack through it ...
+    lab[29:32, 5:25, :] = rc.CRACK                   # (the redraw's gap and margin, three voxels)
+    lab[29:32, 35:55, :] = rc.CRACK
+    lab[28:33, 25:35, :] = rc.ROT                    # ... whose part in the knot the model called rot
+    out, st = rc.rot_to_crack(lab, ct, SP, 2, AIR, WOOD)
+    assert (out[30, 25:35, :] == rc.CRACK).all() and (out[28, 25:35, :] == rc.KNOT).all()
+    assert st["pieces"] == 1
+    # the same rot in a mottled, decayed knot stays rot
+    rng = np.random.default_rng(0)
+    ct2 = ct.copy()
+    ct2[24:37, 25:35, :] = AIR + rng.uniform(0.2, 0.7, (13, 10, 60)) * (WOOD - AIR)
+    ct2[30, 5:55, :] = AIR
+    out2, st2 = rc.rot_to_crack(lab, ct2, SP, 2, AIR, WOOD)
+    assert (out2[28:33, 25:35, :] == rc.ROT).all() and st2["pieces"] == 0
