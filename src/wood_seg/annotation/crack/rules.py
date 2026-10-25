@@ -181,6 +181,27 @@ def under_bark_gap(core: np.ndarray, layer: Optional[np.ndarray], envelope: np.n
     return out
 
 
+def unsplit_layer(layer: Optional[np.ndarray], ct: np.ndarray, labels: np.ndarray, axis: int,
+                  zooms: Sequence[float]) -> Optional[np.ndarray]:
+    """The bark layer with Bark on split-off sections (pieces of at least SPLIT_MM2 next to the log) that the models did
+    not call bark set to Wood, as the background step undoes it: the layer's fragment rule takes such a half section for
+    a loose bark plate, and the crack between the halves then reads as the gap under lifting bark (DUB_13, DUB_18)."""
+    if layer is None:
+        return layer
+    from wood_seg.annotation.background import log_masks
+    from wood_seg.annotation.bark.layer import BARK as LAYER_BARK, WOOD as LAYER_WOOD
+
+    if not (layer == LAYER_BARK).any():
+        return layer
+    pieces = log_masks(ct, axis, zooms)[2]
+    undo = pieces & (layer == LAYER_BARK) & (labels != 4)
+    if not undo.any():
+        return layer
+    out = layer.copy()
+    out[undo] = LAYER_WOOD
+    return out
+
+
 def codes(labels: np.ndarray, crack: np.ndarray, insect_from: np.ndarray, to_background: np.ndarray,
           material: np.ndarray, envelope: np.ndarray) -> np.ndarray:
     old = labels == LABEL_CRACK
@@ -242,6 +263,7 @@ def crack_case(ct: np.ndarray, labels: np.ndarray, layer: Optional[np.ndarray], 
     *geom*: (envelope, material, centre, radius) from `envelope_and_material`, if already computed."""
     env, mat, centre, radius = geom if geom is not None else envelope_and_material(ct, axis, zooms)
     air = air_level(ct, ~env)
+    layer = unsplit_layer(layer, ct, labels, axis, zooms)
     seeds = (labels == LABEL_CRACK) | _long_insect(labels, zooms, axis)
     if extra_seeds is not None:
         seeds |= extra_seeds

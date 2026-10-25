@@ -446,3 +446,22 @@ def test_relabel_the_redraw_drops_goes_back_to_insect():
     assert (out[small] == CODE_INSECT).all()
     assert (out[long_] == CODE_CRACK).all()
     assert np.array_equal(out[~small], codes[~small])
+
+
+def test_a_section_split_by_a_wide_crack_keeps_the_crack():
+    # review 2 (2026-10-25), DUB_13 and DUB_18: a crack splits the cross-section in two; the smaller half fell outside
+    # the per-slice envelope (largest piece) and the bark layer's fragment rule made it bark, so the crack between the
+    # halves was coded Background
+    from wood_seg.annotation.bark.layer import BARK
+    from wood_seg.annotation.crack.rules import CODE_CRACK, crack_case
+
+    ct = _log(n_slices=60, size=110, radius=50)
+    gap = np.zeros(ct.shape, bool)
+    gap[37:41, :, :] = True                                        # a 3 mm split, 13 voxels above the centre
+    ct[gap & (ct > AIR)] = AIR
+    labels, layer = _labels_layer(ct)
+    upper = (layer[:37] != 0)
+    layer[:37][upper] = BARK                                       # the fragment rule took the smaller half as bark
+    labels[gap & ndi.binary_dilation(ct > AIR, iterations=3)] = 5
+    codes, _ = crack_case(ct, labels, layer, SP, 2)
+    assert codes[38, 55, 30] == CODE_CRACK and codes[38, 25, 30] == CODE_CRACK
