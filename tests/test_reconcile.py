@@ -68,3 +68,14 @@ def test_a_crack_running_on_from_rot_into_sound_wood_keeps_that_part():
     out, _ = rc.crack_to_rot(lab, SP)
     assert (out[20, 10:30, 10:40] == rc.ROT).all()
     assert (out[20, 34:36, 10:40] == rc.CRACK).all()  # more than 3 mm from the rot: still crack
+
+
+def test_a_hollow_knot_with_a_rot_rim_becomes_rot_all_through():
+    # DUB_23 frame 25: a cavity around a knot core, rot along part of its rim; the crack rule turned only the rim
+    lab = np.ones((60, 60, 40), np.uint8)
+    lab[10:50, 10:50, :] = rc.KNOT
+    lab[18:42, 18:42, :] = rc.CRACK                  # the cavity, 19 mm across
+    lab[27:33, 27:33, :] = rc.KNOT                   # the knot's core inside it
+    lab[17, 18:42, :] = rc.ROT                       # rot along one side of the rim
+    out, st = rc.crack_to_rot(lab, SP)
+    assert (out[lab == rc.CRACK] == rc.ROT).mean() > 0.95 and st["decayed_knot_cavity"] > 0

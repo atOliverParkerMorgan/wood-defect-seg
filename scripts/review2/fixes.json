@@ -2,37 +2,46 @@
  "about": "What changed per noted case, filled by the parent session after the rebuild; one string per line on the 'Your notes' card.",
  "fixes": {
   "DUB_2": [
-   "pending"
+   "Knots under the bark may now spread at most about 3 mm sideways, so a knot crosses the bright stripe at its own width instead of flaring along it (0.3 cm³ of knot became wood on this log).",
+   "Bark thinned where it dipped into the wood: 19.6 cm³ of bark became wood."
   ],
   "DUB_16": [
-   "pending"
+   "Bark thinned where the line dipped into the wood, under lifted bark and on single-slice spikes: 62.5 cm³ of bark became wood.",
+   "The dark band along the whole edge is still bark where the line was approved; pin the places that are still wrong."
   ],
   "DUB_4": [
-   "pending"
+   "Ruling from your note: bark is at most 3.5 mm thick on this log, except under bark that has lifted off. 2,155 cm³ of bark became wood (about half the bark).",
+   "Where a sheet of air separates bark from wood, the wood now starts right under the air."
   ],
   "DUB_6": [
-   "pending"
+   "The round bulge (frames 19, 21) was the bark line jumping from about 11 to 22 mm deep in single slices. Such spikes now follow the slices around them; 44.9 cm³ of bark became wood."
   ],
   "DUB_8": [
-   "pending"
+   "Cracks drawn along the edge of the rot are now rot (1.5 cm³).",
+   "The rot is still only part of the dark sliver in frames 1-4: growing rot into dark tissue would also grow into the dark dried sapwood. Pin it if you want it wider."
   ],
   "DUB_9": [
-   "pending"
+   "The decayed pocket at the top left (frame 2) is rot now (ruling).",
+   "No other crack/rot mix-ups were found on this log."
   ],
   "DUB_10": [
-   "pending"
+   "The crack through the knot in frames 20-28 is crack along its whole length; the knot around it stays knot (4.0 cm³ of rot became crack, 0.7 cm³ knot).",
+   "Bark thinned where it dipped into darker wood: 36.5 cm³ of bark became wood."
   ],
   "DUB_12": [
-   "pending"
+   "Bark thinned where it dipped into darker wood: 44.4 cm³ of bark became wood."
   ],
   "DUB_13": [
-   "pending"
+   "Frame 16: the crack through the knot is crack now; frame 36: the wide split is crack (the smaller half of the section had been taken for a loose bark plate).",
+   "11.5 cm³ of air and 4.9 cm³ of wood became crack; 3.6 cm³ of rot went back to knot."
   ],
   "DUB_14": [
-   "pending"
+   "Insect damage touching a crack: the pair is one object, crack when it runs 15 mm or more along the log, otherwise insect. 36.1 cm³ of insect became crack (galleries joined to the log's crack network), 0.3 cm³ of crack became insect.",
+   "The knot step now runs on this log: bright bark the models called knot is bark or wood (5.3 cm³ of knot became wood)."
   ],
   "DUB_15": [
-   "pending"
+   "Frames 21-23: the cavity in the decayed knot is rot. Your 'not rot' choice of 12 October was on a 0.2 cm³ piece that a later re-prediction merged into this 27 cm³ cavity; a choice now carries over only to an object it covers half of.",
+   "21.6 cm³ of crack and 9.1 cm³ of wood became rot on this log."
   ]
  }
 }

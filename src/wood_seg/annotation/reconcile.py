@@ -112,18 +112,23 @@ def crack_to_rot(labels: np.ndarray, zooms: Sequence[float]) -> Tuple[np.ndarray
         rot = L == ROT
         if not rot.any():
             continue
-        close = ndi.binary_dilation(rot, near_b) & m
         kind = None
-        if float(close.sum()) / float(m.sum()) >= NEAR_SHARE:
-            kind = "near_rot"
+        # a cavity in a decayed knot first (the user's Q4: a hollow knot centre is rot): all of it near knot or rot,
+        # not only the rim along the rot (DUB_23: a ring of crack had stayed inside a hollow knot)
+        ring = ndi.binary_dilation(m, c_out) & ~ndi.binary_dilation(m, c_in)
+        ctx = L[ring]
+        tissue = np.isin(ctx, (WOOD, KNOT, ROT))
+        share = float(np.isin(ctx, (KNOT, ROT)).sum()) / max(int(tissue.sum()), 1)
+        if share >= CONTEXT_SHARE and _thick_mm(m, zooms) >= CAVITY_MM:
+            kind = "decayed_knot_cavity"
+            # its thick body (what survives an opening with a 1.5 mm ball) and everything near knot or rot; a thin
+            # sheet that runs off into the wood is a crack leaving the cavity and stays (DUB_36)
+            body = ndi.binary_dilation(ndi.binary_opening(np.pad(m, 3), c_in)[3:-3, 3:-3, 3:-3], S26) & m
+            close = body | (ndi.binary_dilation(np.isin(L, (KNOT, ROT)), near_b) & m)
         else:
-            ring = ndi.binary_dilation(m, c_out) & ~ndi.binary_dilation(m, c_in)
-            ctx = L[ring]
-            tissue = np.isin(ctx, (WOOD, KNOT, ROT))
-            share = float(np.isin(ctx, (KNOT, ROT)).sum()) / max(int(tissue.sum()), 1)
-            if share >= CONTEXT_SHARE and _thick_mm(m, zooms) >= CAVITY_MM:
-                kind = "decayed_knot_cavity"
-                close = ndi.binary_dilation(np.isin(L, (KNOT, ROT)), near_b) & m
+            close = ndi.binary_dilation(rot, near_b) & m
+            if float(close.sum()) / float(m.sum()) >= NEAR_SHARE:
+                kind = "near_rot"
         if kind:
             L[close] = ROT
             stats[kind] += int(close.sum())
