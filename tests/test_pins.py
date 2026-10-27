@@ -78,3 +78,38 @@ def test_a_bark_pin_on_a_loose_plate_takes_the_plate():
     x, y = pts[np.argmin(((pts - pts.mean(0)) ** 2).sum(1))]
     out, recs = pm.apply(lab, ct, inside, [_pin(int(x), int(y), 20, "Bark")], SP, 2, 6, AIR, WOOD, -600.0)
     assert (out[..., 20][plate[..., 20]] == pm.BARK).all() and recs[0]["ok"]
+
+
+def test_a_crack_pin_on_a_faint_line_traces_it_to_the_crack():
+    ct, lab, inside, r = _log()
+    ct[30:55, 60, :] = AIR                                           # an open crack ...
+    lab[30:55, 59:62, :] = pm.CRACK
+    ct[55:66, 60, :] = WOOD - 0.15 * (WOOD - AIR)                    # ... going on 8 mm as a line barely darker than wood
+    out, recs = pm.apply(lab, ct, inside, [_pin(64, 60, 20, "Crack")], SP, 2, 6, AIR, WOOD, -600.0)
+    assert recs[0]["ok"] and not recs[0].get("patch") and (out[55:65, 60, 14:27] == pm.CRACK).all()
+    assert (out[55:66, 56, 20] == pm.WOOD).all() and out[64, 60, 0] == pm.WOOD
+
+
+def test_a_crack_pin_in_an_open_split_takes_the_air_of_its_mouth_only():
+    ct, lab, inside, r = _log()
+    notch = np.repeat(((np.abs(np.mgrid[0:N, 0:N][1] - 60) <= 2) & (np.mgrid[0:N, 0:N][0] < 14))[..., None], NZ, axis=2)
+    ct[notch], lab[notch], inside[notch] = AIR, pm.BACKGROUND, False   # a split open to the outside at the top
+    out, recs = pm.apply(lab, ct, inside, [_pin(12, 60, 20, "Crack")], SP, 2, 6, AIR, WOOD, -600.0)
+    assert recs[0]["ok"] and out[12, 60, 20] == pm.CRACK
+    assert out[12, 64, 20] == pm.BARK and out[8, 60, 20] == pm.BACKGROUND   # beyond its mouth: air
+
+
+def test_a_pin_no_rule_can_satisfy_gets_a_small_patch():
+    ct, lab, inside, r = _log()
+    bark = (60 - int(38.5 / 0.8), 60, 20)
+    out, recs = pm.apply(lab, ct, inside, [_pin(*bark, "Rot")], SP, 2, 6, AIR, WOOD, -600.0)
+    assert recs[0]["ok"] and recs[0]["patch"] and (out != lab).sum() <= 27
+
+
+def test_a_background_pin_on_a_faint_gap_takes_the_gap():
+    ct, lab, inside, r = _log()
+    gap = np.repeat(((r >= 37.6) & (r < 38.4))[..., None], NZ, axis=2)  # bark lifted off the wood: a faint gap
+    ct[gap] = WOOD - 0.3 * (WOOD - AIR)
+    x, y = 60 - int(38 / 0.8), 60
+    out, recs = pm.apply(lab, ct, inside, [_pin(x, y, 20, "Background")], SP, 2, 6, AIR, WOOD, -600.0)
+    assert recs[0]["ok"] and not recs[0].get("patch") and out[x, y, 20] == pm.BACKGROUND

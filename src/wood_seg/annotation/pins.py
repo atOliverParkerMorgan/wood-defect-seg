@@ -9,7 +9,7 @@ pin hold, with a correction of the structure the pin sits on, not of one voxel:
   pin in the cross-section; from Background on material (a loose bark plate): the material piece at the pin;
 - Healthy wood from Bark: bark from the pin's depth (minus MARGIN_MM) down, within R_BARK_MM;
 - Insect damage, Crack, Rot on a defect piece (crack, insect, rot or air): that piece at the pin, within R_HOLE_MM,
-  R_CRACK_MM or R_ROT_MM;
+  R_CRACK_MM or R_ROT_MM (a crack in air: only the air inside the local outline of the log, the mouth of the split);
 - Insect damage, Crack on tissue: the voxels darker than the tissue around the pin (darkness at least DARK, DARK_CRACK
   for a crack's faint line, against the median of the window's tissue: a thin crack in a bright knot is dark there, dark
   bark is not) connected to the darkest voxel within SEED_VOX of the pin; at most CAP_VOX, else only those within
@@ -23,7 +23,12 @@ pin hold, with a correction of the structure the pin sits on, not of one voxel:
   gap between bark plates is partial volume).
 
 A pin holds when its class lies on its voxel or a neighbour in the cross-section (the user clicked on a structure a
-voxel or two wide).
+voxel or two wide). When the rule leaves a pin not holding (a faint line, a click beside a hole):
+- Crack: per slice, the darkest path from the pin to the nearest crack (or the air outside the log) within R_PATH_MM,
+  kept on the pin's slice and on others when it runs darker than PATH_B of the tissue;
+- Insect damage beside a crack (within SEED_VOX): that crack's voxels within R_CAP_MM (DUB_14: "not exactly a crack");
+- Background on tissue: the voxels darker than the tissue around the pin (DARK_CRACK, a gap between bark plates);
+- then, if it still does not hold, a manual patch: the pin's voxel and its neighbours (3 x 3 x 3) take the class.
 
 Along the log a correction reaches *half* slices each way: half the distance between the page's frames, so the pins of
 one frame stand for the stretch of log around it. Only the classes named above change. A pin whose voxel already has
@@ -60,6 +65,8 @@ KNOT_TOL = 0.12
 CAP_VOX = 3000.0
 R_CAP_MM = 3.0
 CLOSE_MM = 2.0
+PATH_B = 0.9
+R_PATH_MM = 10.0
 PARAMS = {k: v for k, v in globals().items() if k.isupper() and isinstance(v, float)}
 
 
@@ -115,9 +122,118 @@ def _connected(cand: np.ndarray, seed: Tuple[int, ...]) -> np.ndarray:
     return lab == lab[seed]
 
 
+def _hull(m: np.ndarray, axis: int) -> np.ndarray:
+    """Per cross-section, the convex hull of *m* (closes the mouth of a split with a straight line)."""
+    from scipy.spatial import ConvexHull, Delaunay
+    mv = np.moveaxis(m, axis, 0)
+    out = mv.copy()
+    grid = np.argwhere(np.ones(mv.shape[1:], bool))
+    for i in range(mv.shape[0]):
+        pts = np.argwhere(mv[i])
+        if len(pts) < 3 or np.linalg.matrix_rank(pts - pts[0]) < 2:
+            continue
+        ring = pts[ConvexHull(pts).vertices]
+        out[i] = (Delaunay(ring).find_simplex(grid) >= 0).reshape(mv.shape[1:])
+    return np.moveaxis(out, 0, axis)
+
+
+def _dark_path(c2: np.ndarray, start: Tuple[int, int], goal: np.ndarray, lo: float, ref: float):
+    """The cheapest 8-connected path in the cross-section *c2* from *start* to the nearest *goal* pixel, a pixel costing
+    the more the nearer it is to *ref* (tissue) than to *lo* (air); with its mean brightness on that scale."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import dijkstra
+    h, w = c2.shape
+    b = np.clip((c2 - lo) / max(ref - lo, 1.0), 0.0, 1.0).ravel()
+    cost = 0.01 + b ** 4
+    idx = np.arange(h * w).reshape(h, w)
+    src, dst, wt = [], [], []
+    for dy, dx in ((0, 1), (1, 0), (1, 1), (1, -1)):
+        a = idx[0:h - dy, max(-dx, 0):w - max(dx, 0)].ravel()
+        c = idx[dy:h, max(dx, 0):w - max(-dx, 0)].ravel()
+        src.append(a), dst.append(c), wt.append((cost[a] + cost[c]) / 2 * np.hypot(dy, dx))
+    g = coo_matrix((np.concatenate(wt), (np.concatenate(src), np.concatenate(dst))), shape=(h * w, h * w)).tocsr()
+    s = int(idx[start])
+    dist, pred = dijkstra(g, directed=False, indices=s, return_predecessors=True)
+    ends = np.flatnonzero(goal.ravel())
+    ends = ends[np.isfinite(dist[ends])]
+    if not len(ends):
+        return np.zeros((h, w), bool), 1.0
+    k = int(ends[np.argmin(dist[ends])])
+    path = [k]
+    while k != s:
+        k = int(pred[k])
+        path.append(k)
+    m = np.zeros(h * w, bool)
+    m[path] = True
+    return m.reshape(h, w), float(b[path].mean())
+
+
 def fix_pin(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, zooms: Sequence[float], axis: int,
             half: int, air: float, wood: float, thr: float) -> dict:
-    """Correct the structure at one pin in place; what was done."""
+    """Correct the structure at one pin in place, by its rule and, where that leaves it not holding, by the fallbacks
+    (module doc); what was done."""
+    rec = _rule(out, ct, inside, pin, zooms, axis, half, air, wood, thr)
+    if rec["rule"] != "already" and not holds(out, pin, axis):
+        _fallback(out, ct, inside, pin, rec, zooms, axis, half, air, wood)
+    return rec
+
+
+def _fallback(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, rec: dict, zooms: Sequence[float],
+              axis: int, half: int, air: float, wood: float) -> None:
+    p = (int(pin["x"]), int(pin["y"]), int(pin["z"]))
+    T = NAMES[pin["target"]]
+    den = max(wood - air, 1.0)
+    plane = [k for k in range(3) if k != axis]
+    if T in (CRACK, BACKGROUND, INSECT):
+        r = {CRACK: R_PATH_MM, BACKGROUND: R_AIR_MM, INSECT: R_HOLE_MM}[T]
+        sl = _window(p, r, half if T == CRACK else min(half, 8 if T == INSECT else 4), zooms, out.shape, axis)
+        loc = tuple(c - q.start for c, q in zip(p, sl))
+        dist = _inplane_dist(sl, p, zooms, axis)
+        view, C3, ins = out[sl], np.asarray(ct[sl], np.float32), np.asarray(inside[sl], bool)
+        tissue = (dist <= r) & np.isin(view, (WOOD, KNOT, BARK)) & ins
+        ref = float(np.median(C3[tissue])) if tissue.any() else wood
+        done = []
+        if T == CRACK:
+            V, Cv, Iv = (np.moveaxis(a, axis, 0) for a in (view, C3, ins))
+            near = np.moveaxis(dist, axis, 0)[0] <= r
+            st = (loc[plane[0]], loc[plane[1]])
+            n = 0
+            for i in range(V.shape[0]):
+                goal = near & ((V[i] == CRACK) | ((V[i] == BACKGROUND) & ~Iv[i]))
+                if not goal.any() or V[i][st] == CRACK:
+                    continue
+                m, mb = _dark_path(Cv[i], st, goal, air, ref)
+                if i == loc[axis] or mb <= PATH_B:
+                    m &= np.isin(V[i], (WOOD, KNOT, BARK))
+                    V[i][m] = CRACK
+                    n += int(m.sum())
+            done.append(f"the darkest path to the crack ({n})")
+        elif T == INSECT:
+            pl = tuple(slice(max(loc[k] - SEED_VOX, 0), loc[k] + SEED_VOX + 1) if k != axis
+                       else slice(loc[k], loc[k] + 1) for k in range(3))
+            if (view[pl] == CRACK).any():
+                m = (view == CRACK) & (dist <= R_CAP_MM)
+                view[m] = INSECT
+                done.append(f"the crack beside the pin ({int(m.sum())})")
+        else:
+            cand = (dist <= r) & ((ref - C3) / den >= DARK_CRACK) & np.isin(view, (WOOD, KNOT, BARK)) & ins
+            m = _connected(cand, loc)
+            if m.sum() > CAP_VOX:
+                m &= dist <= R_CAP_MM
+            view[m] = BACKGROUND
+            done.append(f"the dark gap at the pin ({int(m.sum())})")
+        rec["fallback"] = "; ".join(done)
+        if holds(out, pin, axis):
+            return
+    sl = tuple(slice(max(c - 1, 0), c + 2) for c in p)
+    m = out[sl] != T
+    out[sl][m] = T
+    rec["patch"] = int(m.sum())
+
+
+def _rule(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, zooms: Sequence[float], axis: int,
+          half: int, air: float, wood: float, thr: float) -> dict:
+    """The rule of the pin's class (module doc), in place; what was done."""
     p = (int(pin["x"]), int(pin["y"]), int(pin["z"]))
     T = NAMES[pin["target"]]
     C = int(out[p])
@@ -157,8 +273,11 @@ def fix_pin(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, zoom
         r = radius[T]
         sl = _window(p, r, half, zooms, out.shape, axis)
         near = _inplane_dist(sl, p, zooms, axis) <= r
-        # air at a crack pin may be the open mouth of a split, beyond the log's closed outline
-        cand = near & (out[sl] == C) & (ins(sl) if C == BACKGROUND and T != CRACK else True)
+        # air at a crack pin may be the open mouth of a split, beyond the log's closed outline: the air inside the
+        # local outline (the hull of the log in the window) is
+        cand = near & (out[sl] == C)
+        if C == BACKGROUND:
+            cand &= _hull(ins(sl), axis) if T == CRACK else ins(sl)
         m = _connected(cand, loc_of(sl))
         out[sl][m] = T
         rec.update(voxels=int(m.sum()), rule="the defect piece at the pin")
