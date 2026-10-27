@@ -234,3 +234,27 @@ in `~/rv2/` (spot dumps, census, run scripts `~/rv2/run/`, backups `final_before
 - **Cluster:** the `cpu` partition was drained; only the single `amd` node ran. An `srun` debug job ending on that node
   killed the batch job running there (SIGTERM, as before). Run one thing at a time on amd.
 - The laptop scratchpad is wiped when the session restarts; keep scripts on the cluster (`~/rv2`) or in the repo.
+
+## Review 2, round 2 (2026-10-27): the user's 504 pins
+
+The pin page (scripts/review2, artifact db collection `pins`) collected 504 pins on 28 logs. Read them with
+`ArtifactData list pins out_dir=...`; `scripts/review2/pin_targets.py` turns them into
+`data/annotation/human_review2/pins_2026-10-26.json` (target class per pin: its "should be", or Claude's reading of
+its comment, recorded as such; 13 unreadable). The page saved cut-off comments until 94d3f4a (a click on the image
+closed the popover before the debounced save); "should be" was always saved.
+
+- **What the pins said:** bark missing in gaps (175; both candidate lines had said no bark), bark too deep into the dark
+  band of the dried-band logs (DUB_16/36: the D line sat at the band's bottom, 11-17 mm; the user calls the band wood),
+  holes left as Background (77: insect holes), the ray trim's notches (13), stripe knots on DUB_2/29 (the trim had
+  pushed them out of the 4 mm band zone), cubical rot voids as crack (DUB_36), radial crack mouths at the surface.
+- **The ray trim of round 1 is gone.** Air between two bark plates is not bark lifting off; the ray texture made
+  rectangular notches. `bark/refine.py` (`bark-refine`, `layer_refined.nii.gz`) does: bright-over-dark band end on the
+  dark-band logs, gap fill between bark, no bark on sawn faces (straightness against the log's own curvature: a fixed
+  line-fit threshold flagged most of a round log), bulge flattening, z-median.
+- **Pins as local fixes** (`annotation/pins.py`, last in `_background_step`): the user asked for manual fixes where rules
+  fail. Each pin corrects the structure it sits on, reaching half the frame spacing along the log; `pins.json` per case
+  records what each pin did and whether it holds (its class on its voxel or an in-plane neighbour). Rules alone satisfy
+  about 45 % of the pins, the pin step most of the rest; look at the failing ones on crops (`~/rv3/run/pin_sheet.py fails`).
+- **Insect holes:** a closed void that is small, round in the cross-section and mostly clear air is Insect, with its
+  rim. Bark-furrow pockets are slits; speckle is not clear air (the phantom's noisy bark caught both first versions).
+- **Cluster:** `cpu` was back on 2026-10-27; arrays with `--exclusive` (one task per node) avoid the end-of-job kills.
