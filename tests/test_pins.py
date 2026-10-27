@@ -53,3 +53,28 @@ def test_a_pin_already_right_changes_nothing_and_targets_load(tmp_path):
     assert (out == lab).all() and recs[0]["rule"] == "already"
     (tmp_path / "pins_x.json").write_text(json.dumps({"pins": [_pin(1, 2, 3, "Rot"), dict(_pin(1, 2, 3, None), id="u")]}))
     assert [p["id"] for p in pm.load("T", tmp_path)] == ["T-p1"]
+
+
+def test_an_insect_pin_beside_a_crack_leaves_the_crack_and_a_crack_pin_in_a_knot_finds_its_thin_crack():
+    ct, lab, inside, r = _log()
+    lab[30:90, 58:61, 10:30] = pm.CRACK                              # a crack ...
+    ct[30:90, 59, 10:30] = AIR
+    out, recs = pm.apply(lab, ct, inside, [_pin(60, 64, 20, "Insect damage")], SP, 2, 6, AIR, WOOD, -600.0)
+    assert (out[30:90, 58:61, 10:30] == pm.CRACK).all()              # ... an insect pin next to it does not take it
+    ct2, lab2, inside2, r2 = _log()
+    lab2[40:80, 40:80, :] = pm.KNOT
+    ct2[40:80, 40:80, :] = WOOD + 200                                # a bright knot ...
+    ct2[45:75, 60, 10:30] = WOOD + 200 - 0.5 * (WOOD - AIR)          # ... with a thin crack only as dark as wood
+    out2, recs2 = pm.apply(lab2, ct2, inside2, [_pin(60, 60, 20, "Crack")], SP, 2, 6, AIR, WOOD, -600.0)
+    assert recs2[0]["ok"] and (out2[54:67, 60, 15:25] == pm.CRACK).all() and out2[60, 55, 20] == pm.KNOT
+
+
+def test_a_bark_pin_on_a_loose_plate_takes_the_plate():
+    ct, lab, inside, r = _log()
+    rows, cols = np.mgrid[0:N, 0:N]
+    plate = np.repeat(((r >= 42) & (r < 44) & (np.abs(cols - 60) < 6) & (rows < 60))[..., None], NZ, axis=2)
+    ct[plate] = -350.0
+    pts = np.argwhere(plate[..., 20])
+    x, y = pts[np.argmin(((pts - pts.mean(0)) ** 2).sum(1))]
+    out, recs = pm.apply(lab, ct, inside, [_pin(int(x), int(y), 20, "Bark")], SP, 2, 6, AIR, WOOD, -600.0)
+    assert (out[..., 20][plate[..., 20]] == pm.BARK).all() and recs[0]["ok"]
