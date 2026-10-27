@@ -99,11 +99,17 @@ def main():
         if "mean_present" in sn:
             scores["rows"].append(row("new, insect only over logs that have it", sn, "mean_present",
                                       "mean_of_classes_1_6_present"))
+    # the class each earlier pin asks for, with Claude's reading of comment-only pins (scripts/review2/pin_targets.py)
+    targets = {}
+    for f in sorted((REPO / "data/annotation/human_review2").glob("pins_*.json")):
+        for p in json.loads(f.read_text()).get("pins", []):
+            if p.get("target"):
+                targets[p["id"]] = {"target": p["target"], "from": p.get("target_from") or ""}
     data = {"release": args.release, "before_release": args.before_release,
             "subtitle": f"31 logs and 21 gold parts, new labels against {args.before_release}",
             "intro": INTRO.format(before=args.before_release), "cases": cases, "notes": note_list, "scores": scores,
             "volumes": [{"cls": k, "before": round(tot_b[k], 1), "after": round(tot_a[k], 1)} for k in range(1, 8)]
-            if have_vol else []}
+            if have_vol else [], "targets": targets}
     (out / "review_index.js").write_text("window.REVIEW = " + json.dumps(data) + ";\n")
     body = (HERE / "page.html").read_text()
     (out / "artifact.html").write_text(body)
