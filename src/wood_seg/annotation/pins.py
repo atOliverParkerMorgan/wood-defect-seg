@@ -10,15 +10,17 @@ pin hold, with a correction of the structure the pin sits on, not of one voxel:
 - Healthy wood from Bark: bark from the pin's depth (minus MARGIN_MM) down, within R_BARK_MM;
 - Insect damage, Crack, Rot on a defect piece (crack, insect, rot or air): that piece at the pin, within R_HOLE_MM,
   R_CRACK_MM or R_ROT_MM;
-- Insect damage, Crack on tissue: the voxels darker than the tissue around the pin (darkness at least DARK against the
-  median of the window's tissue: a thin crack in a bright knot is dark there, dark bark is not) connected to the darkest
-  voxel next to the pin; at most CAP_VOX, else only those within R_CAP_MM of the pin;
+- Insect damage, Crack on tissue: the voxels darker than the tissue around the pin (darkness at least DARK, DARK_CRACK
+  for a crack's faint line, against the median of the window's tissue: a thin crack in a bright knot is dark there, dark
+  bark is not) connected to the darkest voxel within SEED_VOX of the pin; at most CAP_VOX, else only those within
+  R_CAP_MM of the pin; an insect pin also takes a small crack speck (SPECK_VOX) beside it;
 - Rot on tissue: the darker-than-wood voxels (ROT_DARK) connected to the pin within R_ROT_MM, closed with a
   CLOSE_MM ball (the walls between the voids of cubical rot are rot too: DUB_36);
 - Knot (from wood): the voxels at least as bright as the pin's neighbourhood less KNOT_TOL connected to it, R_KNOT_MM;
 - Healthy wood from knot, crack, rot or insect: the piece of that class at the pin within R_PIECE_MM (material only;
   air becomes Background); from Background: the air within R_AIR_MM (the user calls it wood);
-- Background from tissue or a defect: air (below the air threshold) within R_AIR_MM.
+- Background from tissue or a defect: air within R_AIR_MM (below the air threshold plus BG_TOL of the way to wood: the
+  gap between bark plates is partial volume).
 
 A pin holds when its class lies on its voxel or a neighbour in the cross-section (the user clicked on a structure a
 voxel or two wide).
@@ -49,6 +51,10 @@ R_PIECE_MM = 8.0
 R_AIR_MM = 3.0
 MARGIN_MM = 0.75
 DARK = 0.35
+DARK_CRACK = 0.2
+SPECK_VOX = 200.0
+BG_TOL = 0.25
+SEED_VOX = 3
 ROT_DARK = 0.15
 KNOT_TOL = 0.12
 CAP_VOX = 3000.0
@@ -94,12 +100,12 @@ def _depth(inside: np.ndarray, sl, zooms, axis) -> np.ndarray:
 
 
 def _connected(cand: np.ndarray, seed: Tuple[int, ...]) -> np.ndarray:
-    """The 26-connected piece of *cand* at *seed*, or at the candidate voxel nearest to it within two voxels."""
+    """The 26-connected piece of *cand* at *seed*, or at the candidate voxel nearest to it within SEED_VOX voxels."""
     if not cand.any():
         return cand
     if not cand[seed]:
-        lo = [max(s - 2, 0) for s in seed]
-        sub = cand[tuple(slice(a, s + 3) for a, s in zip(lo, seed))]
+        lo = [max(s - SEED_VOX, 0) for s in seed]
+        sub = cand[tuple(slice(a, s + SEED_VOX + 1) for a, s in zip(lo, seed))]
         pts = np.argwhere(sub)
         if not len(pts):
             return np.zeros_like(cand)
@@ -151,7 +157,8 @@ def fix_pin(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, zoom
         r = radius[T]
         sl = _window(p, r, half, zooms, out.shape, axis)
         near = _inplane_dist(sl, p, zooms, axis) <= r
-        cand = near & (out[sl] == C) & (ins(sl) if C == BACKGROUND else True)
+        # air at a crack pin may be the open mouth of a split, beyond the log's closed outline
+        cand = near & (out[sl] == C) & (ins(sl) if C == BACKGROUND and T != CRACK else True)
         m = _connected(cand, loc_of(sl))
         out[sl][m] = T
         rec.update(voxels=int(m.sum()), rule="the defect piece at the pin")
@@ -165,10 +172,16 @@ def fix_pin(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, zoom
         view = out[sl]
         tissue = near & np.isin(view, (WOOD, KNOT, BARK)) & (C3 > thr)
         ref = float(np.median(C3[tissue])) if tissue.any() else wood
-        cand = near & ((ref - C3) / den >= DARK) & np.isin(view, (BACKGROUND, WOOD, BARK, KNOT)) & ins(sl)
+        dark = DARK_CRACK if T == CRACK else DARK
+        cand = near & ((ref - C3) / den >= dark) & np.isin(view, (BACKGROUND, WOOD, BARK, KNOT)) & ins(sl)
         m = _connected(cand, loc_of(sl))
         if m.sum() > CAP_VOX:
             m &= dist <= R_CAP_MM
+        if T == INSECT:
+            # a small crack speck beside the pin is the hole the user means (DUB_14)
+            sp = _connected(near & (view == CRACK), loc_of(sl))
+            if 0 < sp.sum() <= SPECK_VOX:
+                m |= sp
         view[m] = T
         rec.update(voxels=int(m.sum()), rule="the voxels darker than the tissue around the pin")
         return rec
@@ -219,7 +232,8 @@ def fix_pin(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, zoom
         sl = _window(p, R_AIR_MM, min(half, 4), zooms, out.shape, axis)
         near = _inplane_dist(sl, p, zooms, axis) <= R_AIR_MM
         view = out[sl]
-        m = near & (np.asarray(ct[sl], np.float32) <= thr) & np.isin(view, (WOOD, KNOT, BARK, ROT, CRACK, INSECT))
+        m = near & (np.asarray(ct[sl], np.float32) <= thr + BG_TOL * (wood - thr)) \
+            & np.isin(view, (WOOD, KNOT, BARK, ROT, CRACK, INSECT))
         view[m] = BACKGROUND
         rec.update(voxels=int(m.sum()), rule="air at the pin")
         return rec
