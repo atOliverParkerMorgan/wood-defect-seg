@@ -610,7 +610,9 @@ function gotoPin(id) {
 
 // ---------- the pin popover ----------
 let popId = null, popNew = false;
+let flushPop = () => {};   // saves the open popover's text into its own pin; set by openPop
 function closePop() {
+  flushPop(); flushPop = () => {};
   const id = popId; popId = null; popNew = false;
   $("#pop").hidden = true;
   if (id && pins[id] && !pins[id].comment && !pins[id].should_be) { deletePin(id); return; }   // an empty pin goes away
@@ -624,7 +626,7 @@ function deletePin(id) {
 }
 function openPop(id, isNew = false) {
   const p = pins[id]; if (!p) return;
-  if (popId && popId !== id) closePop();
+  if (popId && popId !== id) closePop(); else flushPop();
   popId = id; popNew = isNew;
   drawPins();
   const pop = $("#pop");
@@ -637,11 +639,19 @@ function openPop(id, isNew = false) {
       <button class="btn danger" type="button" id="pin-del">Delete pin</button>
       ${p.view !== "x" ? `<button class="btn" type="button" id="pin-x">Show this slice</button>` : ""}
       <span class="save save-state"></span></div>`;
-  const upd = () => { const q = pins[id]; if (!q) return; q.comment = $("#pin-text").value; q.should_be = $("#pin-should").value; q.updated_at = new Date().toISOString(); savePin(id); renderPinList(); };
+  // this popover's own fields: a later popover must never write its text into this pin
+  const ta = pop.querySelector("#pin-text"), sel = pop.querySelector("#pin-should");
   let t = null;
-  $("#pin-text").addEventListener("input", () => { clearTimeout(t); t = setTimeout(upd, 400); });
-  $("#pin-should").addEventListener("change", upd);
-  $("#pin-done").onclick = () => { clearTimeout(t); upd(); closePop(); };
+  const upd = () => {
+    clearTimeout(t);
+    const q = pins[id]; if (!q) return;
+    if (q.comment === ta.value && q.should_be === sel.value) return;
+    q.comment = ta.value; q.should_be = sel.value; q.updated_at = new Date().toISOString(); savePin(id); renderPinList();
+  };
+  flushPop = upd;
+  ta.addEventListener("input", () => { clearTimeout(t); t = setTimeout(upd, 400); });
+  sel.addEventListener("change", upd);
+  $("#pin-done").onclick = () => closePop();
   $("#pin-del").onclick = () => deletePin(id);
   if ($("#pin-x")) $("#pin-x").onclick = () => gotoZ(p.z);
   pop.hidden = false;
@@ -661,7 +671,6 @@ function placePop() {
 window.addEventListener("resize", placePop);
 document.addEventListener("pointerdown", e => {
   if (!popId || e.target.closest("#pop") || e.target.closest(".pin") || e.target.closest(".stage")) return;
-  const q = pins[popId]; if (q) { const ta = $("#pin-text"); if (ta) { q.comment = ta.value; q.should_be = $("#pin-should").value; savePin(popId); } }
   closePop();
 });
 
@@ -733,7 +742,7 @@ function step(dir) {
 }
 document.addEventListener("keydown", e => {
   const t = e.target && e.target.closest ? e.target : null;
-  if (e.key === "Escape" && popId) { const ta = $("#pin-text"); if (ta && pins[popId]) { pins[popId].comment = ta.value; savePin(popId); } closePop(); return; }
+  if (e.key === "Escape" && popId) { closePop(); return; }
   if (!current || !C || (t && t.closest("textarea, input[type=text], select")) || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === "ArrowRight" || e.key === "ArrowLeft") { if (t && t.id === "v-z") return;
     closePop(); view.k = Math.max(0, Math.min(C.z.length - 1, view.k + (e.key === "ArrowRight" ? 1 : -1))); $("#v-z").value = view.k; drawAll(); e.preventDefault(); }
