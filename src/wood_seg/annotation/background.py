@@ -198,7 +198,7 @@ def apply(labels: np.ndarray, ct: np.ndarray, axis: int, zooms: Sequence[float],
     if voids and thr is not None:
         from wood_seg.annotation import voids as voids_mod
 
-        out, stats["voids"] = voids_mod.apply(out, ct, inside, zooms, thr, layer=layer, rulings=rulings)
+        out, stats["voids"] = voids_mod.apply(out, ct, inside, zooms, thr, layer=layer, rulings=rulings, axis=axis)
     if reconcile and thr is not None:
         from wood_seg.annotation import reconcile as reconcile_mod
         from wood_seg.annotation import voids as voids_mod

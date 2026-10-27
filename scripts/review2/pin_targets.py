@@ -1,0 +1,84 @@
+"""The class each of the user's pins asks for: its "should be", or Claude's reading of its comment.
+
+python scripts/review2/pin_targets.py PINS_DIR OUT.json
+  PINS_DIR: the review page's db collection `pins` saved as one JSON per pin (ArtifactData list ... out_dir)
+Writes {"exported_at", "pins": [pin + target + target_from]} for `annotation.pins`. Pins whose comment Claude could not
+read as a class (cut off by the page's save bug of 2026-10-26, or not about a class) get no target and are listed.
+"""
+import json
+import sys
+from pathlib import Path
+
+# comment -> class, by the start of the comment (the page saved some comments cut off: those are matched by case,
+# frame, pin and the crops Claude looked at, 2026-10-27)
+BY_TEXT = [
+    ("This should be a knot the outer white ring", "Healthy wood",
+     "the stripe under the bark is wood (the user's ruling of 2026-10-13; DUB_29 pin: 'outside ring is not knot')"),
+    ("Healthy wood bark issues with dark wood", "Healthy wood", "the comment"),
+    ("Helathy wood", "Healthy wood", "the comment"),
+    ("again there is bark here but this should be healty wood", "Healthy wood", "the comment"),
+    ("Seems like insect damage or rot not exactly a crack", "Insect damage", "the comment; the crops show round holes"),
+    ("This is rot", "Rot", "the comment"),
+    ("this is rot", "Rot", "the comment"),
+    ("should be rot", "Rot", "the comment"),
+    ("this is all obviously rot", "Rot", "the comment"),
+    ("Missing a bit of rot", "Rot", "the comment"),
+    ("insect dmamage should be larger", "Insect damage", "the comment"),
+    ("bark", "Bark", "the comment"),
+    ("This should be b", "Bark", "the comment, cut off ('This should be b[ark]')"),
+    ("THIS IS THE CORREC", "Bark", "the comment, cut off ('this is the correct [bark]'): a confirmation"),
+    ("outside ring is not knot", "Healthy wood", "the comment"),
+]
+# cut-off comments read from the crops: (case, pin number) -> class
+BY_PIN = {
+    ("DUB_2", 1): ("Healthy wood", "cut off ('This shou[ld]'), the same stripe as the user's other DUB_2 knot pins"),
+    ("DUB_4", 5): ("Healthy wood", "cut off ('again'), the same as the user's next pins on frame 24"),
+    ("DUB_13", 5): ("Crack", "cut off ('Missing'): the mouth of the wide split at the surface is Background"),
+    ("DUB_13", 6): ("Crack", "cut off ('Missing it u'): the same split, frame 36"),
+    ("DUB_13", 7): ("Crack", "cut off ('This'): a radial crack through the bark, labelled Bark"),
+    ("DUB_13", 8): ("Crack", "cut off ('Th'): the same crack, frame 29"),
+    ("DUB_13", 10): ("Crack", "cut off ('crack ar'): a thin crack inside the knot"),
+    ("DUB_13", 11): ("Crack", "cut off ('Crac'): the same crack"),
+    ("DUB_14", 2): ("Insect damage", "cut off ('Not '): a round hole labelled crack"),
+    ("DUB_14", 5): ("Insect damage", "cut off ('Seems like '), as the user's next pins"),
+    ("DUB_17", 5): ("Rot", "cut off ('this sho'): crack in a rotten knot seam"),
+    ("DUB_23", 23): ("Rot", "cut off ('this shou'): crack specks inside the hollow knot"),
+    ("DUB_24", 3): ("Knot", "cut off ('this big part is a contin'): the bulge continues the knot"),
+    ("DUB_24", 4): ("Knot", "cut off ('agao'): the same bulge"),
+    ("DUB_36", 18): ("Rot", "cut off ('same a'), as the user's pin before it (crack -> rot)"),
+}
+
+
+def main():
+    src, out = Path(sys.argv[1]), Path(sys.argv[2])
+    pins, unread = [], []
+    for f in sorted(src.glob("*.json")):
+        d = json.loads(f.read_text())
+        p = d.get("data", d)
+        p = {k: p[k] for k in ("id", "case", "n", "frame", "view", "x", "y", "z", "row", "col", "label_new",
+                               "label_before", "should_be", "comment", "created_at", "updated_at") if k in p}
+        tgt, why = None, None
+        if p.get("should_be"):
+            tgt, why = p["should_be"], "should be"
+        elif (p["case"], p["n"]) in BY_PIN:
+            tgt, why = BY_PIN[(p["case"], p["n"])]
+        else:
+            c = (p.get("comment") or "").strip()
+            for start, cls, reason in BY_TEXT:
+                if c and c.startswith(start):
+                    tgt, why = cls, reason
+                    break
+        if tgt is None:
+            unread.append(p)
+        p["target"], p["target_from"] = tgt, why
+        pins.append(p)
+    doc = {"exported_at": max(p.get("updated_at", "") for p in pins), "source": "review page db collection pins",
+           "pins": pins}
+    out.write_text(json.dumps(doc, indent=1, ensure_ascii=False))
+    print(len(pins), "pins,", sum(p["target"] is not None for p in pins), "with a target;", len(unread), "without:")
+    for p in unread:
+        print("  ", p["case"], p["frame"], p["n"], p["label_new"], repr(p.get("comment", "")))
+
+
+if __name__ == "__main__":
+    main()

@@ -35,7 +35,7 @@ def _knot_job(job: dict, gold: bool) -> dict:
 
     case = job["case"]
     out = Path(job["out"])
-    from wood_seg.annotation.bark.rays import layer_path as _layer_path
+    from wood_seg.annotation.bark.refine import layer_path as _layer_path
 
     layer_path = _layer_path(out / "bark")
     if not layer_path.exists():

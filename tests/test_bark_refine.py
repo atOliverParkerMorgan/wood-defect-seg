@@ -1,0 +1,99 @@
+"""The approved bark layer refined after the user's pins (review 2, 2026-10-26/27)."""
+import numpy as np
+
+from wood_seg.annotation.bark import refine
+from wood_seg.annotation.bark.layer import BARK, OUTSIDE, WOOD
+
+SP = (0.7, 0.7, 0.5)
+N, NZ = 300, 12
+R_LOG = 95.0
+AIR, WOOD_HU, BARK_HU, BAND_HU = -1000.0, -200.0, -300.0, -480.0
+
+
+def _grid():
+    yy, xx = (np.mgrid[0:N, 0:N] - N / 2) * SP[0]
+    return np.hypot(yy, xx), np.degrees(np.arctan2(yy, xx))
+
+
+def _vol(img):
+    return np.repeat(img[..., None], NZ, axis=2) + np.random.default_rng(0).normal(0, 15, (N, N, NZ)).astype(np.float32)
+
+
+def _layer(r, bark_mm, no_bark=None):
+    lay = np.where(r < R_LOG, WOOD, OUTSIDE).astype(np.uint8)
+    b = (r >= R_LOG - bark_mm) & (r < R_LOG)
+    if no_bark is not None:
+        b &= ~no_bark
+    lay[b] = BARK
+    return np.repeat(lay[..., None], NZ, axis=2)
+
+
+def test_bark_over_a_dark_band_ends_at_the_band():
+    # DUB_16/36: bright bark 4 mm, a dark band 10 mm below it; the approved line sat at the bottom of the band (14 mm)
+    r, th = _grid()
+    img = np.full((N, N), AIR, np.float32)
+    img[r < R_LOG] = WOOD_HU
+    img[(r >= R_LOG - 14) & (r < R_LOG - 4)] = BAND_HU
+    img[(r >= R_LOG - 4) & (r < R_LOG)] = BARK_HU
+    new, st = refine.refine_layer(_vol(img), _layer(r, 14.0), 2, SP, -700.0, case="DUB_16")
+    z = NZ // 2
+    band = (r < R_LOG - 5.5) & (r >= R_LOG - 13)
+    assert (new[..., z][band] == WOOD).mean() > 0.95
+    assert (new[..., z][(r >= R_LOG - 3) & (r < R_LOG - 0.5)] == BARK).mean() > 0.95
+    other, _ = refine.refine_layer(_vol(img), _layer(r, 14.0), 2, SP, -700.0, case="DUB_9")   # not a dark-band log
+    assert (other[..., z][band] == BARK).mean() > 0.95
+
+
+def test_a_gap_between_bark_is_filled():
+    r, th = _grid()
+    img = np.full((N, N), AIR, np.float32)
+    img[r < R_LOG] = WOOD_HU
+    gap = (th > -160) & (th < -120)
+    new, st = refine.refine_layer(_vol(img), _layer(r, 5.0, no_bark=gap), 2, SP, -700.0, case="DUB_9")
+    z = NZ // 2
+    assert (new[..., z][gap & (r >= R_LOG - 4.0) & (r < R_LOG - 1.0)] == BARK).mean() > 0.9
+    wide = (th > -170) & (th < 0)                                    # 170 degrees without bark: not a gap
+    kept, _ = refine.refine_layer(_vol(img), _layer(r, 5.0, no_bark=wide), 2, SP, -700.0, case="DUB_9")
+    assert (kept[..., z][(th > -120) & (th < -60) & (r >= R_LOG - 4.0) & (r < R_LOG - 1.0)] == WOOD).all()
+
+
+def test_bark_on_a_sawn_face_goes():
+    # DUB_28: bark along a flat cut face
+    r, th = _grid()
+    yy = (np.mgrid[0:N, 0:N][0] - N / 2) * SP[0]
+    log = (r < R_LOG) & (yy < 70.0)
+    img = np.full((N, N), AIR, np.float32)
+    img[log] = WOOD_HU
+    lay = np.where(log, WOOD, OUTSIDE).astype(np.uint8)
+    rim = log & ~(ndi_erode(log, 7))                                  # bark 5 mm all round, the face included
+    lay[rim] = BARK
+    lay = np.repeat(lay[..., None], NZ, axis=2)
+    new, st = refine.refine_layer(_vol(img), lay, 2, SP, -700.0, case="DUB_9")
+    z = NZ // 2
+    face = rim & (yy > 67) & (np.abs(th - 90) < 25)
+    assert (new[..., z][face] == WOOD).mean() > 0.9
+    side = rim & (np.abs(th + 90) < 30)
+    assert (new[..., z][side] == BARK).mean() > 0.9
+
+
+def ndi_erode(m, it):
+    from scipy import ndimage as ndi
+    return ndi.binary_erosion(m, iterations=it)
+
+
+def test_a_bulge_of_the_line_is_flattened_and_the_ruling_caps_the_bark():
+    r, th = _grid()
+    img = np.full((N, N), AIR, np.float32)
+    img[r < R_LOG] = WOOD_HU
+    lay = _layer(r, 5.0)
+    bulge = (th > 100) & (th < 106) & (r >= R_LOG - 12) & (r < R_LOG)
+    lay[np.repeat(bulge[..., None], NZ, axis=2)] = BARK
+    new, _ = refine.refine_layer(_vol(img), lay, 2, SP, -700.0, case="DUB_9")
+    z = NZ // 2
+    assert (new[..., z][bulge & (r < R_LOG - 7.5)] == WOOD).mean() > 0.9
+    capped, _ = refine.refine_layer(_vol(img), _layer(r, 8.0), 2, SP, -700.0, case="DUB_9", max_bark_mm=3.0)
+    assert (capped[..., z][(r < R_LOG - 4.5) & (r >= R_LOG - 7.5)] == WOOD).mean() > 0.95
+
+
+def test_repo_bark_rulings_parse():
+    assert refine.read_ruling("DUB_4") == 3.5 and refine.read_ruling("DUB_9") is None

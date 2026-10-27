@@ -28,9 +28,16 @@ Steps, changing only Background voxels inside the log (the background step's log
      least ROT_IN_KNOT and rot + knot at least KNOT_ROT_ENCLOSED (air inside a decayed knot) -> Rot. Air that only
      touches rot stays with the rules below: a crack that continues into sound wood is crack (Q3);
    - knot at least ENCLOSED (a hollow knot centre): Rot when at least HOLLOW_MM thick, else Knot;
-   - crack at least CRACK_SHARE -> Crack, unless most of the void lies within SHEET_MM of the log's surface: there
-     it is the gap under lifting bark, or a shallow shake the bark layer missed, and stays Background
-     ("near_surface"; dub_37_part2: 13 cm3 of gap along the surface that one radial crack touches);
+   - crack at least CRACK_SHARE -> Crack, unless most of the void lies within SHEET_MM of the log's surface and runs
+     along it (its sheet normal within 45 degrees of the radius): there it is the gap under lifting bark, or a shallow
+     shake the bark layer missed, and stays Background ("near_surface"; dub_37_part2: 13 cm3 of gap along the surface
+     that one radial crack touches). A crack mouth running across the surface stays Crack (review 2, 2026-10-27: the
+     mouth of DUB_13's wide split had been left Background);
+   - a small closed hole with sound walls or under the bark (HOLE_MM3, HOLE_MIN_MM to HOLE_INPLANE_MM across and
+     roughly round, HOLE_ROUND, in the cross-section; not a sheet; at least HOLE_AIR_SHARE clear air, which speckle is
+     not) -> Insect, with its partial-volume rim (slit-like pockets at the bottom of bark furrows are not holes): the user's pins of 2026-10-26 (77 on
+     Background, DUB_14/40/23/4/18/17/36) call such holes in the sapwood and at the bark/wood boundary insect damage;
+     a long gap along the surface under lifting bark is wide in the cross-section and stays Background;
    - otherwise the component has sound walls ("walled"): step 3.
 2. Rulings (`rulings`, configs/rulings/voids.json): the component holding a ruling's point gets the ruling's class
    instead; with region "decayed" the class covers the component closed with a DECAY_CLOSE_MM ball (the walls between
@@ -73,11 +80,20 @@ SHEET_MID_SD_MM = 2.0
 SHEET_THIN_SD_MM = 0.9          # a gap up to about 3 mm thick (sd = thickness / sqrt 12)
 SHEET_RATIO = 3.0
 SHAPE_MIN_VOX = 200
+HOLE_MM3 = (1.0, 1000.0)
+HOLE_INPLANE_MM = 6.0
+HOLE_MIN_MM = 1.5
+HOLE_ROUND = 2.5
+HOLE_AIR_SHARE = 0.5
+RADIAL_COS = 0.7071
 PARAMS = {"surface_share": SURFACE_SHARE, "insect_share": INSECT_SHARE, "insect_min": INSECT_MIN, "rot_in_knot": ROT_IN_KNOT, "knot_rot_enclosed": KNOT_ROT_ENCLOSED,
           "enclosed": ENCLOSED, "hollow_mm": HOLLOW_MM, "crack_share": CRACK_SHARE, "decay_close_mm": DECAY_CLOSE_MM,
           "speck_neighbours": SPECK_NEIGHBOURS, "sheet_mm": SHEET_MM, "sheet_mid_sd_mm": SHEET_MID_SD_MM,
-          "sheet_thin_sd_mm": SHEET_THIN_SD_MM, "sheet_ratio": SHEET_RATIO}
-KINDS = ("outside", "under_bark", "near_surface", "sheet", "insect", "rot", "hollow_knot", "knot", "crack", "walled")
+          "sheet_thin_sd_mm": SHEET_THIN_SD_MM, "sheet_ratio": SHEET_RATIO, "hole_mm3": HOLE_MM3,
+          "hole_inplane_mm": HOLE_INPLANE_MM, "hole_min_mm": HOLE_MIN_MM, "hole_round": HOLE_ROUND, "hole_air_share": HOLE_AIR_SHARE,
+          "radial_cos": RADIAL_COS}
+KINDS = ("outside", "under_bark", "near_surface", "sheet", "insect", "rot", "hollow_knot", "knot", "crack", "walled",
+         "hole")
 
 
 def classify(shell: Dict[int, int], outside: int, thick_mm: float, sheet: bool = False) -> Tuple[str, int]:
@@ -179,6 +195,32 @@ def depth_mm(inside: np.ndarray, lab: np.ndarray, i: int, o: Tuple[slice, ...], 
     return float(np.median(np.concatenate(d))) if d else float("inf")
 
 
+def along_surface(inside: np.ndarray, lab: np.ndarray, i: int, o: Tuple[slice, ...], zooms: Sequence[float],
+                  axis: int = 2) -> bool:
+    """Whether component *i* runs along the log's surface: its sheet normal (least-variance direction) within 45
+    degrees of the radius from the log's centre (on the component's middle slice) to the component's centroid."""
+    pts = np.argwhere(lab[o] == i).astype(np.float64) + [s.start for s in o]
+    if len(pts) < 4:
+        return True
+    if len(pts) > 50_000:
+        pts = pts[:: len(pts) // 50_000 + 1]
+    mm = pts * np.asarray(zooms, np.float64)
+    w, v = np.linalg.eigh(np.cov((mm - mm.mean(axis=0)).T) + 1e-9 * np.eye(3))
+    normal = v[:, 0]
+    zmid = int(round(pts[:, axis].mean()))
+    sel = [slice(None)] * 3
+    sel[axis] = zmid
+    ins = np.asarray(inside[tuple(sel)], bool)
+    if not ins.any():
+        return True
+    inpl = [k for k in range(3) if k != axis]
+    centre = np.array(ndi.center_of_mass(ins)) * np.array([zooms[k] for k in inpl])
+    radial = np.zeros(3)
+    radial[inpl] = mm[:, inpl].mean(axis=0) - centre
+    n = np.linalg.norm(radial)
+    return True if n < 1e-6 else bool(abs(float(normal @ radial)) / n >= RADIAL_COS)
+
+
 def _ball(radius_mm: float, zooms: Sequence[float]) -> np.ndarray:
     r = [max(int(radius_mm / z), 1) for z in zooms]
     g = np.ogrid[tuple(slice(-k, k + 1) for k in r)]
@@ -203,7 +245,8 @@ def load_rulings(path) -> Dict[str, List[dict]]:
 
 
 def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequence[float], thr: float,
-          layer: Optional[np.ndarray] = None, rulings: Sequence[dict] = ()) -> Tuple[np.ndarray, Dict[str, object]]:
+          layer: Optional[np.ndarray] = None, rulings: Sequence[dict] = (), axis: int = 2
+          ) -> Tuple[np.ndarray, Dict[str, object]]:
     """The labels with the air inside the log assigned (module doc); per kind the voxels it covered, the speckle
     voxels, the rulings applied, and every component of at least BIG_MM3 (point, mm3, kind) for review.
 
@@ -230,6 +273,7 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequenc
     objs = ndi.find_objects(lab)
     new = np.zeros(n + 1, np.uint8)
     walled = np.zeros(n + 1, bool)
+    clear = (air_level(ct, inside) + thr) / 2.0          # clear air: below the midpoint of air and the air threshold
     for i in range(1, n + 1):
         thick = 0.0
         if counts[KNOT][i] and objs[i - 1] is not None:
@@ -237,8 +281,16 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequenc
             thick = 2 * float(ndi.distance_transform_edt(comp, sampling=zooms).max())
         sheet = bool(sizes[i] >= SHAPE_MIN_VOX and is_sheet(lab, i, objs[i - 1], zooms))
         kind, to = classify({k: int(counts[k][i]) for k in counts}, int(outside[i]), thick, sheet)
-        if kind in ("crack", "sheet") and depth_mm(inside, lab, i, objs[i - 1], zooms) <= SHEET_MM:
+        if kind in ("crack", "sheet") and depth_mm(inside, lab, i, objs[i - 1], zooms) <= SHEET_MM \
+                and along_surface(inside, lab, i, objs[i - 1], zooms, axis):
             kind, to = "near_surface", BACKGROUND
+        if kind in ("walled", "under_bark") and not sheet and HOLE_MM3[0] <= sizes[i] * vox <= HOLE_MM3[1]:
+            o = objs[i - 1]
+            inpl = [k for k in range(3) if k != axis]
+            ext = sorted((o[k].stop - o[k].start) * zooms[k] for k in inpl)
+            if ext[1] <= HOLE_INPLANE_MM and ext[0] >= HOLE_MIN_MM and ext[1] <= HOLE_ROUND * ext[0] \
+                    and float((np.asarray(ct[o])[lab[o] == i] <= clear).mean()) >= HOLE_AIR_SHARE:
+                kind, to = "hole", INSECT
         new[i] = to
         walled[i] = kind in ("walled", "under_bark")
         stats[kind] += int(sizes[i])
@@ -261,6 +313,20 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequenc
     changed = new[lab]
     m = changed > 0
     out[m] = changed[m]
+    # a hole's partial-volume rim (one voxel in the cross-section) is the hole too
+    holes = np.zeros(n + 1, bool)
+    holes[1:] = new[1:] == INSECT
+    holes &= ~np.isin(np.arange(n + 1), [i for _, _, i in ruled])
+    if holes.any():
+        inplane = np.ones((3, 3, 3), bool)
+        for k, sl in ((0, slice(0, 1)), (2, slice(2, 3))):
+            idx = [slice(None)] * 3
+            idx[axis] = sl
+            inplane[tuple(idx)] = False
+        rim = ndi.binary_dilation(holes[lab], inplane) & np.isin(out, (WOOD, BARK)) & inside
+        out[rim] = INSECT
+        stats["hole_rim"] = int(rim.sum())
+        del rim
     del changed, m
     for r, p, i in ruled:
         rec = {"point": list(p), "to": r["to"], "region": r.get("region", "air"), "component": i, "voxels": 0}

@@ -46,7 +46,7 @@ def build_part(case: str, images: Path = IMAGES, labels: Path = LABELS, gold_v2:
                report: Path = OUT) -> dict:
     """One part's final gold label file, and what each step changed (voxels)."""
     from wood_seg.annotation import background, knot, volumes
-    from wood_seg.annotation.bark import rays
+    from wood_seg.annotation.bark import refine
     from wood_seg.annotation.bark.layer import BARK
     from wood_seg.annotation.crack.rules import apply_codes
 
@@ -61,16 +61,19 @@ def build_part(case: str, images: Path = IMAGES, labels: Path = LABELS, gold_v2:
                          f"layer {layer.shape}")
     lab = v2.data.copy()
     doc = {"case": case, "v2": _counts(lab)}
-    trim_p = rays.layer_path(Path(gold_bark) / case / "bark")
-    if trim_p.name != "layer.nii.gz":
-        # gold v2 has the approved layer applied: where the ray trim gives the bark back to the wood, the voxels take
-        # CVAT's label again (CVAT's bark there becomes Healthy wood)
-        trim = volumes.load(trim_p, np.uint8).data
-        back = (layer == BARK) & (trim != BARK) & (lab == volumes.LABEL_BARK)
+    ref_p = refine.layer_path(Path(gold_bark) / case / "bark")
+    if ref_p.name != "layer.nii.gz":
+        # gold v2 has the approved layer applied: where the refined layer gives bark back to the wood, the voxels take
+        # CVAT's label again (CVAT's bark there becomes Healthy wood); where it adds bark, wood and knot become Bark
+        # (insect, crack and rot keep their labels in the layer, as in `apply_layer`)
+        ref = volumes.load(ref_p, np.uint8).data
+        back = (layer == BARK) & (ref != BARK) & (lab == volumes.LABEL_BARK)
         lab[back] = np.where(np.isin(raw[back], (0, volumes.LABEL_BARK)), volumes.LABEL_WOOD, raw[back])
-        doc["bark_trim_to_tissue"] = int(back.sum())
-        layer = trim
-        del trim, back
+        add = (layer != BARK) & (ref == BARK) & np.isin(lab, (volumes.LABEL_WOOD, knot.KNOT))
+        lab[add] = volumes.LABEL_BARK
+        doc["bark_refine_to_tissue"], doc["bark_refine_to_bark"] = int(back.sum()), int(add.sum())
+        layer = ref
+        del ref, back, add
 
     _, stub, _ = knot.near_bark(raw, layer, axis, zooms)
     patch = stub & (raw == knot.KNOT) & (layer == BARK) & (lab == volumes.LABEL_BARK)
@@ -143,7 +146,7 @@ def zero_labour(case: str, images: Path = IMAGES, gold_bark: Path = GOLD_BARK, g
     ctv = volumes.load(Path(images) / f"{case}_0000.nii.gz")
     zooms = ctv.zooms
     axis = volumes.infer_log_axis(ctv.data.shape, zooms)
-    from wood_seg.annotation.bark.rays import layer_path
+    from wood_seg.annotation.bark.refine import layer_path
 
     layer = volumes.load(layer_path(Path(gold_bark) / case / "bark"), np.uint8).data
     # on the logs the crack redraw starts from the final labels, which already had the bark layer

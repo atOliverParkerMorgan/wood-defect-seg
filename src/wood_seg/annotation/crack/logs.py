@@ -70,7 +70,7 @@ def log_job(case_dir: Path, human_dir: Path = HUMAN, human_crack: Path = HUMAN_C
     axis = int(meta["axis"])
     finalv = volumes.load(case_dir / "final" / f"{case}.nii.gz", np.uint8)
     final = finalv.data
-    from wood_seg.annotation.bark.rays import layer_path
+    from wood_seg.annotation.bark.refine import layer_path
 
     lp = layer_path(case_dir / "bark")
     layer = volumes.load(lp, np.uint8).data if lp.exists() else None
@@ -159,7 +159,7 @@ def refresh_candidates(case_dir: Path) -> dict:
     ct = volumes.load(meta["ct"]).data
     zooms, axis = tuple(float(z) for z in meta["zooms"]), int(meta["axis"])
     finalv = volumes.load(case_dir / "final" / f"{case}.nii.gz", np.uint8)
-    from wood_seg.annotation.bark.rays import layer_path
+    from wood_seg.annotation.bark.refine import layer_path
 
     lp = layer_path(case_dir / "bark")
     layer = volumes.load(lp, np.uint8).data if lp.exists() else None

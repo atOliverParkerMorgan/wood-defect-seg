@@ -56,6 +56,16 @@ def read_rulings(path: Path = RULINGS) -> dict:
     return {c: v["state"] for c, v in logs.items() if v.get("state") in STATES}
 
 
+def ruling_params(case: str, path: Path = RULINGS) -> dict:
+    """The knot step's parameters for *case*: PARAMS with a ruling's "params" over them (review 2: an 8 mm band zone on
+    the four logs with the bright stripe under the bark)."""
+    from wood_seg.annotation.knot import PARAMS
+
+    p = Path(path)
+    logs = json.loads(p.read_text()).get("logs", {}) if p.exists() else {}
+    return {**PARAMS, **(logs.get(case, {}).get("params") or {})}
+
+
 def effective(docs: List[dict], case: str, rev: str, rulings: Optional[dict] = None) -> str:
     """What `apply` does with *case*: the decision on this revision, else a ruling, else the latest decision on an
     earlier revision (the user, 2026-10-13: earlier exports stand), else the proposal, apply (not reviewed means

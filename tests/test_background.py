@@ -110,15 +110,18 @@ def test_air_enclosed_in_rot_is_rot():
     assert stats["air_in_rot_to_rot"] == int(pocket.sum())
 
 
-def test_a_speck_of_background_in_wood_becomes_wood_a_real_hole_stays():
+def test_a_speck_of_background_in_wood_becomes_wood_a_small_hole_is_insect_a_cavity_stays():
     ct, lab = _log()
     ct[50, 50, 10] = AIR                    # one air voxel (0.26 mm3), called background
     lab[50, 50, 10] = 0
-    ct[80:84, 80:84, 10:14] = AIR           # 64 voxels (16 mm3)
+    ct[80:84, 80:84, 10:14] = AIR           # 64 voxels (16 mm3): an insect hole (the user's pins, 2026-10-26)
     lab[80:84, 80:84, 10:14] = 0
+    ct[60:72, 55:67, 15:28] = AIR           # 9.6 mm across: a cavity, the open question, stays Background
+    lab[60:72, 55:67, 15:28] = 0
     out, stats = bg.apply(lab, ct, 2, SP)
     assert out[50, 50, 10] == 1
-    assert (out[80:84, 80:84, 10:14] == 0).all()
+    assert (out[80:84, 80:84, 10:14] == 6).all()
+    assert (out[61:71, 56:66, 16:27] == 0).all()
     assert stats["speck_to_wood"] == 1
 
 
@@ -261,7 +264,7 @@ def test_apply_case_runs_the_steps_in_the_priority_order(tmp_path, monkeypatch):
     monkeypatch.setattr(rot_pipeline, "apply_case_levels", rec("rot", lambda c, n, final, v, h, p: (final, p)))
     monkeypatch.setattr(crack_logs, "apply_if_ready", rec("crack", lambda c, final: final))
     monkeypatch.setattr(knot_review, "effective", lambda *a: "apply")
-    monkeypatch.setattr(knot, "near_bark", rec("knot", lambda final, layer, *a: (final, np.zeros(final.shape, bool), {})))
+    monkeypatch.setattr(knot, "near_bark", rec("knot", lambda final, layer, *a, **k: (final, np.zeros(final.shape, bool), {})))
     monkeypatch.setattr(layer_mod, "apply_layer", rec("bark layer", lambda final, layer, case, keep=None: final))
     real = background.apply
     monkeypatch.setattr(background, "apply", rec("background", real))

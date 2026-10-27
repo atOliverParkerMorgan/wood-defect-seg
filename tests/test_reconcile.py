@@ -41,22 +41,22 @@ def test_a_crack_along_rot_and_a_cavity_in_a_decayed_knot_become_rot_a_crack_in_
 def test_rot_on_a_crack_through_a_sound_knot_becomes_crack_and_knot_porous_rot_stays():
     ct = np.full((60, 60, 60), WOOD, np.float32)
     lab = np.ones(ct.shape, np.uint8)
-    lab[15:45, 25:35, :] = rc.KNOT
-    ct[15:45, 25:35, :] = WOOD + 150                 # a bright, sound knot
+    lab[15:45, 18:42, :] = rc.KNOT
+    ct[15:45, 18:42, :] = WOOD + 150                 # a bright, sound knot
     ct[30, 5:55, :] = AIR                            # a crack through it ...
-    lab[29:32, 5:25, :] = rc.CRACK                   # (the redraw's gap and margin, three voxels)
-    lab[29:32, 35:55, :] = rc.CRACK
-    lab[28:33, 25:35, :] = rc.ROT                    # ... whose part in the knot the model called rot
+    lab[29:32, 5:18, :] = rc.CRACK                   # (the redraw's gap and margin, three voxels)
+    lab[29:32, 42:55, :] = rc.CRACK
+    lab[29:32, 18:42, :] = rc.ROT                    # ... whose part in the knot the model called rot: a seam
     out, st = rc.rot_to_crack(lab, ct, SP, 2, AIR, WOOD)
-    assert (out[30, 25:35, :] == rc.CRACK).all() and (out[28, 25:35, :] == rc.KNOT).all()
+    assert (out[30, 18:42, :] == rc.CRACK).all() and st["pieces"] == 1
     assert st["pieces"] == 1
     # the same rot in a mottled, decayed knot stays rot
     rng = np.random.default_rng(0)
     ct2 = ct.copy()
-    ct2[24:37, 25:35, :] = AIR + rng.uniform(0.2, 0.7, (13, 10, 60)) * (WOOD - AIR)
+    ct2[24:37, 18:42, :] = AIR + rng.uniform(0.2, 0.7, (13, 24, 60)) * (WOOD - AIR)
     ct2[30, 5:55, :] = AIR
     out2, st2 = rc.rot_to_crack(lab, ct2, SP, 2, AIR, WOOD)
-    assert (out2[28:33, 25:35, :] == rc.ROT).all() and st2["pieces"] == 0
+    assert (out2[29:32, 18:42, :] == rc.ROT).all() and st2["pieces"] == 0
 
 
 def test_a_crack_running_on_from_rot_into_sound_wood_keeps_that_part():
@@ -79,3 +79,43 @@ def test_a_hollow_knot_with_a_rot_rim_becomes_rot_all_through():
     lab[17, 18:42, :] = rc.ROT                       # rot along one side of the rim
     out, st = rc.crack_to_rot(lab, SP)
     assert (out[lab == rc.CRACK] == rc.ROT).mean() > 0.95 and st["decayed_knot_cavity"] > 0
+
+
+def test_a_compact_rot_core_on_a_crack_stays_rot():
+    # DUB_13 frame 18: "This is rot" - a round rotten knot core the rot->crack rule had made knot
+    ct = np.full((60, 60, 60), WOOD, np.float32)
+    lab = np.ones(ct.shape, np.uint8)
+    lab[15:45, 15:45, :] = rc.KNOT
+    ct[15:45, 15:45, :] = WOOD + 150
+    ct[30, 5:55, :] = AIR
+    lab[29:32, 5:25, :] = rc.CRACK
+    lab[29:32, 35:55, :] = rc.CRACK
+    lab[27:34, 25:35, 20:28] = rc.ROT                # a compact core, 5.6 x 8 x 4 mm
+    out, st = rc.rot_to_crack(lab, ct, SP, 2, AIR, WOOD)
+    assert (out[27:34, 25:35, 20:28] == rc.ROT).all() and st["pieces"] == 0
+
+
+def test_specks_of_crack_become_insect_or_rot_in_a_decayed_knot():
+    lab = np.ones((40, 40, 40), np.uint8)
+    lab[10:12, 10:12, 10:12] = rc.CRACK              # a round hole in wood: insect
+    lab[24:36, 24:36, 20:30] = rc.KNOT
+    lab[28:32, 28:32, 22:28] = rc.ROT
+    lab[29:31, 29:31, 23:25] = rc.CRACK              # a speck inside a decayed knot: rot
+    lab[5, 20:38, 5:35] = rc.CRACK                   # a crack sheet stays
+    out, st = rc.specks(lab, SP)
+    assert (out[10:12, 10:12, 10:12] == rc.INSECT).all() and (out[29:31, 29:31, 23:25] == rc.ROT).all()
+    assert (out[5, 20:38, 5:35] == rc.CRACK).all()
+
+
+def test_insect_grows_along_a_dark_gallery_and_rot_into_dark_knot_tissue():
+    ct = np.full((50, 50, 20), WOOD, np.float32)
+    lab = np.ones(ct.shape, np.uint8)
+    ct[20, 10:30, :] = AIR + 0.5 * (WOOD - AIR)       # a dark gallery ...
+    lab[20, 10:13, :] = rc.INSECT                    # ... labelled only at one end
+    lab[30:45, 30:45, :] = rc.KNOT
+    ct[30:45, 30:45, :] = WOOD + 150
+    ct[35:41, 35:41, :] = AIR + 0.6 * (WOOD - AIR)   # a dark, decayed centre ...
+    lab[37:39, 37:39, :] = rc.ROT                    # ... only partly rot
+    out, st = rc.grow(lab, ct, SP, 2, AIR, WOOD)
+    assert (out[20, 13:15, :] == rc.INSECT).all() and (out[20, 25:30, :] == 1).all()   # up to 2.5 mm
+    assert (out[35:41, 35:41, :] == rc.ROT).all() and (out[31, 31, :] == rc.KNOT).all()

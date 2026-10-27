@@ -631,6 +631,26 @@ def _background_step(case_dir: Path, meta: dict, labels, before, layer):
     out, stats = background.apply(labels, ct, int(meta["axis"]), meta["zooms"], before=before, layer=layer,
                                   rulings=rulings, gap=gap)
     del gap
+    from wood_seg.annotation import pins as pins_mod
+
+    pins = pins_mod.load(meta["case"])
+    if pins:
+        # the user's pins as local corrections, last (review 2, 2026-10-27); a pin reaches half the page's frame
+        # spacing along the log (36 frames over the scanned range)
+        axis = int(meta["axis"])
+        log = background.log_masks(ct, axis, meta["zooms"])[0]
+        rng = scan_range.load_doc(case_dir)
+        start, end = scan_range.effective_range(rng, meta["case"]) if rng else (0, ct.shape[axis])
+        half = max(int(round((end - start) / 35 / 2)), 1)
+        air = voids.air_level(ct, log)
+        w = np.asarray(ct)[out == volumes.LABEL_WOOD]
+        wood = float(np.median(w[:: max(w.size // 1_000_000, 1)])) if w.size else air
+        del w
+        out, recs = pins_mod.apply(out, ct, log, pins, meta["zooms"], axis, half, air, wood,
+                                   float(background.air_threshold(ct)))
+        del log
+        stats["pins"] = {"n": len(recs), "ok": sum(r["ok"] for r in recs), "half_slices": half}
+        _dump(case_dir / "pins.json", {"params": pins_mod.PARAMS, "half_slices": half, "pins": recs}, indent=1)
     wood = out == volumes.LABEL_WOOD
     rng = scan_range.load_doc(case_dir)
     if rng is not None:
@@ -695,9 +715,9 @@ def _apply_case(case_dir: Path, agent: List[Path], human: List[Path], min_agent_
 
     d = _decided(case_dir, agent, human, min_agent_conf)
     meta, voters, records, decisions, final = d["meta"], d["voters"], d["records"], d["decisions"], d["labels"]
-    from wood_seg.annotation.bark.rays import layer_path as _layer_path
+    from wood_seg.annotation.bark.refine import layer_path as _layer_path
 
-    layer_path = _layer_path(case_dir / "bark")          # the ray-trimmed layer once `bark-trim` wrote it
+    layer_path = _layer_path(case_dir / "bark")          # the refined layer once `bark-refine` wrote it
     layer, before_layer = None, final
     if layer_path.exists():
         from wood_seg.annotation import knot, knot_review
@@ -710,8 +730,9 @@ def _apply_case(case_dir: Path, agent: List[Path], human: List[Path], min_agent_
                                  knot_review.read_rulings(knot_review.RULINGS)) == "apply":
             # after the component decisions, before the bark layer (docs/superpowers/specs/2026-10-11-knot-near-bark-design.md)
             protect = apply_mod.kept_mask(voters, records, decisions, knot.KNOT)
-            final, keep, stats = knot.near_bark(final, layer, int(meta["axis"]), meta["zooms"], protect)
-            _dump(case_dir / "knot" / "applied.json", {"rev": rev, "params": knot.PARAMS, "stats": stats}, indent=1)
+            kp = knot_review.ruling_params(meta["case"])
+            final, keep, stats = knot.near_bark(final, layer, int(meta["axis"]), meta["zooms"], protect, params=kp)
+            _dump(case_dir / "knot" / "applied.json", {"rev": rev, "params": kp, "stats": stats}, indent=1)
             typer.echo(f"[apply] {meta['case']}: knot near the bark {stats}")
         else:
             (case_dir / "knot" / "applied.json").unlink(missing_ok=True)

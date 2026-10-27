@@ -22,7 +22,20 @@ after the void step:
    (at most AIR_MAX air: the voids of cubical rot on DUB_28/36 are rot) and not porous (POROUS_MAX, the share of
    partial-density voxels in its 1.5 mm closing; DUB_8's decayed sliver is 0.52, cracks through knots 0.1-0.47): its crack
    gap becomes Crack and the rest the knot or wood around it. The gap is the redrawn crack where given (*gap*), else the
-   voxels at least half air plus one voxel.
+   voxels at least half air plus one voxel. Only a sheet (thin along one direction, ROT_SHEET_SD_MM) is a crack's seam;
+   a compact rotten core touching a crack stays rot (the user's pin on DUB_13, 2026-10-26: "This is rot").
+
+The user's pins of 2026-10-26 added (review 2, round 2):
+
+4. Specks: a crack piece under SPECK_MM3 that is not a sheet is a hole, not a crack: Rot inside a decayed knot (its
+   shell mostly knot and rot: DUB_23's hollow knot), else Insect (round holes, DUB_14 and DUB_17: "seems like insect
+   damage ... not exactly a crack").
+5. Galleries: insect damage takes the dark wood voxels connected to it (never bark: dark bark is as dark) (darkness at least GROW_DARK, the redraw's half-air
+   point minus a margin; earlywood rings are about 0.25) up to GROW_MM in the cross-section (DUB_18/36/40: galleries
+   only partly labelled).
+6. Rotten knots: rot takes the knot and wood voxels darker than sound wood (darkness at least ROT_DARK) connected to
+   it inside the knot, up to ROT_GROW_MM; never outside knots, where the dried band under the bark is as dark
+   (DUB_20, DUB_9: "this is rot", "missing a bit of rot").
 """
 from __future__ import annotations
 
@@ -44,7 +57,14 @@ THIN_MM = 8.0
 AIR_MAX = 0.35
 POROUS_MAX = 0.5
 MIN_VOX = 20
-PARAMS = {"unify_along_mm": UNIFY_ALONG_MM, "near_rot_mm": NEAR_ROT_MM, "near_share": NEAR_SHARE,
+ROT_SHEET_SD_MM = 1.5
+SPECK_MM3 = 30.0
+GROW_DARK = 0.4
+GROW_MM = 2.5
+ROT_DARK = 0.2
+ROT_GROW_MM = 4.0
+PARAMS = {"rot_sheet_sd_mm": ROT_SHEET_SD_MM, "speck_mm3": SPECK_MM3, "grow_dark": GROW_DARK, "grow_mm": GROW_MM,
+          "rot_dark": ROT_DARK, "rot_grow_mm": ROT_GROW_MM, "unify_along_mm": UNIFY_ALONG_MM, "near_rot_mm": NEAR_ROT_MM, "near_share": NEAR_SHARE,
           "cavity_mm": CAVITY_MM, "context_mm": CONTEXT_MM, "context_share": CONTEXT_SHARE, "touch_share": TOUCH_SHARE,
           "thin_mm": THIN_MM, "air_max": AIR_MAX, "porous_max": POROUS_MAX}
 
@@ -92,6 +112,83 @@ def _box(o: Tuple[slice, ...], pad_mm: float, zooms: Sequence[float], shape) -> 
 
 def _thick_mm(m: np.ndarray, zooms: Sequence[float]) -> float:
     return 2.0 * float(ndi.distance_transform_edt(np.pad(m, 1), sampling=zooms).max())
+
+
+def _sheet(m: np.ndarray, zooms: Sequence[float]) -> bool:
+    """Whether a piece is a sheet: thinnest spread at most ROT_SHEET_SD_MM and at most a third of the middle one."""
+    pts = np.argwhere(m).astype(np.float64)
+    if len(pts) < 4:
+        return False
+    if len(pts) > 50_000:
+        pts = pts[:: len(pts) // 50_000 + 1]
+    pts *= np.asarray(zooms, np.float64)
+    sd = np.sqrt(np.maximum(np.linalg.eigvalsh(np.cov((pts - pts.mean(axis=0)).T)), 0.0))
+    return bool(sd[0] <= ROT_SHEET_SD_MM and sd[0] * 3 <= sd[1])
+
+
+def specks(labels: np.ndarray, zooms: Sequence[float]) -> Tuple[np.ndarray, Dict[str, int]]:
+    """Step 4 (module doc)."""
+    out = np.array(labels, np.uint8, copy=True)
+    stats = {"to_rot": 0, "to_insect": 0}
+    cl, n = ndi.label(out == CRACK, S26)
+    if not n:
+        return out, stats
+    vox = float(np.prod(zooms))
+    sizes = np.bincount(cl.ravel())
+    for i, o in enumerate(ndi.find_objects(cl), start=1):
+        if o is None or sizes[i] * vox > SPECK_MM3:
+            continue
+        oo = _box(o, 1.0, zooms, out.shape)
+        m = cl[oo] == i
+        if _sheet(m, zooms):
+            continue
+        L = out[oo]
+        sh = ndi.binary_dilation(m, S26) & ~m
+        tissue = np.isin(L[sh], (WOOD, KNOT, ROT, BARK))
+        decayed = float(np.isin(L[sh], (KNOT, ROT)).sum()) / max(int(tissue.sum()), 1) >= CONTEXT_SHARE \
+            and (L[sh] == ROT).any()
+        L[m] = ROT if decayed else INSECT
+        stats["to_rot" if decayed else "to_insect"] += int(m.sum())
+    return out, stats
+
+
+def _grow(out: np.ndarray, seed_cls: int, into: np.ndarray, mm: float, zooms: Sequence[float], axis: int) -> int:
+    """Grow *seed_cls* into the voxels of *into* connected to it, up to *mm* in the cross-section; the count."""
+    inplane = np.ones((3, 3, 3), bool)
+    for sl in (slice(0, 1), slice(2, 3)):
+        idx = [slice(None)] * 3
+        idx[axis] = sl
+        inplane[tuple(idx)] = False
+    step = float(min(z for k, z in enumerate(zooms) if k != axis))
+    grown = out == seed_cls
+    total = 0
+    for _ in range(max(int(round(mm / step)), 1)):
+        new = ndi.binary_dilation(grown, inplane) & into & ~grown
+        if not new.any():
+            break
+        grown |= new
+        total += int(new.sum())
+    out[grown & into] = seed_cls
+    return total
+
+
+def grow(labels: np.ndarray, ct: np.ndarray, zooms: Sequence[float], axis: int, air: float, wood: float
+         ) -> Tuple[np.ndarray, Dict[str, int]]:
+    """Steps 5 and 6 (module doc)."""
+    out = np.array(labels, np.uint8, copy=True)
+    den = max(wood - air, 1.0)
+    dark = (wood - np.asarray(ct, np.float32)) / den
+    stats = {"insect": 0, "rot": 0}
+    if (out == INSECT).any():
+        stats["insect"] = _grow(out, INSECT, (out == WOOD) & (dark >= GROW_DARK), GROW_MM, zooms, axis)
+    if (out == ROT).any() and (out == KNOT).any():
+        # inside knots: the knot voxels, and wood enclosed by the knot (its closing in the cross-section)
+        shape = [5, 5, 5]
+        shape[axis] = 1
+        knot_zone = ndi.binary_closing(out == KNOT, structure=np.ones(shape, bool))
+        into = (np.isin(out, (KNOT,)) | (knot_zone & (out == WOOD))) & (dark >= ROT_DARK)
+        stats["rot"] = _grow(out, ROT, into, ROT_GROW_MM, zooms, axis)
+    return out, stats
 
 
 def crack_to_rot(labels: np.ndarray, zooms: Sequence[float]) -> Tuple[np.ndarray, Dict[str, int]]:
@@ -161,7 +258,7 @@ def rot_to_crack(labels: np.ndarray, ct: np.ndarray, zooms: Sequence[float], axi
         if not tot or float((L[sh] == CRACK).sum()) / tot < TOUCH_SHARE:
             continue
         C = np.asarray(ct[oo], np.float32)
-        if float((C[m] < half).mean()) > AIR_MAX or _thick_mm(m, zooms) > THIN_MM:
+        if float((C[m] < half).mean()) > AIR_MAX or _thick_mm(m, zooms) > THIN_MM or not _sheet(m, zooms):
             continue
         closed = ndi.binary_closing(np.pad(m, 3), b15)[3:-3, 3:-3, 3:-3] | m
         cc = C[closed]
@@ -180,9 +277,11 @@ def rot_to_crack(labels: np.ndarray, ct: np.ndarray, zooms: Sequence[float], axi
 
 def apply(labels: np.ndarray, ct: np.ndarray, zooms: Sequence[float], axis: int, air: float, wood: float,
           gap: Optional[np.ndarray] = None) -> Tuple[np.ndarray, Dict[str, object]]:
-    """Steps 1-3 in order: insect/crack objects, crack in decayed tissue, crack through sound knots."""
+    """Steps 1-6 in order (module doc)."""
     zooms = tuple(float(z) for z in zooms)
     out, s1 = unify_insect_crack(labels, zooms, axis)
     out, s2 = crack_to_rot(out, zooms)
     out, s3 = rot_to_crack(out, ct, zooms, axis, air, wood, gap)
-    return out, {"insect_crack": s1, "crack_to_rot": s2, "rot_to_crack": s3}
+    out, s4 = specks(out, zooms)
+    out, s5 = grow(out, ct, zooms, axis, air, wood)
+    return out, {"insect_crack": s1, "crack_to_rot": s2, "rot_to_crack": s3, "specks": s4, "grow": s5}

@@ -264,8 +264,8 @@ def register(app: typer.Typer) -> None:
         (Path(out) / "tasks.json").write_text(json.dumps({"set_id": "bark", "tasks": tasks}, indent=1))
         typer.echo(f"[bark-tasks] {len(tasks)} tasks -> {Path(out) / 'tasks.json'}")
 
-    @app.command("bark-trim")
-    def bark_trim(
+    @app.command("bark-refine")
+    def bark_refine(
         index: Optional[int] = typer.Option(None, help="Only the log at this position (Slurm array index)."),
         only: Optional[str] = typer.Option(None, help="Only this log."),
         gold: bool = typer.Option(False, help="The annotated parts' layers (gold_root) instead of the logs'."),
@@ -274,35 +274,38 @@ def register(app: typer.Typer) -> None:
         labels: Path = typer.Option(Path("data/raw/labels")),
         gold_root: Path = typer.Option(GOLD_ROOT),
     ) -> None:
-        """Thin the approved bark layer where oak's rays show wood above the line (`bark.rays`): writes
-        bark/layer_trim.nii.gz and bark/trim.json next to the approved layer, which stays as it is."""
+        """Refine the approved bark layer after the user's pins (`bark.refine`): bright bark over the dark band, gaps
+        filled, sawn faces bare, bulges and single-slice spikes flattened, per-log rulings. Writes
+        bark/layer_refined.nii.gz and bark/refine.json next to the approved layer, which stays as it is."""
         import time
 
         import numpy as np
 
         from wood_seg.annotation import volumes
-        from wood_seg.annotation.bark import rays
+        from wood_seg.annotation.bark import refine
         from wood_seg.annotation.bark.layer import BARK
         from wood_seg.annotation.bark.surface import air_threshold
 
         for job in _select(jobs(cases_root, gold, images, labels, with_voters=False, gold_root=gold_root), index, only):
             bdir = Path(job["out"]) / "bark"
             if not (bdir / "layer.nii.gz").exists():
-                typer.echo(f"[bark-trim] {job['case']}: no bark/layer.nii.gz, skipped")
+                typer.echo(f"[bark-refine] {job['case']}: no bark/layer.nii.gz, skipped")
                 continue
             t0 = time.time()
             ctv = volumes.load(job["ct"])
             lv = volumes.load(bdir / "layer.nii.gz", np.uint8)
             axis = volumes.infer_log_axis(ctv.data.shape, ctv.zooms)
-            new, stats = rays.trim_layer(ctv.data, lv.data, axis, ctv.zooms, float(air_threshold(ctv.data)),
-                                         max_bark_mm=rays.read_ruling(job["case"]))
+            new, stats = refine.refine_layer(ctv.data, lv.data, axis, ctv.zooms, float(air_threshold(ctv.data)),
+                                             case=job["case"], max_bark_mm=refine.read_ruling(job["case"]))
             vox = float(np.prod(ctv.zooms)) / 1e3
             stats.update(bark_cm3_before=round(float((lv.data == BARK).sum()) * vox, 1),
-                         bark_cm3_after=round(float((new == BARK).sum()) * vox, 1), params=rays.PARAMS,
+                         bark_cm3_after=round(float((new == BARK).sum()) * vox, 1), params=refine.PARAMS,
                          seconds=round(time.time() - t0, 1))
-            volumes.save_labels(bdir / "layer_trim.nii.gz", new, lv.affine)
-            (bdir / "trim.json").write_text(json.dumps(stats, indent=1))
-            typer.echo(f"[bark-trim] {job['case']}: {stats}")
+            volumes.save_labels(bdir / refine.REFINED, new, lv.affine)
+            for old in ("layer_trim.nii.gz", "trim.json"):           # the ray trim of 2026-10-26, dropped
+                (bdir / old).unlink(missing_ok=True)
+            (bdir / "refine.json").write_text(json.dumps(stats, indent=1))
+            typer.echo(f"[bark-refine] {job['case']}: {stats}")
 
     @app.command("bark-report")
     def bark_report(

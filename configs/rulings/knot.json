@@ -1,9 +1,13 @@
 {
- "about": "Rulings on the knot step per log (annotation.knot_review.effective): they replace a decision the user made on an earlier revision of the step; a decision on the current revision replaces them. Made by Claude in the reviews of 2026-10-19 (DUB_39, while the user slept) and 2026-10-25 (the five bright-bark logs, the user's choice); the review page (data/annotation/final_review) shows each one.",
+ "about": "Rulings on the knot step per log (annotation.knot_review.effective): they replace a decision the user made on an earlier revision of the step; a decision on the current revision replaces them. Made by Claude in the reviews of 2026-10-19 (DUB_39, while the user slept) and 2026-10-25 (the five bright-bark logs, the user's choice); the review page (data/annotation/final_review) shows each one. A ruling's optional 'params' replace the knot step's thresholds on that log (2026-10-27).",
  "logs": {
   "DUB_39": {
    "state": "apply",
-   "why": "The user's 'leave' (export 2026-10-12 22:25) predates their ruling of 2026-10-13 that the bright stripe 3-4 mm under the bark on DUB_2/29/35/39 is wood, and the image fix a0948f0. With 'leave', 366 cm3 of that stripe (21 % of the log's knot) stays Knot on DUB_39 while DUB_2/29/35 have it removed. The other five 'leave' logs (DUB_14/17/18/22/40, bands of 1-10 cm3) keep the user's choice."
+   "why": "The user's 'leave' (export 2026-10-12 22:25) predates their ruling of 2026-10-13 that the bright stripe 3-4 mm under the bark on DUB_2/29/35/39 is wood, and the image fix a0948f0. With 'leave', 366 cm3 of that stripe (21 % of the log's knot) stays Knot on DUB_39 while DUB_2/29/35 have it removed. The other five 'leave' logs (DUB_14/17/18/22/40, bands of 1-10 cm3) keep the user's choice. The user's pins of 2026-10-26 on DUB_2 ('the outer white ring is on the full log and is not classified as knot, be consistent') and DUB_29 ('outside ring is not knot'): pieces of the bright stripe under the bark were still Knot, 4-8 mm under the refined bark line, beyond the 4 mm band zone. On the four stripe logs the band zone and the knot's narrow crossing rule reach 8 mm, and the rim 10 mm.",
+   "params": {
+    "Z_BAND_MM": 8.0,
+    "RIM_MM": 10.0
+   }
   },
   "DUB_14": {
    "state": "apply",
@@ -24,6 +28,30 @@
   "DUB_40": {
    "state": "apply",
    "why": "The user's decision of 2026-10-25 (review 2): on DUB_14 they flagged light bark taken as knot, and chose to run the knot step on all five bright-bark 'leave' logs (DUB_14/17/18/22/40), where the models call bright bark knot; their 'leave' (export 2026-10-12 22:25) predates the stripe ruling and the image fix. The review page lists each log so the user can turn one back off."
+  },
+  "DUB_2": {
+   "state": "apply",
+   "params": {
+    "Z_BAND_MM": 8.0,
+    "RIM_MM": 10.0
+   },
+   "why": "The user's pins of 2026-10-26 on DUB_2 ('the outer white ring is on the full log and is not classified as knot, be consistent') and DUB_29 ('outside ring is not knot'): pieces of the bright stripe under the bark were still Knot, 4-8 mm under the refined bark line, beyond the 4 mm band zone. On the four stripe logs the band zone and the knot's narrow crossing rule reach 8 mm, and the rim 10 mm."
+  },
+  "DUB_29": {
+   "state": "apply",
+   "params": {
+    "Z_BAND_MM": 8.0,
+    "RIM_MM": 10.0
+   },
+   "why": "The user's pins of 2026-10-26 on DUB_2 ('the outer white ring is on the full log and is not classified as knot, be consistent') and DUB_29 ('outside ring is not knot'): pieces of the bright stripe under the bark were still Knot, 4-8 mm under the refined bark line, beyond the 4 mm band zone. On the four stripe logs the band zone and the knot's narrow crossing rule reach 8 mm, and the rim 10 mm."
+  },
+  "DUB_35": {
+   "state": "apply",
+   "params": {
+    "Z_BAND_MM": 8.0,
+    "RIM_MM": 10.0
+   },
+   "why": "The user's pins of 2026-10-26 on DUB_2 ('the outer white ring is on the full log and is not classified as knot, be consistent') and DUB_29 ('outside ring is not knot'): pieces of the bright stripe under the bark were still Knot, 4-8 mm under the refined bark line, beyond the 4 mm band zone. On the four stripe logs the band zone and the knot's narrow crossing rule reach 8 mm, and the rim 10 mm."
   }
  }
 }

@@ -167,3 +167,28 @@ def test_a_deep_air_sheet_is_crack_even_where_it_touches_insect():
     out, st = vd.apply(lab, ct, inside, SP, THR)
     assert (out[30, 15:65, 5:55] == vd.CRACK).all() and st["sheet"] == 50 * 50
     assert (out[50:53, 50:53, 5:55] == vd.INSECT).all()
+
+
+# ---- review 2 (2026-10-27): holes are insect, radial crack mouths at the surface are crack -------------------------
+def test_a_small_hole_is_insect_with_its_rim_a_long_gap_under_the_bark_is_not():
+    ct, lab, inside = _log()
+    _void(ct, lab, (slice(30, 33), slice(30, 33), slice(20, 26)))          # 2.4 x 2.4 x 2.4 mm: an insect hole
+    lab[4:10, 4:-4] = vd.BARK                                                # bark along one side
+    _void(ct, lab, (slice(10, 11), slice(10, 70), slice(20, 30)))          # a 48 mm gap along it, under the bark
+    out, st = vd.apply(lab, ct, inside, SP, THR)
+    assert (out[30:33, 30:33, 20:26] == vd.INSECT).all() and out[29, 31, 22] == vd.INSECT   # its rim too
+    assert (out[10, 20:60, 22:28] == vd.BACKGROUND).all()
+    assert st["hole"] > 0
+
+
+def test_a_crack_mouth_across_the_surface_is_crack_a_sheet_along_it_is_not():
+    ct, lab, inside = _log()
+    lab[38:42, 10:40, 10:50] = vd.CRACK                                      # a radial crack from deep inside ...
+    _void(ct, lab, (slice(39, 41), slice(4, 10), slice(10, 50)))           # ... its open mouth at the surface
+    out, _ = vd.apply(lab, ct, inside, SP, THR)
+    assert (out[39:41, 5:10, 12:48] == vd.CRACK).all()
+    ct2, lab2, inside2 = _log()
+    lab2[20:60, 10:12, 10:50] = vd.CRACK                                     # a crack along the surface ...
+    _void(ct2, lab2, (slice(20, 60), slice(6, 8), slice(10, 50)))          # ... and the sheet of air beside it
+    out2, _ = vd.apply(lab2, ct2, inside2, SP, THR)
+    assert (out2[22:58, 6:8, 12:48] == vd.BACKGROUND).all()
