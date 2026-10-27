@@ -273,6 +273,7 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequenc
     objs = ndi.find_objects(lab)
     new = np.zeros(n + 1, np.uint8)
     walled = np.zeros(n + 1, bool)
+    holes = np.zeros(n + 1, bool)
     clear = (air_level(ct, inside) + thr) / 2.0          # clear air: below the midpoint of air and the air threshold
     for i in range(1, n + 1):
         thick = 0.0
@@ -293,6 +294,7 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequenc
                 kind, to = "hole", INSECT
         new[i] = to
         walled[i] = kind in ("walled", "under_bark")
+        holes[i] = kind == "hole"
         stats[kind] += int(sizes[i])
         if sizes[i] * vox >= BIG_MM3:
             o = objs[i - 1]
@@ -313,9 +315,7 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequenc
     changed = new[lab]
     m = changed > 0
     out[m] = changed[m]
-    # a hole's partial-volume rim (one voxel in the cross-section) is the hole too
-    holes = np.zeros(n + 1, bool)
-    holes[1:] = new[1:] == INSECT
+    # a hole's partial-volume rim (one voxel in the cross-section) is the hole too; not the air of a gallery
     holes &= ~np.isin(np.arange(n + 1), [i for _, _, i in ruled])
     if holes.any():
         inplane = np.ones((3, 3, 3), bool)

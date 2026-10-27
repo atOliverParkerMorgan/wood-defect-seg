@@ -53,6 +53,7 @@ def test_gallery_middle_becomes_insect():
     out, st = vd.apply(lab, ct, inside, SP, THR)
     assert (out[30:33, 30:33, 10:40] == vd.INSECT).all()
     assert st["insect"] == 3 * 3 * 30
+    assert (out[29, 30:33, 10:40] == vd.WOOD).all() and (out[33, 30:33, 10:40] == vd.WOOD).all()  # no rim: not a hole
 
 
 def test_crack_air_becomes_crack_and_rot_in_knot_becomes_rot():

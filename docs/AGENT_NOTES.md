@@ -253,8 +253,19 @@ closed the popover before the debounced save); "should be" was always saved.
   line-fit threshold flagged most of a round log), bulge flattening, z-median.
 - **Pins as local fixes** (`annotation/pins.py`, last in `_background_step`): the user asked for manual fixes where rules
   fail. Each pin corrects the structure it sits on, reaching half the frame spacing along the log; `pins.json` per case
-  records what each pin did and whether it holds (its class on its voxel or an in-plane neighbour). Rules alone satisfy
-  about 45 % of the pins, the pin step most of the rest; look at the failing ones on crops (`~/rv3/run/pin_sheet.py fails`).
+  records what each pin did and whether it holds (its class on its voxel or an in-plane neighbour). In `pins.json`,
+  `ok_by_rules` means "held before the pin step" (the labels going in), not "held by the pin's class rule". Final run:
+  491/491 hold; 220 before the pin step, 251 by the class rule, 8 by a fallback (darkest path to the crack, the crack
+  beside an insect pin), 12 by the 3x3x3 patch (insect or background pinned on wood with nothing in the CT at the pin,
+  bark pinned in air on DUB_13 f19, rot on bark on DUB_40). Look at pins on crops with `~/rv3/run/pin_sheet.py`.
+- **Strokes and scope:** the round-2 page (9efed5a) has a "Pin as" bar (keys 0-6: a click is a finished pin), a drag
+  on the cross-section saves one pin with `stroke` (the voxels along it; `points()` expands it), and a "same problem
+  elsewhere in this log" flag (`scope: "log"`): apply that pattern by hand or by rule across the log, not only at the pin.
+  Earlier pins carry `release` and show green/red on the page by whether they hold in the release shown.
 - **Insect holes:** a closed void that is small, round in the cross-section and mostly clear air is Insect, with its
   rim. Bark-furrow pockets are slits; speckle is not clear air (the phantom's noisy bark caught both first versions).
 - **Cluster:** `cpu` was back on 2026-10-27; arrays with `--exclusive` (one task per node) avoid the end-of-job kills.
+- **Artifacts:** the user has two claude.ai accounts. The round-1 page (TsXbdczB7wn4g9aPSu5oJt) belongs to the other
+  one and is "not found" from the one this session uses; the round-2 page was published from this one (memory
+  `project_review2.md` has the URL). Read pins from the artifact the current session can see, and seed a new page's db
+  with the earlier pins (ArtifactData batch, file_path entries, 50 per batch).
