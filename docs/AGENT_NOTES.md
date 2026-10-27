@@ -264,6 +264,12 @@ closed the popover before the debounced save); "should be" was always saved.
   Earlier pins carry `release` and show green/red on the page by whether they hold in the release shown.
 - **Insect holes:** a closed void that is small, round in the cross-section and mostly clear air is Insect, with its
   rim. Bark-furrow pockets are slits; speckle is not clear air (the phantom's noisy bark caught both first versions).
+  Only a hole gets the rim: the first full run also rimmed gallery air and nearly doubled insect on the dark-band logs
+  (DUB_22 rim 105,660 voxels for 1,350 hole voxels; fixed in 9c18e08). The gallery grow (2.5 mm into dark wood) still
+  leaves single-voxel speckle around galleries in the dark band (DUB_14/17/23); check new insect with crops of the
+  added voxels (largest objects plus random voxels: `~/rv3/run/ins_view.py`), not totals alone.
+- **Release:** `data/release/final_labels_2026-10-27` (cluster) from 013f571, gold `labels_final_v4`; insect over the
+  logs 247 -> 388 cm3, gold scores as in 2026-10-26 except insect (0.327; dub_11 now has gold insect).
 - **Cluster:** `cpu` was back on 2026-10-27; arrays with `--exclusive` (one task per node) avoid the end-of-job kills.
 - **Artifacts:** the user has two claude.ai accounts. The round-1 page (TsXbdczB7wn4g9aPSu5oJt) belongs to the other
   one and is "not found" from the one this session uses; the round-2 page was published from this one (memory
