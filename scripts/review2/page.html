@@ -108,6 +108,21 @@ span.muted { color: var(--muted); font-size: 12px; }
   border: 1.5px solid var(--viewer); background: var(--pin); color: var(--pin-fg); font: 600 11px/17px var(--mono); text-align: center; }
 .pin[aria-current="true"] { box-shadow: 0 0 0 2px var(--pin-ring); }
 .pin.ghost { opacity: .55; pointer-events: none; height: 14px; min-width: 14px; font-size: 9px; line-height: 11px; padding: 0 3px; }
+.pin.cls-set { border-width: 3px; line-height: 14px; }
+/* pins of an earlier release: green where the label is now what the pin asked for, red where it is still wrong */
+.pin.old { min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; font-size: 10px; line-height: 13px; background: #c9d3d6; }
+.pin.old.ok { background: #7cc4a0; }
+.pin.old.bad { background: #ef8a80; }
+.pins svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.stage.brush { touch-action: none; }
+.stage canvas.loupe { position: absolute; top: 8px; right: 8px; left: auto; width: min(34%, 190px); height: auto; aspect-ratio: 1;
+  border: 2px solid var(--pin); border-radius: 6px; pointer-events: none; background: #000; z-index: 2; }
+.stage canvas.loupe.left { right: auto; left: 8px; }
+.tools { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; font-size: 12.5px; }
+.tools .lead { color: var(--viewer-muted); margin-right: 2px; }
+.tools .vbtn { display: inline-flex; align-items: center; gap: 5px; }
+.tools .sep { width: 1px; align-self: stretch; background: var(--viewer-line); margin: 0 4px; }
+.hover { font-family: var(--mono); font-size: 11.5px; color: var(--viewer-fg); min-height: 1.5em; }
 .zrow { display: flex; gap: 10px; align-items: center; }
 .zrow input[type=range] { flex: 1; min-width: 0; accent-color: #9fd3b9; }
 .long { display: grid; gap: 6px; }
@@ -121,6 +136,17 @@ kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--viewer-
 .pop textarea { width: 100%; min-height: 84px; border: 1px solid var(--line); border-radius: 6px; padding: 8px; background: var(--bg); resize: vertical; }
 .pop select { border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; background: var(--bg); }
 .pop .act { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pop kbd { border-color: var(--line); color: var(--muted); }
+.pchips { display: flex; flex-wrap: wrap; gap: 4px; }
+.pchip { border: 1px solid var(--line); background: var(--bg); border-radius: 999px; padding: 2px 9px; font-size: 12px; display: inline-flex; gap: 5px; align-items: center; }
+.pchip[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.toast { position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 30; max-width: calc(100vw - 32px);
+  background: var(--fg); color: var(--bg); border-radius: 8px; padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center;
+  font-size: 13px; box-shadow: 0 8px 28px rgba(0, 0, 0, .28); }
+.toast button { background: transparent; border: 1px solid currentColor; color: inherit; border-radius: 5px; padding: 2px 8px; font-size: 12px; }
+.toast kbd { border-color: currentColor; color: inherit; opacity: .8; }
+/* an author display rule beats the hidden attribute: say it again for everything that hides */
+[hidden] { display: none !important; }
 .verdict { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 12px 14px; display: grid; gap: 10px; }
 .verdict textarea { width: 100%; min-height: 64px; border: 1px solid var(--line); border-radius: 6px; padding: 8px; background: var(--bg); resize: vertical; }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
@@ -164,6 +190,7 @@ kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--viewer-
   <main id="main"></main>
 </div>
 <div class="pop" id="pop" hidden role="dialog" aria-label="Pin"></div>
+<div class="toast" id="toast" hidden role="status"></div>
 <script src="review_index.js"></script>
 <script>
 "use strict";
@@ -177,6 +204,8 @@ const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 const fmt = (x, d = 1) => (x == null || !isFinite(x)) ? "–" : Number(x).toLocaleString("en-GB", {minimumFractionDigits: d, maximumFractionDigits: d});
 const BEFORE = R.before_release || "19 Oct";
+const short = n => n === "Insect damage" ? "Insect" : n === "Healthy wood" ? "Wood" : n;
+const clsRGB = n => `rgb(${RGB[Math.max(NAMES.indexOf(n), 0)].join(",")})`;
 
 function setHash(h) { try { history.replaceState(null, "", h); } catch (e) {} }
 // ---------- where a click lands in the label volume ----------
@@ -192,6 +221,10 @@ function nearestFrame(C, z) { let b = 0; C.z.forEach((v, i) => { if (Math.abs(v 
 
 // ---------- verdicts and pins: the shared store when hosted, this browser otherwise ----------
 const KEY = "oak-review2-" + R.release;
+// the class new pins take (the "Pin as" bar); "" = a note with each pin. Remembered in this browser only.
+let tool = "";
+try { tool = localStorage.getItem(KEY + "-tool") || ""; } catch (e) { tool = ""; }
+if (!SHOULD.includes(tool)) tool = "";
 let decisions = {}, pins = {};
 try { decisions = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { decisions = {}; }
 try { pins = JSON.parse(localStorage.getItem(KEY + "-pins") || "{}"); } catch (e) { pins = {}; }
@@ -328,7 +361,8 @@ function volumeTable() {
   return `<section class="block"><h2>Class volumes, 31 logs</h2><div class="scroll"><table><thead><tr><th>Class</th><th>${esc(BEFORE)} (cm³)</th><th>New (cm³)</th><th>Change</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
 }
 function whereText(p) {
-  return p.view === "x" ? `frame ${p.frame}, slice ${p.z}` : `along the log (${p.view === "long0" ? "upper" : "lower"} plane), slice ${p.z}`;
+  return (p.view === "x" ? `frame ${p.frame}, slice ${p.z}` : `along the log (${p.view === "long0" ? "upper" : "lower"} plane), slice ${p.z}`)
+    + (p.stroke ? `, a stroke of ${p.stroke.length} voxels` : "") + (p.scope === "log" ? ", everywhere in the log" : "");
 }
 function allPinsTable() {
   const ps = Object.values(pins).sort((a, b) => a.case < b.case ? -1 : a.case > b.case ? 1 : a.n - b.n);
@@ -411,7 +445,8 @@ function decodeLabels(uri) {
     im.onerror = bad; im.src = uri;
   });
 }
-const view = {overlay: true, before: false, outline: false, diff: false, opacity: 1, on: [false, true, true, true, true, true, true, true], k: 0};
+const view = {overlay: true, before: false, outline: false, diff: false, opacity: 1, on: [false, true, true, true, true, true, true, true], k: 0,
+  old: true, loupe: true};
 let C = null, L = null;   // case data, decoded labels
 async function openCase(c, frame = null, thenPin = null) {
   if (!byName[c]) return renderOverview();
@@ -470,7 +505,17 @@ function renderCase() {
       <span class="classes" id="v-cls">${[1, 2, 3, 4, 5, 6, 7].map(k => `<button type="button" class="cls" data-k="${k}" aria-pressed="${view.on[k]}"><span class="sw" style="background:rgb(${RGB[k].join(",")})"></span>${NAMES[k].replace(" damage", "")}</button>`).join("")}</span>
     </div>
     <div class="zrow"><input type="range" id="v-z" min="0" max="${d.z.length - 1}" value="${view.k}" aria-label="Cross-section"><span class="mono" id="v-zt"></span></div>
-    <div class="stage pinnable" id="st-x"><canvas id="x-ct" role="img" aria-label="CT cross-section; click to drop a pin"></canvas><canvas id="x-ov" class="ov"></canvas><div class="pins" id="x-pins"></div></div>
+    <div class="tools" id="v-tools" role="group" aria-label="Pin as">
+      <span class="lead">Pin as</span>
+      <button class="vbtn" type="button" data-t="" aria-pressed="false">Note <kbd>C</kbd></button>
+      ${SHOULD.map((n, k) => `<button class="vbtn" type="button" data-t="${esc(n)}" aria-pressed="false"><span class="sw" style="background:rgb(${RGB[k].join(",")});outline:1px solid #ffffff55"></span>${esc(short(n))} <kbd>${k}</kbd></button>`).join("")}
+      <span class="sep"></span>
+      <button class="vbtn" type="button" id="v-old" aria-pressed="${view.old}">Earlier pins <kbd>P</kbd></button>
+      <button class="vbtn" type="button" id="v-lp" aria-pressed="${view.loupe}">Magnifier <kbd>L</kbd></button>
+    </div>
+    <div class="vcap" id="tool-help"></div>
+    <div class="stage pinnable" id="st-x"><canvas id="x-ct" role="img" aria-label="CT cross-section; click to drop a pin, drag to mark a stretch"></canvas><canvas id="x-ov" class="ov"></canvas><div class="pins" id="x-pins"></div><canvas class="loupe" id="x-loupe" width="171" height="171" hidden></canvas></div>
+    <div class="hover" id="x-hover"></div>
     <div class="vcap" id="x-cap"></div>
     <div class="long">
       <div class="vcap">Along the log through its centre. Click to drop a pin, drag to scrub through the cross-sections; the yellow line marks the one shown.</div>
@@ -489,7 +534,7 @@ function renderCase() {
     <span class="save save-state"></span>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" type="button" id="next">Next case <kbd>J</kbd></button></div>
   </section>`;
-  bindCase(); refreshVerdict(); drawAll(); renderPinList(); renderStatus();
+  bindCase(); setTool(tool); refreshVerdict(); drawAll(); renderPinList(); renderStatus();
 }
 function refreshVerdict() {
   if (!current || !$("#note")) return;
@@ -506,6 +551,9 @@ function bindCase() {
   $("#v-o").addEventListener("click", () => toggle("outline"));
   $("#v-op").addEventListener("input", e => { view.opacity = +e.target.value; drawAll(); });
   $("#v-cls").addEventListener("click", e => { const b = e.target.closest(".cls"); if (!b) return; const k = +b.dataset.k; view.on[k] = !view.on[k]; drawAll(); });
+  $("#v-tools").addEventListener("click", e => { const b = e.target.closest("[data-t]"); if (b) setTool(b.dataset.t && b.dataset.t === tool ? "" : b.dataset.t); });
+  $("#v-old").addEventListener("click", () => toggle("old"));
+  $("#v-lp").addEventListener("click", () => { toggle("loupe"); hover(null); });
   bindStage("x", $("#st-x"));
   bindStage("long0", $("#st-l0"));
   bindStage("long1", $("#st-l1"));
@@ -516,9 +564,10 @@ function bindCase() {
   $("#note").addEventListener("input", e => { clearTimeout(t); const c = current; t = setTimeout(() => { dec(c).note = e.target.value; persist(c); }, 600); });
   $("#next").addEventListener("click", () => step(1));
 }
-// a click drops a pin; on a plane along the log a drag scrubs the cross-section instead
+// a click drops a pin; a drag on the cross-section draws a stroke (one pin over a stretch); along the log a drag scrubs
 function bindStage(viewName, stage) {
   let down = null;
+  const isX = viewName === "x";
   const pixel = e => {
     const cv = stage.querySelector("canvas"), r = cv.getBoundingClientRect();
     return {c: Math.floor((e.clientX - r.left) / r.width * cv.width), r: Math.floor((e.clientY - r.top) / r.height * cv.height),
@@ -526,23 +575,63 @@ function bindStage(viewName, stage) {
   };
   stage.addEventListener("pointerdown", e => {
     if (e.button !== 0 || e.target.closest(".pin")) return;
-    down = {x: e.clientX, y: e.clientY, moved: false};
+    if (popId) { closePop(); return; }   // with a dialog open, a click on the image only closes it
+    const p = pixel(e);
+    down = {x: e.clientX, y: e.clientY, moved: false, shift: e.shiftKey, path: isX ? [[clamp(p.c, p.w), clamp(p.r, p.h)]] : null};
+    if (isX) { try { stage.setPointerCapture(e.pointerId); } catch (err) {} }
   });
   stage.addEventListener("pointermove", e => {
+    const p = pixel(e);
+    if (isX) hover(p);
     if (!down) return;
     if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) down.moved = true;
-    if (down.moved && viewName !== "x") { const p = pixel(e); gotoZ(Math.max(0, p.c) * C.long.z_step); }
+    if (!down.moved) return;
+    if (isX) { extend(down.path, p); live = down.path; drawPins(); }
+    else gotoZ(Math.max(0, p.c) * C.long.z_step);
   });
   stage.addEventListener("pointerup", e => {
     if (!down) return;
-    const moved = down.moved; down = null;
-    if (moved || e.target.closest(".pin")) return;
+    const d = down; down = null; live = null;
+    if (d.moved) {
+      if (isX && d.path.length >= 2) addPin(viewName, d.path[0][0], d.path[0][1], d.path, d.shift || e.shiftKey);
+      else drawPins();
+      return;
+    }
     const p = pixel(e);
     if (p.c < 0 || p.r < 0 || p.c >= p.w || p.r >= p.h) return;
-    addPin(viewName, p.c, p.r);
+    addPin(viewName, p.c, p.r, null, d.shift || e.shiftKey);
   });
-  stage.addEventListener("pointerleave", () => { down = null; });
+  stage.addEventListener("pointercancel", () => { down = null; live = null; drawPins(); });
+  stage.addEventListener("pointerleave", () => { if (isX) hover(null); else down = null; });
   stage.querySelector(".pins").addEventListener("click", e => { const b = e.target.closest(".pin[data-pin]"); if (b) { e.stopPropagation(); openPop(b.dataset.pin); } });
+}
+const clamp = (v, n) => Math.max(0, Math.min(n - 1, v));
+// add the pixels from the stroke's last point to p (a straight run, so a fast drag leaves no gaps)
+function extend(path, p) {
+  if (path.length > 3000) return;
+  const [c0, r0] = path[path.length - 1], c1 = clamp(p.c, p.w), r1 = clamp(p.r, p.h);
+  const n = Math.max(Math.abs(c1 - c0), Math.abs(r1 - r0));
+  for (let i = 1; i <= n; i++) {
+    const c = Math.round(c0 + (c1 - c0) * i / n), r = Math.round(r0 + (r1 - r0) * i / n), l = path[path.length - 1];
+    if (l[0] !== c || l[1] !== r) path.push([c, r]);
+  }
+}
+// the voxel and labels under the pointer, and the magnifier: 19 x 19 voxels around it, the voxel itself boxed
+function hover(p) {
+  const lp = $("#x-loupe"), hv = $("#x-hover");
+  if (!lp || !C || !L) return;
+  if (!p || p.c < 0 || p.r < 0 || p.c >= p.w || p.r >= p.h) { lp.hidden = true; if (hv) hv.textContent = ""; return; }
+  const v = tileToVoxel(C, view.k, p.c, p.r);
+  if (hv) hv.textContent = `voxel ${v.x}, ${v.y}, ${v.z} · now ${NAMES[labelAt("x", p.c, p.r, false)]} · ${BEFORE} ${NAMES[labelAt("x", p.c, p.r, true)]}`;
+  if (!view.loupe) { lp.hidden = true; return; }
+  const R0 = 9, n = 2 * R0 + 1, S = lp.width, q = S / n, g = lp.getContext("2d");
+  g.imageSmoothingEnabled = false;
+  g.fillStyle = "#000"; g.fillRect(0, 0, S, S);
+  for (const id of ["#x-ct", "#x-ov"]) g.drawImage($(id), p.c - R0, p.r - R0, n, n, 0, 0, S, S);
+  g.strokeStyle = "#000"; g.lineWidth = 3; g.strokeRect(R0 * q, R0 * q, q, q);
+  g.strokeStyle = "#ffd400"; g.lineWidth = 1.5; g.strokeRect(R0 * q, R0 * q, q, q);
+  lp.classList.toggle("left", p.c > p.w * 0.6 && p.r < p.h * 0.45);
+  lp.hidden = false;
 }
 function gotoZ(z) { view.k = nearestFrame(C, z); $("#v-z").value = view.k; drawAll(); }
 function labelAt(viewName, c, r, before) {
@@ -554,7 +643,7 @@ function labelAt(viewName, c, r, before) {
   const lab = before ? L.lod : L.lnw, y0 = viewName === "long1" ? C.long.rows[0] : 0;
   return lab.a[(y0 + r) * lab.w + c];
 }
-function addPin(viewName, c, r) {
+function addPin(viewName, c, r, path = null, ask = false) {
   if (viewName !== "x") {
     const h = C.long.rows[viewName === "long1" ? 1 : 0];
     if (r >= h || c >= C.long.width) return;
@@ -565,9 +654,41 @@ function addPin(viewName, c, r) {
   const id = `${current}-p${n}-${Date.now().toString(36)}`;
   pins[id] = {id, case: current, n, view: viewName, frame: viewName === "x" ? view.k + 1 : nearestFrame(C, p.z) + 1,
     z: p.z, x: p.x, y: p.y, row: r, col: c, label_new: NAMES[labelAt(viewName, c, r, false)], label_before: NAMES[labelAt(viewName, c, r, true)],
-    comment: "", should_be: "", release: R.release, created_at: now, updated_at: now};
+    comment: "", should_be: tool, release: R.release, created_at: now, updated_at: now};
+  if (path) pins[id].stroke = path.map(([pc, pr]) => { const v = tileToVoxel(C, view.k, pc, pr); return [v.x, v.y]; });
+  made.push(id);
   drawPins(); renderPinList(); renderList(); renderStatus();
-  openPop(id, true);
+  if (tool && !ask) { closePop(); savePin(id); toast(id); }
+  else openPop(id, true);
+}
+const made = [];   // pins made in this page load, newest last: Ctrl+Z takes them back
+function undo() {
+  while (made.length) { const id = made.pop(); if (pins[id]) { deletePin(id); $("#toast").hidden = true; return; } }
+}
+let toastT = null;
+function toast(id) {
+  const p = pins[id], el = $("#toast"); if (!p) return;
+  el.innerHTML = `<span>Pin ${p.n}${p.stroke ? `, a stroke of ${p.stroke.length} voxels` : ""}: <b>${esc(p.should_be)}</b></span>
+    <button type="button" data-a="note">Add a note</button><button type="button" data-a="undo">Undo <kbd>Ctrl Z</kbd></button>`;
+  el.dataset.pin = id; el.hidden = false;
+  clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, 5000);
+}
+$("#toast").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const id = $("#toast").dataset.pin; $("#toast").hidden = true; clearTimeout(toastT);
+  if (b.dataset.a === "undo") deletePin(id); else openPop(id);
+});
+function toolHelp() {
+  return (tool ? `Click: a pin that says ${tool}, no dialog. Drag on the cross-section: a stroke over a stretch that should be ${tool}. Shift+click: the same with a note.`
+    : `Click: a pin with a note. Drag on the cross-section: a stroke over a stretch, with a note. Pick a class (keys 0-6) to drop pins without a dialog.`)
+    + " Ctrl+Z takes back the last pin.";
+}
+function setTool(t) {
+  tool = t;
+  try { localStorage.setItem(KEY + "-tool", t); } catch (e) {}
+  document.querySelectorAll("#v-tools [data-t]").forEach(b => b.setAttribute("aria-pressed", b.dataset.t === t));
+  const st = $("#st-x"); if (st) st.classList.toggle("brush", !!t);
+  const h = $("#tool-help"); if (h) h.textContent = toolHelp();
 }
 function pinPos(p, viewName, w, h) {
   // percent position of pin p on a view; null when it does not belong there
@@ -581,16 +702,35 @@ function pinPos(p, viewName, w, h) {
   if (q.r < 0 || q.r >= h) return null;
   return {left: 100 * (q.c + 0.5) / w, top: 100 * (q.r + 0.5) / h, ghost: true};
 }
+let live = null;   // the stroke being drawn
+const isOld = p => !!p.release && p.release !== R.release;
+const strokeRC = p => p.stroke.map(([x, y]) => [C.crop.y[1] - 1 - y, x - C.crop.x[0]]);
+function strokeSvg(rc, cls, w, h) {
+  const pts = rc.map(([r, c]) => `${c + 0.5},${r + 0.5}`).join(" "), col = cls ? clsRGB(cls) : "var(--pin)";
+  const line = (stroke, width, op) => `<polyline points="${pts}" fill="none" stroke="${stroke}" stroke-opacity="${op}" stroke-width="${width}" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/>`;
+  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">${line("#000", 6, 0.55)}${line(col, 3, 1)}</svg>`;
+}
 function drawPins() {
   if (!C) return;
-  const ps = pinsOf(current);
+  const ps = pinsOf(current).filter(p => view.old || !isOld(p));
   const put = (id, viewName, w, h) => {
     const el = $("#" + id); if (!el) return;
-    el.innerHTML = ps.map(p => {
-      const q = pinPos(p, viewName, w, h); if (!q) return "";
-      return q.ghost ? `<span class="pin ghost" style="left:${q.left}%;top:${q.top}%">${p.n}</span>`
-        : `<button type="button" class="pin" data-pin="${esc(p.id)}" aria-current="${p.id === popId}" style="left:${q.left}%;top:${q.top}%" title="${esc(p.comment || "pin " + p.n)}">${p.n}</button>`;
+    let html = ps.map(p => {
+      let q = pinPos(p, viewName, w, h); if (!q) return "";
+      let line = "";
+      if (p.stroke && p.view === "x" && viewName === "x") {
+        const rc = strokeRC(p);
+        line = strokeSvg(rc, p.should_be, w, h);
+        q = {left: 100 * (rc[0][1] + 0.5) / w, top: 100 * (rc[0][0] + 0.5) / h, ghost: false};
+      }
+      if (q.ghost) return `<span class="pin ghost" style="left:${q.left}%;top:${q.top}%">${p.n}</span>`;
+      const st = isOld(p) ? pinStatus(p) : null, t = targetOf(p);
+      const cls = ["pin", isOld(p) ? "old" : "", st && st.mark ? (st.ok ? "ok" : "bad") : "", !isOld(p) && p.should_be ? "cls-set" : ""].filter(Boolean).join(" ");
+      const tip = `${p.n}${t ? ": " + t.target : ""}${p.comment ? " – " + p.comment : ""}${st && st.mark ? ` (${st.mark})` : ""}`;
+      return line + `<button type="button" class="${cls}" data-pin="${esc(p.id)}" aria-current="${p.id === popId}" style="left:${q.left}%;top:${q.top}%${!isOld(p) && p.should_be ? `;border-color:${clsRGB(p.should_be)}` : ""}" title="${esc(tip)}">${p.n}</button>`;
     }).join("");
+    if (viewName === "x" && live && live.length > 1) html += strokeSvg(live.map(([c, r]) => [r, c]), tool, w, h);
+    el.innerHTML = html;
   };
   put("x-pins", "x", C.tile[0], C.tile[1]);
   put("l0-pins", "long0", C.long.width, C.long.rows[0]);
@@ -603,16 +743,24 @@ function targetOf(p) {
   return p.should_be ? {target: p.should_be, from: "should be"} : null;
 }
 // the labels under a cross-section pin in the labels shown now: its voxel and its in-plane neighbours
-function labelsNow(p) {
+function labelsNow(p, row = p.row, col = p.col) {
   if (!C || !L || p.case !== current || p.view !== "x") return null;
   const [tw, th] = C.tile, cols = C.cols, k = p.frame - 1, sx = (k % cols) * tw, sy = Math.floor(k / cols) * th, W = L.nw.w;
   const at = (r, c) => (r < 0 || c < 0 || r >= th || c >= tw) ? -1 : L.nw.a[(sy + r) * W + sx + c];
-  const here = at(p.row, p.col), around = new Set();
-  for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) around.add(at(p.row + dr, p.col + dc));
+  const here = at(row, col), around = new Set();
+  for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) around.add(at(row + dr, col + dc));
   return {here: NAMES[here], around: [...around].filter(c => c >= 0).map(c => NAMES[c])};
 }
 function pinStatus(p) {
-  const t = targetOf(p), now = labelsNow(p);
+  const t = targetOf(p);
+  if (p.stroke && p.view === "x" && C && p.case === current) {
+    const rc = strokeRC(p), first = labelsNow(p, rc[0][0], rc[0][1]);
+    if (!first) return {now: "–", mark: ""};
+    if (!t) return {now: first.here, mark: ""};
+    const k = rc.filter(([r, c]) => labelsNow(p, r, c).around.includes(t.target)).length;
+    return {now: first.here, mark: `${k >= 0.8 * rc.length ? "fixed" : "still wrong"} ${k}/${rc.length}`, ok: k >= 0.8 * rc.length};
+  }
+  const now = labelsNow(p);
   if (!now) return {now: "–", mark: ""};
   if (!t) return {now: now.here, mark: ""};
   const ok = now.around.includes(t.target);
@@ -621,10 +769,10 @@ function pinStatus(p) {
 function renderPinList() {
   const el = $("#pin-list"); if (!el) return;
   const ps = pinsOf(current);
-  const done = ps.filter(p => pinStatus(p).ok).length, asked = ps.filter(p => targetOf(p)).length;
-  $("#pins-h").textContent = ps.length ? `Pins on ${current} (${ps.length}${asked ? `, ${done} of ${asked} fixed` : ""})` : "Pins";
+  const old = ps.filter(p => isOld(p) && targetOf(p)), done = old.filter(p => pinStatus(p).ok).length;
+  $("#pins-h").textContent = ps.length ? `Pins on ${current} (${ps.length}${old.length ? `; your earlier pins: ${done} of ${old.length} fixed` : ""})` : "Pins";
   el.innerHTML = ps.length ? `<div class="scroll"><table><thead><tr><th>Pin</th><th>Where</th><th>Voxel x, y, z</th><th>Label now</th><th>When pinned</th><th>Should be</th><th>Comment</th><th></th></tr></thead><tbody>${ps.map(p => {
-    const st = pinStatus(p), t = targetOf(p);
+    const st = isOld(p) ? pinStatus(p) : {now: pinStatus(p).now, mark: ""}, t = targetOf(p);
     const should = t ? esc(t.target) + (t.from !== "should be" ? ` <span class="muted">(Claude's reading)</span>` : "") : "–";
     return `<tr><td><span class="pin-count">${p.n}</span></td><td>${esc(whereText(p))}</td><td class="mono">${p.x}, ${p.y}, ${p.z}</td><td>${esc(st.now)}${st.mark ? ` <span class="${st.ok ? "ok" : "bad"}">${st.mark}</span>` : ""}</td><td>${esc(p.label_new)}</td><td>${should}</td><td class="text">${esc(p.comment || "")}</td>
       <td><button class="btn" type="button" data-goto-pin="${esc(p.id)}">Go to</button></td></tr>`;
@@ -660,25 +808,38 @@ function openPop(id, isNew = false) {
   const pop = $("#pop");
   pop.innerHTML = `
     <div><b>Pin ${p.n}</b> <span class="mono">${esc(p.case)}</span></div>
-    <div class="where">${esc(whereText(p))} · voxel ${p.x}, ${p.y}, ${p.z}<br>label now <b>${esc(p.label_new)}</b>, ${esc(BEFORE)} <b>${esc(p.label_before)}</b></div>
+    <div class="where">${esc(whereText(p))} · voxel ${p.x}, ${p.y}, ${p.z}<br>${p.release && p.release !== R.release
+      ? (st => `when pinned (release ${esc(p.release)}) <b>${esc(p.label_new)}</b>, now <b>${esc(st.now)}</b>${st.mark ? ` <span class="${st.ok ? "ok" : "bad"}">${st.mark}</span>` : ""}`)(pinStatus(p))
+      : `label now <b>${esc(p.label_new)}</b>, ${esc(BEFORE)} <b>${esc(p.label_before)}</b>`}</div>
+    <div class="where">Should be</div>
+    <div class="pchips" role="group" aria-label="Should be">${SHOULD.map(s => `<button type="button" class="pchip" data-s="${esc(s)}" aria-pressed="${p.should_be === s}"><span class="sw" style="background:${clsRGB(s)}"></span>${esc(short(s))}</button>`).join("")}</div>
     <textarea id="pin-text" placeholder="What is wrong here? Claude reads this.">${esc(p.comment)}</textarea>
-    <label class="where">Should be <select id="pin-should"><option value="">–</option>${SHOULD.map(s => `<option ${p.should_be === s ? "selected" : ""}>${s}</option>`).join("")}</select></label>
-    <div class="act"><button class="btn primary" type="button" id="pin-done">Done</button>
+    <label class="where"><input type="checkbox" id="pin-all" ${p.scope === "log" ? "checked" : ""}> The same problem elsewhere in this log: Claude looks for it everywhere</label>
+    <div class="act"><button class="btn primary" type="button" id="pin-done">Done <kbd>Ctrl Enter</kbd></button>
       <button class="btn danger" type="button" id="pin-del">Delete pin</button>
       ${p.view !== "x" ? `<button class="btn" type="button" id="pin-x">Show this slice</button>` : ""}
       <span class="save save-state"></span></div>`;
   // this popover's own fields: a later popover must never write its text into this pin
-  const ta = pop.querySelector("#pin-text"), sel = pop.querySelector("#pin-should");
-  let t = null;
+  const ta = pop.querySelector("#pin-text"), chips = pop.querySelector(".pchips"), all = pop.querySelector("#pin-all");
+  let t = null, should = p.should_be || "";
   const upd = () => {
     clearTimeout(t);
     const q = pins[id]; if (!q) return;
-    if (q.comment === ta.value && q.should_be === sel.value) return;
-    q.comment = ta.value; q.should_be = sel.value; q.updated_at = new Date().toISOString(); savePin(id); renderPinList();
+    const scope = all.checked ? "log" : "";
+    if (q.comment === ta.value && (q.should_be || "") === should && (q.scope || "") === scope) return;
+    q.comment = ta.value; q.should_be = should; if (scope) q.scope = scope; else delete q.scope;
+    q.updated_at = new Date().toISOString(); savePin(id); renderPinList(); drawPins();
   };
   flushPop = upd;
   ta.addEventListener("input", () => { clearTimeout(t); t = setTimeout(upd, 400); });
-  sel.addEventListener("change", upd);
+  ta.addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); closePop(); } });
+  chips.addEventListener("click", e => {
+    const b = e.target.closest(".pchip"); if (!b) return;
+    should = should === b.dataset.s ? "" : b.dataset.s;
+    chips.querySelectorAll(".pchip").forEach(x => x.setAttribute("aria-pressed", x.dataset.s === should));
+    upd();
+  });
+  all.addEventListener("change", upd);
   $("#pin-done").onclick = () => closePop();
   $("#pin-del").onclick = () => deletePin(id);
   if ($("#pin-x")) $("#pin-x").onclick = () => gotoZ(p.z);
@@ -725,7 +886,7 @@ const ctCache = {};
 function ctImage(src) { if (!ctCache[src]) { const im = new Image(); im.src = src; ctCache[src] = im; } return ctCache[src]; }
 function drawAll() {
   if (!C || !L || !$("#x-ct")) return;
-  ["v-ov", "v-b", "v-d", "v-o"].forEach((id, i) => { const el = $("#" + id); if (el) el.setAttribute("aria-pressed", [view.overlay, view.before, view.diff, view.outline][i]); });
+  ["v-ov", "v-b", "v-d", "v-o", "v-old", "v-lp"].forEach((id, i) => { const el = $("#" + id); if (el) el.setAttribute("aria-pressed", [view.overlay, view.before, view.diff, view.outline, view.old, view.loupe][i]); });
   document.querySelectorAll(".cls").forEach(b => b.setAttribute("aria-pressed", view.on[+b.dataset.k]));
   const [tw, th] = C.tile, cols = C.cols, k = view.k, z = C.z[k];
   $("#v-zt").textContent = `frame ${k + 1} / ${C.z.length} · slice ${z} · ${fmt(z * C.zooms[2] / 10, 1)} cm along`;
@@ -771,7 +932,9 @@ function step(dir) {
 document.addEventListener("keydown", e => {
   const t = e.target && e.target.closest ? e.target : null;
   if (e.key === "Escape" && popId) { closePop(); return; }
-  if (!current || !C || (t && t.closest("textarea, input[type=text], select")) || e.metaKey || e.ctrlKey || e.altKey) return;
+  const typing = t && t.closest("textarea, input[type=text], select");
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === "z" || e.key === "Z") && !typing) { undo(); e.preventDefault(); return; }
+  if (!current || !C || typing || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === "ArrowRight" || e.key === "ArrowLeft") { if (t && t.id === "v-z") return;
     closePop(); view.k = Math.max(0, Math.min(C.z.length - 1, view.k + (e.key === "ArrowRight" ? 1 : -1))); $("#v-z").value = view.k; drawAll(); e.preventDefault(); }
   else if (e.key === " ") { toggle("overlay"); e.preventDefault(); }
@@ -780,6 +943,10 @@ document.addEventListener("keydown", e => {
   else if (e.key === "o" || e.key === "O") toggle("outline");
   else if (e.key === "j" || e.key === "J") step(1);
   else if (e.key === "k" || e.key === "K") step(-1);
+  else if (/^[0-6]$/.test(e.key)) setTool(tool === SHOULD[+e.key] ? "" : SHOULD[+e.key]);
+  else if (e.key === "c" || e.key === "C") setTool("");
+  else if (e.key === "p" || e.key === "P") toggle("old");
+  else if (e.key === "l" || e.key === "L") { toggle("loupe"); hover(null); }
 });
 
 // ---------- start ----------

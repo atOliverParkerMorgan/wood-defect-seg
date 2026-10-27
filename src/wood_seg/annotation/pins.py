@@ -30,6 +30,10 @@ voxel or two wide). When the rule leaves a pin not holding (a faint line, a clic
 - Background on tissue: the voxels darker than the tissue around the pin (DARK_CRACK, a gap between bark plates);
 - then, if it still does not hold, a manual patch: the pin's voxel and its neighbours (3 x 3 x 3) take the class.
 
+A stroke (a drag on the page, `stroke`: the voxels [x, y] along it on the pin's slice) is every STROKE_STEP-th of its
+voxels as a pin of its own (`stroke_of` in the record). A pin marked `scope: "log"` ("the same problem elsewhere in this
+log") is applied here like any other; Claude reads the flag and looks for the rest by hand.
+
 Along the log a correction reaches *half* slices each way: half the distance between the page's frames, so the pins of
 one frame stand for the stretch of log around it. Only the classes named above change. A pin whose voxel already has
 its class is left alone.
@@ -67,6 +71,7 @@ R_CAP_MM = 3.0
 CLOSE_MM = 2.0
 PATH_B = 0.9
 R_PATH_MM = 10.0
+STROKE_STEP = 2
 PARAMS = {k: v for k, v in globals().items() if k.isupper() and isinstance(v, float)}
 
 
@@ -78,6 +83,18 @@ def load(case: str, root: Path = PINS) -> List[dict]:
             if pin.get("case") == case and pin.get("target") in NAMES:
                 by_id[pin["id"]] = pin
     return list(by_id.values())
+
+
+def points(pin: dict) -> List[dict]:
+    """The pin, or for a stroke every STROKE_STEP-th voxel along it (and its last), each as a pin."""
+    st = pin.get("stroke")
+    if not st:
+        return [pin]
+    keep = list(range(0, len(st), STROKE_STEP))
+    if keep[-1] != len(st) - 1:
+        keep.append(len(st) - 1)
+    return [dict(pin, x=int(st[k][0]), y=int(st[k][1]), id=f"{pin['id']}#{k}", stroke=None, stroke_of=pin["id"])
+            for k in keep]
 
 
 def _window(p: Tuple[int, int, int], r_mm: float, half: int, zooms, shape, axis: int):
@@ -371,11 +388,12 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, pins: List[dic
           axis: int, half: int, air: float, wood: float, thr: float) -> Tuple[np.ndarray, List[dict]]:
     """The labels with every pin's correction (module doc), in the order the user made them; per pin what was done."""
     out = np.array(labels, np.uint8, copy=True)
-    recs = []
-    for pin in sorted(pins, key=lambda q: q.get("created_at", "")):
-        recs.append(fix_pin(out, ct, inside, pin, tuple(float(z) for z in zooms), axis, half, air, wood, thr))
-    for r, pin in zip(recs, sorted(pins, key=lambda q: q.get("created_at", ""))):
+    pts = [q for pin in sorted(pins, key=lambda q: q.get("created_at", "")) for q in points(pin)]
+    recs = [fix_pin(out, ct, inside, pin, tuple(float(z) for z in zooms), axis, half, air, wood, thr) for pin in pts]
+    for r, pin in zip(recs, pts):
         r["after"] = int(out[int(pin["x"]), int(pin["y"]), int(pin["z"])])
         r["ok"] = holds(out, pin, axis)
         r["ok_by_rules"] = holds(labels, pin, axis)
+        if pin.get("stroke_of"):
+            r["stroke_of"] = pin["stroke_of"]
     return out, recs

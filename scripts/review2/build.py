@@ -19,10 +19,12 @@ FAMILY = {**{c: "bright bark over dried sapwood" for c in ("DUB_14", "DUB_16", "
           **{c: "dried sapwood band" for c in ("DUB_17", "DUB_23", "DUB_36")},
           **{c: "bright stripe under the bark" for c in ("DUB_2", "DUB_29", "DUB_35", "DUB_39")}}
 CLS = ["Healthy wood", "Knot", "Rot", "Bark", "Crack", "Insect damage"]
-INTRO = ("The labels of all 31 logs and 21 gold parts after the fixes for your notes of 25 October. Step through each "
-         "case, compare with the {before} labels, and wherever a label is still wrong, click on the spot and say what is "
-         "wrong: each pin keeps the case, the frame, the slice and the voxel, so Claude can find it again. Your notes "
-         "of 25 October and what changed for each are under Your notes.")
+INTRO = ("The labels of all 31 logs and 21 gold parts after the fixes for your 504 pins of 26 October. Your earlier "
+         "pins are on each log: green where the label is now what you asked for, red where it is still wrong (where a "
+         "pin had only a comment, the class Claude read from it counts). Compare with the {before} labels, and wherever "
+         "a label is still wrong, pick the class it should be in the Pin as bar (keys 0-6) and click on the spot, or "
+         "drag along a stretch; Note (C) asks for a comment with each pin. Pins are saved for Claude as you make them. "
+         "Your notes of 25 October are under Your notes.")
 
 
 def load(p):

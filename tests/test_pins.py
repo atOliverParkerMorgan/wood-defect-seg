@@ -113,3 +113,13 @@ def test_a_background_pin_on_a_faint_gap_takes_the_gap():
     x, y = 60 - int(38 / 0.8), 60
     out, recs = pm.apply(lab, ct, inside, [_pin(x, y, 20, "Background")], SP, 2, 6, AIR, WOOD, -600.0)
     assert recs[0]["ok"] and not recs[0].get("patch") and out[x, y, 20] == pm.BACKGROUND
+
+
+def test_a_stroke_is_its_points():
+    ct, lab, inside, r = _log()
+    ct[40:80, 60, :] = AIR                                           # a crack labelled wood
+    stroke = [[x, 60] for x in range(42, 79)]
+    pin = dict(_pin(42, 60, 20, "Crack"), stroke=stroke)
+    out, recs = pm.apply(lab, ct, inside, [pin], SP, 2, 6, AIR, WOOD, -600.0)
+    assert len(recs) == 19 and all(r["ok"] and r["stroke_of"] == "T-p1" for r in recs)
+    assert (out[42:79, 60, 20] == pm.CRACK).all()
