@@ -123,3 +123,32 @@ def test_a_stroke_is_its_points():
     out, recs = pm.apply(lab, ct, inside, [pin], SP, 2, 6, AIR, WOOD, -600.0)
     assert len(recs) == 19 and all(r["ok"] and r["stroke_of"] == "T-p1" for r in recs)
     assert (out[42:79, 60, 20] == pm.CRACK).all()
+
+
+def test_an_area_is_its_outline_and_inside():
+    # a square drawn 30..40 x 50..60, left open by a few voxels: the closing run and the inside fill, nothing outside
+    ring = [[x, 50] for x in range(30, 41)] + [[40, y] for y in range(51, 61)] + [[x, 60] for x in range(39, 29, -1)] \
+        + [[30, y] for y in range(59, 54, -1)]
+    xs, ys = pm.area(ring)
+    got = set(zip(xs.tolist(), ys.tolist()))
+    assert got == {(x, y) for x in range(30, 41) for y in range(50, 61)}
+
+
+def test_a_pin_with_a_line_and_an_area_rules_the_line_and_paints_the_area():
+    ct, lab, inside, r = _log()
+    ct[40:80, 60, :] = AIR                                           # a crack labelled wood
+    circle = [[int(round(70 + 8 * np.cos(a))), int(round(40 + 8 * np.sin(a)))] for a in np.linspace(0, 2 * np.pi, 60)]
+    pin = dict(_pin(42, 60, 20, "Crack"), parts=[{"pts": [[x, 60] for x in range(42, 79)], "fill": False},
+                                                {"pts": circle, "fill": True}])
+    out, recs = pm.apply(lab, ct, inside, [pin], SP, 2, 6, AIR, WOOD, -600.0)
+    fill = [q for q in recs if q["rule"] == "fill"]
+    assert len(fill) == 1 and fill[0]["ok"] and fill[0]["fill_of"] == "T-p1" and fill[0]["id"] == "T-p1#1"
+    lines = [q for q in recs if q["rule"] != "fill"]
+    assert len(lines) == 19 and all(q["ok"] and q["stroke_of"] == "T-p1" and "#0." in q["id"] for q in lines)
+    assert (out[42:79, 60, 20] == pm.CRACK).all()
+    gx, gy = np.mgrid[0:N, 0:N]
+    d2 = (gx - 70) ** 2 + (gy - 40) ** 2
+    assert (out[d2 <= 7 ** 2][:, 14:27] == pm.CRACK).all()           # sound wood inside the circle: its slice, 6 each way
+    assert (out[d2 <= 7 ** 2][:, [13, 27]] == pm.WOOD).all()         # not beyond
+    ring = (d2 >= 10 ** 2) & (d2 <= 14 ** 2)
+    assert (out[ring][:, 20] == lab[ring][:, 20]).all()              # nor outside the circle

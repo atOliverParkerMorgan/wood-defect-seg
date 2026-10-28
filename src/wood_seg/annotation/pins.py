@@ -31,8 +31,11 @@ voxel or two wide). When the rule leaves a pin not holding (a faint line, a clic
 - then, if it still does not hold, a manual patch: the pin's voxel and its neighbours (3 x 3 x 3) take the class.
 
 A stroke (a drag on the page, `stroke`: the voxels [x, y] along it on the pin's slice) is every STROKE_STEP-th of its
-voxels as a pin of its own (`stroke_of` in the record). A pin marked `scope: "log"` ("the same problem elsewhere in this
-log") is applied here like any other; Claude reads the flag and looks for the rest by hand.
+voxels as a pin of its own (`stroke_of` in the record). Since 2026-10-28 a drawn pin has `parts` instead: lines (as a
+stroke) and areas (`fill`: a drag that came back to its start, the user's "make a circle and fill in the inner"). An
+area is painted, not ruled: every voxel of `area` takes the pin's class, on the pin's slice and *half* slices each way
+(`fill_of` in the record). A pin marked `scope: "log"` ("the same problem elsewhere in this log") is applied here like
+any other; Claude reads the flag and looks for the rest by hand.
 
 Along the log a correction reaches *half* slices each way: half the distance between the page's frames, so the pins of
 one frame stand for the stretch of log around it. Only the classes named above change. A pin whose voxel already has
@@ -41,6 +44,7 @@ its class is left alone.
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
@@ -85,16 +89,68 @@ def load(case: str, root: Path = PINS) -> List[dict]:
     return list(by_id.values())
 
 
+def parts(pin: dict) -> List[dict]:
+    """A drawn pin's parts ({"pts": [[x, y], ...], "fill": bool}): its `parts`, or its one `stroke` as a line."""
+    if pin.get("parts"):
+        return list(pin["parts"])
+    return [{"pts": pin["stroke"], "fill": False}] if pin.get("stroke") else []
+
+
+def area(pts: Sequence[Sequence[int]]) -> Tuple[np.ndarray, np.ndarray]:
+    """The voxels (x, y) a closed outline covers on its slice: its own, the straight run that closes it, and those whose
+    centre lies inside (even-odd), with the page's arithmetic (`areaOf` in scripts/review2/page.html) so both agree."""
+    v = [(int(x), int(y)) for x, y in pts]
+    got = set(v)
+    (x0, y0), (x1, y1) = v[-1], v[0]
+    m = max(abs(x1 - x0), abs(y1 - y0))
+    got |= {(math.floor(x0 + (x1 - x0) * i / m + 0.5), math.floor(y0 + (y1 - y0) * i / m + 0.5)) for i in range(1, m)}
+    xi = np.array([q[0] for q in v], float)
+    yi = np.array([q[1] for q in v], float)
+    xj, yj = np.roll(xi, 1), np.roll(yi, 1)          # edge i runs from vertex i - 1 to vertex i
+    xs = np.arange(int(xi.min()), int(xi.max()) + 1)
+    for y in range(int(yi.min()), int(yi.max()) + 1):
+        e = (yi > y) != (yj > y)
+        cut = (xj[e] - xi[e]) * (y - yi[e]) / (yj[e] - yi[e]) + xi[e]
+        odd = (xs[:, None] < cut[None, :]).sum(1) % 2 == 1
+        got |= {(int(x), y) for x in xs[odd]}
+    a = np.array(sorted(got), int).reshape(-1, 2)
+    return a[:, 0], a[:, 1]
+
+
 def points(pin: dict) -> List[dict]:
-    """The pin, or for a stroke every STROKE_STEP-th voxel along it (and its last), each as a pin."""
-    st = pin.get("stroke")
-    if not st:
+    """The pin, or for a drawn pin every STROKE_STEP-th voxel along each of its lines (and its last), each as a pin;
+    its areas are painted (`paint`), not pins."""
+    ps = parts(pin)
+    if not ps:
         return [pin]
-    keep = list(range(0, len(st), STROKE_STEP))
-    if keep[-1] != len(st) - 1:
-        keep.append(len(st) - 1)
-    return [dict(pin, x=int(st[k][0]), y=int(st[k][1]), id=f"{pin['id']}#{k}", stroke=None, stroke_of=pin["id"])
-            for k in keep]
+    out = []
+    for i, part in enumerate(ps):
+        if part.get("fill"):
+            continue
+        st = part["pts"]
+        keep = list(range(0, len(st), STROKE_STEP))
+        if keep[-1] != len(st) - 1:
+            keep.append(len(st) - 1)
+        tag = f"{i}." if pin.get("parts") else ""
+        out += [dict(pin, x=int(st[k][0]), y=int(st[k][1]), id=f"{pin['id']}#{tag}{k}", stroke=None, parts=None,
+                     stroke_of=pin["id"]) for k in keep]
+    return out
+
+
+def paint(out: np.ndarray, pin: dict, k: int, half: int) -> Tuple[dict, tuple]:
+    """Area *k* of the pin in its class, in place: the page's x, y, z are the volume's axes 0, 1, 2 (the log along 2)
+    and the paint reaches *half* slices each way; the record and the area's voxels on the pin's slice."""
+    xs, ys = area(parts(pin)[k]["pts"])
+    T, z = NAMES[pin["target"]], int(pin["z"])
+    ok = (xs >= 0) & (ys >= 0) & (xs < out.shape[0]) & (ys < out.shape[1])
+    xs, ys = xs[ok], ys[ok]
+    zs = np.arange(max(z - half, 0), min(z + half + 1, out.shape[2]))
+    sl = (xs[:, None], ys[:, None], zs[None, :])
+    rec = {"id": f"{pin['id']}#{k}", "target": pin["target"], "label": int(np.bincount(out[xs, ys, z]).argmax())
+           if xs.size else -1, "voxels": int((out[sl] != T).sum()), "rule": "fill", "fill_of": pin["id"],
+           "area": int(xs.size)}
+    out[sl] = T
+    return rec, (xs, ys, z)
 
 
 def _window(p: Tuple[int, int, int], r_mm: float, half: int, zooms, shape, axis: int):
@@ -388,12 +444,20 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, pins: List[dic
           axis: int, half: int, air: float, wood: float, thr: float) -> Tuple[np.ndarray, List[dict]]:
     """The labels with every pin's correction (module doc), in the order the user made them; per pin what was done."""
     out = np.array(labels, np.uint8, copy=True)
-    pts = [q for pin in sorted(pins, key=lambda q: q.get("created_at", "")) for q in points(pin)]
-    recs = [fix_pin(out, ct, inside, pin, tuple(float(z) for z in zooms), axis, half, air, wood, thr) for pin in pts]
-    for r, pin in zip(recs, pts):
-        r["after"] = int(out[int(pin["x"]), int(pin["y"]), int(pin["z"])])
-        r["ok"] = holds(out, pin, axis)
-        r["ok_by_rules"] = holds(labels, pin, axis)
-        if pin.get("stroke_of"):
-            r["stroke_of"] = pin["stroke_of"]
-    return out, recs
+    done = []                                   # (record, the point pin, or an area's voxels on its slice)
+    for pin in sorted(pins, key=lambda q: q.get("created_at", "")):
+        for q in points(pin):
+            done.append((fix_pin(out, ct, inside, q, tuple(float(z) for z in zooms), axis, half, air, wood, thr), q))
+        done += [paint(out, pin, k, half) for k, part in enumerate(parts(pin)) if part.get("fill")]
+    for r, q in done:
+        if r["rule"] == "fill":                 # an area holds where all of it has its class on its slice
+            xs, ys, z = q
+            r["ok"] = bool((out[xs, ys, z] == NAMES[r["target"]]).all())
+            r["ok_by_rules"] = bool((labels[xs, ys, z] == NAMES[r["target"]]).all())
+            continue
+        r["after"] = int(out[int(q["x"]), int(q["y"]), int(q["z"])])
+        r["ok"] = holds(out, q, axis)
+        r["ok_by_rules"] = holds(labels, q, axis)
+        if q.get("stroke_of"):
+            r["stroke_of"] = q["stroke_of"]
+    return out, [r for r, _ in done]

@@ -114,6 +114,8 @@ span.muted { color: var(--muted); font-size: 12px; }
 .pin.old.ok { background: #7cc4a0; }
 .pin.old.bad { background: #ef8a80; }
 .pins svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+/* the Pins button hides the pins (they keep their place, so an open dialog stays put); the drag being drawn still shows */
+.viewer.nopins .pins > :not(.live) { visibility: hidden; }
 .stage.brush { touch-action: none; }
 .stage canvas.loupe { position: absolute; top: 8px; right: 8px; left: auto; width: min(34%, 190px); height: auto; aspect-ratio: 1;
   border: 2px solid var(--pin); border-radius: 6px; pointer-events: none; background: #000; z-index: 2; }
@@ -132,6 +134,7 @@ kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--viewer-
 
 .pop { position: absolute; z-index: 20; width: min(340px, calc(100vw - 32px)); background: var(--surface); color: var(--fg); border: 1px solid var(--line);
   border-radius: 8px; box-shadow: 0 8px 28px rgba(0, 0, 0, .28); padding: 12px; display: grid; gap: 8px; }
+.pop:focus { outline: none; }
 .pop .where { font-size: 12px; color: var(--muted); }
 .pop textarea { width: 100%; min-height: 84px; border: 1px solid var(--line); border-radius: 6px; padding: 8px; background: var(--bg); resize: vertical; }
 .pop select { border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; background: var(--bg); }
@@ -142,7 +145,9 @@ kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--viewer-
 .pchip[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
 .toast { position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 30; max-width: calc(100vw - 32px);
   background: var(--fg); color: var(--bg); border-radius: 8px; padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center;
-  font-size: 13px; box-shadow: 0 8px 28px rgba(0, 0, 0, .28); }
+  font-size: 13px; box-shadow: 0 8px 28px rgba(0, 0, 0, .28); pointer-events: none; }
+/* the toast may sit over the image: a drag under it still draws, only its buttons take a click */
+.toast button { pointer-events: auto; }
 .toast button { background: transparent; border: 1px solid currentColor; color: inherit; border-radius: 5px; padding: 2px 8px; font-size: 12px; }
 .toast kbd { border-color: currentColor; color: inherit; opacity: .8; }
 /* an author display rule beats the hidden attribute: say it again for everything that hides */
@@ -189,7 +194,7 @@ kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--viewer-
   </nav>
   <main id="main"></main>
 </div>
-<div class="pop" id="pop" hidden role="dialog" aria-label="Pin"></div>
+<div class="pop" id="pop" hidden role="dialog" aria-label="Pin" tabindex="-1"></div>
 <div class="toast" id="toast" hidden role="status"></div>
 <script src="review_index.js"></script>
 <script>
@@ -274,7 +279,8 @@ function savePin(id) {
   }, () => {});
   db.collection("pins").onSnapshot(snap => {
     const next = {};
-    for (const d of snap.docs) { const v = d.data(); if (v && v.id) { known.add(v.id); if (!deleted.has(v.id)) next[v.id] = v; } }
+    // the store hands out read-only objects: keep a copy, or editing the pin's comment or class throws
+    for (const d of snap.docs) { const v = d.data(); if (v && v.id) { known.add(v.id); if (!deleted.has(v.id)) next[v.id] = Object.assign({}, v); } }
     for (const id of Object.keys(pendingPin)) { if (pins[id]) next[id] = pins[id]; else delete next[id]; }
     if (popId && pins[popId] && !next[popId]) next[popId] = pins[popId];
     // pins made in this browser that the store has never held (made before it answered) go up once;
@@ -362,7 +368,7 @@ function volumeTable() {
 }
 function whereText(p) {
   return (p.view === "x" ? `frame ${p.frame}, slice ${p.z}` : `along the log (${p.view === "long0" ? "upper" : "lower"} plane), slice ${p.z}`)
-    + (p.stroke ? `, a stroke of ${p.stroke.length} voxels` : "") + (p.scope === "log" ? ", everywhere in the log" : "");
+    + (partsOf(p).length ? ", " + partsText(p) : "") + (p.scope === "log" ? ", everywhere in the log" : "");
 }
 function allPinsTable() {
   const ps = Object.values(pins).sort((a, b) => a.case < b.case ? -1 : a.case > b.case ? 1 : a.n - b.n);
@@ -376,7 +382,7 @@ function renderOverview() {
   $("#main").innerHTML = `
   <section class="block"><h2>What this page is for</h2>
     <p class="lede">${R.intro}</p>
-    <p class="lede">In a case: click the cross-section or a plane along the log to drop a pin and say what is wrong there; click a pin to change or delete it. Drag along a plane to scrub through the log. Keys: <kbd>←</kbd> <kbd>→</kbd> cross-sections, <kbd>Space</kbd> labels on or off, <kbd>B</kbd> the ${esc(BEFORE)} labels, <kbd>D</kbd> outline what changed, <kbd>O</kbd> outlines, <kbd>J</kbd> <kbd>K</kbd> next or previous case, <kbd>Esc</kbd> close a pin.</p>
+    <p class="lede">In a case: click the cross-section or a plane along the log to drop a pin and say what is wrong there; click a pin to change or delete it. Drag on the cross-section to draw a line; come back to where you started and the inside fills (every voxel in it takes the pin's class). A drawn pin stays open, so further drags add lines or areas to the same pin until <kbd>Enter</kbd> or a click on the image. Drag along a plane to scrub through the log. Keys: <kbd>←</kbd> <kbd>→</kbd> cross-sections, <kbd>Space</kbd> labels on or off, <kbd>B</kbd> the ${esc(BEFORE)} labels, <kbd>D</kbd> outline what changed, <kbd>O</kbd> outlines, <kbd>J</kbd> <kbd>K</kbd> next or previous case, <kbd>0</kbd>–<kbd>6</kbd> pin as a class (in a pin's dialog: its class), <kbd>Enter</kbd> done with a pin, <kbd>H</kbd> hide or show an open pin's dialog, <kbd>Ctrl</kbd> <kbd>Z</kbd> take back the last part or pin, <kbd>Esc</kbd> close a pin.</p>
     <div class="chips"><button class="btn primary" type="button" id="go-notes">Start with your notes of 25 October</button></div>
   </section>
   ${volumeTable()}
@@ -446,7 +452,7 @@ function decodeLabels(uri) {
   });
 }
 const view = {overlay: true, before: false, outline: false, diff: false, opacity: 1, on: [false, true, true, true, true, true, true, true], k: 0,
-  old: true, loupe: true};
+  old: true, loupe: true, pins: true};
 let C = null, L = null;   // case data, decoded labels
 async function openCase(c, frame = null, thenPin = null) {
   if (!byName[c]) return renderOverview();
@@ -510,6 +516,7 @@ function renderCase() {
       <button class="vbtn" type="button" data-t="" aria-pressed="false">Note <kbd>C</kbd></button>
       ${SHOULD.map((n, k) => `<button class="vbtn" type="button" data-t="${esc(n)}" aria-pressed="false"><span class="sw" style="background:rgb(${RGB[k].join(",")});outline:1px solid #ffffff55"></span>${esc(short(n))} <kbd>${k}</kbd></button>`).join("")}
       <span class="sep"></span>
+      <button class="vbtn" type="button" id="v-pins" aria-pressed="${view.pins}">Pins</button>
       <button class="vbtn" type="button" id="v-old" aria-pressed="${view.old}">Earlier pins <kbd>P</kbd></button>
       <button class="vbtn" type="button" id="v-lp" aria-pressed="${view.loupe}">Magnifier <kbd>L</kbd></button>
     </div>
@@ -551,8 +558,9 @@ function bindCase() {
   $("#v-o").addEventListener("click", () => toggle("outline"));
   $("#v-op").addEventListener("input", e => { view.opacity = +e.target.value; drawAll(); });
   $("#v-cls").addEventListener("click", e => { const b = e.target.closest(".cls"); if (!b) return; const k = +b.dataset.k; view.on[k] = !view.on[k]; drawAll(); });
-  $("#v-tools").addEventListener("click", e => { const b = e.target.closest("[data-t]"); if (b) setTool(b.dataset.t && b.dataset.t === tool ? "" : b.dataset.t); });
+  $("#v-tools").addEventListener("click", e => { const b = e.target.closest("[data-t]"); if (b) { closePop(); setTool(b.dataset.t && b.dataset.t === tool ? "" : b.dataset.t); } });
   $("#v-old").addEventListener("click", () => toggle("old"));
+  $("#v-pins").addEventListener("click", () => toggle("pins"));
   $("#v-lp").addEventListener("click", () => { toggle("loupe"); hover(null); });
   bindStage("x", $("#st-x"));
   bindStage("long0", $("#st-l0"));
@@ -564,7 +572,9 @@ function bindCase() {
   $("#note").addEventListener("input", e => { clearTimeout(t); const c = current; t = setTimeout(() => { dec(c).note = e.target.value; persist(c); }, 600); });
   $("#next").addEventListener("click", () => step(1));
 }
-// a click drops a pin; a drag on the cross-section draws a stroke (one pin over a stretch); along the log a drag scrubs
+// a click drops a pin; a drag on the cross-section draws a line, or an area where it comes back to its start (the
+// inside fills). A drawn pin stays open: further drags add parts to it, a click on the image or Enter finishes it.
+// Along the log a drag scrubs.
 function bindStage(viewName, stage) {
   let down = null;
   const isX = viewName === "x";
@@ -573,34 +583,43 @@ function bindStage(viewName, stage) {
     return {c: Math.floor((e.clientX - r.left) / r.width * cv.width), r: Math.floor((e.clientY - r.top) / r.height * cv.height),
             w: cv.width, h: cv.height};
   };
+  // the end of a drag or a click; also when the button came up unseen (then a click or a move without it ends the line)
+  const finish = (e, p) => {
+    const d = down; down = null; live = null;
+    if (d.moved) {
+      if (isX && d.path.length >= 2) {
+        const part = partOf(d.path);
+        if (d.to && pins[d.to]) addPart(d.to, part);
+        else { closePop(); addPin(viewName, d.path[0][0], d.path[0][1], part, d.shift || e.shiftKey); }
+      } else drawPins();
+      return;
+    }
+    if (d.open) { closePop(); return; }   // with a pin open, a click on the image only finishes it
+    if (p.c < 0 || p.r < 0 || p.c >= p.w || p.r >= p.h) return;
+    addPin(viewName, p.c, p.r, null, d.shift || e.shiftKey);
+  };
   stage.addEventListener("pointerdown", e => {
+    if (down && e.button === 0) { finish(e, pixel(e)); return; }   // a click while a line is still drawing ends it
     if (e.button !== 0 || e.target.closest(".pin")) return;
-    if (popId) { closePop(); return; }   // with a dialog open, a click on the image only closes it
-    const p = pixel(e);
-    down = {x: e.clientX, y: e.clientY, moved: false, shift: e.shiftKey, path: isX ? [[clamp(p.c, p.w), clamp(p.r, p.h)]] : null};
+    if (popId && !isX) { closePop(); return; }
+    const p = pixel(e), o = popId && pins[popId];
+    // the open pin takes a drag as its next part when it is a drawn pin of this cross-section
+    const to = isX && o && !isOld(o) && o.view === "x" && o.frame === view.k + 1 && partsOf(o).length ? popId : null;
+    down = {x: e.clientX, y: e.clientY, moved: false, shift: e.shiftKey, open: !!popId, to,
+            path: isX ? [[clamp(p.c, p.w), clamp(p.r, p.h)]] : null};
     if (isX) { try { stage.setPointerCapture(e.pointerId); } catch (err) {} }
   });
   stage.addEventListener("pointermove", e => {
     const p = pixel(e);
     if (isX) hover(p);
     if (!down) return;
+    if (e.pointerType === "mouse" && e.buttons === 0) { finish(e, p); return; }   // the button came up unseen
     if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) down.moved = true;
     if (!down.moved) return;
-    if (isX) { extend(down.path, p); live = down.path; drawPins(); }
+    if (isX) { extend(down.path, p); live = {path: down.path, cls: down.to ? pins[down.to].should_be : tool}; drawPins(); }
     else gotoZ(Math.max(0, p.c) * C.long.z_step);
   });
-  stage.addEventListener("pointerup", e => {
-    if (!down) return;
-    const d = down; down = null; live = null;
-    if (d.moved) {
-      if (isX && d.path.length >= 2) addPin(viewName, d.path[0][0], d.path[0][1], d.path, d.shift || e.shiftKey);
-      else drawPins();
-      return;
-    }
-    const p = pixel(e);
-    if (p.c < 0 || p.r < 0 || p.c >= p.w || p.r >= p.h) return;
-    addPin(viewName, p.c, p.r, null, d.shift || e.shiftKey);
-  });
+  stage.addEventListener("pointerup", e => { if (down) finish(e, pixel(e)); });
   stage.addEventListener("pointercancel", () => { down = null; live = null; drawPins(); });
   stage.addEventListener("pointerleave", () => { if (isX) hover(null); else down = null; });
   stage.querySelector(".pins").addEventListener("click", e => { const b = e.target.closest(".pin[data-pin]"); if (b) { e.stopPropagation(); openPop(b.dataset.pin); } });
@@ -643,7 +662,62 @@ function labelAt(viewName, c, r, before) {
   const lab = before ? L.lod : L.lnw, y0 = viewName === "long1" ? C.long.rows[0] : 0;
   return lab.a[(y0 + r) * lab.w + c];
 }
-function addPin(viewName, c, r, path = null, ask = false) {
+// ---------- drawn pins: lines and filled areas ----------
+// a pin's drawn parts: `parts` [{pts: the voxels [x, y] on its slice, fill, n: voxels}]; before 28 Oct one line, `stroke`
+const partsOf = p => p.parts || (p.stroke ? [{pts: p.stroke, fill: false}] : []);
+const toRC = pts => pts.map(([x, y]) => [C.crop.y[1] - 1 - y, x - C.crop.x[0]]);
+// where a drag comes back to its start: the index of the start point its end closes on (the loop from there fills),
+// else -1. Near = within a fifth of the drawing's size (at least 3 voxels), over its first 30 % (an overshoot)
+function closeAt(path) {
+  const n = path.length; if (n < 10) return -1;
+  const cs = path.map(q => q[0]), rs = path.map(q => q[1]);
+  const s = Math.max(Math.max(...cs) - Math.min(...cs), Math.max(...rs) - Math.min(...rs));
+  if (s < 4) return -1;
+  const [ce, re] = path[n - 1], thr = Math.max(3, 0.2 * s);
+  let best = -1, bd = Infinity;
+  for (let i = 0; i <= Math.floor(0.3 * n); i++) { const d = Math.hypot(path[i][0] - ce, path[i][1] - re); if (d < bd) { bd = d; best = i; } }
+  return bd <= thr ? best : -1;
+}
+// a closed outline's voxels on its slice: its own, the straight run that closes it, and those whose centre lies inside
+// (even-odd). src/wood_seg/annotation/pins.py `area` paints the same voxels.
+function areaOf(pts) {
+  const got = new Set(), key = (x, y) => x + "," + y;
+  pts.forEach(([x, y]) => got.add(key(x, y)));
+  const [x0, y0] = pts[pts.length - 1], [x1, y1] = pts[0], m = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+  for (let i = 1; i < m; i++) got.add(key(Math.floor(x0 + (x1 - x0) * i / m + 0.5), Math.floor(y0 + (y1 - y0) * i / m + 0.5)));
+  const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]), xlo = Math.min(...xs), xhi = Math.max(...xs);
+  for (let y = Math.min(...ys), yhi = Math.max(...ys); y <= yhi; y++) {
+    const cut = [];
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [xi, yi] = pts[i], [xj, yj] = pts[j];
+      if ((yi > y) !== (yj > y)) cut.push((xj - xi) * (y - yi) / (yj - yi) + xi);
+    }
+    if (cut.length) for (let x = xlo; x <= xhi; x++) if (cut.filter(c => x < c).length % 2) got.add(key(x, y));
+  }
+  return [...got].map(s => s.split(",").map(Number));
+}
+// a drag on the cross-section (tile pixels [c, r]) as a part: a line, or the loop that fills
+function partOf(path) {
+  const i = closeAt(path);
+  const pts = (i < 0 ? path : path.slice(i)).map(([c, r]) => { const v = tileToVoxel(C, view.k, c, r); return [v.x, v.y]; });
+  return i < 0 ? {pts, fill: false, n: pts.length} : {pts, fill: true, n: areaOf(pts).length};
+}
+const nf = x => Number(x).toLocaleString("en-GB");
+function partsText(p) {
+  const ps = partsOf(p), sum = a => nf(a.reduce((s, t) => s + (t.n || (t.fill ? areaOf(t.pts).length : t.pts.length)), 0));
+  const areas = ps.filter(t => t.fill), lines = ps.filter(t => !t.fill), out = [];
+  if (areas.length) out.push(`${areas.length === 1 ? "an area" : areas.length + " areas"} of ${sum(areas)} voxels`);
+  if (lines.length) out.push(`${lines.length === 1 ? "a stroke" : lines.length + " strokes"} of ${sum(lines)} voxels`);
+  return out.join(" and ");
+}
+function addPart(id, part) {
+  const q = pins[id]; if (!q) return;
+  pins[id] = Object.assign({}, q, {parts: partsOf(q).concat([part]), updated_at: new Date().toISOString()});
+  delete pins[id].stroke;   // a pin of 27 Oct: its stroke is now its first part
+  made.push({id, part: true});
+  savePin(id); drawPins(); renderPinList(); refreshPopAt(id); toast(id);
+}
+function addPin(viewName, c, r, part = null, ask = false) {
   if (viewName !== "x") {
     const h = C.long.rows[viewName === "long1" ? 1 : 0];
     if (r >= h || c >= C.long.width) return;
@@ -655,20 +729,32 @@ function addPin(viewName, c, r, path = null, ask = false) {
   pins[id] = {id, case: current, n, view: viewName, frame: viewName === "x" ? view.k + 1 : nearestFrame(C, p.z) + 1,
     z: p.z, x: p.x, y: p.y, row: r, col: c, label_new: NAMES[labelAt(viewName, c, r, false)], label_before: NAMES[labelAt(viewName, c, r, true)],
     comment: "", should_be: tool, release: R.release, created_at: now, updated_at: now};
-  if (path) pins[id].stroke = path.map(([pc, pr]) => { const v = tileToVoxel(C, view.k, pc, pr); return [v.x, v.y]; });
-  made.push(id);
+  if (part) pins[id].parts = [part];
+  made.push({id});
   drawPins(); renderPinList(); renderList(); renderStatus();
-  if (tool && !ask) { closePop(); savePin(id); toast(id); }
-  else openPop(id, true);
+  if (tool && !ask) {
+    closePop(); savePin(id);
+    if (part) openPop(id, true, true);   // a drawn pin stays open, its dialog out of the way: the next drag adds to it
+    toast(id);
+  } else openPop(id, true);
 }
-const made = [];   // pins made in this page load, newest last: Ctrl+Z takes them back
+const made = [];   // what this page load drew, newest last: Ctrl+Z takes back a pin's last part, or the pin
 function undo() {
-  while (made.length) { const id = made.pop(); if (pins[id]) { deletePin(id); $("#toast").hidden = true; return; } }
+  while (made.length) {
+    const {id, part} = made.pop(), q = pins[id];
+    if (!q) continue;
+    if (part && partsOf(q).length > 1) {
+      pins[id] = Object.assign({}, q, {parts: partsOf(q).slice(0, -1), updated_at: new Date().toISOString()});
+      savePin(id); drawPins(); renderPinList(); refreshPopAt(id);
+    } else deletePin(id);
+    $("#toast").hidden = true; return;
+  }
 }
 let toastT = null;
 function toast(id) {
   const p = pins[id], el = $("#toast"); if (!p) return;
-  el.innerHTML = `<span>Pin ${p.n}${p.stroke ? `, a stroke of ${p.stroke.length} voxels` : ""}: <b>${esc(p.should_be)}</b></span>
+  const pt = partsText(p);
+  el.innerHTML = `<span>Pin ${p.n}${pt ? ", " + esc(pt) : ""}: <b>${esc(p.should_be || "no class yet")}</b>${popId === id ? ` · drag again to add to it, <kbd>Enter</kbd> done` : ""}</span>
     <button type="button" data-a="note">Add a note</button><button type="button" data-a="undo">Undo <kbd>Ctrl Z</kbd></button>`;
   el.dataset.pin = id; el.hidden = false;
   clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, 5000);
@@ -676,19 +762,23 @@ function toast(id) {
 $("#toast").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
   const id = $("#toast").dataset.pin; $("#toast").hidden = true; clearTimeout(toastT);
-  if (b.dataset.a === "undo") deletePin(id); else openPop(id);
+  if (b.dataset.a === "undo") undo(); else openPop(id);
 });
 function toolHelp() {
-  return (tool ? `Click: a pin that says ${tool}, no dialog. Drag on the cross-section: a stroke over a stretch that should be ${tool}. Shift+click: the same with a note.`
-    : `Click: a pin with a note. Drag on the cross-section: a stroke over a stretch, with a note. Pick a class (keys 0-6) to drop pins without a dialog.`)
-    + " Ctrl+Z takes back the last pin.";
+  const o = popId && pins[popId];
+  if (o && partsOf(o).length && o.view === "x" && !isOld(o))
+    return `Pin ${o.n} (${o.should_be || "no class yet"}) is open: a drag adds a line or an area to it, 0-6 its class, Enter or a click on the image finishes it, H ${popHidden ? "shows" : "hides"} its dialog. Ctrl+Z takes back its last part.`;
+  return (tool ? `Click: a pin that says ${tool}, no dialog. Drag on the cross-section: a line; come back to where you started and the inside fills. More drags add to the same pin until Enter or a click. Shift: the same with the dialog.`
+    : `Click: a pin with a note. Drag on the cross-section: a line, or a loop whose inside fills, with a note. Pick a class (keys 0-6) to drop pins without a dialog.`)
+    + " Ctrl+Z takes back the last part or pin.";
 }
+function renderHelp() { const h = $("#tool-help"); if (h) h.textContent = toolHelp(); }
 function setTool(t) {
   tool = t;
   try { localStorage.setItem(KEY + "-tool", t); } catch (e) {}
   document.querySelectorAll("#v-tools [data-t]").forEach(b => b.setAttribute("aria-pressed", b.dataset.t === t));
   const st = $("#st-x"); if (st) st.classList.toggle("brush", !!t);
-  const h = $("#tool-help"); if (h) h.textContent = toolHelp();
+  renderHelp();
 }
 function pinPos(p, viewName, w, h) {
   // percent position of pin p on a view; null when it does not belong there
@@ -702,13 +792,13 @@ function pinPos(p, viewName, w, h) {
   if (q.r < 0 || q.r >= h) return null;
   return {left: 100 * (q.c + 0.5) / w, top: 100 * (q.r + 0.5) / h, ghost: true};
 }
-let live = null;   // the stroke being drawn
+let live = null;   // the drag being drawn: {path, cls}
 const isOld = p => !!p.release && p.release !== R.release;
-const strokeRC = p => p.stroke.map(([x, y]) => [C.crop.y[1] - 1 - y, x - C.crop.x[0]]);
-function strokeSvg(rc, cls, w, h) {
+// a part on the cross-section: a line, or an area (its outline closed, the inside tinted in the class colour)
+function partSvg(rc, fill, cls, w, h, live = false) {
   const pts = rc.map(([r, c]) => `${c + 0.5},${r + 0.5}`).join(" "), col = cls ? clsRGB(cls) : "var(--pin)";
-  const line = (stroke, width, op) => `<polyline points="${pts}" fill="none" stroke="${stroke}" stroke-opacity="${op}" stroke-width="${width}" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/>`;
-  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">${line("#000", 6, 0.55)}${line(col, 3, 1)}</svg>`;
+  const shape = (stroke, width, op, fl) => `<${fill ? "polygon" : "polyline"} points="${pts}" fill="${fl}" fill-opacity="0.35" fill-rule="evenodd" stroke="${stroke}" stroke-opacity="${op}" stroke-width="${width}" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/>`;
+  return `<svg${live ? ' class="live"' : ""} viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">${shape("#000", 6, 0.55, "none")}${shape(col, 3, 1, fill ? col : "none")}</svg>`;
 }
 function drawPins() {
   if (!C) return;
@@ -718,10 +808,10 @@ function drawPins() {
     let html = ps.map(p => {
       let q = pinPos(p, viewName, w, h); if (!q) return "";
       let line = "";
-      if (p.stroke && p.view === "x" && viewName === "x") {
-        const rc = strokeRC(p);
-        line = strokeSvg(rc, p.should_be, w, h);
-        q = {left: 100 * (rc[0][1] + 0.5) / w, top: 100 * (rc[0][0] + 0.5) / h, ghost: false};
+      if (partsOf(p).length && p.view === "x" && viewName === "x") {
+        const ps = partsOf(p).map(t => ({rc: toRC(t.pts), fill: t.fill}));
+        line = ps.map(t => partSvg(t.rc, t.fill, p.should_be, w, h)).join("");
+        q = {left: 100 * (ps[0].rc[0][1] + 0.5) / w, top: 100 * (ps[0].rc[0][0] + 0.5) / h, ghost: false};
       }
       if (q.ghost) return `<span class="pin ghost" style="left:${q.left}%;top:${q.top}%">${p.n}</span>`;
       const st = isOld(p) ? pinStatus(p) : null, t = targetOf(p);
@@ -729,7 +819,10 @@ function drawPins() {
       const tip = `${p.n}${t ? ": " + t.target : ""}${p.comment ? " – " + p.comment : ""}${st && st.mark ? ` (${st.mark})` : ""}`;
       return line + `<button type="button" class="${cls}" data-pin="${esc(p.id)}" aria-current="${p.id === popId}" style="left:${q.left}%;top:${q.top}%${!isOld(p) && p.should_be ? `;border-color:${clsRGB(p.should_be)}` : ""}" title="${esc(tip)}">${p.n}</button>`;
     }).join("");
-    if (viewName === "x" && live && live.length > 1) html += strokeSvg(live.map(([c, r]) => [r, c]), tool, w, h);
+    if (viewName === "x" && live && live.path.length > 1) {
+      const i = closeAt(live.path);   // the fill shows as soon as the drag would close
+      html += partSvg((i < 0 ? live.path : live.path.slice(i)).map(([c, r]) => [r, c]), i >= 0, live.cls, w, h, true);
+    }
     el.innerHTML = html;
   };
   put("x-pins", "x", C.tile[0], C.tile[1]);
@@ -753,12 +846,17 @@ function labelsNow(p, row = p.row, col = p.col) {
 }
 function pinStatus(p) {
   const t = targetOf(p);
-  if (p.stroke && p.view === "x" && C && p.case === current) {
-    const rc = strokeRC(p), first = labelsNow(p, rc[0][0], rc[0][1]);
+  if (partsOf(p).length && p.view === "x" && C && p.case === current) {
+    // a line holds where its class lies on a voxel or a neighbour, an area (painted) on the voxel itself
+    const ps = partsOf(p), r0 = toRC(ps[0].pts)[0], first = labelsNow(p, r0[0], r0[1]);
     if (!first) return {now: "–", mark: ""};
     if (!t) return {now: first.here, mark: ""};
-    const k = rc.filter(([r, c]) => labelsNow(p, r, c).around.includes(t.target)).length;
-    return {now: first.here, mark: `${k >= 0.8 * rc.length ? "fixed" : "still wrong"} ${k}/${rc.length}`, ok: k >= 0.8 * rc.length};
+    let k = 0, n = 0;
+    for (const part of ps) for (const [r, c] of toRC(part.fill ? areaOf(part.pts) : part.pts)) {
+      const l = labelsNow(p, r, c); n++;
+      if (part.fill ? l.here === t.target : l.around.includes(t.target)) k++;
+    }
+    return {now: first.here, mark: `${k >= 0.8 * n ? "fixed" : "still wrong"} ${k}/${n}`, ok: k >= 0.8 * n};
   }
   const now = labelsNow(p);
   if (!now) return {now: "–", mark: ""};
@@ -785,14 +883,30 @@ function gotoPin(id) {
 }
 
 // ---------- the pin popover ----------
-let popId = null, popNew = false;
+let popId = null, popNew = false, popHidden = false;   // popHidden: the pin is open, its dialog out of the way (H)
 let flushPop = () => {};   // saves the open popover's text into its own pin; set by openPop
+let popPick = () => {};    // sets the open popover's class (keys 0-6); set by openPop
 function closePop() {
-  flushPop(); flushPop = () => {};
-  const id = popId; popId = null; popNew = false;
+  flushPop(); flushPop = () => {}; popPick = () => {};
+  const id = popId; popId = null; popNew = false; popHidden = false;
   $("#pop").hidden = true;
+  renderHelp();
   if (id && pins[id] && !pins[id].comment && !pins[id].should_be) { deletePin(id); return; }   // an empty pin goes away
   if (C) drawPins();
+}
+// H: the open pin's dialog out of the way and back; the pin stays open (keys, drags and Enter still go to it)
+function hidePop(h) {
+  if (!popId) return;
+  popHidden = h; $("#pop").hidden = h;
+  if (h) { const a = document.activeElement; if (a && a.closest && a.closest("#pop")) a.blur(); }
+  else { placePop(); $("#pop").focus({preventScroll: true}); }
+  renderHelp();
+}
+// the open dialog's "where" after a part came or went
+function refreshPopAt(id) {
+  if (popId !== id || !pins[id]) return;
+  const w = $("#pop-at"); if (w) w.textContent = whereText(pins[id]);
+  renderHelp();
 }
 function deletePin(id) {
   if (!pins[id]) return;
@@ -800,22 +914,23 @@ function deletePin(id) {
   if (popId === id) { popId = null; $("#pop").hidden = true; }
   drawPins(); renderPinList(); renderList(); renderStatus();
 }
-function openPop(id, isNew = false) {
+function openPop(id, isNew = false, hidden = false) {
   const p = pins[id]; if (!p) return;
   if (popId && popId !== id) closePop(); else flushPop();
-  popId = id; popNew = isNew;
+  popId = id; popNew = isNew; popHidden = hidden;
   drawPins();
   const pop = $("#pop");
   pop.innerHTML = `
     <div><b>Pin ${p.n}</b> <span class="mono">${esc(p.case)}</span></div>
-    <div class="where">${esc(whereText(p))} · voxel ${p.x}, ${p.y}, ${p.z}<br>${p.release && p.release !== R.release
+    <div class="where"><span id="pop-at">${esc(whereText(p))}</span> · voxel ${p.x}, ${p.y}, ${p.z}<br>${p.release && p.release !== R.release
       ? (st => `when pinned (release ${esc(p.release)}) <b>${esc(p.label_new)}</b>, now <b>${esc(st.now)}</b>${st.mark ? ` <span class="${st.ok ? "ok" : "bad"}">${st.mark}</span>` : ""}`)(pinStatus(p))
       : `label now <b>${esc(p.label_new)}</b>, ${esc(BEFORE)} <b>${esc(p.label_before)}</b>`}</div>
     <div class="where">Should be</div>
-    <div class="pchips" role="group" aria-label="Should be">${SHOULD.map(s => `<button type="button" class="pchip" data-s="${esc(s)}" aria-pressed="${p.should_be === s}"><span class="sw" style="background:${clsRGB(s)}"></span>${esc(short(s))}</button>`).join("")}</div>
-    <textarea id="pin-text" placeholder="What is wrong here? Claude reads this.">${esc(p.comment)}</textarea>
+    <div class="pchips" role="group" aria-label="Should be">${SHOULD.map((s, k) => `<button type="button" class="pchip" data-s="${esc(s)}" aria-pressed="${p.should_be === s}"><span class="sw" style="background:${clsRGB(s)}"></span>${esc(short(s))} <kbd>${k}</kbd></button>`).join("")}</div>
+    <textarea id="pin-text" placeholder="What is wrong here? Click here to write; Claude reads this.">${esc(p.comment)}</textarea>
     <label class="where"><input type="checkbox" id="pin-all" ${p.scope === "log" ? "checked" : ""}> The same problem elsewhere in this log: Claude looks for it everywhere</label>
-    <div class="act"><button class="btn primary" type="button" id="pin-done">Done <kbd>Ctrl Enter</kbd></button>
+    <div class="where">Keys: <kbd>0</kbd>–<kbd>6</kbd> the class, <kbd>Enter</kbd> done (<kbd>Shift Enter</kbd> a new line in the note), <kbd>H</kbd> hide this dialog (the pin stays open: drag to add to it), <kbd>Esc</kbd> close</div>
+    <div class="act"><button class="btn primary" type="button" id="pin-done">Done <kbd>Enter</kbd></button>
       <button class="btn danger" type="button" id="pin-del">Delete pin</button>
       ${p.view !== "x" ? `<button class="btn" type="button" id="pin-x">Show this slice</button>` : ""}
       <span class="save save-state"></span></div>`;
@@ -828,28 +943,28 @@ function openPop(id, isNew = false) {
     const scope = all.checked ? "log" : "";
     if (q.comment === ta.value && (q.should_be || "") === should && (q.scope || "") === scope) return;
     q.comment = ta.value; q.should_be = should; if (scope) q.scope = scope; else delete q.scope;
-    q.updated_at = new Date().toISOString(); savePin(id); renderPinList(); drawPins();
+    q.updated_at = new Date().toISOString(); savePin(id); renderPinList(); drawPins(); renderHelp();
+    if (!$("#toast").hidden && $("#toast").dataset.pin === id) toast(id);
   };
-  flushPop = upd;
-  ta.addEventListener("input", () => { clearTimeout(t); t = setTimeout(upd, 400); });
-  ta.addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); closePop(); } });
-  chips.addEventListener("click", e => {
-    const b = e.target.closest(".pchip"); if (!b) return;
-    should = should === b.dataset.s ? "" : b.dataset.s;
+  const pick = s => {
+    should = should === s ? "" : s;
     chips.querySelectorAll(".pchip").forEach(x => x.setAttribute("aria-pressed", x.dataset.s === should));
     upd();
-  });
+  };
+  flushPop = upd; popPick = pick;
+  ta.addEventListener("input", () => { clearTimeout(t); t = setTimeout(upd, 400); });
+  chips.addEventListener("click", e => { const b = e.target.closest(".pchip"); if (b) pick(b.dataset.s); });
   all.addEventListener("change", upd);
   $("#pin-done").onclick = () => closePop();
   $("#pin-del").onclick = () => deletePin(id);
   if ($("#pin-x")) $("#pin-x").onclick = () => gotoZ(p.z);
-  pop.hidden = false;
+  pop.hidden = popHidden;
   placePop();
-  renderStatus();
-  $("#pin-text").focus({preventScroll: true});
+  renderStatus(); renderHelp();
+  if (!popHidden) pop.focus({preventScroll: true});   // not the note: the keys 0-6 pick the class, a click on the note writes
 }
 function placePop() {
-  if (!popId) return;
+  if (!popId || popHidden) return;
   const btn = document.querySelector(`.pin[data-pin="${CSS.escape(popId)}"]`), pop = $("#pop");
   const r = btn ? btn.getBoundingClientRect() : ($("#st-x") || document.body).getBoundingClientRect();
   const w = pop.offsetWidth, vw = document.documentElement.clientWidth;
@@ -858,8 +973,9 @@ function placePop() {
   pop.style.top = (r.bottom + window.scrollY + 8) + "px";
 }
 window.addEventListener("resize", placePop);
+// a click elsewhere finishes the open pin; the viewer's own controls (labels, outlines, opacity) leave it open
 document.addEventListener("pointerdown", e => {
-  if (!popId || e.target.closest("#pop") || e.target.closest(".pin") || e.target.closest(".stage")) return;
+  if (!popId || e.target.closest("#pop") || e.target.closest("#toast") || e.target.closest(".viewer")) return;
   closePop();
 });
 
@@ -886,7 +1002,8 @@ const ctCache = {};
 function ctImage(src) { if (!ctCache[src]) { const im = new Image(); im.src = src; ctCache[src] = im; } return ctCache[src]; }
 function drawAll() {
   if (!C || !L || !$("#x-ct")) return;
-  ["v-ov", "v-b", "v-d", "v-o", "v-old", "v-lp"].forEach((id, i) => { const el = $("#" + id); if (el) el.setAttribute("aria-pressed", [view.overlay, view.before, view.diff, view.outline, view.old, view.loupe][i]); });
+  ["v-ov", "v-b", "v-d", "v-o", "v-old", "v-lp", "v-pins"].forEach((id, i) => { const el = $("#" + id); if (el) el.setAttribute("aria-pressed", [view.overlay, view.before, view.diff, view.outline, view.old, view.loupe, view.pins][i]); });
+  const vw = $(".viewer"); if (vw) vw.classList.toggle("nopins", !view.pins);
   document.querySelectorAll(".cls").forEach(b => b.setAttribute("aria-pressed", view.on[+b.dataset.k]));
   const [tw, th] = C.tile, cols = C.cols, k = view.k, z = C.z[k];
   $("#v-zt").textContent = `frame ${k + 1} / ${C.z.length} · slice ${z} · ${fmt(z * C.zooms[2] / 10, 1)} cm along`;
@@ -933,6 +1050,9 @@ document.addEventListener("keydown", e => {
   const t = e.target && e.target.closest ? e.target : null;
   if (e.key === "Escape" && popId) { closePop(); return; }
   const typing = t && t.closest("textarea, input[type=text], select");
+  // an open pin: plain Enter is done, also in the note (Shift+Enter a new line); the dialog's own buttons keep Enter
+  if (popId && e.key === "Enter" && !e.shiftKey && !e.altKey && !e.isComposing
+      && (!t || t === document.body || t.closest(".viewer") || (t.closest("#pop") && !t.closest("#pop .act button")))) { e.preventDefault(); closePop(); return; }
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === "z" || e.key === "Z") && !typing) { undo(); e.preventDefault(); return; }
   if (!current || !C || typing || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === "ArrowRight" || e.key === "ArrowLeft") { if (t && t.id === "v-z") return;
@@ -943,7 +1063,8 @@ document.addEventListener("keydown", e => {
   else if (e.key === "o" || e.key === "O") toggle("outline");
   else if (e.key === "j" || e.key === "J") step(1);
   else if (e.key === "k" || e.key === "K") step(-1);
-  else if (/^[0-6]$/.test(e.key)) setTool(tool === SHOULD[+e.key] ? "" : SHOULD[+e.key]);
+  else if (/^[0-6]$/.test(e.key)) { if (popId) popPick(SHOULD[+e.key]); else setTool(tool === SHOULD[+e.key] ? "" : SHOULD[+e.key]); }
+  else if ((e.key === "h" || e.key === "H") && popId) hidePop(!popHidden);
   else if (e.key === "c" || e.key === "C") setTool("");
   else if (e.key === "p" || e.key === "P") toggle("old");
   else if (e.key === "l" || e.key === "L") { toggle("loupe"); hover(null); }
