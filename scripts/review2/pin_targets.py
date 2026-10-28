@@ -32,6 +32,7 @@ BY_TEXT = [
 # cut-off comments read from the crops: (case, pin number) -> class
 BY_PIN = {
     ("DUB_2", 1): ("Healthy wood", "cut off ('This shou[ld]'), the same stripe as the user's other DUB_2 knot pins"),
+    ("DUB_2", 29): ("Bark", "the comment '4': the Bark key typed into the note (the page focused the note until 2026-10-28)"),
     ("DUB_4", 5): ("Healthy wood", "cut off ('again'), the same as the user's next pins on frame 24"),
     ("DUB_13", 5): ("Crack", "cut off ('Missing'): the mouth of the wide split at the surface is Background"),
     ("DUB_13", 6): ("Crack", "cut off ('Missing it u'): the same split, frame 36"),
@@ -57,7 +58,7 @@ def main():
         p = d.get("data", d)
         p = {k: p[k] for k in ("id", "case", "n", "frame", "view", "x", "y", "z", "row", "col", "label_new",
                                "label_before", "should_be", "comment", "created_at", "updated_at", "release", "stroke",
-                               "scope") if k in p}
+                               "parts", "scope") if k in p}
         tgt, why = None, None
         if p.get("should_be"):
             tgt, why = p["should_be"], "should be"
