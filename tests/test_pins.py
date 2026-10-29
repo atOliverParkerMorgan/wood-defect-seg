@@ -210,3 +210,73 @@ def test_a_drawn_knot_line_takes_the_bright_tissue_along_it_and_under_the_bark_t
     click = _pin(42, 60, 20, "Knot")
     old, _ = pm.apply(lab, ct, inside, [click], SP, 2, 6, AIR, WOOD, -600.0)
     assert (old[40:80, 67:70, 20] == pm.KNOT).any()                  # a click keeps its 12 mm
+
+
+def _wedge(ct, lab, inside, dim=-650.0):
+    """A crack open to the top surface through a wedge of dim tissue the log's mask leaves out (DUB_16 #35/#46/#47):
+    the wedge (8 mm each side of the crack, 12 voxels deep) Background, the crack's air in it Background, deeper Crack."""
+    xx, yy = np.mgrid[0:N, 0:N]
+    wedge = np.repeat(((np.abs(yy - 60) <= 10) & (xx < 22))[..., None], NZ, axis=2) & inside
+    gap = np.repeat(((np.abs(yy - 60) <= 1) & (xx < 34))[..., None], NZ, axis=2) & inside
+    ct[wedge], lab[wedge], inside[wedge] = dim, pm.BACKGROUND, False
+    ct[gap] = AIR
+    lab[gap & wedge] = pm.BACKGROUND
+    lab[gap & ~wedge] = pm.CRACK
+    return wedge, gap
+
+
+def test_a_drawn_crack_line_to_the_surface_takes_the_air_of_its_mouth_but_not_the_dim_tissue_beside_it():
+    ct, lab, inside, r = _log()
+    wedge, gap = _wedge(ct, lab, inside)
+    line = dict(_pin(30, 60, 20, "Crack"), parts=[{"pts": [[x, 60] for x in range(30, 10, -1)], "fill": False}])
+    out, recs = pm.apply(lab, ct, inside, [line], SP, 2, 6, AIR, WOOD, -600.0)
+    mouth = gap[..., 20] & wedge[..., 20] & (r < 39.0)
+    assert (out[..., 20][mouth] == pm.CRACK).all()                   # the mouth's air, inside the outline
+    assert (out[wedge & ~gap] == pm.BACKGROUND).all()                # the dim tissue beside it is not crack
+    assert out[8, 60, 20] == pm.BACKGROUND                            # beyond the surface: air
+    click = _pin(12, 60, 20, "Crack")                                 # a click keeps its 6 mm window
+    _, rc = pm.apply(lab, ct, inside, [click], SP, 2, 6, AIR, WOOD, -600.0)
+    assert rc[0]["voxels"] == 0
+
+
+def test_a_wood_area_takes_the_dim_tissue_joined_to_the_log_that_the_mask_leaves_out():
+    ct, lab, inside, r = _log()
+    wedge, gap = _wedge(ct, lab, inside)
+    box = [[8, 49], [22, 49], [22, 59], [8, 59]]                      # the wedge's left half, out into the air
+    pin = dict(_pin(15, 54, 20, "Healthy wood"), parts=[{"pts": box, "fill": True}])
+    out, recs = pm.apply(lab, ct, inside, [pin], SP, 2, 6, AIR, WOOD, -600.0)
+    sel = wedge[8:23, 49:59, 20] & ~gap[8:23, 49:59, 20]
+    assert (out[8:23, 49:59, 20][sel] == pm.WOOD).all()              # the dim tissue
+    air = lab[8:23, 49:59, 20] == pm.BACKGROUND
+    assert (out[8:23, 49:59, 20][air & ~sel] == pm.BACKGROUND).all()  # the air outside stays air
+    assert out[15, 66, 20] == pm.BACKGROUND                           # the wedge beyond the drawing
+
+
+def test_a_bark_area_takes_the_wood_the_layer_calls_bark_and_no_other():
+    # DUB_13 #16: on a log split in two, `background` gave the split-off half's layer bark back to wood, under the
+    # user's bark area; the layer (moved by the area, `bark.refine`) and the area agree there
+    ct, lab, inside, r = _log()
+    layer = np.where(inside, 1, 0).astype(np.uint8)
+    layer[(r >= 40 - 8.0) & (r < 40)] = 2                            # the layer's bark, 8 mm (the area's bottom)
+    box = [[10, 50], [24, 50], [24, 70], [10, 70]]                    # 8 mm and a little more under the top surface
+    pin = dict(_pin(14, 60, 20, "Bark"), parts=[{"pts": box, "fill": True}])
+    out, recs = pm.apply(lab, ct, inside, [pin], SP, 2, 6, AIR, WOOD, -600.0, layer=layer)
+    sel = np.zeros((N, N), bool)
+    sel[pm.area(box)] = True
+    assert (out[..., 20][sel & (layer[..., 20] == 2)] == pm.BARK).all()   # the 4 mm the labels missed
+    assert (out[..., 20][sel & (layer[..., 20] == 1)] == pm.WOOD).all()   # the overshoot below the layer stays wood
+    assert (out[..., 20][~sel & (layer[..., 20] == 2) & (lab[..., 20] == pm.WOOD)] == pm.WOOD).all()   # off the area
+    out2, _ = pm.apply(lab, ct, inside, [pin], SP, 2, 6, AIR, WOOD, -600.0)
+    assert (out2 == lab).all()                                        # without a layer, wood is the layer's
+
+
+def test_layer_hints_reach_half_each_way_and_down_to_z_from(tmp_path):
+    # DUB_10 #16 "the outer bark here is missed on the couple of last frames": drawn on the last frame, read from the
+    # frame before it too (`z_from`, scripts/review2/pin_targets.py BY_REACH)
+    line = [{"pts": [[5, 5], [6, 5], [7, 5]], "fill": False}]
+    one = dict(_pin(5, 5, 30, "Bark", 1), view="x", parts=line)
+    two = dict(_pin(5, 5, 30, "Bark", 2), view="x", parts=line, z_from=20)
+    (tmp_path / "pins_x.json").write_text(json.dumps({"pins": [one]}))
+    assert sorted(pm.layer_hints("T", 3, 40, tmp_path)) == list(range(27, 34))
+    (tmp_path / "pins_x.json").write_text(json.dumps({"pins": [two]}))
+    assert sorted(pm.layer_hints("T", 3, 40, tmp_path)) == list(range(17, 34))

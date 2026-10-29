@@ -316,3 +316,20 @@ Cluster: everything in `~/rv4/` (scripts `run/`, backups `final_before/` and `go
   needed (`final_before/<log>.bark.NOT_ROUND2` marks them). Round 2's final labels are safe (`final_before/<log>.nii.gz`
   and the 2026-10-27 release).
 - `squeue -h | grep rv4-after` misses jobs: the default name column is 8 characters. Wait on job ids.
+- **Read the failing points on the CT before changing a rule** (the second 7-log rerun, `fail_sheet.py` in the
+  session's scratchpad: a 48-voxel tile per failing part, CT with the drawing | before | after). After the line fix
+  ~200 of 4,000 line points did not hold; most were slips into the air outside the log (DUB_10 #16, DUB_4 #20/#23,
+  DUB_16 #34/#51/#52) and later pins on the same voxels (DUB_4 #26 then #33 a minute later on the same stroke,
+  DUB_15 #10 under #11/#12/#15). Do not patch those. What was left was four systematic gaps:
+  - the log mask (`background.log_masks`, air threshold about -600) leaves dim tissue out: DUB_16's wedge at a crack
+    mouth (-560 median) and DUB_4's speckled bark edge. A wood area now takes the dim tissue joined to the log, and a
+    crack line on air takes the mouth's clear air inside the log's hull over R_MOUTH_MM (a 6 mm window saw one side of
+    the mouth; the mouth diag showed the hull False on every failing point);
+  - `background.apply` gives a split-off half's layer bark back to its earlier label (`split_piece_restored`, pieces
+    of at least SPLIT_MM2 on a log split by a through crack). Only DUB_13 has any (6,193 voxels), all under the user's
+    bark band #16: a bark area now keeps the wood the layer calls bark (`pins.apply(..., layer=)`);
+  - closed air bubbles in the bark (DUB_14 #35 "bubbles"): `background.air_in_bark` (at most 30 mm³, 80 % bark shell);
+    0.25-4.4 cm³ per log on the 9 logs measured, the user's bark drawings lie on them, two insect pins too (re-applied
+    by the pins step after);
+  - a note that names more frames than the pin's (DUB_10 #16 "the couple of last frames"): `pin_targets.BY_REACH`
+    sets `z_from`, which `pins.layer_hints` reads.

@@ -2076,7 +2076,9 @@
     }
    ],
    "target": "Bark",
-   "target_from": "should be"
+   "target_from": "should be",
+   "z_from": 581,
+   "reach_from": "'missed on the couple of last frames', on the last frame (36, z598): frame 35 (z581) too, where the labels have no bark on the same stretch"
   },
   {
    "id": "DUB_10-p17-mvsqbpbr",

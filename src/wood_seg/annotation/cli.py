@@ -645,7 +645,7 @@ def _background_step(case_dir: Path, meta: dict, labels, before, layer):
         wood = float(np.median(w[:: max(w.size // 1_000_000, 1)])) if w.size else air
         del w
         out, recs = pins_mod.apply(out, ct, log, pins, meta["zooms"], axis, half, air, wood,
-                                   float(background.air_threshold(ct)))
+                                   float(background.air_threshold(ct)), layer=layer)
         del log
         stats["pins"] = {"n": len(recs), "ok": sum(r["ok"] for r in recs), "half_slices": half}
         _dump(case_dir / "pins.json", {"params": pins_mod.PARAMS, "half_slices": half, "pins": recs}, indent=1)

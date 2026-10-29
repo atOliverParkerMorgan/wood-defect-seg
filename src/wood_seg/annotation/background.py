@@ -28,7 +28,8 @@ the log. Then:
 - then the air left inside the log goes to the defect it belongs to (`annotation.voids`, 2026-10-19): insect
   galleries, cracks, rotten or hollow knots by the labels around it, speckle with sound walls to tissue, and the
   rulings on single voids (configs/rulings/voids.json);
-- last, a closed piece of Healthy wood of at most ISLAND_MM3 surrounded mostly by bark is bark (`wood_in_bark`).
+- last, a closed bubble of Background of at most BUBBLE_MM3 surrounded by bark (BUBBLE_BARK) is bark (`air_in_bark`),
+  then a closed piece of Healthy wood of at most ISLAND_MM3 surrounded mostly by bark is bark (`wood_in_bark`).
 - last, defects that touch are decided as one object (`annotation.reconcile`, review 2, 2026-10-25): insect and crack
   by their length along the log, crack in decayed tissue becomes rot, rot on a crack through a sound knot crack.
 
@@ -55,10 +56,13 @@ SPECK_MM3 = 1.0
 ROT_SHELL = 0.5
 ISLAND_MM3 = 30.0
 ISLAND_BARK = 0.6
+BUBBLE_MM3 = 30.0
+BUBBLE_BARK = 0.8
 S26 = np.ones((3, 3, 3), bool)
 PARAMS = {"close_mm": CLOSE_MM, "piece_mm2": PIECE_MM2, "piece_gap_mm": PIECE_GAP_MM, "split_mm2": SPLIT_MM2,
           "cavity_mm": CAVITY_MM,
-          "speck_mm3": SPECK_MM3, "rot_shell": ROT_SHELL, "island_mm3": ISLAND_MM3, "island_bark": ISLAND_BARK}
+          "speck_mm3": SPECK_MM3, "rot_shell": ROT_SHELL, "island_mm3": ISLAND_MM3, "island_bark": ISLAND_BARK,
+          "bubble_mm3": BUBBLE_MM3, "bubble_bark": BUBBLE_BARK}
 
 
 def log_slice(material: np.ndarray, spacing: np.ndarray) -> Optional[Tuple[np.ndarray, np.ndarray]]:
@@ -211,8 +215,33 @@ def apply(labels: np.ndarray, ct: np.ndarray, axis: int, zooms: Sequence[float],
         wood = float(np.median(w[:: max(w.size // 1_000_000, 1)])) if w.size else float(thr)
         del w
         out, stats["reconcile"] = reconcile_mod.apply(out, ct, zooms, axis, air, wood, gap=gap)
+    out, stats["air_in_bark"] = air_in_bark(out, inside, zooms, layer)
     out, stats["wood_in_bark"] = wood_in_bark(out, zooms, layer)
     return out, stats
+
+
+def air_in_bark(labels: np.ndarray, inside: np.ndarray, zooms: Sequence[float], layer: Optional[np.ndarray] = None
+                ) -> Tuple[np.ndarray, int]:
+    """A closed bubble of Background of at most BUBBLE_MM3 whose shell is at least BUBBLE_BARK bark is bark (the user's
+    note on DUB_14, 2026-10-28: "bark should rarely have small blibs / bubbles"; their bark drawings on DUB_2/4/14/16
+    lie on such pockets; air between bark plates is bark's, 2026-10-26), inside the bark layer's bark; the voxels
+    changed. A pocket at the cambium (wood around it too) or open to the outside stays. Without a layer, nothing."""
+    out = labels
+    if layer is None:
+        return out, 0
+    from wood_seg.annotation.bark.layer import BARK as LAYER_BARK
+
+    lab, n = ndi.label(inside & (out == BACKGROUND), S26)
+    if not n:
+        return out, 0
+    sizes = np.bincount(lab.ravel(), minlength=n + 1)
+    sc = _shell_counts(lab, n, {"bark": out == BARK, "outside": ~inside})
+    turn = (sizes * float(np.prod(zooms)) <= BUBBLE_MM3) & (sc["outside"] == 0) & \
+        (sc["bark"] >= BUBBLE_BARK * np.maximum(sc["shell"], 1))
+    turn[0] = False
+    m = turn[lab] & (np.asarray(layer) == LAYER_BARK)
+    out[m] = BARK
+    return out, int(m.sum())
 
 
 def wood_in_bark(labels: np.ndarray, zooms: Sequence[float], layer: Optional[np.ndarray] = None

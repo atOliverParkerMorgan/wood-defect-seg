@@ -57,6 +57,13 @@ BY_PART = {
                      "surface. Part 4 (8 mm deep, bright, beside a knot) stays Knot"),
 }
 
+# how far along the log a pin's drawing reaches, where its note says more than its frame: (case, pin number) ->
+# (the first slice, the reading); `pins.layer_hints` reads `z_from`
+BY_REACH = {
+    ("DUB_10", 16): (581, "'missed on the couple of last frames', on the last frame (36, z598): frame 35 (z581) too, "
+                          "where the labels have no bark on the same stretch"),
+}
+
 
 def main():
     src, out = Path(sys.argv[1]), Path(sys.argv[2])
@@ -85,6 +92,8 @@ def main():
             per, why_part = BY_PART[(p["case"], p["n"])]
             p["parts"] = [dict(q, target=per[i]) if i in per else q for i, q in enumerate(p["parts"])]
             p["part_target_from"] = why_part
+        if (p["case"], p["n"]) in BY_REACH:
+            p["z_from"], p["reach_from"] = BY_REACH[(p["case"], p["n"])]
         pins.append(p)
     doc = {"exported_at": max(p.get("updated_at", "") for p in pins), "source": "review page db collection pins",
            "pins": pins}

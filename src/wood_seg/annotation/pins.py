@@ -38,8 +38,12 @@ the record). The user drew with a slippery mouse ("my drawing may be a bit impre
 overshoots into the air outside the log and into the structures next to it, so the area says what lies inside it and the
 CT says which voxels (`paint`). Clear air (below the midpoint of air and the air threshold) never becomes tissue:
 - Healthy wood: knot, rot and Background tissue inside the log become wood, and crack or insect voxels that are plainly
-  tissue (above the air threshold); bark is the bark layer's (`bark.refine` moves the line to the area);
-- Bark: knot and Background material (a loose plate outside the log) become bark; wood is the layer's;
+  tissue (above the air threshold); bark is the bark layer's (`bark.refine` moves the line to the area). Dim tissue joined
+  to the log counts as inside where the log's mask leaves it out (DUB_16 #46: a wedge at a crack's mouth, darker than
+  the air threshold in part);
+- Bark: knot and Background material (a loose plate outside the log) become bark; wood is the layer's: with the layer
+  given, wood it calls bark is bark (DUB_13 #16: on a log split in two, `background` gives the split-off half's layer
+  bark back to its earlier label, also where the area moved the layer);
 - Knot: tissue inside the log (wood, bark, Background, thin crack lines in the knot); rot in the knot stays rot;
 - Rot: the voxels darker than the wood by ROT_DARK (air in them too), or all of the area inside the log when less than
   ROT_SHARE of it is darker (wet decay);
@@ -52,7 +56,9 @@ their own (the full run of 2026-10-29: windows made for one click, every second 
 lines, painted bark into the wood under bark lines where the log mask is full of holes, and patches of bark in the air
 where a line ran out of the log): Knot and Rot take their voxels within LINE_R_MM of the line, bark included (the user
 drew them there); Bark and Healthy wood across the bark line are the bark layer's (`bark.refine` takes the bark down to
-the line); the other rules are those of a click; no patch.
+the line); a Crack line on air takes the clear air within LINE_R_MM inside the log's outline over R_MOUTH_MM (a line
+drawn out to the surface: the mouth, also where dim tissue beside it cuts the mouth out of the log's mask and a click's
+window sees one side of it, DUB_16 #35/#47, DUB_4 #43); the other rules are those of a click; no patch.
 A pin marked `scope: "log"` ("the same problem elsewhere in this log") is applied here like any other; Claude reads the
 flag and looks for the rest by hand.
 
@@ -99,6 +105,7 @@ AREA_SLICES = 8
 ROT_SHARE = 0.25
 AREA_OK = 0.8
 LINE_R_MM = 3.0
+R_MOUTH_MM = 15.0
 PARAMS ={k: v for k, v in globals().items() if k.isupper() and isinstance(v, float)}
 
 
@@ -125,12 +132,14 @@ def reach(case_dir: Path, n_slices: int) -> int:
 def layer_hints(case: str, half: int, n_slices: int, root: Path = PINS) -> Dict[int, list]:
     """The user's drawn bark and wood for the bark layer (`bark.refine`): {slice: [(class, fill, xs, ys)]} over each
     pin's slice and *half* slices each way, from the lines and areas of drawn pins (`parts`) whose class is Bark or
-    Healthy wood. Strokes of the earlier page (`stroke`) are left to the point rules, which made them hold."""
+    Healthy wood. Strokes of the earlier page (`stroke`) are left to the point rules, which made them hold. A pin with
+    `z_from` (Claude's reading of its note, scripts/review2/pin_targets.py BY_REACH) reaches from there."""
     out: Dict[int, list] = {}
     for pin in sorted(load(case, root), key=lambda q: q.get("created_at", "")):
         if pin.get("view") != "x" or not pin.get("parts"):
             continue
         z = int(pin["z"])
+        lo = min(z, int(pin.get("z_from", z))) - half
         for part in pin["parts"]:
             T = NAMES[part.get("target") or pin["target"]]
             if T not in (BARK, WOOD):
@@ -139,7 +148,7 @@ def layer_hints(case: str, half: int, n_slices: int, root: Path = PINS) -> Dict[
                 xs, ys = area(part["pts"])
             else:
                 xs, ys = (np.array([q[i] for q in part["pts"]], int) for i in (0, 1))
-            for k in range(max(z - half, 0), min(z + half + 1, n_slices)):
+            for k in range(max(lo, 0), min(z + half + 1, n_slices)):
                 out.setdefault(k, []).append((T, bool(part.get("fill")), xs, ys))
     return out
 
@@ -193,7 +202,7 @@ def points(pin: dict) -> List[dict]:
 
 
 def paint(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, k: int, half: int, air: float, wood: float,
-          thr: float) -> Tuple[dict, tuple]:
+          thr: float, layer: Optional[np.ndarray] = None) -> Tuple[dict, tuple]:
     """Area *k* of the pin, in place, read by its class (module doc): the page's x, y, z are the volume's axes 0, 1, 2
     (the log along 2). The record, and for the check the voxels of the pin's slice that should hold the class."""
     xs, ys = area(parts(pin)[k]["pts"])
@@ -218,9 +227,15 @@ def paint(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, k: int
     den = max(wood - air, 1.0)
     tissue = C > clear
     if T == WOOD:
+        own = tissue & M
+        I = I | ndi.binary_propagation(I & own, mask=own)
         m = I & ((tissue & np.isin(L, (KNOT, ROT, BACKGROUND))) | ((C > thr) & np.isin(L, (CRACK, INSECT))))
     elif T == BARK:
         m = (C > thr) & np.isin(L, (KNOT, BACKGROUND))
+        if layer is not None:
+            from wood_seg.annotation.bark.layer import BARK as LAYER_BARK
+
+            m |= (np.asarray(layer[b]) == LAYER_BARK) & (L == WOOD)
     elif T == KNOT:
         m = I & tissue & np.isin(L, (WOOD, BARK, BACKGROUND, CRACK))
     elif T == ROT:
@@ -447,7 +462,8 @@ def _rule(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, zooms:
         view[m] = T
         rec["voxels"] = int(m.sum())
         return rec
-    radius = {INSECT: R_HOLE_MM, CRACK: R_CRACK_MM, ROT: R(R_ROT_MM)}
+    mouth = line and T == CRACK and C == BACKGROUND
+    radius = {INSECT: R_HOLE_MM, CRACK: LINE_R_MM if mouth else R_CRACK_MM, ROT: R(R_ROT_MM)}
     if T in radius and C in (CRACK, INSECT, ROT, BACKGROUND):
         r = radius[T]
         sl = _window(p, r, half, zooms, out.shape, axis)
@@ -455,7 +471,11 @@ def _rule(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, zooms:
         # air at a crack pin may be the open mouth of a split, beyond the log's closed outline: the air inside the
         # local outline (the hull of the log in the window) is
         cand = near & (out[sl] == C)
-        if C == BACKGROUND:
+        if mouth:
+            big = _window(p, R_MOUTH_MM, half, zooms, out.shape, axis)
+            cut = tuple(slice(a.start - b.start, a.stop - b.start) for a, b in zip(sl, big))
+            cand &= _hull(ins(big), axis)[cut] & (np.asarray(ct[sl], np.float32) <= (air + thr) / 2.0)
+        elif C == BACKGROUND:
             cand &= _hull(ins(sl), axis) if T == CRACK else ins(sl)
         m = _connected(cand, loc_of(sl))
         out[sl][m] = T
@@ -548,14 +568,16 @@ def holds(labels: np.ndarray, pin: dict, axis: int) -> bool:
 
 
 def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, pins: List[dict], zooms: Sequence[float],
-          axis: int, half: int, air: float, wood: float, thr: float) -> Tuple[np.ndarray, List[dict]]:
-    """The labels with every pin's correction (module doc), in the order the user made them; per pin what was done."""
+          axis: int, half: int, air: float, wood: float, thr: float, layer: Optional[np.ndarray] = None
+          ) -> Tuple[np.ndarray, List[dict]]:
+    """The labels with every pin's correction (module doc), in the order the user made them; per pin what was done.
+    *layer*: the bark layer the labels were built with (Bark areas, `paint`)."""
     out = np.array(labels, np.uint8, copy=True)
     done = []                                   # (record, the point pin, or an area's voxels on its slice)
     for pin in sorted(pins, key=lambda q: q.get("created_at", "")):
         for q in points(pin):
             done.append((fix_pin(out, ct, inside, q, tuple(float(z) for z in zooms), axis, half, air, wood, thr), q))
-        done += [paint(out, ct, inside, pin, k, half, air, wood, thr) for k, part in enumerate(parts(pin))
+        done += [paint(out, ct, inside, pin, k, half, air, wood, thr, layer) for k, part in enumerate(parts(pin))
                  if part.get("fill")]
     for r, q in done:
         if r["rule"] == "fill":                 # an area holds where AREA_OK of what it should change has its class
