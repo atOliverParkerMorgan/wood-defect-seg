@@ -19,12 +19,25 @@ FAMILY = {**{c: "bright bark over dried sapwood" for c in ("DUB_14", "DUB_16", "
           **{c: "dried sapwood band" for c in ("DUB_17", "DUB_23", "DUB_36")},
           **{c: "bright stripe under the bark" for c in ("DUB_2", "DUB_29", "DUB_35", "DUB_39")}}
 CLS = ["Healthy wood", "Knot", "Rot", "Bark", "Crack", "Insect damage"]
-INTRO = ("The labels of all 31 logs and 21 gold parts after the fixes for your 504 pins of 26 October. Your earlier "
-         "pins are on each log: green where the label is now what you asked for, red where it is still wrong (where a "
-         "pin had only a comment, the class Claude read from it counts). Compare with the {before} labels, and wherever "
-         "a label is still wrong, pick the class it should be in the Pin as bar (keys 0-6) and click on the spot, or "
-         "drag along a stretch; Note (C) asks for a comment with each pin. Pins are saved for Claude as you make them. "
-         "Your notes of 25 October are under Your notes.")
+INTRO = ("The labels of all 31 logs and 21 gold parts after the fixes for your pins of 26 and 28 October (730 pins, "
+         "200 of them drawn areas). Your earlier pins are on each log: green where they hold now, red where they do not "
+         "(for a drawn area: the share of what it asked for, read with the CT, as the labelling step judged it). Compare "
+         "with the {before} labels, and wherever a label is still wrong, pick its class (keys 0-6) and click, drag a "
+         "line, or drag a loop back to its start to fill an area; further drags add to the same pin until Enter, and "
+         "H hides a pin's dialog. Note (C) asks for a comment with each pin. Pins are saved for Claude as you make "
+         "them. Your notes of 25 October are under Your notes.")
+
+
+def pin_ok(d) -> dict:
+    """Per pin, how many of its records (points of a line, areas) hold in the labels shown: {id: [ok, n]}."""
+    out = {}
+    for f in sorted(Path(d).glob("*.json")) if d else []:
+        for r in load(f).get("pins", []):
+            k = r.get("fill_of") or r.get("stroke_of") or r["id"]
+            o = out.setdefault(k, [0, 0])
+            o[0] += bool(r.get("ok"))
+            o[1] += 1
+    return out
 
 
 def load(p):
@@ -49,6 +62,7 @@ def main():
     ap.add_argument("--release", default="new")
     ap.add_argument("--before-release", default="19 Oct")
     ap.add_argument("--out", default=str(REPO / "data/annotation/review2"))
+    ap.add_argument("--pins-dir", help="the cases' pins.json (<case>.json): whether each earlier pin holds")
     args = ap.parse_args()
     page, out = Path(args.page), Path(args.out)
     (out / "img").mkdir(parents=True, exist_ok=True)
@@ -111,7 +125,7 @@ def main():
             "subtitle": f"31 logs and 21 gold parts, new labels against {args.before_release}",
             "intro": INTRO.format(before=args.before_release), "cases": cases, "notes": note_list, "scores": scores,
             "volumes": [{"cls": k, "before": round(tot_b[k], 1), "after": round(tot_a[k], 1)} for k in range(1, 8)]
-            if have_vol else [], "targets": targets}
+            if have_vol else [], "targets": targets, "pin_ok": pin_ok(args.pins_dir)}
     (out / "review_index.js").write_text("window.REVIEW = " + json.dumps(data) + ";\n")
     body = (HERE / "page.html").read_text()
     (out / "artifact.html").write_text(body)

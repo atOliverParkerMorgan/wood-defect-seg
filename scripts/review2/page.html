@@ -844,7 +844,15 @@ function labelsNow(p, row = p.row, col = p.col) {
   for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) around.add(at(row + dr, col + dc));
   return {here: NAMES[here], around: [...around].filter(c => c >= 0).map(c => NAMES[c])};
 }
+// an earlier pin: whether it holds, as the labelling step judged it (pins.json, R.pin_ok: [records that hold, records]);
+// a drawn area read with the CT leaves the air its outline overshot, which the labels alone would count as wrong
 function pinStatus(p) {
+  const r = pinStatusLabels(p), rec = (R.pin_ok || {})[p.id];
+  if (!rec || !isOld(p) || !rec[1]) return r;
+  const ok = rec[0] >= 0.8 * rec[1];
+  return {now: r.now, mark: (ok ? "fixed" : "still wrong") + (rec[1] > 1 ? ` ${rec[0]}/${rec[1]}` : ""), ok};
+}
+function pinStatusLabels(p) {
   const t = targetOf(p);
   if (partsOf(p).length && p.view === "x" && C && p.case === current) {
     // a line holds where its class lies on a voxel or a neighbour, an area (painted) on the voxel itself
