@@ -639,9 +639,7 @@ def _background_step(case_dir: Path, meta: dict, labels, before, layer):
         # spacing along the log (36 frames over the scanned range)
         axis = int(meta["axis"])
         log = background.log_masks(ct, axis, meta["zooms"])[0]
-        rng = scan_range.load_doc(case_dir)
-        start, end = scan_range.effective_range(rng, meta["case"]) if rng else (0, ct.shape[axis])
-        half = max(int(round((end - start) / 35 / 2)), 1)
+        half = pins_mod.reach(case_dir, ct.shape[axis])
         air = voids.air_level(ct, log)
         w = np.asarray(ct)[out == volumes.LABEL_WOOD]
         wood = float(np.median(w[:: max(w.size // 1_000_000, 1)])) if w.size else air

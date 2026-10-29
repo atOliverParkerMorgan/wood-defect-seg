@@ -38,7 +38,14 @@ Steps, changing only Background voxels inside the log (the background step's log
      not) -> Insect, with its partial-volume rim (slit-like pockets at the bottom of bark furrows are not holes): the user's pins of 2026-10-26 (77 on
      Background, DUB_14/40/23/4/18/17/36) call such holes in the sapwood and at the bark/wood boundary insect damage;
      a long gap along the surface under lifting bark is wide in the cross-section and stays Background;
-   - otherwise the component has sound walls ("walled"): step 3.
+   - otherwise the component has sound walls ("walled"): step 1b, then step 3.
+1b. A walled component (or a gap under the bark) of at least SPLIT_MIN voxels is split (the user's pins of 2026-10-28):
+   on the dark-band logs most of such "air" is dim tissue, and a single component ran through the dried band and joined
+   the holes at the bark/wood boundary into one network of hundreds of mm3 (DUB_14/16/4: 44 insect pins on holes the
+   hole test never saw, and DUB_16's areas "this is healthy wood" on the band). Air is a core of at least CORE_MIN voxels
+   of nearly pure air (below air + CORE_DEEP of the way to the air threshold; noise in the band does not get there);
+   the component's voxels not next to a core are tissue and take the tissue class around them; each core with its
+   voxels next to it in the cross-section is a pocket, and a pocket that passes the hole test is Insect with its rim.
 2. Rulings (`rulings`, configs/rulings/voids.json): the component holding a ruling's point gets the ruling's class
    instead; with region "decayed" the class covers the component closed with a DECAY_CLOSE_MM ball (the walls between
    its voids too), over Healthy wood, Crack and Background only.
@@ -80,6 +87,9 @@ SHEET_MID_SD_MM = 2.0
 SHEET_THIN_SD_MM = 0.9          # a gap up to about 3 mm thick (sd = thickness / sqrt 12)
 SHEET_RATIO = 3.0
 SHAPE_MIN_VOX = 200
+SPLIT_MIN = 30
+CORE_DEEP = 0.25
+CORE_MIN = 3
 HOLE_MM3 = (1.0, 1000.0)
 HOLE_INPLANE_MM = 6.0
 HOLE_MIN_MM = 1.5
@@ -91,7 +101,7 @@ PARAMS = {"surface_share": SURFACE_SHARE, "insect_share": INSECT_SHARE, "insect_
           "speck_neighbours": SPECK_NEIGHBOURS, "sheet_mm": SHEET_MM, "sheet_mid_sd_mm": SHEET_MID_SD_MM,
           "sheet_thin_sd_mm": SHEET_THIN_SD_MM, "sheet_ratio": SHEET_RATIO, "hole_mm3": HOLE_MM3,
           "hole_inplane_mm": HOLE_INPLANE_MM, "hole_min_mm": HOLE_MIN_MM, "hole_round": HOLE_ROUND, "hole_air_share": HOLE_AIR_SHARE,
-          "radial_cos": RADIAL_COS}
+          "radial_cos": RADIAL_COS, "split_min": SPLIT_MIN, "core_deep": CORE_DEEP, "core_min": CORE_MIN}
 KINDS = ("outside", "under_bark", "near_surface", "sheet", "insect", "rot", "hollow_knot", "knot", "crack", "walled",
          "hole")
 
@@ -236,6 +246,46 @@ def _component_at(lab: np.ndarray, p: Tuple[int, ...], reach: int = 3) -> int:
     return int(np.bincount(ids).argmax()) if ids.size else 0
 
 
+def _split_walled(lab: np.ndarray, objs, sizes: np.ndarray, walled: np.ndarray, ct: np.ndarray, clear: float, air: float,
+                  thr: float, zooms: Sequence[float], axis: int):
+    """Step 1b (module doc) for the walled components of at least SPLIT_MIN voxels: ([(bbox, mask)] of the pockets
+    that pass the hole test, [(bbox, mask)] of the voxels that are tissue). A pocket is a core of at least CORE_MIN voxels
+    of nearly pure air (below air + CORE_DEEP of the way to the air threshold: noise in the dried band does not get
+    there) with the component's voxels next to it in the cross-section."""
+    deep = air + CORE_DEEP * (thr - air)
+    vox = float(np.prod(zooms))
+    inplane = np.ones((3, 3, 3), bool)
+    for k, sl in ((0, slice(0, 1)), (2, slice(2, 3))):
+        idx = [slice(None)] * 3
+        idx[axis] = sl
+        inplane[tuple(idx)] = False
+    holes, tissue = [], []
+    for i in np.flatnonzero(walled[1:] & (sizes[1:] >= SPLIT_MIN)) + 1:
+        o = objs[i - 1]
+        if o is None:
+            continue
+        comp = lab[o] == i
+        C = np.asarray(ct[o], np.float32)
+        cl, k = ndi.label(comp & (C <= deep), S26)
+        cs = np.bincount(cl.ravel(), minlength=k + 1)
+        cs[0] = 0
+        core = cs[cl] >= CORE_MIN
+        zone = ndi.binary_dilation(core, S26) & comp
+        tissue.append((o, comp & ~zone))
+        pockets = ndi.binary_dilation(core, inplane) & comp
+        sub, m = ndi.label(pockets, S26)
+        for j, so in enumerate(ndi.find_objects(sub), start=1):
+            if so is None:
+                continue
+            s = sub[so] == j
+            if not HOLE_MM3[0] <= float(s.sum()) * vox <= HOLE_MM3[1]:
+                continue
+            ext = sorted((so[a].stop - so[a].start) * zooms[a] for a in range(3) if a != axis)
+            if ext[1] <= HOLE_INPLANE_MM and ext[0] >= HOLE_MIN_MM and ext[1] <= HOLE_ROUND * ext[0]:
+                holes.append((tuple(slice(a.start + b.start, a.start + b.stop) for a, b in zip(o, so)), s))
+    return holes, tissue
+
+
 def load_rulings(path) -> Dict[str, List[dict]]:
     """{case: [ruling]} from a rulings file (configs/rulings/voids.json); {} if it does not exist."""
     import json
@@ -312,6 +362,12 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequenc
             new[i] = 0
             walled[i] = False
         ruled.append((r, p, i))
+    # 1b. walled air that is dim tissue around a few pockets of air (module doc): the tissue away from the pockets, and
+    # each pocket with the hole test of its own
+    split_holes, dim_tissue = _split_walled(lab, objs, sizes, walled, ct, clear, air_level(ct, inside), thr, zooms, axis)
+    stats["split_tissue"] = int(sum(int(m.sum()) for _, m in dim_tissue))
+    stats["split_holes"] = len(split_holes)
+    stats["split_hole_vox"] = int(sum(int(m.sum()) for _, m in split_holes))
     changed = new[lab]
     m = changed > 0
     out[m] = changed[m]
@@ -327,6 +383,30 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequenc
         out[rim] = INSECT
         stats["hole_rim"] = int(rim.sum())
         del rim
+    if split_holes:
+        inplane = np.ones((3, 3, 3), bool)
+        for k, sl in ((0, slice(0, 1)), (2, slice(2, 3))):
+            idx = [slice(None)] * 3
+            idx[axis] = sl
+            inplane[tuple(idx)] = False
+        rim_n = 0
+        for o, m in split_holes:
+            oo = tuple(slice(max(s.start - 1, 0), min(s.stop + 1, d)) for s, d in zip(o, out.shape))
+            mm = np.zeros(tuple(s.stop - s.start for s in oo), bool)
+            mm[tuple(slice(s.start - q.start, s.stop - q.start) for s, q in zip(o, oo))] = m
+            sub = out[oo]
+            rim = ndi.binary_dilation(mm, inplane) & ~mm & np.isin(sub, (WOOD, BARK)) & inside[oo]
+            sub[mm & (sub == BACKGROUND)] = INSECT
+            sub[rim] = INSECT
+            rim_n += int(rim.sum())
+        stats["split_hole_rim"] = rim_n
+    # the dim tissue takes the tissue class around it (a speck surrounded by bark is bark here: dim bark, not the gap)
+    for o, m in dim_tissue:
+        sub = out[o]
+        sel = np.nonzero(m & (sub == BACKGROUND))
+        if sel[0].size:
+            glob = tuple(a + s.start for a, s in zip(sel, o))
+            sub[sel] = majority_tissue(out, glob)
     del changed, m
     for r, p, i in ruled:
         rec = {"point": list(p), "to": r["to"], "region": r.get("region", "air"), "component": i, "voxels": 0}
@@ -348,7 +428,7 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequenc
             rec["voxels"] = int(m.sum())
         stats["rulings"].append(rec)
     # 3. speckle in voids with sound walls and gaps under the bark: tissue at partial volume, not air
-    idx = np.nonzero(walled[lab])
+    idx = np.nonzero(walled[lab] & (out == BACKGROUND))
     del lab
     if len(idx[0]):
         n_mat, mean = neighbourhood(ct, idx, thr)

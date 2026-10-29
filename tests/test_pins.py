@@ -148,7 +148,35 @@ def test_a_pin_with_a_line_and_an_area_rules_the_line_and_paints_the_area():
     assert (out[42:79, 60, 20] == pm.CRACK).all()
     gx, gy = np.mgrid[0:N, 0:N]
     d2 = (gx - 70) ** 2 + (gy - 40) ** 2
-    assert (out[d2 <= 7 ** 2][:, 14:27] == pm.CRACK).all()           # sound wood inside the circle: its slice, 6 each way
-    assert (out[d2 <= 7 ** 2][:, [13, 27]] == pm.WOOD).all()         # not beyond
+    # sound wood inside the circle: nothing in the CT to follow, so only the pin's slice takes the class
+    assert (out[d2 <= 7 ** 2][:, 20] == pm.CRACK).all()
+    assert (out[d2 <= 7 ** 2][:, [14, 26]] == pm.WOOD).all()
     ring = (d2 >= 10 ** 2) & (d2 <= 14 ** 2)
     assert (out[ring][:, 20] == lab[ring][:, 20]).all()              # nor outside the circle
+
+
+def test_an_insect_area_drawn_loosely_takes_the_hole_and_its_rim_only():
+    ct, lab, inside, r = _log()
+    ct[69:72, 39:42, 17:24] = AIR                                    # a 3 x 3 voxel hole, 7 slices long
+    lab[69:72, 39:42, 17:24] = pm.BACKGROUND
+    circle = [[int(round(70 + 7 * np.cos(a))), int(round(40 + 7 * np.sin(a)))] for a in np.linspace(0, 2 * np.pi, 60)]
+    pin = dict(_pin(70, 40, 20, "Insect damage"), parts=[{"pts": circle, "fill": True}])
+    out, recs = pm.apply(lab, ct, inside, [pin], SP, 2, 6, AIR, WOOD, -600.0)
+    assert recs[0]["ok"] and recs[0]["rule"] == "fill"
+    assert (out[69:72, 39:42, 17:24] == pm.INSECT).all()             # the hole
+    assert (out[68:73, 38:43, 20] == pm.INSECT).all()               # its one-voxel rim
+    assert out[70, 45, 20] == pm.WOOD and out[75, 40, 20] == pm.WOOD  # the rest of the circle stays wood
+    assert (out[69:72, 39:42, [15, 25]] == pm.WOOD).all()            # beyond the hole along the log too
+
+
+def test_a_wood_area_overshooting_into_air_and_bark_changes_neither():
+    ct, lab, inside, r = _log()
+    lab[106:109, 58:63, :] = pm.KNOT                                 # a knot speck under the bark (r about 47 voxels)
+    box = [[100, 50], [115, 50], [115, 70], [100, 70]]                # over the speck, the bark and the air outside
+    pin = dict(_pin(107, 60, 20, "Healthy wood"), parts=[{"pts": box, "fill": True}])
+    out, recs = pm.apply(lab, ct, inside, [pin], SP, 2, 6, AIR, WOOD, -600.0)
+    assert (out[106:109, 58:63, 14:27] == pm.WOOD).all()             # the knot speck, its slice and 6 each way
+    sel = (lab[100:116, 50:71, 20] == pm.BACKGROUND)
+    assert (out[100:116, 50:71, 20][sel] == pm.BACKGROUND).all()     # the air stays air
+    sel = (lab[100:116, 50:71, 20] == pm.BARK)
+    assert (out[100:116, 50:71, 20][sel] == pm.BARK).all()           # the bark is the bark layer's

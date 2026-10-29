@@ -281,7 +281,7 @@ def register(app: typer.Typer) -> None:
 
         import numpy as np
 
-        from wood_seg.annotation import volumes
+        from wood_seg.annotation import pins, volumes
         from wood_seg.annotation.bark import refine
         from wood_seg.annotation.bark.layer import BARK
         from wood_seg.annotation.bark.surface import air_threshold
@@ -295,8 +295,13 @@ def register(app: typer.Typer) -> None:
             ctv = volumes.load(job["ct"])
             lv = volumes.load(bdir / "layer.nii.gz", np.uint8)
             axis = volumes.infer_log_axis(ctv.data.shape, ctv.zooms)
+            # the user's drawn bark and wood of the pin page (logs only; the gold parts have no pins)
+            hints = {} if gold else pins.layer_hints(job["case"], pins.reach(Path(job["out"]), ctv.data.shape[axis]),
+                                                     ctv.data.shape[axis])
             new, stats = refine.refine_layer(ctv.data, lv.data, axis, ctv.zooms, float(air_threshold(ctv.data)),
-                                             case=job["case"], max_bark_mm=refine.read_ruling(job["case"]))
+                                             case=job["case"], max_bark_mm=refine.read_ruling(job["case"]),
+                                             stripe=refine.read_stripe(job["case"]), hints=hints)
+            stats["hint_slices"] = len(hints)
             vox = float(np.prod(ctv.zooms)) / 1e3
             stats.update(bark_cm3_before=round(float((lv.data == BARK).sum()) * vox, 1),
                          bark_cm3_after=round(float((new == BARK).sum()) * vox, 1), params=refine.PARAMS,

@@ -27,6 +27,23 @@ Per cross-section, in a polar frame (rows = depth below the smoothed outline, co
 5. along the log, the line is the median of SMOOTH_SLICES slices (a single slice's spike follows its neighbours: DUB_6's
    bulge), and a column has bark where most of them do.
 
+After the user's pins of 2026-10-28 (review 2, round 3):
+
+- the inner bark is rarely spiky ("bark should rarely have small blobs or lines of healthy wood within it", DUB_14):
+  the dark-band step finds the drop column by column, and a column 0.25 degrees wide that finds it early is a radial
+  line of wood in the bark. Around the log, the line is the median over +-DESPIKE_DEG (every log), before the bulge step;
+- on the logs whose bark ends at a bright stripe of wood (a ruling, `stripe`: DUB_2/29/35/39, the user's ruling of
+  2026-10-13 that the stripe is wood), the line was at the stripe's peak, so its outer half was bark ("bark is still
+  usually a bit over the correct boundary", DUB_2). Where the grey under the line peaks at least STRIPE_HU above the
+  wood's grey (STRIPE_WOOD_MM under the line) within STRIPE_PEAK_MM of it, the line moves up to where the grey first
+  rises halfway from the wood's grey to the peak (STRIPE_FRAC), at most STRIPE_UP_MM: on DUB_2's 5,307 pinned columns
+  that is within 1 mm of the user's boundary on 59 % of them (the line before: 21 %);
+- the user's drawn bark and wood (`hints`, from `annotation.pins.layer_hints`: a pin's lines and filled areas of class
+  Bark or Healthy wood, over its slice and half the page's frame spacing each way) move the line where they are, last:
+  a wood area or line ends the bark at its top (no bark where it reaches the surface), a bark area takes the bark down to
+  its bottom, a bark line is the boundary itself (DUB_14's drawn line; DUB_4's "this slightly disconnected part is the
+  only bark"). The drawing is imprecise, so the moved stretch is the median over +-HINT_SMOOTH columns.
+
 The approved layer (`bark/layer.nii.gz`, the user's line choices of 2026-10-11) is not changed; the refined layer is
 written next to it (`layer_refined.nii.gz`), and `layer_path` returns it when it exists.
 """
@@ -61,10 +78,20 @@ BULGE_DEG = 10.0
 BULGE_MM = 2.5
 SMOOTH_SLICES = 7
 MIN_BARK_MM = 0.75
+DESPIKE_DEG = 2.0
+STRIPE_HU = 80.0
+STRIPE_PEAK_MM = 2.5
+STRIPE_WOOD_MM = (3.0, 8.0)
+STRIPE_FRAC = 0.5
+STRIPE_UP_MM = 4.0
+STRIPE_SMOOTH = 3         # columns each way the image is averaged over for the stripe step
+HINT_SMOOTH = 4
 RULINGS = Path(__file__).resolve().parents[4] / "configs" / "rulings" / "bark.json"
 PARAMS = dict(N_THETA=N_THETA, DR=DR, SLAB=SLAB, DARK_BAND=sorted(DARK_BAND), BARK_REF_MM=BARK_REF_MM, DROP=DROP,
               STAY_MM=STAY_MM, BAND_SEARCH_MM=BAND_SEARCH_MM, GAP_DEG=GAP_DEG, SIDE_COLS=SIDE_COLS, FLAT_MM=FLAT_MM, FLAT_FRAC=FLAT_FRAC,
-              BULGE_DEG=BULGE_DEG, BULGE_MM=BULGE_MM, SMOOTH_SLICES=SMOOTH_SLICES, MIN_BARK_MM=MIN_BARK_MM)
+              BULGE_DEG=BULGE_DEG, BULGE_MM=BULGE_MM, SMOOTH_SLICES=SMOOTH_SLICES, MIN_BARK_MM=MIN_BARK_MM,
+              DESPIKE_DEG=DESPIKE_DEG, STRIPE_HU=STRIPE_HU, STRIPE_PEAK_MM=STRIPE_PEAK_MM, STRIPE_WOOD_MM=STRIPE_WOOD_MM,
+              STRIPE_FRAC=STRIPE_FRAC, STRIPE_UP_MM=STRIPE_UP_MM, STRIPE_SMOOTH=STRIPE_SMOOTH, HINT_SMOOTH=HINT_SMOOTH)
 REFINED = "layer_refined.nii.gz"
 
 
@@ -81,6 +108,77 @@ def read_ruling(case: str, path: Path = RULINGS) -> Optional[float]:
         return None
     r = json.loads(p.read_text()).get("logs", {}).get(case)
     return float(r["max_bark_mm"]) if r and "max_bark_mm" in r else None
+
+
+def read_stripe(case: str, path: Path = RULINGS) -> bool:
+    """Whether the ruling says *case*'s bark ends at a bright stripe of wood."""
+    p = Path(path)
+    if not p.exists():
+        return False
+    return bool((json.loads(p.read_text()).get("logs", {}).get(case) or {}).get("stripe"))
+
+
+def _nanmedian_wrap(v: np.ndarray, w: int) -> np.ndarray:
+    """The median of the finite values over +-w around each column of a circular row (NaN where there are none)."""
+    pad = np.concatenate([v[-w:], v, v[:w]])
+    win = np.lib.stride_tricks.sliding_window_view(pad, 2 * w + 1)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        return np.nanmedian(win, axis=1)
+
+
+def stripe_line(P: np.ndarray, dep: np.ndarray, surf: np.ndarray, line: np.ndarray) -> np.ndarray:
+    """Per column, the line moved up to the stripe's outer edge (module doc); the line where there is no stripe."""
+    v = ndi.uniform_filter1d(P, 2 * STRIPE_SMOOTH + 1, axis=1, mode="wrap")
+    out = line.copy()
+    for j in np.flatnonzero(np.isfinite(line) & (surf >= 0)):
+        s, w = int(surf[j]) + int(round(0.5 / DR)), int(np.searchsorted(dep, line[j]))
+        wood = (dep >= line[j] + STRIPE_WOOD_MM[0]) & (dep <= line[j] + STRIPE_WOOD_MM[1])
+        stop = min(w + int(round(STRIPE_PEAK_MM / DR)) + 1, P.shape[0])
+        if not wood.any() or stop <= s + 1:
+            continue
+        W = float(np.median(v[wood, j]))
+        seg = v[s:stop, j]
+        k = int(np.argmax(seg))
+        if seg[k] - W < STRIPE_HU or abs(dep[s + k] - line[j]) > STRIPE_PEAK_MM:
+            continue
+        up = np.flatnonzero(seg[:k + 1] >= W + STRIPE_FRAC * (seg[k] - W))
+        if up.size:
+            out[j] = max(dep[s + up[0]], line[j] - STRIPE_UP_MM)
+    return out
+
+
+def apply_hints(line: np.ndarray, has: np.ndarray, surf_mm: np.ndarray, dep: np.ndarray, hint_polar) -> int:
+    """The user's drawn bark and wood (module doc) on the line, in place; the columns moved. *hint_polar*: per hint
+    (class, fill, mask unwrapped like the image)."""
+    from wood_seg.annotation.pins import BARK as P_BARK, WOOD as P_WOOD
+
+    moved = np.zeros(len(line), bool)
+    for T, fill, A in hint_polar:
+        cols = np.flatnonzero(A.any(axis=0))
+        for j in cols:
+            rows = np.flatnonzero(A[:, j])
+            if not np.isfinite(surf_mm[j]):
+                continue
+            if T == P_WOOD:
+                top = dep[rows[0]]
+                if has[j] and top < line[j]:
+                    if top <= surf_mm[j] + MIN_BARK_MM:
+                        has[j] = False
+                        line[j] = np.nan
+                    else:
+                        line[j] = top
+                    moved[j] = True
+            elif T == P_BARK:
+                d = dep[rows[-1]] if fill else float(np.mean(dep[rows]))
+                if d > surf_mm[j] and (not has[j] or fill and d > line[j] or not fill):
+                    line[j], has[j], moved[j] = d, True, True
+    if moved.any():
+        # the stretch the user drew, smoothed (an imprecise hand); columns left without bark stay so
+        sm = _nanmedian_wrap(np.where(has, line, np.nan), HINT_SMOOTH)
+        idx = np.flatnonzero(ndi.binary_dilation(moved, iterations=HINT_SMOOTH) & has & np.isfinite(sm))
+        line[idx] = sm[idx]
+    return int(moved.sum())
 
 
 def polar_frame(inside: np.ndarray, sp: Sequence[float]) -> Optional[Tuple[np.ndarray, np.ndarray, np.ndarray]]:
@@ -157,8 +255,9 @@ def _runs(mask: np.ndarray):
 
 
 def refine_slice(slab: np.ndarray, layer2d: np.ndarray, sp, air_thr: float, dark_band: bool,
-                 max_bark_mm: Optional[float]) -> Optional[dict]:
-    """Polar frame and per angle the refined line (mm below the smoothed outline; NaN: no bark) of one cross-section."""
+                 max_bark_mm: Optional[float], stripe: bool = False, hints: Sequence = ()) -> Optional[dict]:
+    """Polar frame and per angle the refined line (mm below the smoothed outline; NaN: no bark) of one cross-section.
+    *hints*: the user's drawn bark and wood on this slice, (class, fill, 2-D mask)."""
     if (layer2d == UNTOUCHED).all() or not (layer2d != OUTSIDE).any():
         return None
     fr = polar_frame((layer2d != OUTSIDE) & (layer2d != UNTOUCHED), sp)
@@ -175,7 +274,7 @@ def refine_slice(slab: np.ndarray, layer2d: np.ndarray, sp, air_thr: float, dark
     has = (lay == BARK).any(axis=0) & (first_wood > 0)
     line = np.where(has, dep[np.maximum(first_wood, 0)], np.nan)
     surf_mm = np.where(surf >= 0, dep[np.maximum(surf, 0)], np.nan)
-    stats = {"band": 0, "gap": 0, "flat": 0, "bulge": 0, "ruling": 0}
+    stats = {"band": 0, "gap": 0, "flat": 0, "bulge": 0, "ruling": 0, "despike": 0, "stripe": 0, "hint": 0}
     if dark_band:
         b = band_depth(P, surf)
         ok = b > 0
@@ -205,6 +304,13 @@ def refine_slice(slab: np.ndarray, layer2d: np.ndarray, sp, air_thr: float, dark
             line[run[ok]] = surf_mm[run[ok]] + fill[ok]
             has[run[ok]] = True
             stats["gap"] += int(ok.sum())
+    # the inner bark is rarely spiky: around the log the line is the median of its neighbours where there is bark
+    if has.sum() > 10:
+        w = int(round(DESPIKE_DEG / 360.0 * N_THETA))
+        sm = _nanmedian_wrap(np.where(has, line, np.nan), w)       # depth under the smoothed outline, not the bumps
+        ok = has & np.isfinite(sm)
+        stats["despike"] = int((ok & (np.abs(sm - line) >= DR)).sum())
+        line = np.where(ok, sm, line)
     # the cambium is smooth: no bulge deeper than its neighbours
     if has.sum() > 10:
         r_in = np.where(has, rs - line, np.nan)
@@ -219,15 +325,29 @@ def refine_slice(slab: np.ndarray, layer2d: np.ndarray, sp, air_thr: float, dark
         over = has & np.isfinite(cap) & (line > cap)
         line[over] = cap[over]
         stats["ruling"] = int(over.sum())
+    if stripe:
+        new = stripe_line(P, dep, surf, np.where(has, line, np.nan))
+        moved = has & np.isfinite(new) & (new < line - DR / 2)
+        stats["stripe"] = int(moved.sum())
+        line = np.where(moved, new, line)
+    if len(hints):
+        polar = []
+        for T, fill, m in hints:
+            _, A = unwrap(m.astype(np.uint8), c, th, rs, sp, order=0)
+            polar.append((T, fill, A > 0))
+        stats["hint"] = apply_hints(line, has, surf_mm, dep, polar)
     line = np.where(has, np.maximum(line, surf_mm + MIN_BARK_MM), np.nan)
     return {"c": c, "th": th, "rs": rs, "line": line, "stats": stats}
 
 
 def refine_layer(ct: np.ndarray, layer: np.ndarray, axis: int, zooms: Sequence[float], air_thr: float,
-                 case: str = "", max_bark_mm: Optional[float] = None) -> Tuple[np.ndarray, Dict[str, object]]:
-    """The layer with the refined bark (module doc) and what each step did."""
+                 case: str = "", max_bark_mm: Optional[float] = None, stripe: bool = False,
+                 hints: Optional[Dict[int, list]] = None) -> Tuple[np.ndarray, Dict[str, object]]:
+    """The layer with the refined bark (module doc) and what each step did. *hints*: {slice: [(class, fill, xs, ys)]},
+    the user's drawn bark and wood (`annotation.pins.layer_hints`)."""
     sp = [float(z) for k, z in enumerate(zooms) if k != axis]
     n = ct.shape[axis]
+    hints = hints or {}
     per: Dict[int, dict] = {}
     for z in range(n):
         L = np.asarray(slice_of(layer, axis, z))
@@ -235,13 +355,20 @@ def refine_layer(ct: np.ndarray, layer: np.ndarray, axis: int, zooms: Sequence[f
             continue
         lo, hi = max(z - SLAB, 0), min(z + SLAB + 1, n)
         slab = np.mean([np.asarray(slice_of(ct, axis, k), np.float32) for k in range(lo, hi)], axis=0)
-        r = refine_slice(slab, L, sp, air_thr, case in DARK_BAND, max_bark_mm)
+        hz = []
+        for T, fill, xs, ys in hints.get(z, ()):
+            m = np.zeros(L.shape, bool)
+            ok = (xs >= 0) & (ys >= 0) & (xs < m.shape[0]) & (ys < m.shape[1])
+            m[xs[ok], ys[ok]] = True
+            hz.append((T, fill, m))
+        r = refine_slice(slab, L, sp, air_thr, case in DARK_BAND, max_bark_mm, stripe=stripe, hints=hz)
         if r is not None:
             per[z] = r
     out = np.array(layer, np.uint8, copy=True)
     stats: Dict[str, object] = {"slices": len(per), "to_bark": 0, "to_wood": 0,
-                                "steps": {k: int(sum(per[z]["stats"][k] for z in per)) for k in ("band", "gap", "flat",
-                                                                                                    "bulge", "ruling")}}
+                                "steps": {k: int(sum(per[z]["stats"][k] for z in per))
+                                          for k in ("band", "gap", "flat", "bulge", "ruling", "despike", "stripe",
+                                                    "hint")}}
     if not per:
         return out, stats
     keys = sorted(per)

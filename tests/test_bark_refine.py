@@ -97,3 +97,54 @@ def test_a_bulge_of_the_line_is_flattened_and_the_ruling_caps_the_bark():
 
 def test_repo_bark_rulings_parse():
     assert refine.read_ruling("DUB_4") == 3.5 and refine.read_ruling("DUB_9") is None
+
+
+def test_a_radial_line_of_wood_in_the_bark_is_smoothed_away():
+    # DUB_14 (2026-10-28): "bark should rarely have small blobs or lines of healthy wood within it"
+    r, th = _grid()
+    img = np.full((N, N), AIR, np.float32)
+    img[r < R_LOG] = WOOD_HU
+    lay = _layer(r, 6.0)
+    spike = (np.abs(th - 40) < 0.6) & (r >= R_LOG - 6) & (r < R_LOG - 1)   # a column one degree wide ends 5 mm early
+    lay[np.repeat(spike[..., None], NZ, axis=2)] = WOOD
+    new, st = refine.refine_layer(_vol(img), lay, 2, SP, -700.0, case="DUB_9")
+    z = NZ // 2
+    assert (new[..., z][spike] == BARK).mean() > 0.9 and st["steps"]["despike"] > 0
+
+
+def test_on_a_stripe_log_the_bark_ends_at_the_stripes_outer_edge():
+    # DUB_2: dark bark 6 mm, a bright stripe of wood 3 mm under it; the approved line sat at the stripe's peak (7.5 mm)
+    r, th = _grid()
+    img = np.full((N, N), AIR, np.float32)
+    img[r < R_LOG] = WOOD_HU
+    img[(r >= R_LOG - 6) & (r < R_LOG)] = -550.0
+    img[(r >= R_LOG - 9) & (r < R_LOG - 6)] = 0.0
+    lay = _layer(r, 7.5)
+    new, st = refine.refine_layer(_vol(img), lay, 2, SP, -700.0, case="DUB_9", stripe=True)
+    z = NZ // 2
+    assert (new[..., z][(r >= R_LOG - 7.2) & (r < R_LOG - 6.5)] == WOOD).mean() > 0.9     # the stripe is wood
+    assert (new[..., z][(r >= R_LOG - 5.5) & (r < R_LOG - 0.5)] == BARK).mean() > 0.95
+    same, _ = refine.refine_layer(_vol(img), lay, 2, SP, -700.0, case="DUB_9")              # no ruling: as approved
+    assert (same[..., z][(r >= R_LOG - 7.2) & (r < R_LOG - 6.5)] == BARK).mean() > 0.9
+
+
+def test_the_users_drawn_wood_and_bark_move_the_line_where_they_are():
+    from wood_seg.annotation.pins import BARK as P_BARK, WOOD as P_WOOD
+    r, th = _grid()
+    img = np.full((N, N), AIR, np.float32)
+    img[r < R_LOG] = WOOD_HU
+    lay = _layer(r, 8.0)
+    wood_area = (th > 10) & (th < 30) & (r >= R_LOG - 12) & (r < R_LOG - 3)      # bark ends 3 mm under the surface
+    bark_area = (th > 60) & (th < 80) & (r >= R_LOG - 12) & (r < R_LOG)          # bark down to 12 mm
+    no_bark = (th > 120) & (th < 140) & (r >= R_LOG - 12) & (r < R_LOG + 2)      # a wood area from the air down
+    hints = {z: [(P_WOOD, True, *np.nonzero(wood_area)), (P_BARK, True, *np.nonzero(bark_area)),
+                 (P_WOOD, True, *np.nonzero(no_bark))] for z in range(NZ)}
+    new, st = refine.refine_layer(_vol(img), lay, 2, SP, -700.0, case="DUB_9", hints=hints)
+    z = NZ // 2
+    mid = lambda a, b: (th > a) & (th < b)
+    assert (new[..., z][mid(14, 26) & (r >= R_LOG - 7.5) & (r < R_LOG - 3.5)] == WOOD).mean() > 0.9
+    assert (new[..., z][mid(14, 26) & (r >= R_LOG - 2.5) & (r < R_LOG - 0.5)] == BARK).mean() > 0.9
+    assert (new[..., z][mid(64, 76) & (r >= R_LOG - 11.5) & (r < R_LOG - 8.5)] == BARK).mean() > 0.9
+    assert (new[..., z][mid(124, 136) & (r < R_LOG - 1)] == WOOD).mean() > 0.95
+    assert (new[..., z][mid(-160, -100) & (r >= R_LOG - 7.5) & (r < R_LOG - 0.5)] == BARK).mean() > 0.95   # elsewhere as approved
+    assert st["steps"]["hint"] > 0
