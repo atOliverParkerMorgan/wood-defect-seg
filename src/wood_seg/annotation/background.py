@@ -28,6 +28,7 @@ the log. Then:
 - then the air left inside the log goes to the defect it belongs to (`annotation.voids`, 2026-10-19): insect
   galleries, cracks, rotten or hollow knots by the labels around it, speckle with sound walls to tissue, and the
   rulings on single voids (configs/rulings/voids.json);
+- last, a closed piece of Healthy wood of at most ISLAND_MM3 surrounded mostly by bark is bark (`wood_in_bark`).
 - last, defects that touch are decided as one object (`annotation.reconcile`, review 2, 2026-10-25): insect and crack
   by their length along the log, crack in decayed tissue becomes rot, rot on a crack through a sound knot crack.
 
@@ -52,10 +53,12 @@ SPLIT_MM2 = 5000.0
 CAVITY_MM = 6.0
 SPECK_MM3 = 1.0
 ROT_SHELL = 0.5
+ISLAND_MM3 = 30.0
+ISLAND_BARK = 0.6
 S26 = np.ones((3, 3, 3), bool)
 PARAMS = {"close_mm": CLOSE_MM, "piece_mm2": PIECE_MM2, "piece_gap_mm": PIECE_GAP_MM, "split_mm2": SPLIT_MM2,
           "cavity_mm": CAVITY_MM,
-          "speck_mm3": SPECK_MM3, "rot_shell": ROT_SHELL}
+          "speck_mm3": SPECK_MM3, "rot_shell": ROT_SHELL, "island_mm3": ISLAND_MM3, "island_bark": ISLAND_BARK}
 
 
 def log_slice(material: np.ndarray, spacing: np.ndarray) -> Optional[Tuple[np.ndarray, np.ndarray]]:
@@ -208,4 +211,38 @@ def apply(labels: np.ndarray, ct: np.ndarray, axis: int, zooms: Sequence[float],
         wood = float(np.median(w[:: max(w.size // 1_000_000, 1)])) if w.size else float(thr)
         del w
         out, stats["reconcile"] = reconcile_mod.apply(out, ct, zooms, axis, air, wood, gap=gap)
+    out, stats["wood_in_bark"] = wood_in_bark(out, zooms, layer)
     return out, stats
+
+
+def wood_in_bark(labels: np.ndarray, zooms: Sequence[float], layer: Optional[np.ndarray] = None
+                 ) -> Tuple[np.ndarray, int]:
+    """A closed piece of Healthy wood of at most ISLAND_MM3 whose shell is at least ISLAND_BARK bark is bark (the user's
+    pins of 2026-10-28 on DUB_14: "bark should rarely have small blobs or lines of healthy wood within it"), where the
+    bark layer does not say wood (Bark exists only inside the layer); the voxels changed. Without a layer, nothing."""
+    out = labels
+    if layer is None:
+        return out, 0
+    from wood_seg.annotation.bark.layer import WOOD as LAYER_WOOD
+
+    lab, n = ndi.label(out == WOOD)
+    if n < 2:
+        return out, 0
+    sizes = np.bincount(lab.ravel(), minlength=n + 1)
+    small = np.flatnonzero((sizes <= ISLAND_MM3 / float(np.prod(zooms))) & (np.arange(n + 1) > 0))
+    if not small.size:
+        return out, 0
+    keep = np.zeros(n + 1, bool)
+    keep[small] = True
+    isl = np.where(keep[lab], lab, 0)
+    del lab
+    grown = ndi.grey_dilation(isl, footprint=ndi.generate_binary_structure(3, 1))
+    shell = (grown > 0) & (isl == 0)
+    tot = np.bincount(grown[shell], minlength=n + 1)
+    bark = np.bincount(grown[shell & (out == BARK)], minlength=n + 1)
+    del grown, shell
+    turn = np.zeros(n + 1, bool)
+    turn[small] = bark[small] >= ISLAND_BARK * np.maximum(tot[small], 1)
+    m = turn[isl] & (np.asarray(layer) != LAYER_WOOD)
+    out[m] = BARK
+    return out, int(m.sum())

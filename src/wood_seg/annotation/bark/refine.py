@@ -148,9 +148,11 @@ def stripe_line(P: np.ndarray, dep: np.ndarray, surf: np.ndarray, line: np.ndarr
     return out
 
 
-def apply_hints(line: np.ndarray, has: np.ndarray, surf_mm: np.ndarray, dep: np.ndarray, hint_polar) -> int:
+def apply_hints(line: np.ndarray, has: np.ndarray, surf_mm: np.ndarray, dep: np.ndarray, hint_polar,
+                cleared: Optional[np.ndarray] = None) -> int:
     """The user's drawn bark and wood (module doc) on the line, in place; the columns moved. *hint_polar*: per hint
-    (class, fill, mask unwrapped like the image)."""
+    (class, fill, mask unwrapped like the image). *cleared* marks the columns a wood area or line left without bark:
+    there the loose bark beyond the smoothed outline goes too."""
     from wood_seg.annotation.pins import BARK as P_BARK, WOOD as P_WOOD
 
     moved = np.zeros(len(line), bool)
@@ -166,6 +168,8 @@ def apply_hints(line: np.ndarray, has: np.ndarray, surf_mm: np.ndarray, dep: np.
                     if top <= surf_mm[j] + MIN_BARK_MM:
                         has[j] = False
                         line[j] = np.nan
+                        if cleared is not None:
+                            cleared[j] = True
                     else:
                         line[j] = top
                     moved[j] = True
@@ -330,14 +334,15 @@ def refine_slice(slab: np.ndarray, layer2d: np.ndarray, sp, air_thr: float, dark
         moved = has & np.isfinite(new) & (new < line - DR / 2)
         stats["stripe"] = int(moved.sum())
         line = np.where(moved, new, line)
+    cleared = np.zeros(N_THETA, bool)
     if len(hints):
         polar = []
         for T, fill, m in hints:
             _, A = unwrap(m.astype(np.uint8), c, th, rs, sp, order=0)
             polar.append((T, fill, A > 0))
-        stats["hint"] = apply_hints(line, has, surf_mm, dep, polar)
+        stats["hint"] = apply_hints(line, has, surf_mm, dep, polar, cleared)
     line = np.where(has, np.maximum(line, surf_mm + MIN_BARK_MM), np.nan)
-    return {"c": c, "th": th, "rs": rs, "line": line, "stats": stats}
+    return {"c": c, "th": th, "rs": rs, "line": line, "stats": stats, "cleared": cleared}
 
 
 def refine_layer(ct: np.ndarray, layer: np.ndarray, axis: int, zooms: Sequence[float], air_thr: float,
@@ -393,7 +398,7 @@ def refine_layer(ct: np.ndarray, layer: np.ndarray, axis: int, zooms: Sequence[f
         depth = r["rs"][j] - np.hypot(dy, dx)
         was = L[rows, cols]
         # loose bark beyond the smoothed outline stays bark where the column has none
-        bark = (np.isfinite(line[j]) & (depth <= line[j])) | ((depth < 0) & (was == BARK))
+        bark = (np.isfinite(line[j]) & (depth <= line[j])) | ((depth < 0) & (was == BARK) & ~r["cleared"][j])
         stats["to_bark"] += int((bark & (was == WOOD)).sum())
         stats["to_wood"] += int((~bark & (was == BARK)).sum())
         L[rows, cols] = np.where(bark, BARK, WOOD)

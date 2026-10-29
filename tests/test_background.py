@@ -273,3 +273,16 @@ def test_apply_case_runs_the_steps_in_the_priority_order(tmp_path, monkeypatch):
     assert calls == ["rot", "crack", "knot", "bark layer", "background"]
     final = np.asarray(nib.load(str(d / "final" / "T.nii.gz")).dataobj)
     assert (final[..., :2] == 7).all() and (final[..., -2:] == 7).all()
+
+
+def test_a_small_piece_of_wood_closed_in_the_bark_is_bark():
+    from wood_seg.annotation import background as bg
+    lab = np.full((40, 40, 20), bg.WOOD, np.uint8)
+    lab[:, :8] = bg.BARK
+    lab[20:22, 3:5, 8:12] = bg.WOOD                     # a blob of wood inside the bark: 16 voxels
+    lab[30:34, 4:8, 8:12] = bg.WOOD                     # wood reaching into the bark from below: joined to the wood
+    from wood_seg.annotation.bark.layer import BARK as LB, WOOD as LW
+    layer = np.where(np.arange(40)[None, :, None] < 8, LB, LW).astype(np.uint8) * np.ones((40, 40, 20), np.uint8)
+    out, n = bg.wood_in_bark(lab.copy(), (0.8, 0.8, 0.4), layer)
+    assert (out[20:22, 3:5, 8:12] == bg.BARK).all() and n == 16
+    assert (out[30:34, 4:8, 8:12] == bg.WOOD).all()

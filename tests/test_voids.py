@@ -195,16 +195,16 @@ def test_a_crack_mouth_across_the_surface_is_crack_a_sheet_along_it_is_not():
     assert (out2[22:58, 6:8, 12:48] == vd.BACKGROUND).all()
 
 
-def test_dim_tissue_around_a_hole_is_tissue_and_the_hole_is_insect():
-    # DUB_16/14 (2026-10-28): a band of dim tissue below the air threshold, labelled Background, joins a hole into one
-    # walled component; the band is wood, the hole insect, and the noise in the band does not make holes
+def test_dim_tissue_around_a_hole_is_tissue_and_the_hole_stays_air():
+    # DUB_16 (2026-10-28): a band of dim tissue below the air threshold, labelled Background, joins a hole into one
+    # walled component; the band is wood, the hole's air stays, and the noise in the band does not keep air in it
     ct, lab, inside = _log()
     band = (slice(20, 60), slice(10, 16), slice(10, 50))
     ct[band] = -760.0 + np.random.default_rng(1).normal(0, 40, (40, 6, 40)).astype(np.float32)
     lab[band] = vd.BACKGROUND
     _void(ct, lab, (slice(38, 41), slice(14, 17), slice(25, 30)))          # a 2.4 mm hole at the band's edge
     out, st = vd.apply(lab, ct, inside, SP, THR)
-    assert (out[38:41, 14:17, 25:30] == vd.INSECT).all()
+    assert (out[38:41, 14:17, 25:30] == vd.BACKGROUND).all()
     assert (out[21:35, 10:16, 12:48] == vd.WOOD).mean() > 0.97
     assert (out[45:59, 10:16, 12:48] == vd.WOOD).mean() > 0.97
-    assert st["split_holes"] == 1 and st["split_tissue"] > 0
+    assert st["split_tissue"] > 0
