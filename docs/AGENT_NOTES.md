@@ -275,3 +275,30 @@ closed the popover before the debounced save); "should be" was always saved.
   one and is "not found" from the one this session uses; the round-2 page was published from this one (memory
   `project_review2.md` has the URL). Read pins from the artifact the current session can see, and seed a new page's db
   with the earlier pins (ArtifactData batch, file_path entries, 50 per batch).
+
+## Review 2, round 3 (2026-10-28/29): the user's 226 new pins, 200 of them drawn areas
+
+The page (d3b6f9c) lets a pin hold drawn parts: lines and filled areas (a loop back to its start). Read the db with
+`ArtifactData list pins out_dir=...`, then `pin_targets.py` → `pins_2026-10-28.json` (all 730 pins; `BY_PART` gives a part
+its own class where the pin's class cannot be meant, e.g. DUB_13 #16: four "Knot" bands along the surface are bark).
+Cluster: everything in `~/rv4/` (scripts `run/`, backups `final_before/` and `gold_before/`, sheets `after/`).
+
+- **Read an area by its class, never paint it** (`pins.paint`): the user said "my drawing may be a bit imprecise", and
+  the areas do overshoot (DUB_16 wood areas held up to 1,000 voxels of outside air each). Clear air never becomes tissue;
+  insect/crack take the dark voxels in the area; wood/bark across the bark line go through the layer (`bark.refine`
+  hints), not voxel paint, or the sloppy edge becomes the boundary. Judge an area by `share` of what it should change.
+- **Measure the user's boundary in the polar frame** (`~/rv4/run/bark_polar.py`, `depth_stats.py`, `rule_eval*.py`):
+  DUB_2's wood areas start 1.75 mm above the line; the line sat at the bright stripe's peak; the user's boundary is
+  halfway up the stripe's outer edge (59 % of columns within 1 mm vs 21 %). On the dark-band logs no level rule beat the
+  current band rule consistently (DUB_14 better, DUB_16 worse): only the angular despike went in there.
+- **The bark line was spiky because the band rule is per 0.25-degree column**; a median over +-2 degrees fixes the
+  "lines of wood in the bark" (DUB_14). Smooth the line (depth below the smoothed outline), not the thickness, or the
+  cambium follows the bumpy surface.
+- **Pocket holes failed** (`pocket_diag.py`): the 51 insect pins on Background pockets sit on voids about 9 mm across and
+  18 mm along the log at the cambium; of 17,000 pockets on six logs no size/shape/air test kept them and dropped the rest
+  (the first pilot made 1,600-1,900 "holes" per log, insect x5-x13). Only the tissue half of the split went in: dim
+  voxels not next to a core of nearly pure air (air + 0.25 of the way to the threshold) are tissue (DUB_16's band, DUB_4's
+  edge). Check new insect per log after any void change (`insect_check.py`), not just the pins.
+- `rv4_log.sh` must back up `bark/layer_refined.nii.gz` before `bark-refine` overwrites it (the pilot lost round 2's for
+  seven logs; regenerate with `bark-refine` at 007a9aa if needed; `final_before/<log>.bark.NOT_ROUND2` marks them).
+- `squeue -h | grep rv4-after` misses jobs: the default name column is 8 characters. Wait on job ids.
