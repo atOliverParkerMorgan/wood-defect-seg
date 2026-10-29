@@ -224,12 +224,12 @@ def air_in_bark(labels: np.ndarray, inside: np.ndarray, zooms: Sequence[float], 
                 ) -> Tuple[np.ndarray, int]:
     """A closed bubble of Background of at most BUBBLE_MM3 whose shell is at least BUBBLE_BARK bark is bark (the user's
     note on DUB_14, 2026-10-28: "bark should rarely have small blibs / bubbles"; their bark drawings on DUB_2/4/14/16
-    lie on such pockets; air between bark plates is bark's, 2026-10-26), inside the bark layer's bark; the voxels
-    changed. A pocket at the cambium (wood around it too) or open to the outside stays. Without a layer, nothing."""
+    lie on such pockets; air between bark plates is bark's, 2026-10-26), where the layer says bark or, as it does for
+    air (it is the material's), outside; the voxels changed. A pocket at the cambium (wood around it too) or open to the outside stays. Without a layer, nothing."""
     out = labels
     if layer is None:
         return out, 0
-    from wood_seg.annotation.bark.layer import BARK as LAYER_BARK
+    from wood_seg.annotation.bark.layer import BARK as LAYER_BARK, OUTSIDE as LAYER_OUTSIDE
 
     lab, n = ndi.label(inside & (out == BACKGROUND), S26)
     if not n:
@@ -239,7 +239,7 @@ def air_in_bark(labels: np.ndarray, inside: np.ndarray, zooms: Sequence[float], 
     turn = (sizes * float(np.prod(zooms)) <= BUBBLE_MM3) & (sc["outside"] == 0) & \
         (sc["bark"] >= BUBBLE_BARK * np.maximum(sc["shell"], 1))
     turn[0] = False
-    m = turn[lab] & (np.asarray(layer) == LAYER_BARK)
+    m = turn[lab] & np.isin(np.asarray(layer), (LAYER_BARK, LAYER_OUTSIDE))
     out[m] = BARK
     return out, int(m.sum())
 

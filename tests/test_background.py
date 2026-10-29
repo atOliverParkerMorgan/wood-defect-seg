@@ -291,7 +291,7 @@ def test_a_small_piece_of_wood_closed_in_the_bark_is_bark():
 def test_a_small_closed_bubble_of_air_in_the_bark_is_bark():
     # DUB_14 #35 "bark should rarely have small blibs / bubbles"; the user's bark drawings lie on such pockets
     from wood_seg.annotation import background as bg
-    from wood_seg.annotation.bark.layer import BARK as LB, WOOD as LW
+    from wood_seg.annotation.bark.layer import BARK as LB, OUTSIDE as LO, WOOD as LW
     lab = np.full((40, 40, 20), bg.WOOD, np.uint8)
     lab[:, :8] = bg.BARK
     inside = np.ones(lab.shape, bool)
@@ -301,6 +301,7 @@ def test_a_small_closed_bubble_of_air_in_the_bark_is_bark():
     lab[10:12, 0:4, 8:12] = bg.BACKGROUND               # a furrow open to the outside
     lab[3:13, 3:6, 13:19] = bg.BACKGROUND               # a pocket of 180 voxels (46 mm3): no bubble
     layer = np.where(np.arange(40)[None, :, None] < 8, LB, LW).astype(np.uint8) * np.ones((40, 40, 20), np.uint8)
+    layer[lab == bg.BACKGROUND] = LO                    # the layer is the material's: its air is outside
     out, n = bg.air_in_bark(lab.copy(), inside, (0.8, 0.8, 0.4), layer)
     assert (out[20:22, 3:5, 8:12] == bg.BARK).all() and n == 16
     assert (out[30:34, 6:10, 8:12] == bg.BACKGROUND).all()
