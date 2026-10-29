@@ -330,6 +330,8 @@ Cluster: everything in `~/rv4/` (scripts `run/`, backups `final_before/` and `go
     bark band #16: a bark area now keeps the wood the layer calls bark (`pins.apply(..., layer=)`);
   - closed air bubbles in the bark (DUB_14 #35 "bubbles"): `background.air_in_bark` (at most 30 mm³, 80 % bark shell);
     0.25-4.4 cm³ per log on the 9 logs measured, the user's bark drawings lie on them, two insect pins too (re-applied
-    by the pins step after);
+    by the pins step after). The refined layer is the material's: its air is OUTSIDE, also inside the bark. The first
+    version required `layer == BARK` on the bubble and changed nothing on any log in a full run (`air_in_bark: 0` in
+    every background.json); try a new rule on one real log (`bubble_try.py`) before a full run;
   - a note that names more frames than the pin's (DUB_10 #16 "the couple of last frames"): `pin_targets.BY_REACH`
     sets `z_from`, which `pins.layer_hints` reads.
