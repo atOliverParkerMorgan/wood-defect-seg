@@ -42,7 +42,10 @@ After the user's pins of 2026-10-28 (review 2, round 3):
   Bark or Healthy wood, over its slice and half the page's frame spacing each way) move the line where they are, last:
   a wood area or line ends the bark at its top (no bark where it reaches the surface), a bark area takes the bark down to
   its bottom, a bark line is the boundary itself (DUB_14's drawn line; DUB_4's "this slightly disconnected part is the
-  only bark"). The drawing is imprecise, so the moved stretch is the median over +-HINT_SMOOTH columns.
+  only bark"). The drawing is imprecise, so the moved stretch is the median over +-HINT_SMOOTH columns. The drawings
+  of one column are read together, not in the order they were made (DUB_2 frame 36: a bark area drawn after a wood area
+  reached into it and took half of it): the bark goes at least down to the bark areas and the wood starts no lower than
+  the wood's top; where the user's outlines overlap, the line is halfway through the overlap.
 
 The approved layer (`bark/layer.nii.gz`, the user's line choices of 2026-10-11) is not changed; the refined layer is
 written next to it (`layer_refined.nii.gz`), and `layer_path` returns it when it exists.
@@ -155,28 +158,39 @@ def apply_hints(line: np.ndarray, has: np.ndarray, surf_mm: np.ndarray, dep: np.
     there the loose bark beyond the smoothed outline goes too."""
     from wood_seg.annotation.pins import BARK as P_BARK, WOOD as P_WOOD
 
-    moved = np.zeros(len(line), bool)
+    n = len(line)
+    lo = np.full(n, -np.inf)            # bark at least down to here (the bottom of the bark areas)
+    hi = np.full(n, np.inf)             # wood from here (the top of the wood areas and lines)
+    at = np.full(n, np.nan)             # the bark lines: the boundary itself
     for T, fill, A in hint_polar:
-        cols = np.flatnonzero(A.any(axis=0))
-        for j in cols:
+        for j in np.flatnonzero(A.any(axis=0)):
             rows = np.flatnonzero(A[:, j])
             if not np.isfinite(surf_mm[j]):
                 continue
             if T == P_WOOD:
-                top = dep[rows[0]]
-                if has[j] and top < line[j]:
-                    if top <= surf_mm[j] + MIN_BARK_MM:
-                        has[j] = False
-                        line[j] = np.nan
-                        if cleared is not None:
-                            cleared[j] = True
-                    else:
-                        line[j] = top
-                    moved[j] = True
+                hi[j] = min(hi[j], dep[rows[0]])
+            elif T == P_BARK and fill:
+                if dep[rows[-1]] > surf_mm[j]:
+                    lo[j] = max(lo[j], dep[rows[-1]])
             elif T == P_BARK:
-                d = dep[rows[-1]] if fill else float(np.mean(dep[rows]))
-                if d > surf_mm[j] and (not has[j] or fill and d > line[j] or not fill):
-                    line[j], has[j], moved[j] = d, True, True
+                d = float(np.mean(dep[rows]))
+                if d > surf_mm[j]:
+                    at[j] = d if np.isnan(at[j]) else max(at[j], d)
+    moved = np.zeros(n, bool)
+    for j in np.flatnonzero(np.isfinite(lo) | np.isfinite(hi) | np.isfinite(at)):
+        base = at[j] if np.isfinite(at[j]) else line[j] if has[j] else lo[j]
+        if not np.isfinite(base):
+            continue                    # a wood area where there is no bark: nothing to move
+        bark = max(lo[j], at[j]) if np.isfinite(at[j]) else lo[j]
+        new = 0.5 * (bark + hi[j]) if bark > hi[j] else float(np.clip(base, lo[j], hi[j]))
+        if not np.isfinite(bark) and new >= hi[j] and new <= surf_mm[j] + MIN_BARK_MM:
+            if has[j]:                  # the wood reaches the surface: no bark here, nor loose bark beyond
+                has[j], line[j], moved[j] = False, np.nan, True
+                if cleared is not None:
+                    cleared[j] = True
+            continue
+        if not has[j] or abs(new - line[j]) > 1e-6:
+            line[j], has[j], moved[j] = new, True, True
     if moved.any():
         # the stretch the user drew, smoothed (an imprecise hand); columns left without bark stay so
         sm = _nanmedian_wrap(np.where(has, line, np.nan), HINT_SMOOTH)

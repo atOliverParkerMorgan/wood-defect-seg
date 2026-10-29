@@ -47,6 +47,12 @@ CT says which voxels (`paint`). Clear air (below the midpoint of air and the air
   area; a crack takes the air between its lips outside the log too (the mouth of a split);
 - Background: the clear air.
 Where the CT shows nothing to follow on the pin's slice (a speck the user saw), the area there takes the class.
+A line of a drawn pin (`parts`, not the earlier page's `stroke`) traces a thin structure, so its points are not pins
+of their own (the pilot of 2026-10-29: each point's window, made for one click, painted a speckle of crack beside a
+crack line, of knot around a knot line and of bark in the wood under a bark line, and patches of bark in the air where the
+line ran out of the log): Crack, Knot and Rot take their voxels within LINE_R_MM of the line; Bark and Healthy wood across
+the bark line are the bark layer's (`bark.refine` moves the line to it), only a loose bark plate is taken; Insect damage
+keeps its rule (a gallery is wider than the line); no fallback, no patch.
 A pin marked `scope: "log"` ("the same problem elsewhere in this log") is applied here like any other; Claude reads the
 flag and looks for the rest by hand.
 
@@ -92,6 +98,7 @@ STROKE_STEP = 2
 AREA_SLICES = 8
 ROT_SHARE = 0.25
 AREA_OK = 0.8
+LINE_R_MM = 1.5
 PARAMS ={k: v for k, v in globals().items() if k.isupper() and isinstance(v, float)}
 
 
@@ -181,7 +188,7 @@ def points(pin: dict) -> List[dict]:
             keep.append(len(st) - 1)
         tag = f"{i}." if pin.get("parts") else ""
         out += [dict(pin, x=int(st[k][0]), y=int(st[k][1]), id=f"{pin['id']}#{tag}{k}", stroke=None, parts=None,
-                     stroke_of=pin["id"]) for k in keep]
+                     stroke_of=pin["id"], line=bool(pin.get("parts"))) for k in keep]
     return out
 
 
@@ -338,7 +345,7 @@ def fix_pin(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, zoom
     """Correct the structure at one pin in place, by its rule and, where that leaves it not holding, by the fallbacks
     (module doc); what was done."""
     rec = _rule(out, ct, inside, pin, zooms, axis, half, air, wood, thr)
-    if rec["rule"] != "already" and not holds(out, pin, axis):
+    if rec["rule"] != "already" and not pin.get("line") and not holds(out, pin, axis):
         _fallback(out, ct, inside, pin, rec, zooms, axis, half, air, wood)
     return rec
 
@@ -407,15 +414,20 @@ def _rule(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, zooms:
         rec["rule"] = "already"
         return rec
     den = max(wood - air, 1.0)
+    line = bool(pin.get("line"))
+    R = (lambda r: min(r, LINE_R_MM)) if line else (lambda r: r)    # noqa: E731
     loc_of = lambda sl: tuple(c - q.start for c, q in zip(p, sl))   # noqa: E731
     ins = lambda sl: np.asarray(inside[sl], bool)                     # noqa: E731
     if T == BARK and C == BACKGROUND:
-        sl = _window(p, R_BARK_MM, half, zooms, out.shape, axis)
-        near = _inplane_dist(sl, p, zooms, axis) <= R_BARK_MM
+        sl = _window(p, R(R_BARK_MM), half, zooms, out.shape, axis)
+        near = _inplane_dist(sl, p, zooms, axis) <= R(R_BARK_MM)
         mat = np.asarray(ct[sl], np.float32) > thr
         m = _connected(near & mat & (out[sl] == BACKGROUND), loc_of(sl))
         out[sl][m] = BARK
         rec.update(voxels=int(m.sum()), rule="the material piece at the pin (loose bark)")
+        return rec
+    if line and (T == BARK or (T == WOOD and C == BARK)):
+        rec["rule"] = "the bark layer's (a drawn line)"
         return rec
     if T == BARK or (T == WOOD and C == BARK):
         sl = _window(p, R_BARK_MM, half, zooms, out.shape, axis)
@@ -433,7 +445,7 @@ def _rule(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, zooms:
         view[m] = T
         rec["voxels"] = int(m.sum())
         return rec
-    radius = {INSECT: R_HOLE_MM, CRACK: R_CRACK_MM, ROT: R_ROT_MM}
+    radius = {INSECT: R_HOLE_MM, CRACK: R(R_CRACK_MM), ROT: R(R_ROT_MM)}
     if T in radius and C in (CRACK, INSECT, ROT, BACKGROUND):
         r = radius[T]
         sl = _window(p, r, half, zooms, out.shape, axis)
@@ -470,8 +482,8 @@ def _rule(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, zooms:
         rec.update(voxels=int(m.sum()), rule="the voxels darker than the tissue around the pin")
         return rec
     if T == ROT:
-        sl = _window(p, R_ROT_MM, half, zooms, out.shape, axis)
-        near = _inplane_dist(sl, p, zooms, axis) <= R_ROT_MM
+        sl = _window(p, R(R_ROT_MM), half, zooms, out.shape, axis)
+        near = _inplane_dist(sl, p, zooms, axis) <= R(R_ROT_MM)
         view = out[sl]
         dark = (wood - np.asarray(ct[sl], np.float32)) / den >= ROT_DARK
         cand = near & dark & np.isin(view, (WOOD, KNOT, CRACK, BACKGROUND)) & ins(sl)
@@ -486,8 +498,8 @@ def _rule(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, zooms:
         rec.update(voxels=int(m.sum()), rule="darker-than-wood tissue at the pin, closed")
         return rec
     if T == KNOT:
-        sl = _window(p, R_KNOT_MM, half, zooms, out.shape, axis)
-        near = _inplane_dist(sl, p, zooms, axis) <= R_KNOT_MM
+        sl = _window(p, R(R_KNOT_MM), half, zooms, out.shape, axis)
+        near = _inplane_dist(sl, p, zooms, axis) <= R(R_KNOT_MM)
         C3 = np.asarray(ct[sl], np.float32)
         loc = loc_of(sl)
         ref = float(np.median(C3[tuple(slice(max(c - 1, 0), c + 2) for c in loc)]))
@@ -498,13 +510,13 @@ def _rule(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, zooms:
         return rec
     if T == WOOD:
         if C == BACKGROUND:
-            sl = _window(p, R_AIR_MM, min(half, 4), zooms, out.shape, axis)
-            m = (_inplane_dist(sl, p, zooms, axis) <= R_AIR_MM) & (out[sl] == BACKGROUND) & ins(sl)
+            sl = _window(p, R(R_AIR_MM), min(half, 4), zooms, out.shape, axis)
+            m = (_inplane_dist(sl, p, zooms, axis) <= R(R_AIR_MM)) & (out[sl] == BACKGROUND) & ins(sl)
             out[sl][m] = WOOD
             rec.update(voxels=int(m.sum()), rule="the air at the pin (the user calls it wood)")
             return rec
-        sl = _window(p, R_PIECE_MM, half, zooms, out.shape, axis)
-        near = _inplane_dist(sl, p, zooms, axis) <= R_PIECE_MM
+        sl = _window(p, R(R_PIECE_MM), half, zooms, out.shape, axis)
+        near = _inplane_dist(sl, p, zooms, axis) <= R(R_PIECE_MM)
         view = out[sl]
         m = _connected(near & (view == C), loc_of(sl))
         mat = np.asarray(ct[sl], np.float32) > thr
@@ -513,8 +525,8 @@ def _rule(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, zooms:
         rec.update(voxels=int(m.sum()), rule="the piece at the pin")
         return rec
     if T == BACKGROUND:
-        sl = _window(p, R_AIR_MM, min(half, 4), zooms, out.shape, axis)
-        near = _inplane_dist(sl, p, zooms, axis) <= R_AIR_MM
+        sl = _window(p, R(R_AIR_MM), min(half, 4), zooms, out.shape, axis)
+        near = _inplane_dist(sl, p, zooms, axis) <= R(R_AIR_MM)
         view = out[sl]
         m = near & (np.asarray(ct[sl], np.float32) <= thr + BG_TOL * (wood - thr)) \
             & np.isin(view, (WOOD, KNOT, BARK, ROT, CRACK, INSECT))

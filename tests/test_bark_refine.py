@@ -148,3 +148,38 @@ def test_the_users_drawn_wood_and_bark_move_the_line_where_they_are():
     assert (new[..., z][mid(124, 136) & (r < R_LOG - 1)] == WOOD).mean() > 0.95
     assert (new[..., z][mid(-160, -100) & (r >= R_LOG - 7.5) & (r < R_LOG - 0.5)] == BARK).mean() > 0.95   # elsewhere as approved
     assert st["steps"]["hint"] > 0
+
+
+def test_a_wood_area_and_a_bark_area_drawn_over_each_other_meet_halfway():
+    # DUB_2 frame 36: a bark area drawn after a wood area reached 3 mm into it (a slippery mouse); the user meant the
+    # boundary between them, whatever the order they were drawn in
+    from wood_seg.annotation.pins import BARK as P_BARK, WOOD as P_WOOD
+    r, th = _grid()
+    img = np.full((N, N), AIR, np.float32)
+    img[r < R_LOG] = WOOD_HU
+    lay = _layer(r, 2.0)
+    cols = (th > 20) & (th < 40)
+    wood_area = cols & (r >= R_LOG - 14) & (r < R_LOG - 5)                     # wood from 5 mm
+    bark_area = cols & (r >= R_LOG - 8) & (r < R_LOG)                          # bark down to 8 mm
+    for order in ([(P_WOOD, wood_area), (P_BARK, bark_area)], [(P_BARK, bark_area), (P_WOOD, wood_area)]):
+        hints = {z: [(T, True, *np.nonzero(a)) for T, a in order] for z in range(NZ)}
+        new, _ = refine.refine_layer(_vol(img), lay, 2, SP, -700.0, case="DUB_9", hints=hints)
+        z, mid = NZ // 2, (th > 24) & (th < 36)
+        assert (new[..., z][mid & (r >= R_LOG - 6.0) & (r < R_LOG - 0.5)] == BARK).mean() > 0.9
+        assert (new[..., z][mid & (r >= R_LOG - 13) & (r < R_LOG - 7.0)] == WOOD).mean() > 0.9
+
+
+def test_a_bark_area_never_takes_the_top_of_a_wood_area_below_it():
+    from wood_seg.annotation.pins import BARK as P_BARK, WOOD as P_WOOD
+    r, th = _grid()
+    img = np.full((N, N), AIR, np.float32)
+    img[r < R_LOG] = WOOD_HU
+    lay = _layer(r, 2.0)
+    cols = (th > 20) & (th < 40)
+    bark_area = cols & (r >= R_LOG - 4) & (r < R_LOG)                          # bark down to 4 mm
+    wood_area = cols & (r >= R_LOG - 14) & (r < R_LOG - 6)                     # wood from 6 mm: a 2 mm gap between
+    hints = {z: [(P_BARK, True, *np.nonzero(bark_area)), (P_WOOD, True, *np.nonzero(wood_area))] for z in range(NZ)}
+    new, _ = refine.refine_layer(_vol(img), lay, 2, SP, -700.0, case="DUB_9", hints=hints)
+    z, mid = NZ // 2, (th > 24) & (th < 36)
+    assert (new[..., z][mid & (r >= R_LOG - 3.5) & (r < R_LOG - 0.5)] == BARK).mean() > 0.9
+    assert (new[..., z][mid & (r >= R_LOG - 13) & (r < R_LOG - 6.5)] == WOOD).mean() > 0.9

@@ -299,6 +299,9 @@ Cluster: everything in `~/rv4/` (scripts `run/`, backups `final_before/` and `go
   (the first pilot made 1,600-1,900 "holes" per log, insect x5-x13). Only the tissue half of the split went in: dim
   voxels not next to a core of nearly pure air (air + 0.25 of the way to the threshold) are tissue (DUB_16's band, DUB_4's
   edge). Check new insect per log after any void change (`insect_check.py`), not just the pins.
-- `rv4_log.sh` must back up `bark/layer_refined.nii.gz` before `bark-refine` overwrites it (the pilot lost round 2's for
-  seven logs; regenerate with `bark-refine` at 007a9aa if needed; `final_before/<log>.bark.NOT_ROUND2` marks them).
+- Back up `bark/layer_refined.nii.gz` before `bark-refine` overwrites it, and nowhere after it: the pilot lost round 2's
+  for seven logs, then `rv_apply.py` (which ran after `bark-refine` and copied without checking) overwrote the good
+  backups of the other 24. Round 2's refined layers exist for no log now; regenerate with `bark-refine` at 007a9aa if
+  needed (`final_before/<log>.bark.NOT_ROUND2` marks them). Round 2's final labels are safe (`final_before/<log>.nii.gz`
+  and the 2026-10-27 release).
 - `squeue -h | grep rv4-after` misses jobs: the default name column is 8 characters. Wait on job ids.

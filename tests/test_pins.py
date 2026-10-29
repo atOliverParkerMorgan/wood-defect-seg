@@ -180,3 +180,30 @@ def test_a_wood_area_overshooting_into_air_and_bark_changes_neither():
     assert (out[100:116, 50:71, 20][sel] == pm.BACKGROUND).all()     # the air stays air
     sel = (lab[100:116, 50:71, 20] == pm.BARK)
     assert (out[100:116, 50:71, 20][sel] == pm.BARK).all()           # the bark is the bark layer's
+
+
+def test_a_drawn_bark_line_is_the_layers_and_its_points_in_the_air_get_no_patch():
+    # DUB_4 #23/#24: bark lines drawn a little into the wood and out into the air; the bark layer takes the line
+    # (bark.refine hints), the point rules made a speckle of bark in the wood and 3 x 3 x 3 patches in the air
+    ct, lab, inside, r = _log()
+    line = [[x, 60] for x in range(60 - int(46 / 0.8), 60 - int(33 / 0.8))]   # from the air (46 mm) to 33 mm deep
+    pin = dict(_pin(line[0][0], 60, 20, "Bark"), parts=[{"pts": line, "fill": False}])
+    out, recs = pm.apply(lab, ct, inside, [pin], SP, 2, 6, AIR, WOOD, -600.0)
+    assert (out == lab).all()
+    assert not any(q.get("patch") or q.get("fallback") for q in recs)
+
+
+def test_a_drawn_crack_line_takes_the_dark_voxels_along_it_only():
+    # DUB_2 #101, DUB_15 #14: a crack line along a knot's edge; each point's 6 mm window took the darker-than-knot wood
+    # around it, a speckle of crack. Along a drawn line the crack is the dark voxels within LINE_R_MM of it
+    ct, lab, inside, r = _log()
+    ct[40:80, 60, :] = AIR                                           # the crack, labelled wood
+    ct[40:80, 64, :] = WOOD - 0.3 * (WOOD - AIR)                     # a darker seam 3.2 mm beside it
+    ct[60, 61:64, :] = WOOD - 0.3 * (WOOD - AIR)                     # joined to the crack
+    pin = dict(_pin(42, 60, 20, "Crack"), parts=[{"pts": [[x, 60] for x in range(42, 79)], "fill": False}])
+    out, recs = pm.apply(lab, ct, inside, [pin], SP, 2, 6, AIR, WOOD, -600.0)
+    assert (out[42:79, 60, 20] == pm.CRACK).all() and all(q["ok"] for q in recs)
+    assert (out[40:80, 64, :] == pm.WOOD).all()                      # the seam beside it stays wood
+    stroke = dict(_pin(42, 60, 20, "Crack"), stroke=[[x, 60] for x in range(42, 79)])
+    old, _ = pm.apply(lab, ct, inside, [stroke], SP, 2, 6, AIR, WOOD, -600.0)
+    assert (old[40:80, 64, 20] == pm.CRACK).any()                    # a stroke of the earlier page keeps its rules
