@@ -183,3 +183,19 @@ def test_a_bark_area_never_takes_the_top_of_a_wood_area_below_it():
     z, mid = NZ // 2, (th > 24) & (th < 36)
     assert (new[..., z][mid & (r >= R_LOG - 3.5) & (r < R_LOG - 0.5)] == BARK).mean() > 0.9
     assert (new[..., z][mid & (r >= R_LOG - 13) & (r < R_LOG - 6.5)] == WOOD).mean() > 0.9
+
+
+def test_a_bark_line_drawn_round_a_band_takes_the_band():
+    # DUB_10 #16: a bark line along the surface and back along the band's inner edge, not closed: bark down to the
+    # inner crossing, not to the middle of the two
+    from wood_seg.annotation.pins import BARK as P_BARK
+    r, th = _grid()
+    img = np.full((N, N), AIR, np.float32)
+    img[r < R_LOG] = WOOD_HU
+    lay = _layer(r, 2.0)
+    loop = ((th > 20) & (th < 40) & (np.abs(r - (R_LOG - 1)) < 0.4)) | ((th > 20) & (th < 40) & (np.abs(r - (R_LOG - 9)) < 0.4))
+    hints = {z: [(P_BARK, False, *np.nonzero(loop))] for z in range(NZ)}
+    new, _ = refine.refine_layer(_vol(img), lay, 2, SP, -700.0, case="DUB_9", hints=hints)
+    z, mid = NZ // 2, (th > 24) & (th < 36)
+    assert (new[..., z][mid & (r >= R_LOG - 8.6) & (r < R_LOG - 0.5)] == BARK).mean() > 0.9
+    assert (new[..., z][mid & (r >= R_LOG - 14) & (r < R_LOG - 10.5)] == WOOD).mean() > 0.9

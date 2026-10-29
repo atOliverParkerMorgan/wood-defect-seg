@@ -193,17 +193,20 @@ def test_a_drawn_bark_line_is_the_layers_and_its_points_in_the_air_get_no_patch(
     assert not any(q.get("patch") or q.get("fallback") for q in recs)
 
 
-def test_a_drawn_crack_line_takes_the_dark_voxels_along_it_only():
-    # DUB_2 #101, DUB_15 #14: a crack line along a knot's edge; each point's 6 mm window took the darker-than-knot wood
-    # around it, a speckle of crack. Along a drawn line the crack is the dark voxels within LINE_R_MM of it
+def test_a_drawn_knot_line_takes_the_bright_tissue_along_it_and_under_the_bark_too():
+    # DUB_15 #11/#12: knot lines grew knot 12 mm round every point; DUB_13 #16: a knot line drawn on knots in the bark
     ct, lab, inside, r = _log()
-    ct[40:80, 60, :] = AIR                                           # the crack, labelled wood
-    ct[40:80, 64, :] = WOOD - 0.3 * (WOOD - AIR)                     # a darker seam 3.2 mm beside it
-    ct[60, 61:64, :] = WOOD - 0.3 * (WOOD - AIR)                     # joined to the crack
-    pin = dict(_pin(42, 60, 20, "Crack"), parts=[{"pts": [[x, 60] for x in range(42, 79)], "fill": False}])
-    out, recs = pm.apply(lab, ct, inside, [pin], SP, 2, 6, AIR, WOOD, -600.0)
-    assert (out[42:79, 60, 20] == pm.CRACK).all() and all(q["ok"] for q in recs)
-    assert (out[40:80, 64, :] == pm.WOOD).all()                      # the seam beside it stays wood
-    stroke = dict(_pin(42, 60, 20, "Crack"), stroke=[[x, 60] for x in range(42, 79)])
-    old, _ = pm.apply(lab, ct, inside, [stroke], SP, 2, 6, AIR, WOOD, -600.0)
-    assert (old[40:80, 64, 20] == pm.CRACK).any()                    # a stroke of the earlier page keeps its rules
+    ct[40:80, 60, :] = WOOD + 150.0                                  # a thin knot, labelled wood
+    ct[40:80, 66:70, :] = WOOD + 150.0                               # a bright band 5 mm beside it
+    ct[60, 61:66, :] = WOOD + 150.0                                  # joined to the knot
+    ct[60 - int(39 / 0.8), 58:63, :] = WOOD + 150.0                  # a knot in the bark
+    knot = dict(_pin(42, 60, 20, "Knot", 1), parts=[{"pts": [[x, 60] for x in range(42, 79)], "fill": False}])
+    bark = dict(_pin(60 - int(39 / 0.8), 58, 20, "Knot", 2),
+                parts=[{"pts": [[60 - int(39 / 0.8), y] for y in range(58, 63)], "fill": False}])
+    out, recs = pm.apply(lab, ct, inside, [knot, bark], SP, 2, 6, AIR, WOOD, -600.0)
+    assert (out[42:79, 60, 20] == pm.KNOT).all() and all(q["ok"] for q in recs)
+    assert (out[40:80, 67:70, 20] == pm.WOOD).all()                  # the band beyond LINE_R_MM stays wood
+    assert (out[60 - int(39 / 0.8), 58:63, 20] == pm.KNOT).all()
+    click = _pin(42, 60, 20, "Knot")
+    old, _ = pm.apply(lab, ct, inside, [click], SP, 2, 6, AIR, WOOD, -600.0)
+    assert (old[40:80, 67:70, 20] == pm.KNOT).any()                  # a click keeps its 12 mm

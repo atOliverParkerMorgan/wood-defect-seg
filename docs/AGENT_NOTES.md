@@ -294,6 +294,17 @@ Cluster: everything in `~/rv4/` (scripts `run/`, backups `final_before/` and `go
 - **The bark line was spiky because the band rule is per 0.25-degree column**; a median over +-2 degrees fixes the
   "lines of wood in the bark" (DUB_14). Smooth the line (depth below the smoothed outline), not the thickness, or the
   cambium follows the bumpy surface.
+- **A drawn line is a trace, not a row of pins** (`pins.LINE_R_MM`, after the full run of 2026-10-29): with the point
+  rules (windows of 6-12 mm, made for one click, over +-half slices) every second voxel of a line, crack lines left a
+  speckle of crack beside them (the darker-than-tissue test against a bright knot's median), knot lines grew knot, bark
+  lines painted bark into the wood under them (`_depth` of a log mask full of holes at DUB_4's edge) and patches in the
+  air. Look at the pinned slices themselves after any pin change, not only the hold counts: all of these "held". The
+  first fix (every line a 1.5 mm tube, bark/wood lines only through the layer) overshot: 380 line points stopped holding.
+  Lines are used as outlines too (DUB_10 #16 loops round a band of bark without closing), cracks are drawn beside the
+  crack, knots and rot are drawn on the bark. What stayed: knot/rot lines 3 mm (bark included), bark/wood lines through
+  the layer at the line's deepest crossing plus half a millimetre, no patch.
+- **Read a column's drawn bark and wood together** (`bark.refine.apply_hints`): applied in order, a bark area drawn after
+  a wood area took half of it (DUB_2 #89/#91). The user draws neighbouring areas at once; the outlines overlap.
 - **Pocket holes failed** (`pocket_diag.py`): the 51 insect pins on Background pockets sit on voids about 9 mm across and
   18 mm along the log at the cambium; of 17,000 pockets on six logs no size/shape/air test kept them and dropped the rest
   (the first pilot made 1,600-1,900 "holes" per log, insect x5-x13). Only the tissue half of the split went in: dim

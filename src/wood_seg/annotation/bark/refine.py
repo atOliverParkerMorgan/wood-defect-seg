@@ -41,8 +41,9 @@ After the user's pins of 2026-10-28 (review 2, round 3):
 - the user's drawn bark and wood (`hints`, from `annotation.pins.layer_hints`: a pin's lines and filled areas of class
   Bark or Healthy wood, over its slice and half the page's frame spacing each way) move the line where they are, last:
   a wood area or line ends the bark at its top (no bark where it reaches the surface), a bark area takes the bark down to
-  its bottom, a bark line is the boundary itself (DUB_14's drawn line; DUB_4's "this slightly disconnected part is the
-  only bark"). The drawing is imprecise, so the moved stretch is the median over +-HINT_SMOOTH columns. The drawings
+  its bottom, a bark line is the boundary (DUB_14's drawn line; DUB_4's "this slightly disconnected part is the only
+  bark"), at its deepest crossing of the column (DUB_10 #16: a line drawn round a band of bark); the drawn voxels
+  themselves keep their class (HINT_MARGIN_MM). The drawing is imprecise, so the moved stretch is the median over +-HINT_SMOOTH columns. The drawings
   of one column are read together, not in the order they were made (DUB_2 frame 36: a bark area drawn after a wood area
   reached into it and took half of it): the bark goes at least down to the bark areas and the wood starts no lower than
   the wood's top; where the user's outlines overlap, the line is halfway through the overlap.
@@ -89,12 +90,14 @@ STRIPE_FRAC = 0.5
 STRIPE_UP_MM = 4.0
 STRIPE_SMOOTH = 3         # columns each way the image is averaged over for the stripe step
 HINT_SMOOTH = 4
+HINT_MARGIN_MM = 0.5
 RULINGS = Path(__file__).resolve().parents[4] / "configs" / "rulings" / "bark.json"
 PARAMS = dict(N_THETA=N_THETA, DR=DR, SLAB=SLAB, DARK_BAND=sorted(DARK_BAND), BARK_REF_MM=BARK_REF_MM, DROP=DROP,
               STAY_MM=STAY_MM, BAND_SEARCH_MM=BAND_SEARCH_MM, GAP_DEG=GAP_DEG, SIDE_COLS=SIDE_COLS, FLAT_MM=FLAT_MM, FLAT_FRAC=FLAT_FRAC,
               BULGE_DEG=BULGE_DEG, BULGE_MM=BULGE_MM, SMOOTH_SLICES=SMOOTH_SLICES, MIN_BARK_MM=MIN_BARK_MM,
               DESPIKE_DEG=DESPIKE_DEG, STRIPE_HU=STRIPE_HU, STRIPE_PEAK_MM=STRIPE_PEAK_MM, STRIPE_WOOD_MM=STRIPE_WOOD_MM,
-              STRIPE_FRAC=STRIPE_FRAC, STRIPE_UP_MM=STRIPE_UP_MM, STRIPE_SMOOTH=STRIPE_SMOOTH, HINT_SMOOTH=HINT_SMOOTH)
+              STRIPE_FRAC=STRIPE_FRAC, STRIPE_UP_MM=STRIPE_UP_MM, STRIPE_SMOOTH=STRIPE_SMOOTH, HINT_SMOOTH=HINT_SMOOTH,
+              HINT_MARGIN_MM=HINT_MARGIN_MM)
 REFINED = "layer_refined.nii.gz"
 
 
@@ -161,19 +164,19 @@ def apply_hints(line: np.ndarray, has: np.ndarray, surf_mm: np.ndarray, dep: np.
     n = len(line)
     lo = np.full(n, -np.inf)            # bark at least down to here (the bottom of the bark areas)
     hi = np.full(n, np.inf)             # wood from here (the top of the wood areas and lines)
-    at = np.full(n, np.nan)             # the bark lines: the boundary itself
+    at = np.full(n, np.nan)             # the bark lines: the boundary
     for T, fill, A in hint_polar:
         for j in np.flatnonzero(A.any(axis=0)):
             rows = np.flatnonzero(A[:, j])
             if not np.isfinite(surf_mm[j]):
                 continue
-            if T == P_WOOD:
-                hi[j] = min(hi[j], dep[rows[0]])
+            if T == P_WOOD:                 # the drawn voxels themselves are wood
+                hi[j] = min(hi[j], dep[rows[0]] - HINT_MARGIN_MM)
             elif T == P_BARK and fill:
                 if dep[rows[-1]] > surf_mm[j]:
                     lo[j] = max(lo[j], dep[rows[-1]])
-            elif T == P_BARK:
-                d = float(np.mean(dep[rows]))
+            elif T == P_BARK:               # down to the line, its own voxels too (a loop round a band: its inner side)
+                d = float(dep[rows[-1]]) + HINT_MARGIN_MM
                 if d > surf_mm[j]:
                     at[j] = d if np.isnan(at[j]) else max(at[j], d)
     moved = np.zeros(n, bool)
