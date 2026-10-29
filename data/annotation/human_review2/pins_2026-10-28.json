@@ -6033,7 +6033,8 @@
        54,
        303
       ]
-     ]
+     ],
+     "target": "Bark"
     },
     {
      "fill": true,
@@ -6859,7 +6860,8 @@
        62,
        335
       ]
-     ]
+     ],
+     "target": "Bark"
     },
     {
      "fill": true,
@@ -7181,7 +7183,8 @@
        109,
        403
       ]
-     ]
+     ],
+     "target": "Bark"
     },
     {
      "fill": true,
@@ -8839,7 +8842,8 @@
        228,
        442
       ]
-     ]
+     ],
+     "target": "Bark"
     },
     {
      "fill": true,
@@ -9029,7 +9033,8 @@
     }
    ],
    "target": "Knot",
-   "target_from": "should be"
+   "target_from": "should be",
+   "part_target_from": "parts 0-3 run along the outer surface 0-4 mm deep and are darker than the wood (bark's grey), where the user's areas #14/#15 on the two frames before ask for bark; a knot is not a band along the surface. Part 4 (8 mm deep, bright, beside a knot) stays Knot"
   },
   {
    "id": "DUB_13-p17-mvsqfq3r",

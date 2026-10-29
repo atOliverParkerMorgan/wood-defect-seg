@@ -121,16 +121,19 @@ def layer_hints(case: str, half: int, n_slices: int, root: Path = PINS) -> Dict[
     Healthy wood. Strokes of the earlier page (`stroke`) are left to the point rules, which made them hold."""
     out: Dict[int, list] = {}
     for pin in sorted(load(case, root), key=lambda q: q.get("created_at", "")):
-        if NAMES[pin["target"]] not in (BARK, WOOD) or pin.get("view") != "x" or not pin.get("parts"):
+        if pin.get("view") != "x" or not pin.get("parts"):
             continue
         z = int(pin["z"])
         for part in pin["parts"]:
+            T = NAMES[part.get("target") or pin["target"]]
+            if T not in (BARK, WOOD):
+                continue
             if part.get("fill"):
                 xs, ys = area(part["pts"])
             else:
                 xs, ys = (np.array([q[i] for q in part["pts"]], int) for i in (0, 1))
             for k in range(max(z - half, 0), min(z + half + 1, n_slices)):
-                out.setdefault(k, []).append((NAMES[pin["target"]], bool(part.get("fill")), xs, ys))
+                out.setdefault(k, []).append((T, bool(part.get("fill")), xs, ys))
     return out
 
 
@@ -187,10 +190,11 @@ def paint(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, k: int
     """Area *k* of the pin, in place, read by its class (module doc): the page's x, y, z are the volume's axes 0, 1, 2
     (the log along 2). The record, and for the check the voxels of the pin's slice that should hold the class."""
     xs, ys = area(parts(pin)[k]["pts"])
-    T, z = NAMES[pin["target"]], int(pin["z"])
+    name = parts(pin)[k].get("target") or pin["target"]      # a part may carry its own class (pin_targets)
+    T, z = NAMES[name], int(pin["z"])
     ok = (xs >= 0) & (ys >= 0) & (xs < out.shape[0]) & (ys < out.shape[1])
     xs, ys = xs[ok], ys[ok]
-    rec = {"id": f"{pin['id']}#{k}", "target": pin["target"], "label": -1, "voxels": 0, "rule": "fill",
+    rec = {"id": f"{pin['id']}#{k}", "target": name, "label": -1, "voxels": 0, "rule": "fill",
            "fill_of": pin["id"], "area": int(xs.size)}
     if not xs.size:
         return rec, (slice(0, 0),) * 3 + (np.zeros((0, 0, 0), bool),)

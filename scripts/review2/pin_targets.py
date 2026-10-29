@@ -49,6 +49,14 @@ BY_PIN = {
     ("DUB_36", 18): ("Rot", "cut off ('same a'), as the user's pin before it (crack -> rot)"),
 }
 
+# a part of a drawn pin read as another class than the pin's (by its place and grey; the user can overturn it)
+BY_PART = {
+    ("DUB_13", 16): ({0: "Bark", 1: "Bark", 2: "Bark", 3: "Bark"},
+                     "parts 0-3 run along the outer surface 0-4 mm deep and are darker than the wood (bark's grey), where "
+                     "the user's areas #14/#15 on the two frames before ask for bark; a knot is not a band along the "
+                     "surface. Part 4 (8 mm deep, bright, beside a knot) stays Knot"),
+}
+
 
 def main():
     src, out = Path(sys.argv[1]), Path(sys.argv[2])
@@ -73,6 +81,10 @@ def main():
         if tgt is None:
             unread.append(p)
         p["target"], p["target_from"] = tgt, why
+        if (p["case"], p["n"]) in BY_PART and p.get("parts"):
+            per, why_part = BY_PART[(p["case"], p["n"])]
+            p["parts"] = [dict(q, target=per[i]) if i in per else q for i, q in enumerate(p["parts"])]
+            p["part_target_from"] = why_part
         pins.append(p)
     doc = {"exported_at": max(p.get("updated_at", "") for p in pins), "source": "review page db collection pins",
            "pins": pins}
