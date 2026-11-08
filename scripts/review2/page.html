@@ -216,12 +216,31 @@ function setHash(h) { try { history.replaceState(null, "", h); } catch (e) {} }
 // ---------- where a click lands in the label volume ----------
 // cross-section tile = flipud(v[x0:x1, y0:y1, z].T): tile row r -> y = crop.y1 - 1 - r, column c -> x = crop.x0 + c
 function tileToVoxel(C, k, c, r) { return {x: C.crop.x[0] + c, y: C.crop.y[1] - 1 - r, z: C.z[k]}; }
-// planes along the log: plane 0 = v[cx, y, z] (rows y, flipped), plane 1 = v[x, cy, z] (rows x, flipped); column c -> z = c * z_step
-function longToVoxel(C, j, c, r) {
-  const z = c * C.long.z_step;
-  return j === 0 ? {x: C.long.cx, y: C.crop.y[1] - 1 - r, z} : {x: C.crop.x[1] - 1 - r, y: C.long.cy, z};
+// planes along the log (scripts/review2/render.py): plane a runs through the axis (cx, cy) at theta = 180 a / n degrees;
+// its row r is s = R - r voxels from the axis along theta, its column c the slice z0 + c * z_step. A drawing on it is
+// kept as points [s, z] with its plane, so src/wood_seg/annotation/pins.py needs no page geometry.
+const thetaOf = (C, a) => Math.PI * a / C.radial.n;
+const degOf = (C, a) => +(180 * a / C.radial.n).toFixed(2);
+function radialToVoxel(C, a, c, r) {
+  const t = thetaOf(C, a), s = C.radial.R - r, G = C.radial;
+  return {x: Math.round(G.cx + s * Math.cos(t)), y: Math.round(G.cy + s * Math.sin(t)), z: G.z0 + c * G.z_step, s};
 }
-function voxelToLong(C, j, p) { return {c: p.z / C.long.z_step, r: j === 0 ? C.crop.y[1] - 1 - p.y : C.crop.x[1] - 1 - p.x}; }
+// a voxel on plane a: its column and row there, and how far it lies from the plane (voxels)
+function voxelToRadial(C, a, p) {
+  const t = thetaOf(C, a), dx = p.x - C.radial.cx, dy = p.y - C.radial.cy;
+  return {c: (p.z - C.radial.z0) / C.radial.z_step, r: C.radial.R - (dx * Math.cos(t) + dy * Math.sin(t)),
+          off: -dx * Math.sin(t) + dy * Math.cos(t)};
+}
+// a radial pin's points [s, z] as voxels, by the plane it was drawn on
+function radialPts(p, pts) {
+  const t = Math.PI * p.plane.theta / 180;
+  return pts.map(([s, z]) => ({x: p.plane.cx + s * Math.cos(t), y: p.plane.cy + s * Math.sin(t), z}));
+}
+const ACROSS_MM = 3;   // a drawing on a plane reaches this far across it each way (annotation.pins RADIAL_W_MM)
+const acrossVox = C => ACROSS_MM / C.zooms[0];
+// the plane through a cross-section voxel
+const planeThrough = (C, v) => { const n = C.radial.n, d = Math.atan2(v.y - C.radial.cy, v.x - C.radial.cx);
+  return ((Math.round(d / Math.PI * n) % n) + n) % n; };
 function nearestFrame(C, z) { let b = 0; C.z.forEach((v, i) => { if (Math.abs(v - z) < Math.abs(C.z[b] - z)) b = i; }); return b; }
 
 // ---------- verdicts and pins: the shared store when hosted, this browser otherwise ----------
@@ -366,8 +385,12 @@ function volumeTable() {
   }).join("");
   return `<section class="block"><h2>Class volumes, 31 logs</h2><div class="scroll"><table><thead><tr><th>Class</th><th>${esc(BEFORE)} (cm³)</th><th>New (cm³)</th><th>Change</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
 }
+function radialZ(p) { const zs = partsOf(p).flatMap(t => t.pts.map(q => q[1])); return zs.length ? [Math.min(...zs), Math.max(...zs)] : [p.z, p.z]; }
 function whereText(p) {
-  return (p.view === "x" ? `frame ${p.frame}, slice ${p.z}` : `along the log (${p.view === "long0" ? "upper" : "lower"} plane), slice ${p.z}`)
+  const zr = p.view === "radial" ? radialZ(p) : null;
+  return (p.view === "x" ? `frame ${p.frame}, slice ${p.z}`
+    : p.view === "radial" ? `along the log at ${p.plane.theta}°, slice${zr[0] === zr[1] ? " " + zr[0] : `s ${zr[0]}–${zr[1]}`}`
+    : `along the log (${p.view === "long0" ? "upper" : "lower"} plane), slice ${p.z}`)
     + (partsOf(p).length ? ", " + partsText(p) : "") + (p.scope === "log" ? ", everywhere in the log" : "");
 }
 function allPinsTable() {
@@ -382,7 +405,7 @@ function renderOverview() {
   $("#main").innerHTML = `
   <section class="block"><h2>What this page is for</h2>
     <p class="lede">${R.intro}</p>
-    <p class="lede">In a case: click the cross-section or a plane along the log to drop a pin and say what is wrong there; click a pin to change or delete it. Drag on the cross-section to draw a line; come back to where you started and the inside fills (every voxel in it takes the pin's class). A drawn pin stays open, so further drags add lines or areas to the same pin until <kbd>Enter</kbd> or a click on the image. Drag along a plane to scrub through the log. Keys: <kbd>←</kbd> <kbd>→</kbd> cross-sections, <kbd>Space</kbd> labels on or off, <kbd>B</kbd> the ${esc(BEFORE)} labels, <kbd>D</kbd> outline what changed, <kbd>O</kbd> outlines, <kbd>J</kbd> <kbd>K</kbd> next or previous case, <kbd>0</kbd>–<kbd>6</kbd> pin as a class (in a pin's dialog: its class), <kbd>Enter</kbd> done with a pin, <kbd>H</kbd> hide or show an open pin's dialog, <kbd>Ctrl</kbd> <kbd>Z</kbd> take back the last part or pin, <kbd>Esc</kbd> close a pin.</p>
+    <p class="lede">In a case: click the cross-section or the plane along the log to drop a pin and say what is wrong there; click a pin to change or delete it. Drag on either to draw a line; come back to where you started and the inside fills (every voxel in it takes the pin's class). A drawn pin stays open, so further drags add lines or areas to the same pin until <kbd>Enter</kbd> or a click on the image. The plane along the log runs through the log's axis: <kbd>[</kbd> <kbd>]</kbd> turn it, <kbd>Alt</kbd>+click on the cross-section puts it through that point, <kbd>G</kbd> over it goes to the cross-section under the pointer; a drawing on it reaches ${ACROSS_MM} mm to each side of the plane and as far along the log as you drew. Keys: <kbd>←</kbd> <kbd>→</kbd> cross-sections, <kbd>Space</kbd> labels on or off, <kbd>B</kbd> the ${esc(BEFORE)} labels, <kbd>D</kbd> outline what changed, <kbd>O</kbd> outlines, <kbd>J</kbd> <kbd>K</kbd> next or previous case, <kbd>0</kbd>–<kbd>6</kbd> pin as a class (in a pin's dialog: its class), <kbd>Enter</kbd> done with a pin, <kbd>H</kbd> hide or show an open pin's dialog, <kbd>Ctrl</kbd> <kbd>Z</kbd> take back the last part or pin, <kbd>Esc</kbd> close a pin.</p>
     <div class="chips"><button class="btn primary" type="button" id="go-notes">Start with your notes of 25 October</button></div>
   </section>
   ${volumeTable()}
@@ -452,7 +475,7 @@ function decodeLabels(uri) {
   });
 }
 const view = {overlay: true, before: false, outline: false, diff: false, opacity: 1, on: [false, true, true, true, true, true, true, true], k: 0,
-  old: true, loupe: true, pins: true};
+  a: 0, old: true, loupe: true, pins: true};
 let C = null, L = null;   // case data, decoded labels
 async function openCase(c, frame = null, thenPin = null) {
   if (!byName[c]) return renderOverview();
@@ -465,9 +488,9 @@ async function openCase(c, frame = null, thenPin = null) {
     let d;
     try { d = await loadCase(c); } catch (e) { $("#main").innerHTML = `<p class="lede">${esc(c)}: the case's images are missing (${esc(e.message)}).</p>`; return; }
     if (current !== c) return;
-    const [nw, od, lnw, lod] = await Promise.all([d.labels.new, d.labels.old, d.labels.long_new, d.labels.long_old].map(decodeLabels));
+    const [nw, od, rnw, rod] = await Promise.all([d.labels.new, d.labels.old, d.labels.radial_new, d.labels.radial_old].map(decodeLabels));
     if (current !== c) return;
-    C = d; L = {nw, od, lnw, lod};
+    C = d; L = {nw, od, rnw, rod};
     view.k = Math.floor(d.z.length / 2);
   }
   if (frame != null) view.k = Math.max(0, Math.min(C.z.length - 1, frame));
@@ -525,9 +548,10 @@ function renderCase() {
     <div class="hover" id="x-hover"></div>
     <div class="vcap" id="x-cap"></div>
     <div class="long">
-      <div class="vcap">Along the log through its centre. Click to drop a pin, drag to scrub through the cross-sections; the yellow line marks the one shown.</div>
-      <div class="stage pinnable" id="st-l0"><canvas id="l0-ct" role="img" aria-label="CT along the log, upper plane; click to drop a pin"></canvas><canvas id="l0-ov" class="ov"></canvas><div class="pins" id="l0-pins"></div></div>
-      <div class="stage pinnable" id="st-l1"><canvas id="l1-ct" role="img" aria-label="CT along the log, lower plane; click to drop a pin"></canvas><canvas id="l1-ov" class="ov"></canvas><div class="pins" id="l1-pins"></div></div>
+      <div class="zrow"><input type="range" id="v-a" min="0" max="${d.radial.n - 1}" value="${view.a}" aria-label="Plane along the log"><span class="mono" id="v-at"></span></div>
+      <div class="vcap">Along the log through its axis, on the dashed line of the cross-section (its dot end at the top here). Draw on it as on the cross-section; a drawing reaches ${ACROSS_MM} mm to each side of the plane. <kbd>[</kbd> <kbd>]</kbd> turn the plane, <kbd>Alt</kbd>+click on the cross-section: the plane through that point, <kbd>G</kbd>: the cross-section under the pointer (the yellow line marks the one shown).</div>
+      <div class="stage pinnable" id="st-r"><canvas id="r-ct" role="img" aria-label="CT along the log through its axis; click to drop a pin, drag to draw"></canvas><canvas id="r-ov" class="ov"></canvas><div class="pins" id="r-pins"></div></div>
+      <div class="hover" id="r-hover"></div>
     </div>
   </section>
   <section class="block"><h2 id="pins-h">Pins</h2><div id="pin-list"></div></section>
@@ -563,8 +587,8 @@ function bindCase() {
   $("#v-pins").addEventListener("click", () => toggle("pins"));
   $("#v-lp").addEventListener("click", () => { toggle("loupe"); hover(null); });
   bindStage("x", $("#st-x"));
-  bindStage("long0", $("#st-l0"));
-  bindStage("long1", $("#st-l1"));
+  bindStage("radial", $("#st-r"));
+  $("#v-a").addEventListener("input", e => { setPlane(+e.target.value); });
   document.querySelectorAll("[data-verdict]").forEach(b => b.addEventListener("click", () => {
     const v = dec(current); v.verdict = v.verdict === b.dataset.verdict ? null : b.dataset.verdict; persist(current); refreshVerdict(); renderList();
   }));
@@ -572,9 +596,9 @@ function bindCase() {
   $("#note").addEventListener("input", e => { clearTimeout(t); const c = current; t = setTimeout(() => { dec(c).note = e.target.value; persist(c); }, 600); });
   $("#next").addEventListener("click", () => step(1));
 }
-// a click drops a pin; a drag on the cross-section draws a line, or an area where it comes back to its start (the
-// inside fills). A drawn pin stays open: further drags add parts to it, a click on the image or Enter finishes it.
-// Along the log a drag scrubs.
+// a click drops a pin; a drag on the cross-section or the plane along the log draws a line, or an area where it comes
+// back to its start (the inside fills). A drawn pin stays open: further drags on its own slice or plane add parts to it,
+// a click on the image or Enter finishes it. Alt+click on the cross-section turns the plane through that point.
 function bindStage(viewName, stage) {
   let down = null;
   const isX = viewName === "x";
@@ -587,8 +611,8 @@ function bindStage(viewName, stage) {
   const finish = (e, p) => {
     const d = down; down = null; live = null;
     if (d.moved) {
-      if (isX && d.path.length >= 2) {
-        const part = partOf(d.path);
+      if (d.path.length >= 2) {
+        const part = partOf(d.path, viewName);
         if (d.to && pins[d.to]) addPart(d.to, part);
         else { closePop(); addPin(viewName, d.path[0][0], d.path[0][1], part, d.shift || e.shiftKey); }
       } else drawPins();
@@ -601,27 +625,27 @@ function bindStage(viewName, stage) {
   stage.addEventListener("pointerdown", e => {
     if (down && e.button === 0) { finish(e, pixel(e)); return; }   // a click while a line is still drawing ends it
     if (e.button !== 0 || e.target.closest(".pin")) return;
-    if (popId && !isX) { closePop(); return; }
     const p = pixel(e), o = popId && pins[popId];
-    // the open pin takes a drag as its next part when it is a drawn pin of this cross-section
-    const to = isX && o && !isOld(o) && o.view === "x" && o.frame === view.k + 1 && partsOf(o).length ? popId : null;
-    down = {x: e.clientX, y: e.clientY, moved: false, shift: e.shiftKey, open: !!popId, to,
-            path: isX ? [[clamp(p.c, p.w), clamp(p.r, p.h)]] : null};
-    if (isX) { try { stage.setPointerCapture(e.pointerId); } catch (err) {} }
+    if (isX && e.altKey) { if (p.c >= 0 && p.r >= 0 && p.c < p.w && p.r < p.h) setPlane(planeThrough(C, tileToVoxel(C, view.k, p.c, p.r))); e.preventDefault(); return; }
+    // the open pin takes a drag as its next part when it is a drawn pin of this cross-section or this plane
+    const here = o && !isOld(o) && partsOf(o).length && o.view === viewName
+      && (isX ? o.frame === view.k + 1 : o.plane && o.plane.a === view.a);
+    down = {x: e.clientX, y: e.clientY, moved: false, shift: e.shiftKey, open: !!popId, to: here ? popId : null,
+            path: [[clamp(p.c, p.w), clamp(p.r, p.h)]]};
+    try { stage.setPointerCapture(e.pointerId); } catch (err) {}
   });
   stage.addEventListener("pointermove", e => {
     const p = pixel(e);
-    if (isX) hover(p);
+    if (isX) hover(p); else rhover(p);
     if (!down) return;
     if (e.pointerType === "mouse" && e.buttons === 0) { finish(e, p); return; }   // the button came up unseen
     if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) down.moved = true;
     if (!down.moved) return;
-    if (isX) { extend(down.path, p); live = {path: down.path, cls: down.to ? pins[down.to].should_be : tool}; drawPins(); }
-    else gotoZ(Math.max(0, p.c) * C.long.z_step);
+    extend(down.path, p); live = {path: down.path, view: viewName, cls: down.to ? pins[down.to].should_be : tool}; drawPins();
   });
   stage.addEventListener("pointerup", e => { if (down) finish(e, pixel(e)); });
   stage.addEventListener("pointercancel", () => { down = null; live = null; drawPins(); });
-  stage.addEventListener("pointerleave", () => { if (isX) hover(null); else down = null; });
+  stage.addEventListener("pointerleave", () => { if (isX) hover(null); else rhover(null); });
   stage.querySelector(".pins").addEventListener("click", e => { const b = e.target.closest(".pin[data-pin]"); if (b) { e.stopPropagation(); openPop(b.dataset.pin); } });
 }
 const clamp = (v, n) => Math.max(0, Math.min(n - 1, v));
@@ -653,14 +677,29 @@ function hover(p) {
   lp.hidden = false;
 }
 function gotoZ(z) { view.k = nearestFrame(C, z); $("#v-z").value = view.k; drawAll(); }
+let rHoverZ = null;   // the slice under the pointer on the plane (G goes there)
+function rhover(p) {
+  const hv = $("#r-hover"); if (!hv || !C || !L) return;
+  if (!p || p.c < 0 || p.r < 0 || p.c >= p.w || p.r >= p.h) { hv.textContent = ""; rHoverZ = null; return; }
+  const v = radialToVoxel(C, view.a, p.c, p.r); rHoverZ = v.z;
+  hv.textContent = `voxel ${v.x}, ${v.y}, ${v.z} · now ${NAMES[labelAt("radial", p.c, p.r, false)]} · ${BEFORE} ${NAMES[labelAt("radial", p.c, p.r, true)]} · G: this cross-section`;
+}
+function setPlane(a) {
+  view.a = ((a % C.radial.n) + C.radial.n) % C.radial.n;
+  const el = $("#v-a"); if (el) el.value = view.a;
+  drawAll(); renderHelp();
+}
 function labelAt(viewName, c, r, before) {
   if (viewName === "x") {
     const lab = before ? L.od : L.nw, [tw, th] = C.tile, cols = C.cols;
     const sx = (view.k % cols) * tw, sy = Math.floor(view.k / cols) * th;
     return lab.a[(sy + r) * lab.w + sx + c];
   }
-  const lab = before ? L.lod : L.lnw, y0 = viewName === "long1" ? C.long.rows[0] : 0;
-  return lab.a[(y0 + r) * lab.w + c];
+  if (viewName === "radial") {
+    const lab = before ? L.rod : L.rnw, G = C.radial, sx = (view.a % G.cols) * G.width, sy = Math.floor(view.a / G.cols) * G.rows;
+    return lab.a[(sy + r) * lab.w + sx + c];
+  }
+  return 0;   // the planes of 27 Oct are gone
 }
 // ---------- drawn pins: lines and filled areas ----------
 // a pin's drawn parts: `parts` [{pts: the voxels [x, y] on its slice, fill, n: voxels}]; before 28 Oct one line, `stroke`
@@ -696,10 +735,14 @@ function areaOf(pts) {
   }
   return [...got].map(s => s.split(",").map(Number));
 }
-// a drag on the cross-section (tile pixels [c, r]) as a part: a line, or the loop that fills
-function partOf(path) {
-  const i = closeAt(path);
-  const pts = (i < 0 ? path : path.slice(i)).map(([c, r]) => { const v = tileToVoxel(C, view.k, c, r); return [v.x, v.y]; });
+// a drag (image pixels [c, r]) as a part: a line, or the loop that fills. On the cross-section its points are voxels
+// [x, y] of the slice; on the plane along the log points [s, z] of the plane
+function partOf(path, viewName = "x") {
+  const i = closeAt(path), G = C.radial;
+  const pts = (i < 0 ? path : path.slice(i)).map(([c, r]) => {
+    if (viewName === "radial") return [G.R - r, G.z0 + c * G.z_step];
+    const v = tileToVoxel(C, view.k, c, r); return [v.x, v.y];
+  });
   return i < 0 ? {pts, fill: false, n: pts.length} : {pts, fill: true, n: areaOf(pts).length};
 }
 const nf = x => Number(x).toLocaleString("en-GB");
@@ -718,17 +761,15 @@ function addPart(id, part) {
   savePin(id); drawPins(); renderPinList(); refreshPopAt(id); toast(id);
 }
 function addPin(viewName, c, r, part = null, ask = false) {
-  if (viewName !== "x") {
-    const h = C.long.rows[viewName === "long1" ? 1 : 0];
-    if (r >= h || c >= C.long.width) return;
-  }
-  const p = viewName === "x" ? tileToVoxel(C, view.k, c, r) : longToVoxel(C, viewName === "long0" ? 0 : 1, c, r);
+  if (viewName === "radial" && (r >= C.radial.rows || c >= C.radial.width)) return;
+  const p = viewName === "x" ? tileToVoxel(C, view.k, c, r) : radialToVoxel(C, view.a, c, r);
   const n = pinsOf(current).reduce((a, q) => Math.max(a, q.n), 0) + 1;
   const now = new Date().toISOString();
   const id = `${current}-p${n}-${Date.now().toString(36)}`;
   pins[id] = {id, case: current, n, view: viewName, frame: viewName === "x" ? view.k + 1 : nearestFrame(C, p.z) + 1,
     z: p.z, x: p.x, y: p.y, row: r, col: c, label_new: NAMES[labelAt(viewName, c, r, false)], label_before: NAMES[labelAt(viewName, c, r, true)],
     comment: "", should_be: tool, release: R.release, created_at: now, updated_at: now};
+  if (viewName === "radial") pins[id].plane = {a: view.a, theta: degOf(C, view.a), cx: C.radial.cx, cy: C.radial.cy};
   if (part) pins[id].parts = [part];
   made.push({id});
   drawPins(); renderPinList(); renderList(); renderStatus();
@@ -766,10 +807,10 @@ $("#toast").addEventListener("click", e => {
 });
 function toolHelp() {
   const o = popId && pins[popId];
-  if (o && partsOf(o).length && o.view === "x" && !isOld(o))
-    return `Pin ${o.n} (${o.should_be || "no class yet"}) is open: a drag adds a line or an area to it, 0-6 its class, Enter or a click on the image finishes it, H ${popHidden ? "shows" : "hides"} its dialog. Ctrl+Z takes back its last part.`;
-  return (tool ? `Click: a pin that says ${tool}, no dialog. Drag on the cross-section: a line; come back to where you started and the inside fills. More drags add to the same pin until Enter or a click. Shift: the same with the dialog.`
-    : `Click: a pin with a note. Drag on the cross-section: a line, or a loop whose inside fills, with a note. Pick a class (keys 0-6) to drop pins without a dialog.`)
+  if (o && partsOf(o).length && (o.view === "x" || o.view === "radial") && !isOld(o))
+    return `Pin ${o.n} (${o.should_be || "no class yet"}) is open: a drag on its ${o.view === "x" ? "cross-section" : "plane"} adds a line or an area to it, 0-6 its class, Enter or a click on the image finishes it, H ${popHidden ? "shows" : "hides"} its dialog. Ctrl+Z takes back its last part.`;
+  return (tool ? `Click: a pin that says ${tool}, no dialog. Drag on the cross-section or the plane along the log: a line; come back to where you started and the inside fills. More drags add to the same pin until Enter or a click. Shift: the same with the dialog.`
+    : `Click: a pin with a note. Drag on the cross-section or the plane along the log: a line, or a loop whose inside fills, with a note. Pick a class (keys 0-6) to drop pins without a dialog.`)
     + " Ctrl+Z takes back the last part or pin.";
 }
 function renderHelp() { const h = $("#tool-help"); if (h) h.textContent = toolHelp(); }
@@ -777,20 +818,28 @@ function setTool(t) {
   tool = t;
   try { localStorage.setItem(KEY + "-tool", t); } catch (e) {}
   document.querySelectorAll("#v-tools [data-t]").forEach(b => b.setAttribute("aria-pressed", b.dataset.t === t));
-  const st = $("#st-x"); if (st) st.classList.toggle("brush", !!t);
+  ["#st-x", "#st-r"].forEach(q => { const st = $(q); if (st) st.classList.toggle("brush", !!t); });
   renderHelp();
 }
 function pinPos(p, viewName, w, h) {
-  // percent position of pin p on a view; null when it does not belong there
+  // percent position of pin p on a view; null when it does not belong there. Faint (ghost): a pin of the other view
+  // where it crosses this one (a drawing on a plane where it meets this cross-section; a click near this plane)
+  const at = (c, r, ghost) => (c < 0 || r < 0 || c >= w || r >= h) ? null : {left: 100 * (c + 0.5) / w, top: 100 * (r + 0.5) / h, ghost};
   if (viewName === "x") {
-    if (p.view !== "x" || p.frame !== view.k + 1) return null;
-    return {left: 100 * (p.col + 0.5) / w, top: 100 * (p.row + 0.5) / h, ghost: false};
+    if (p.view === "x") return p.frame === view.k + 1 ? at(p.col, p.row, false) : null;
+    if (p.view !== "radial") return null;
+    const z = C.z[view.k], half = C.radial.z_step / 2 + 0.5;
+    const v = partsOf(p).length ? partsOf(p).flatMap(t => radialPts(p, t.pts)).find(q => Math.abs(q.z - z) <= half)
+      : (Math.abs(p.z - z) <= half ? p : null);
+    return v ? at(Math.round(v.x) - C.crop.x[0], C.crop.y[1] - 1 - Math.round(v.y), true) : null;
   }
-  const j = viewName === "long0" ? 0 : 1;
-  if (p.view === viewName) return {left: 100 * (p.col + 0.5) / w, top: 100 * (p.row + 0.5) / h, ghost: false};
-  const q = voxelToLong(C, j, p);   // a pin from another view, shown faint where it lies along the log
-  if (q.r < 0 || q.r >= h) return null;
-  return {left: 100 * (q.c + 0.5) / w, top: 100 * (q.r + 0.5) / h, ghost: true};
+  if (p.view === "radial" && p.plane && p.plane.a === view.a) {
+    const v = partsOf(p).length ? radialPts(p, [partsOf(p)[0].pts[0]])[0] : p, q = voxelToRadial(C, view.a, v);
+    return at(q.c, q.r, false);
+  }
+  if (partsOf(p).length) return null;
+  const q = voxelToRadial(C, view.a, p);
+  return Math.abs(q.off) <= acrossVox(C) ? at(q.c, q.r, true) : null;
 }
 let live = null;   // the drag being drawn: {path, cls}
 const isOld = p => !!p.release && p.release !== R.release;
@@ -812,6 +861,9 @@ function drawPins() {
         const ps = partsOf(p).map(t => ({rc: toRC(t.pts), fill: t.fill}));
         line = ps.map(t => partSvg(t.rc, t.fill, p.should_be, w, h)).join("");
         q = {left: 100 * (ps[0].rc[0][1] + 0.5) / w, top: 100 * (ps[0].rc[0][0] + 0.5) / h, ghost: false};
+      } else if (partsOf(p).length && p.view === "radial" && viewName === "radial" && !q.ghost) {
+        const ps = partsOf(p).map(t => ({rc: radialPts(p, t.pts).map(v => { const u = voxelToRadial(C, view.a, v); return [u.r, u.c]; }), fill: t.fill}));
+        line = ps.map(t => partSvg(t.rc, t.fill, p.should_be, w, h)).join("");
       }
       if (q.ghost) return `<span class="pin ghost" style="left:${q.left}%;top:${q.top}%">${p.n}</span>`;
       const st = isOld(p) ? pinStatus(p) : null, t = targetOf(p);
@@ -819,15 +871,14 @@ function drawPins() {
       const tip = `${p.n}${t ? ": " + t.target : ""}${p.comment ? " – " + p.comment : ""}${st && st.mark ? ` (${st.mark})` : ""}`;
       return line + `<button type="button" class="${cls}" data-pin="${esc(p.id)}" aria-current="${p.id === popId}" style="left:${q.left}%;top:${q.top}%${!isOld(p) && p.should_be ? `;border-color:${clsRGB(p.should_be)}` : ""}" title="${esc(tip)}">${p.n}</button>`;
     }).join("");
-    if (viewName === "x" && live && live.path.length > 1) {
+    if (live && live.view === viewName && live.path.length > 1) {
       const i = closeAt(live.path);   // the fill shows as soon as the drag would close
       html += partSvg((i < 0 ? live.path : live.path.slice(i)).map(([c, r]) => [r, c]), i >= 0, live.cls, w, h, true);
     }
     el.innerHTML = html;
   };
   put("x-pins", "x", C.tile[0], C.tile[1]);
-  put("l0-pins", "long0", C.long.width, C.long.rows[0]);
-  put("l1-pins", "long1", C.long.width, C.long.rows[1]);
+  put("r-pins", "radial", C.radial.width, C.radial.rows);
 }
 // the class a pin asks for: its "should be", or Claude's reading of its comment (review_index.js targets)
 function targetOf(p) {
@@ -887,6 +938,7 @@ function renderPinList() {
 }
 function gotoPin(id) {
   const p = pins[id]; if (!p) return;
+  if (p.view === "radial" && p.plane) view.a = p.plane.a;
   openCase(p.case, p.frame - 1, id);
 }
 
@@ -1028,26 +1080,33 @@ function drawAll() {
   const [A, B] = view.before ? [L.od, L.nw] : [L.nw, L.od];
   ox.putImageData(overlayData(A, B, sx, sy, tw, th, ox), 0, 0);
   $("#x-cap").textContent = `${view.before ? BEFORE + " labels" : "new labels"}${view.diff ? ", cyan: changed since " + BEFORE : ""} · ${fmt(tw * C.zooms[0] / 10, 1)} × ${fmt(th * C.zooms[1] / 10, 1)} cm field`;
-  const lim = ctImage("img/" + encodeURIComponent(current) + "_long.jpg");
-  const W = C.long.width, rows = C.long.rows;
-  const drawLong = () => {
-    [0, 1].forEach(j => {
-      const y0 = j ? rows[0] : 0, h = rows[j];
-      const c1 = $("#l" + j + "-ct"), c2 = $("#l" + j + "-ov"); if (!c1) return;
-      // a pixel along the log is z_step slices; across, one in-plane voxel: show it at true proportions
-      const syz = C.zooms[j ? 0 : 1], sxm = C.zooms[2] * C.long.z_step, ratio = syz / sxm;
-      c1.width = W; c1.height = h; c1.style.aspectRatio = `${W} / ${h * ratio}`;
-      c1.getContext("2d").drawImage(lim, 0, y0, W, h, 0, 0, W, h);
-      c2.width = W; c2.height = h;
-      const x2 = c2.getContext("2d"); x2.clearRect(0, 0, W, h);
-      const [LA, LB] = view.before ? [L.lod, L.lnw] : [L.lnw, L.lod];
-      x2.putImageData(overlayData(LA, LB, 0, y0, W, h, x2), 0, 0);
-      x2.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--slice").trim() || "#ffd400";
-      x2.fillRect(Math.round(z / C.long.z_step), 0, 1.5, h);
-    });
+  // the plane along the log on the cross-section: a dashed line through the axis, a dot at the end shown at the top
+  const G = C.radial, t = thetaOf(C, view.a), tc = s => [G.cx + s * Math.cos(t) - C.crop.x[0] + 0.5, C.crop.y[1] - 1 - (G.cy + s * Math.sin(t)) + 0.5];
+  // the dot where the plane's top end leaves the image
+  const sEnd = Math.min(G.R, ...[[Math.cos(t), tw, G.cx - C.crop.x[0]], [-Math.sin(t), th, C.crop.y[1] - 1 - G.cy]].map(([d, n, c0]) =>
+    Math.abs(d) < 1e-6 ? Infinity : d > 0 ? (n - 1 - c0) / d : -c0 / d));
+  const [a0, a1] = [tc(-G.R), tc(sEnd)];
+  ox.save(); ox.lineWidth = 1; ox.setLineDash([4, 3]); ox.strokeStyle = "rgba(255, 230, 120, 0.85)";
+  ox.beginPath(); ox.moveTo(a0[0], a0[1]); ox.lineTo(a1[0], a1[1]); ox.stroke();
+  ox.setLineDash([]); ox.fillStyle = "#ffd400"; ox.beginPath(); ox.arc(a1[0], a1[1], 3, 0, 2 * Math.PI); ox.fill(); ox.restore();
+  $("#v-at").textContent = `plane ${view.a + 1} / ${G.n} · ${degOf(C, view.a)}°`;
+  const rim = ctImage("img/" + encodeURIComponent(current) + "_radial.jpg");
+  const W = G.width, H = G.rows, rx = (view.a % G.cols) * W, ry = Math.floor(view.a / G.cols) * H;
+  const drawPlane = () => {
+    const c1 = $("#r-ct"), c2 = $("#r-ov"); if (!c1) return;
+    // a pixel along the log is z_step slices; across, one in-plane voxel: show it at true proportions
+    const ratio = C.zooms[0] / (C.zooms[2] * G.z_step);
+    c1.width = W; c1.height = H; c1.style.aspectRatio = `${W} / ${H * ratio}`;
+    c1.getContext("2d").drawImage(rim, rx, ry, W, H, 0, 0, W, H);
+    c2.width = W; c2.height = H;
+    const x2 = c2.getContext("2d"); x2.clearRect(0, 0, W, H);
+    const [LA, LB] = view.before ? [L.rod, L.rnw] : [L.rnw, L.rod];
+    x2.putImageData(overlayData(LA, LB, rx, ry, W, H, x2), 0, 0);
+    x2.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--slice").trim() || "#ffd400";
+    x2.fillRect(Math.round((z - G.z0) / G.z_step), 0, 1.5, H);
     drawPins(); placePop();
   };
-  if (lim.complete && lim.naturalWidth) drawLong(); else lim.addEventListener("load", drawLong, {once: true});
+  if (rim.complete && rim.naturalWidth) drawPlane(); else rim.addEventListener("load", drawPlane, {once: true});
   drawPins();
 }
 function step(dir) {
@@ -1076,6 +1135,8 @@ document.addEventListener("keydown", e => {
   else if (e.key === "c" || e.key === "C") setTool("");
   else if (e.key === "p" || e.key === "P") toggle("old");
   else if (e.key === "l" || e.key === "L") { toggle("loupe"); hover(null); }
+  else if (e.key === "[" || e.key === "]") { setPlane(view.a + (e.key === "]" ? 1 : -1)); e.preventDefault(); }
+  else if ((e.key === "g" || e.key === "G") && rHoverZ != null) gotoZ(rHoverZ);
 });
 
 // ---------- start ----------
