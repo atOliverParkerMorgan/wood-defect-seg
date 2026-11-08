@@ -2,13 +2,14 @@
 review page. Nothing here writes the final labels; `crack-apply` does, after the review."""
 from __future__ import annotations
 
-import hashlib
 import json
 import shutil
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List
 
 import numpy as np
+
+from wood_seg.annotation.common import file_rev
 
 HUMAN = Path("data/annotation/human")
 HUMAN_CRACK = Path("data/annotation/human_crack")
@@ -16,7 +17,7 @@ REVIEW = Path("data/annotation/crack_review")
 
 
 def rev_of(crack_dir: Path) -> str:
-    return hashlib.sha1((Path(crack_dir) / "codes.nii.gz").read_bytes()).hexdigest()[:12]
+    return file_rev(Path(crack_dir) / "codes.nii.gz")
 
 
 def relabelled_to_crack(human_dir: Path, case: str) -> List[str]:

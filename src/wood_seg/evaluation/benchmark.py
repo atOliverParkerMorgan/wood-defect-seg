@@ -22,15 +22,14 @@ from typing import Dict, Iterable, List, Optional, Sequence
 import numpy as np
 from scipy import ndimage as ndi
 
+from wood_seg.data.splits import log_of
+from wood_seg.evaluation.metrics import dice_from_counts as _dice
+
 CLASSES = {1: "Healthy wood", 2: "Knot", 3: "Rot", 4: "Bark", 5: "Crack", 6: "Insect damage"}
 THIN = (5, 6)                         # classes where centreline Dice means something
 DETECT = 6                            # insect galleries are scored as objects too
 MIN_COMPONENT_VOX = 5
 S26 = np.ones((3, 3, 3), bool)
-
-
-def log_of(case: str) -> str:
-    return case.rsplit("_part", 1)[0] if "_part" in case else case
 
 
 def detection_counts(pred: np.ndarray, gold: np.ndarray, min_vox: int = MIN_COMPONENT_VOX) -> Dict[str, int]:
@@ -60,11 +59,6 @@ def score_case(pred: np.ndarray, gold: np.ndarray, zooms: Sequence[float], axis:
         out[str(c)] = s
     out["detect"] = detection_counts(pred == DETECT, gold == DETECT)
     return out
-
-
-def _dice(tp: int, fp: int, fn: int) -> float:
-    d = 2 * tp + fp + fn
-    return 2 * tp / d if d else math.nan
 
 
 def _cldice(cl: Sequence[int]) -> float:

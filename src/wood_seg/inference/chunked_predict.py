@@ -25,15 +25,10 @@ import nibabel as nib
 import numpy as np
 
 from wood_seg.data.split_volumes import find_split_axis, get_split_ranges
+from wood_seg.data.split_volumes import shift_affine as _shift_affine
 from wood_seg.inference.predict import _postprocess_inplace, _stage_input, predict_log
 
 PathLike = Union[str, Path]
-
-
-def _shift_affine(affine: np.ndarray, axis: int, start: int) -> np.ndarray:
-    new_affine = affine.copy()
-    new_affine[:3, 3] += start * affine[:3, axis]
-    return new_affine
 
 
 def get_core_ranges(total: int, n_splits: int) -> List[Tuple[int, int]]:

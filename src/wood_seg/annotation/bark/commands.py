@@ -119,9 +119,9 @@ def _bark_job(job: dict, pool_root: Path, qa: bool) -> None:
 
 def rev_of(bark_dir: Path) -> str:
     """Revision of a log's candidate boundaries: decisions only count for the revision they saw."""
-    import hashlib
+    from wood_seg.annotation.common import file_rev
 
-    return hashlib.sha1((Path(bark_dir) / "boundary.npz").read_bytes()).hexdigest()[:12]
+    return file_rev(Path(bark_dir) / "boundary.npz")
 
 
 def read_agent_rows(queue: Path, case: str) -> List[dict]:
@@ -133,12 +133,10 @@ def read_agent_rows(queue: Path, case: str) -> List[dict]:
 
 
 def read_human_docs(human: Path) -> List[dict]:
-    docs = []
-    for p in sorted(Path(human).glob("*.json")) if Path(human).is_dir() else []:
-        d = json.loads(p.read_text())
-        if d.get("kind") == "bark":
-            docs.append(d)
-    return sorted(docs, key=lambda d: str(d.get("exported_at", "")))
+    """Bark review exports in *human*, oldest export first."""
+    from wood_seg.annotation.common import read_exports
+
+    return read_exports(human, "bark")
 
 
 def approved(docs: List[dict], case: str, rev: Optional[str] = None) -> bool:
@@ -153,8 +151,6 @@ def approved(docs: List[dict], case: str, rev: Optional[str] = None) -> bool:
 
 
 def _apply_job(job: dict, queue: Path, human: Path, gold_out: Path, rebuild: bool) -> None:
-    import numpy as np
-
     from wood_seg.annotation import volumes
     from wood_seg.annotation.bark import layer
     from wood_seg.annotation.bark.pipeline import BarkResult, default_line

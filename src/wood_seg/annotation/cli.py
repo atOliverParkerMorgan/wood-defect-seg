@@ -12,6 +12,9 @@ from typing import Dict, List, Optional
 
 import typer
 
+from wood_seg.data.splits import log_of as _log_of
+from wood_seg.evaluation.metrics import dice_from_counts as _dice
+
 app = typer.Typer(add_completion=False,
                   help="Model-assisted, agent-reviewed annotation (docs/AGENTIC_ANNOTATION.md).")
 
@@ -68,15 +71,6 @@ def _clean(obj):
 def _dump(path: Path, obj, indent: Optional[int] = None) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(_clean(obj), indent=indent))
-
-
-def _dice(tp: int, fp: int, fn: int) -> float:
-    d = 2 * tp + fp + fn
-    return 2 * tp / d if d else math.nan
-
-
-def _log_of(case: str) -> str:
-    return case.rsplit("_part", 1)[0] if "_part" in case else case
 
 
 # On the annotated logs a perfect reviewer gained 0.37 Dice on insect damage and 0.03 on rot,

@@ -1,22 +1,15 @@
 """Decisions from the crack review page, bound to a revision of each log's redrawn cracks."""
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Dict, List
 
+from wood_seg.annotation.common import read_exports
+
 
 def read_docs(human_dir: Path) -> List[dict]:
-    """Crack review exports in *human_dir*, oldest export first."""
-    docs = []
-    for p in sorted(Path(human_dir).glob("*.json")) if Path(human_dir).is_dir() else []:
-        try:
-            d = json.loads(p.read_text())
-        except (OSError, json.JSONDecodeError):
-            continue
-        if d.get("kind") == "crack":
-            docs.append(d)
-    return sorted(docs, key=lambda d: str(d.get("exported_at", "")))
+    """Crack review exports in *human_dir*, oldest export first; unreadable files are skipped."""
+    return read_exports(human_dir, "crack", skip_unreadable=True)
 
 
 def log_decisions(docs: List[dict], case: str, rev: str) -> Dict[str, object]:

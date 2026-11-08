@@ -9,6 +9,7 @@ from scipy import ndimage as ndi
 
 from wood_seg.annotation.bark.layer import BARK, OUTSIDE
 from wood_seg.annotation.bark.pipeline import BarkResult, slice_of
+from wood_seg.annotation.common import pyplot as _plt
 
 BAND_RGBA = (0.9, 0.1, 0.1, 0.55)     # removed: becomes Healthy wood
 STUB_RGBA = (0.1, 0.8, 0.2, 0.55)     # kept as Knot inside the bark layer
@@ -16,15 +17,6 @@ KNOT_COLOR = "magenta"                # knot that stays Knot in the final labels
 BARK_COLOR = "yellow"
 LEGEND = ("red = knot band removed (becomes wood), green = stub kept as Knot in the bark, magenta = all knot that "
           "stays Knot, yellow = bark layer (model knot inside it that is not a stub becomes Bark and is not drawn)")
-
-
-def _plt():
-    import matplotlib
-
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-
-    return plt
 
 
 def final_knot(labels, band, stub, layer):

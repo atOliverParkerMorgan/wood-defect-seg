@@ -10,6 +10,8 @@ import json
 from pathlib import Path
 from typing import List, Optional
 
+from wood_seg.annotation.common import read_exports
+
 HUMAN = Path("data/annotation/human_knot")
 RULINGS = Path(__file__).resolve().parents[3] / "configs" / "rulings" / "knot.json"   # with the code
 STATES = ("apply", "leave")
@@ -17,12 +19,7 @@ STATES = ("apply", "leave")
 
 def read_docs(human: Path) -> List[dict]:
     """Exported knot review files, oldest export first."""
-    docs = []
-    for p in sorted(Path(human).glob("*.json")) if Path(human).is_dir() else []:
-        d = json.loads(p.read_text())
-        if d.get("kind") == "knot":
-            docs.append(d)
-    return sorted(docs, key=lambda d: str(d.get("exported_at", "")))
+    return read_exports(human, "knot")
 
 
 def state(docs: List[dict], case: str, rev: str) -> Optional[str]:

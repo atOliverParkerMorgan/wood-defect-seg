@@ -19,8 +19,6 @@ REVIEW = Path("data/annotation/knot_review")
 
 
 def _knot_dice(a, b) -> float:
-    import numpy as np
-
     A, B = a == 2, b == 2
     den = int(A.sum()) + int(B.sum())
     return 2 * int((A & B).sum()) / den if den else float("nan")

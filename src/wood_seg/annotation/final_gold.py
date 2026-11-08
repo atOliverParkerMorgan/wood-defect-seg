@@ -23,6 +23,8 @@ from typing import Dict, List, Optional
 
 import numpy as np
 
+from wood_seg.evaluation.metrics import dice_from_counts as _dice
+
 LABELS = Path("data/raw/labels")
 IMAGES = Path("data/raw/images")
 GOLD_V2 = Path("data/raw/labels_bark_v2")
@@ -191,11 +193,6 @@ def score_part(case: str, final: Path = FINAL, labels: Path = LABELS, out: Path 
 
 
 VARIANTS = ("old_vs_cvat", "old_vs_final", "new_vs_final", "new_vs_cvat")
-
-
-def _dice(tp: int, fp: int, fn: int) -> float:
-    d = 2 * tp + fp + fn
-    return 2 * tp / d if d else math.nan
 
 
 def summary(out: Path = OUT) -> dict:
