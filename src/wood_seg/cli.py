@@ -6,8 +6,10 @@
     wood-seg gen-splits                               # leave-one-log-out folds
     wood-seg train --fold 0                           # train the wood-defect model
     wood-seg predict --input LOG --output DIR         # predict + 3D Slicer export
+    wood-seg pseudo-label / pseudo-label-one          # predict a directory of logs (resumable) / one log
     wood-seg postprocess --input ... --output ...     # rule-based cleanup
     wood-seg evaluate --pred-dir ... --gt-dir ...     # Dice/IoU (+ HD95/ASSD)
+    wood-seg bench-eval / bench-table                 # benchmark scoring against the gold parts
     wood-seg register-trainer                          # install trainer into nnU-Net
     wood-seg smoke-test                                # tiny synthetic end-to-end check
     wood-seg annotate ...                              # agent-reviewed annotation (docs/AGENTIC_ANNOTATION.md)

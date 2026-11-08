@@ -718,7 +718,8 @@ def _apply_case(case_dir: Path, agent: List[Path], human: List[Path], min_agent_
     layer_path = _layer_path(case_dir / "bark")          # the refined layer once `bark-refine` wrote it
     layer, before_layer = None, final
     if layer_path.exists():
-        from wood_seg.annotation import knot, knot_review
+        from wood_seg.annotation import knot
+        from wood_seg.annotation.knot import review as knot_review
         from wood_seg.annotation.bark.layer import apply_layer
 
         layer = volumes.load(layer_path, np.uint8).data
@@ -907,7 +908,7 @@ _bark.register(app)
 _rot.register(app)
 _crack.register(app)
 
-from wood_seg.annotation import knot_commands as _knot  # noqa: E402
+from wood_seg.annotation.knot import commands as _knot  # noqa: E402
 
 _knot.register(app)
 

@@ -662,3 +662,12 @@ def test_a_thin_branch_reaching_deep_is_not_a_speck():
     lab[k] = 2
     out, _, st = knot.near_bark(lab, layer, 2, SPACING)
     assert st["speck"] == 0 and (out[k] == 2).mean() > 0.95
+
+
+def test_old_knot_module_names_are_the_moved_modules():
+    # the knot step moved into annotation/knot/ (2026-11); cluster scripts and monkeypatches use the old names
+    from wood_seg.annotation import knot_commands, knot_render, knot_review
+    from wood_seg.annotation.knot import commands, render, review
+
+    assert knot_commands is commands and knot_render is render and knot_review is review
+    assert review.RULINGS.name == "knot.json" and review.RULINGS.parent.name == "rulings"
