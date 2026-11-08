@@ -335,3 +335,28 @@ Cluster: everything in `~/rv4/` (scripts `run/`, backups `final_before/` and `go
     every background.json); try a new rule on one real log (`bubble_try.py`) before a full run;
   - a note that names more frames than the pin's (DUB_10 #16 "the couple of last frames"): `pin_targets.BY_REACH`
     sets `z_from`, which `pins.layer_hints` reads.
+
+## Review page: drawing along the log (2026-11-08)
+
+- **Two claude.ai accounts.** The review page DmXbTGYaXBzQoBmNCddXWk (and its `pins` db) belongs to the user's gmail
+  account; TsXbdczB7wn4g9aPSu5oJt (round 1, 504 pins) to oliver.morgan@dthub.cz. A session signed in to the other one
+  gets "no such artifact" for both reading the db and publishing. Check `Artifact list` first; ask the user to share
+  the page with edit access, or to press "Download JSON" on it, before planning a round.
+- **Why planes along the log.** 134 of the user's 715 cross-section pins (19 %) repeat one fix on 3+ consecutive frames
+  at the same place (DUB_16's edge band on 17 frames, DUB_13's split on 10). Within 8 voxels of a plane: the two old
+  centre planes reach 103 pins, 8 radial 264, 16 radial 398, 16 parallel 502. Radial planes were chosen (the user, with
+  a 3 mm reach): they cut the bark square, contain knot axes and radial cracks. Prototype renders (DUB_16 176 deg,
+  DUB_13 46 deg) showed the edge band as one stretch of edge and DUB_13's "crack" as one split along the whole log.
+- **Geometry, shared by render.py, page.html and pins.py:** plane a through (cx, cy) at theta = 180 a / 16 degrees; row
+  r is s = R - r voxels from the axis along theta, column c the slice z0 + c z_step. A drawing is stored as points
+  [s, z] with `plane` {a, theta, cx, cy} and view "radial"; pins.py never needs the page's image geometry. The
+  even-odd fill (`areaOf` / `pins.area`) runs on [s, z] as on [x, y].
+- **Pipeline:** a radial line's points reach LINE_R_MM along the log (a click's frame reach would smear a stroke drawn
+  along it); an area paints a slab RADIAL_W_MM each side of the plane over its own slices and is judged on the plane;
+  bark and wood become `layer_hints` on every slice they cross (lines densified to one point per slice), nothing beyond.
+  `paint` now works on a 3D mask for both kinds of area.
+- **Size:** 16 planes are 1.2-2.1 MB per log as one JPEG sprite (less than the 36 cross-sections); the page is 157 MB
+  (256 MB per version, publish in three batches under 64 MB). Rendering all 52 cases takes 5 minutes (`rv5_render.sh`).
+- **Test the page headless** before publishing: Chrome and Playwright are on this machine (`pip install playwright` in
+  the scratch venv, `chromium.launch(executable_path="/usr/bin/google-chrome-stable")`, open index.html from disk).
+  Pins live in localStorage there (no db); seed earlier pins with `add_init_script`.
