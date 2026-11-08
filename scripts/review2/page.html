@@ -837,7 +837,14 @@ function pinPos(p, viewName, w, h) {
     const v = partsOf(p).length ? radialPts(p, [partsOf(p)[0].pts[0]])[0] : p, q = voxelToRadial(C, view.a, v);
     return at(q.c, q.r, false);
   }
-  if (partsOf(p).length) return null;
+  if (partsOf(p).length) {   // a drawing on a cross-section: faint where its outline or line crosses this plane
+    if (p.view !== "x") return null;
+    const v = partsOf(p).flatMap(t => t.pts).map(([x, y]) => ({x, y, z: p.z}))
+      .find(u => Math.abs(voxelToRadial(C, view.a, u).off) <= acrossVox(C));
+    if (!v) return null;
+    const q = voxelToRadial(C, view.a, v);
+    return at(q.c, q.r, true);
+  }
   const q = voxelToRadial(C, view.a, p);
   return Math.abs(q.off) <= acrossVox(C) ? at(q.c, q.r, true) : null;
 }

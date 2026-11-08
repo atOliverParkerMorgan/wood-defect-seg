@@ -25,7 +25,10 @@ INTRO = ("The labels of all 31 logs and 21 gold parts after the fixes for your p
          "with the {before} labels, and wherever a label is still wrong, pick its class (keys 0-6) and click, drag a "
          "line, or drag a loop back to its start to fill an area; further drags add to the same pin until Enter, and "
          "H hides a pin's dialog. Note (C) asks for a comment with each pin. Pins are saved for Claude as you make "
-         "them. Your notes of 25 October are under Your notes.")
+         "them. New on 8 November: under the cross-section, a plane along the log through its axis (16 of them, [ ] "
+         "to turn, Alt+click on the cross-section for the one through that point). Draw on it the same way: a stroke "
+         "along the log fixes the whole stretch at once, and reaches 3 mm to each side of the plane. Your notes of 25 "
+         "October are under Your notes.")
 
 
 def pin_ok(d) -> dict:
