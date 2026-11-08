@@ -2,12 +2,14 @@
 
 python scripts/review2/render.py <index>   (cwd: the data repo)
 -> $REVIEW_OUT/img/<case>_ct.jpg     cross-sections, a sprite of tiles (6 per row)
-   $REVIEW_OUT/img/<case>_long.jpg   two planes along the log (x then y), stacked
+   $REVIEW_OUT/img/<case>_radial.jpg the planes along the log through its axis, a sprite (RCOLS per row)
    $REVIEW_OUT/cases/<case>.js       label sprites (new, old) as PNG data URIs, geometry, class volumes
 Labels: new = the rebuilt final labels (logs: data/annotation/cases/<log>/final; gold: $REVIEW_GOLD_NEW);
 old = the release in $REVIEW_BEFORE (default the 2026-10-19 release). The case list is the old release's.
-Geometry the page relies on (scripts/review2/page.html, tileToVoxel/longToVoxel): a tile is flipud(v[x0:x1, y0:y1, z].T);
-plane 0 along the log is v[cx, y0:y1, :] and plane 1 v[x0:x1, cy, :], rows flipped, one column per z_step slices.
+Geometry the page relies on (scripts/review2/page.html, tileToVoxel/radialToVoxel): a tile is flipud(v[x0:x1, y0:y1, z].T);
+plane a along the log runs through the axis (cx, cy) at theta = 180 * a / N_PLANES degrees from the x axis: its row r is
+s = R - r voxels from the axis along theta (x = cx + s cos theta, y = cy + s sin theta), its column c the slices
+z0 + c * z_step (the CT their mean, the labels the first). annotation.pins reads drawings on it the same way.
 """
 import base64
 import io
@@ -24,6 +26,7 @@ BEFORE = REPO / os.environ.get("REVIEW_BEFORE", "data/release/final_labels_2026-
 OUT = Path(os.environ.get("REVIEW_OUT", Path.home() / "rv2" / "page"))
 GOLD_NEW = REPO / os.environ.get("REVIEW_GOLD_NEW", "data/raw/labels_final_v3")
 K_LOG, K_GOLD, COLS = 36, 12, 6
+N_PLANES, RCOLS = 16, 4
 
 
 def cases():
@@ -110,32 +113,39 @@ def main():
     jpg(sprite(ct_t, COLS), lo, hi, OUT / "img" / f"{case}_ct.jpg")
     new_sp = png_uri(sprite([tile(new, z) for z in zs], COLS))
     old_sp = png_uri(sprite([tile(old, z) for z in zs], COLS))
-    # along the log through the log's centre: plane x = cx (rows y, cols z) and y = cy (rows x, cols z)
+    # along the log: N_PLANES planes through its axis (the crop's centre), rows s = R .. -R, columns z0 + c * step
+    from scipy import ndimage as ndi
+
     cx, cy = (bx[0] + bx[1]) // 2, (by[0] + by[1]) // 2
+    R = max(bx[1] - bx[0], by[1] - by[0]) // 2 + 2
     step = max(int(round(zo[0] / zo[2])), 1)
-
-    def plane(v, which, reduce):
-        p = v[cx, sy, :] if which == "x" else v[sx, cy, :]
-        p = np.flipud(p)                                  # in-plane axis up
-        if reduce == "mean":
-            k = (p.shape[1] // step) * step
-            return p[:, :k].reshape(p.shape[0], -1, step).mean(axis=2)
-        return p[:, ::step][:, : p.shape[1] // step]
-
-    long_ct = [plane(ct, w, "mean") for w in ("x", "y")]
-    wmax = max(a.shape[1] for a in long_ct)
-    pad = lambda a, fill: np.pad(a, ((0, 0), (0, wmax - a.shape[1])), constant_values=fill)
-    jpg(np.vstack([pad(a, lo) for a in long_ct]), lo, hi, OUT / "img" / f"{case}_long.jpg", q=85)
-    long_new = png_uri(np.vstack([pad(plane(new, w, "pick"), 0) for w in ("x", "y")]))
-    long_old = png_uri(np.vstack([pad(plane(old, w, "pick"), 0) for w in ("x", "y")]))
+    ncol = (z1 - z0) // step
+    th = np.pi * np.arange(N_PLANES) / N_PLANES
+    s_ = np.arange(R, -R - 1, -1, dtype=np.float64)
+    PX, PY = cx + np.cos(th)[:, None] * s_[None, :], cy + np.sin(th)[:, None] * s_[None, :]
+    IX = np.clip(np.rint(PX).astype(int), 0, ct.shape[0] - 1)
+    IY = np.clip(np.rint(PY).astype(int), 0, ct.shape[1] - 1)
+    rad_ct = np.zeros((N_PLANES, len(s_), ncol), np.float32)
+    rad_new = np.zeros((N_PLANES, len(s_), ncol), np.uint8)
+    rad_old = np.zeros_like(rad_new)
+    for c in range(ncol):
+        zc = z0 + c * step
+        for z in range(zc, zc + step):
+            rad_ct[:, :, c] += ndi.map_coordinates(ct[:, :, z].astype(np.float32), [PX.ravel(), PY.ravel()], order=1,
+                                                   mode="nearest").reshape(PX.shape)
+        rad_new[:, :, c], rad_old[:, :, c] = new[IX, IY, zc], old[IX, IY, zc]
+    rad_ct /= step
+    jpg(sprite(list(rad_ct), RCOLS), lo, hi, OUT / "img" / f"{case}_radial.jpg", q=80)
+    rad_new_uri, rad_old_uri = png_uri(sprite(list(rad_new), RCOLS)), png_uri(sprite(list(rad_old), RCOLS))
     vox = float(np.prod(zo)) / 1e3
     nb, na = np.bincount(old.ravel(), minlength=8), np.bincount(new.ravel(), minlength=8)
     th, tw = ct_t[0].shape
     doc = {"case": case, "kind": "log" if is_log else "gold", "zooms": zo, "n_slices": n, "valid": [z0, z1],
            "crop": {"x": list(bx), "y": list(by)}, "tile": [tw, th], "cols": COLS, "z": [int(z) for z in zs],
-           "window": [round(lo), round(hi)], "long": {"rows": [long_ct[0].shape[0], long_ct[1].shape[0]],
-                                                      "width": int(wmax), "z_step": step, "cx": int(cx), "cy": int(cy)},
-           "labels": {"new": new_sp, "old": old_sp, "long_new": long_new, "long_old": long_old},
+           "window": [round(lo), round(hi)],
+           "radial": {"n": N_PLANES, "cols": RCOLS, "cx": int(cx), "cy": int(cy), "R": int(R), "z0": int(z0),
+                      "z_step": step, "width": int(ncol), "rows": int(len(s_))},
+           "labels": {"new": new_sp, "old": old_sp, "radial_new": rad_new_uri, "radial_old": rad_old_uri},
            "vol": {"before": {k: round(float(nb[k]) * vox, 3) for k in range(1, 8)},
                    "after": {k: round(float(na[k]) * vox, 3) for k in range(1, 8)}},
            "changed_cm3": round(float((new != old).sum()) * vox, 3)}

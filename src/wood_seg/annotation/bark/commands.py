@@ -297,7 +297,7 @@ def register(app: typer.Typer) -> None:
             axis = volumes.infer_log_axis(ctv.data.shape, ctv.zooms)
             # the user's drawn bark and wood of the pin page (logs only; the gold parts have no pins)
             hints = {} if gold else pins.layer_hints(job["case"], pins.reach(Path(job["out"]), ctv.data.shape[axis]),
-                                                     ctv.data.shape[axis])
+                                                     ctv.data.shape[axis], zooms=ctv.zooms)
             new, stats = refine.refine_layer(ctv.data, lv.data, axis, ctv.zooms, float(air_threshold(ctv.data)),
                                              case=job["case"], max_bark_mm=refine.read_ruling(job["case"]),
                                              stripe=refine.read_stripe(job["case"]), hints=hints)

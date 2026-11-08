@@ -73,7 +73,7 @@ def main():
         p = d.get("data", d)
         p = {k: p[k] for k in ("id", "case", "n", "frame", "view", "x", "y", "z", "row", "col", "label_new",
                                "label_before", "should_be", "comment", "created_at", "updated_at", "release", "stroke",
-                               "parts", "scope") if k in p}
+                               "parts", "scope", "plane") if k in p}
         tgt, why = None, None
         if p.get("should_be"):
             tgt, why = p["should_be"], "should be"

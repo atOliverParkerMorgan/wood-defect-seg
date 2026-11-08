@@ -280,3 +280,56 @@ def test_layer_hints_reach_half_each_way_and_down_to_z_from(tmp_path):
     assert sorted(pm.layer_hints("T", 3, 40, tmp_path)) == list(range(27, 34))
     (tmp_path / "pins_x.json").write_text(json.dumps({"pins": [two]}))
     assert sorted(pm.layer_hints("T", 3, 40, tmp_path)) == list(range(17, 34))
+
+
+def _radial_pin(n, target, parts, theta=90.0, cx=60, cy=60):
+    """A drawing on the page's plane along the log at *theta* through (cx, cy): points [s, z] on the plane."""
+    z0 = parts[0]["pts"][0][1]
+    return dict(_pin(cx, cy, z0, target, n), view="radial", plane={"a": int(theta / 11.25), "theta": theta,
+                                                                    "cx": cx, "cy": cy}, parts=parts)
+
+
+def test_a_line_on_a_plane_along_the_log_is_its_voxels_with_their_own_slices():
+    pin = _radial_pin(1, "Crack", [{"pts": [[10, 5], [10, 6], [11, 7], [12, 8]], "fill": False}])
+    pts = pm.points(pin)
+    assert [(q["x"], q["y"], q["z"]) for q in pts] == [(60, 70, 5), (60, 71, 7), (60, 72, 8)]   # theta 90: x = cx, y = cy + s
+    assert all(q["line"] and q["radial"] for q in pts)
+    flat = _radial_pin(2, "Crack", [{"pts": [[-5, 3], [7, 3]], "fill": False}], theta=0.0)
+    assert [(q["x"], q["y"]) for q in pm.points(flat)] == [(55, 60), (67, 60)]                  # theta 0: y = cy, x = cx + s
+
+
+def test_an_area_on_a_plane_along_the_log_paints_a_slab_3_mm_across_it_over_its_own_slices():
+    ct, lab, inside, r = _log()
+    ct[45:75, 50:70, :] = WOOD + 150.0                                # a bright patch, labelled wood
+    box = ([[s_, 12] for s_ in range(-8, 9)] + [[8, z] for z in range(13, 27)]          # the outline pixel by pixel,
+           + [[s_, 26] for s_ in range(7, -9, -1)] + [[-8, z] for z in range(25, 12, -1)])   # as the page sends it
+    pin = _radial_pin(1, "Knot", [{"pts": box, "fill": True}])            # s -8..8 (y 52..68), slices 12..26, x = 60
+    out, recs = pm.apply(lab, ct, inside, [pin], SP, 2, 6, AIR, WOOD, -600.0)
+    w = int(round(pm.RADIAL_W_MM / SP[0]))                            # 4 voxels each way
+    assert recs[0]["ok"] and recs[0]["rule"] == "fill"
+    assert (out[60 - w:60 + w + 1, 52:69, 12:27] == pm.KNOT).all()   # the slab
+    assert (out[60 - w - 2, 52:69, 12:27] == pm.WOOD).all() and (out[60 + w + 2, 52:69, 12:27] == pm.WOOD).all()
+    assert (out[55:66, 52:69, [10, 28]] == pm.WOOD).all()             # nothing beyond its slices
+
+
+def test_a_knot_line_on_a_plane_reaches_only_a_little_along_the_log_from_its_ends():
+    ct, lab, inside, r = _log()
+    ct[58:63, 58:63, :] = WOOD + 150.0                                # a thin bright rod along the log
+    pin = _radial_pin(1, "Knot", [{"pts": [[0, z] for z in range(15, 25)], "fill": False}])
+    out, recs = pm.apply(lab, ct, inside, [pin], SP, 2, 20, AIR, WOOD, -600.0)   # a click would reach 20 slices
+    assert (out[60, 60, 15:25] == pm.KNOT).all() and all(q["ok"] for q in recs)
+    k = int(round(pm.LINE_R_MM / SP[2]))
+    assert out[60, 60, 24 + k + 2] == pm.WOOD and out[60, 60, 15 - k - 2] == pm.WOOD
+
+
+def test_bark_drawn_on_a_plane_along_the_log_hints_the_slices_it_crosses_beside_the_plane(tmp_path):
+    line = {"pts": [[40, 10], [40, 20], [38, 30]], "fill": False}     # the bark line 40 voxels out, slices 10..30
+    area = {"pts": [[44, 12], [50, 12], [50, 16], [44, 16]], "fill": True}
+    pin = _radial_pin(1, "Bark", [line, area], theta=0.0)
+    (tmp_path / "pins_x.json").write_text(json.dumps({"pins": [pin]}))
+    h = pm.layer_hints("T", 9, 40, tmp_path, zooms=SP)
+    assert sorted(h) == list(range(10, 31))                          # every slice between its ends, no frame reach
+    T, fill, xs, ys = h[20][0]
+    w = int(round(pm.RADIAL_W_MM / SP[0]))
+    assert T == pm.BARK and not fill and set(xs) == {100} and set(ys) == set(range(60 - w, 61 + w))
+    assert [f for _, f, _, _ in h[14]] == [False, True] and 30 in h and not h.get(31)

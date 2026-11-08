@@ -2,7 +2,7 @@
 
 python scripts/review2/build.py --page DIR [--scores-old FILE --scores-new FILE] [--release 2026-10-2x] [--out DIR]
 
-  --page        the pulled render output (img/<case>_ct.jpg, img/<case>_long.jpg, cases/<case>.js)
+  --page        the pulled render output (img/<case>_ct.jpg, img/<case>_radial.jpg, cases/<case>.js)
   --scores-old  final_gold summary.json of the 19 Oct procedure;  --scores-new  the same for the new one (optional)
 Reads notes.json (the user's notes of 2026-10-25) and fixes.json (what changed per noted case) next to this script.
 Writes OUT/index.html (opens from disk), OUT/artifact.html (the same page for the Artifact tool, which adds the
@@ -94,7 +94,7 @@ def main():
             m["fixes"] = fixes.get(name, [])
         cases.append(m)
         shutil.copyfile(js, out / "cases" / js.name)
-        for kind in ("ct", "long"):
+        for kind in ("ct", "radial"):
             src = page / "img" / f"{name}_{kind}.jpg"
             if src.exists():
                 shutil.copyfile(src, out / "img" / src.name)

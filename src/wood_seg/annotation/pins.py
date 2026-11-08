@@ -59,6 +59,12 @@ drew them there); Bark and Healthy wood across the bark line are the bark layer'
 the line); a Crack line on air takes the clear air within LINE_R_MM inside the log's outline over R_MOUTH_MM (a line
 drawn out to the surface: the mouth, also where dim tissue beside it cuts the mouth out of the log's mask and a click's
 window sees one side of it, DUB_16 #35/#47, DUB_4 #43); the other rules are those of a click; no patch.
+Since 2026-11-08 the page also takes drawings on 16 planes along the log, through its axis every 11.25 degrees (the
+user's request to "label along the y and z axis"; `radial`, view "radial" with `plane`): a point [s, z] lies s voxels
+from the axis along the plane's direction on slice z. Such a drawing reaches RADIAL_W_MM across its plane and no slices
+beyond its own: a line's points reach LINE_R_MM along the log (a click's frame reach would smear a stroke drawn along
+it), an area paints its slab (`paint`) and is judged on the plane, and bark and wood become the bark layer's hints on
+every slice they cross (`layer_hints`).
 A pin marked `scope: "log"` ("the same problem elsewhere in this log") is applied here like any other; Claude reads the
 flag and looks for the rest by hand.
 
@@ -106,6 +112,7 @@ ROT_SHARE = 0.25
 AREA_OK = 0.8
 LINE_R_MM = 3.0
 R_MOUTH_MM = 15.0
+RADIAL_W_MM = 3.0
 PARAMS ={k: v for k, v in globals().items() if k.isupper() and isinstance(v, float)}
 
 
@@ -129,13 +136,29 @@ def reach(case_dir: Path, n_slices: int) -> int:
     return max(int(round((end - start) / 35 / 2)), 1)
 
 
-def layer_hints(case: str, half: int, n_slices: int, root: Path = PINS) -> Dict[int, list]:
+def layer_hints(case: str, half: int, n_slices: int, root: Path = PINS, zooms: Optional[Sequence[float]] = None
+                ) -> Dict[int, list]:
     """The user's drawn bark and wood for the bark layer (`bark.refine`): {slice: [(class, fill, xs, ys)]} over each
     pin's slice and *half* slices each way, from the lines and areas of drawn pins (`parts`) whose class is Bark or
     Healthy wood. Strokes of the earlier page (`stroke`) are left to the point rules, which made them hold. A pin with
-    `z_from` (Claude's reading of its note, scripts/review2/pin_targets.py BY_REACH) reaches from there."""
+    `z_from` (Claude's reading of its note, scripts/review2/pin_targets.py BY_REACH) reaches from there. A drawing on a
+    plane along the log (`radial`) gives each slice it crosses its voxels there, RADIAL_W_MM across the plane (*zooms*:
+    the volume's voxel size), and no slices beyond its own."""
     out: Dict[int, list] = {}
     for pin in sorted(load(case, root), key=lambda q: q.get("created_at", "")):
+        if _radial(pin) and pin.get("parts"):
+            w = _across(zooms)
+            for part in pin["parts"]:
+                T = NAMES[part.get("target") or pin["target"]]
+                if T not in (BARK, WOOD):
+                    continue
+                ss, zs = area(part["pts"]) if part.get("fill") else _trace(part["pts"])
+                xs, ys, zz = plane_voxels(pin, ss, zs, w)
+                for k in np.unique(zz):
+                    if 0 <= k < n_slices:
+                        sel = zz == k
+                        out.setdefault(int(k), []).append((T, bool(part.get("fill")), xs[sel], ys[sel]))
+            continue
         if pin.get("view") != "x" or not pin.get("parts"):
             continue
         z = int(pin["z"])
@@ -158,6 +181,50 @@ def parts(pin: dict) -> List[dict]:
     if pin.get("parts"):
         return list(pin["parts"])
     return [{"pts": pin["stroke"], "fill": False}] if pin.get("stroke") else []
+
+
+def _radial(pin: dict) -> Optional[Tuple[float, float, float]]:
+    """A drawing on one of the page's planes along the log (view "radial": planes through the log's axis at (cx, cy),
+    `plane.theta` degrees from the x axis; a point [s, z] of it is s voxels from the axis along that direction on slice
+    z): (cx, cy, theta in radians), else None."""
+    pl = pin.get("plane") if pin.get("view") == "radial" else None
+    return (float(pl["cx"]), float(pl["cy"]), math.radians(float(pl["theta"]))) if pl else None
+
+
+def _across(zooms: Optional[Sequence[float]]) -> int:
+    """RADIAL_W_MM in in-plane voxels (0.75 mm when the voxel size is not given)."""
+    return max(int(round(RADIAL_W_MM / (float(zooms[0]) if zooms else 0.75))), 1)
+
+
+def plane_voxels(pin: dict, ss: Sequence[float], zs: Sequence[int], across: int = 0
+                 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The voxels (x, y, z) of the plane points (s, z) of a radial pin, widened to *across* voxels each way across the
+    plane (in the cross-section), sampled at half voxels so a slab has no holes at oblique angles."""
+    cx, cy, th = _radial(pin)
+    c, sn = math.cos(th), math.sin(th)
+    ss = np.asarray(ss, float).ravel()
+    zs = np.asarray(zs, int).ravel()
+    if across:
+        ss, zs = np.concatenate([ss, ss + 0.5]), np.concatenate([zs, zs])
+    t = np.arange(-across, across + 0.01, 0.5) if across else np.zeros(1)
+    x = np.rint(cx + ss[:, None] * c - t[None, :] * sn).astype(int).ravel()
+    y = np.rint(cy + ss[:, None] * sn + t[None, :] * c).astype(int).ravel()
+    z = np.repeat(zs, len(t))
+    v = np.unique(np.stack([x, y, z], 1), axis=0)
+    return v[:, 0], v[:, 1], v[:, 2]
+
+
+def _trace(pts: Sequence[Sequence[int]]) -> Tuple[np.ndarray, np.ndarray]:
+    """A line's points (s, z) on its plane, with every slice between two of them (the page keeps one point per pixel,
+    and a pixel along the log may be two slices)."""
+    v = np.asarray(pts, float).reshape(-1, 2)
+    out = [v[:1]]
+    for a, b in zip(v[:-1], v[1:]):
+        n = int(max(abs(b[1] - a[1]), abs(b[0] - a[0]), 1))
+        f = np.arange(1, n + 1)[:, None] / n
+        out.append(a + (b - a) * f)
+    w = np.rint(np.concatenate(out)).astype(int)
+    return w[:, 0], w[:, 1]
 
 
 def area(pts: Sequence[Sequence[int]]) -> Tuple[np.ndarray, np.ndarray]:
@@ -196,33 +263,40 @@ def points(pin: dict) -> List[dict]:
         if keep[-1] != len(st) - 1:
             keep.append(len(st) - 1)
         tag = f"{i}." if pin.get("parts") else ""
+        if _radial(pin):
+            xs, ys, _ = zip(*[(int(a[0]), int(b[0]), 0) for a, b, _ in
+                              (plane_voxels(pin, [st[k][0]], [st[k][1]]) for k in keep)])
+            out += [dict(pin, x=x, y=y, z=int(st[k][1]), id=f"{pin['id']}#{tag}{k}", stroke=None, parts=None,
+                         stroke_of=pin["id"], line=True, radial=True) for k, x, y in zip(keep, xs, ys)]
+            continue
         out += [dict(pin, x=int(st[k][0]), y=int(st[k][1]), id=f"{pin['id']}#{tag}{k}", stroke=None, parts=None,
                      stroke_of=pin["id"], line=bool(pin.get("parts"))) for k in keep]
     return out
 
 
 def paint(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, k: int, half: int, air: float, wood: float,
-          thr: float, layer: Optional[np.ndarray] = None) -> Tuple[dict, tuple]:
+          thr: float, layer: Optional[np.ndarray] = None, zooms: Optional[Sequence[float]] = None) -> Tuple[dict, tuple]:
     """Area *k* of the pin, in place, read by its class (module doc): the page's x, y, z are the volume's axes 0, 1, 2
-    (the log along 2). The record, and for the check the voxels of the pin's slice that should hold the class."""
-    xs, ys = area(parts(pin)[k]["pts"])
-    name = parts(pin)[k].get("target") or pin["target"]      # a part may carry its own class (pin_targets)
-    T, z = NAMES[name], int(pin["z"])
-    ok = (xs >= 0) & (ys >= 0) & (xs < out.shape[0]) & (ys < out.shape[1])
-    xs, ys = xs[ok], ys[ok]
+    (the log along 2). The record, and for the check the voxels that should hold the class: on a cross-section those of
+    the pin's slice, on a plane along the log those on the plane (`_area_voxels`)."""
+    part = parts(pin)[k]
+    name = part.get("target") or pin["target"]      # a part may carry its own class (pin_targets)
+    T = NAMES[name]
+    (xs, ys, zs), (jx, jy, jz) = _area_voxels(pin, part, T, half, out.shape, zooms)
     rec = {"id": f"{pin['id']}#{k}", "target": name, "label": -1, "voxels": 0, "rule": "fill",
-           "fill_of": pin["id"], "area": int(xs.size)}
-    if not xs.size:
-        return rec, (slice(0, 0),) * 3 + (np.zeros((0, 0, 0), bool),)
-    reach = half if T in (WOOD, BARK) else min(half, AREA_SLICES)
-    x0, y0, z0 = int(xs.min()), int(ys.min()), max(z - reach, 0)
-    b = (slice(x0, int(xs.max()) + 1), slice(y0, int(ys.max()) + 1), slice(z0, min(z + reach + 1, out.shape[2])))
-    M = np.zeros((b[0].stop - x0, b[1].stop - y0, 1), bool)
-    M[xs - x0, ys - y0, 0] = True
+           "fill_of": pin["id"], "area": int(jx.size)}
+    if not xs.size or not jx.size:
+        return rec, ((slice(0, 0),) * 3, np.zeros((0, 0, 0), bool))
+    lo = (int(xs.min()), int(ys.min()), int(zs.min()))
+    b = tuple(slice(a, int(v.max()) + 1) for a, v in zip(lo, (xs, ys, zs)))
+    M = np.zeros(tuple(q.stop - q.start for q in b), bool)
+    M[xs - lo[0], ys - lo[1], zs - lo[2]] = True
+    J = np.zeros_like(M)
+    J[jx - lo[0], jy - lo[1], jz - lo[2]] = True
     L = out[b]
     C = np.asarray(ct[b], np.float32)
     I = np.asarray(inside[b], bool)
-    rec["label"] = int(np.bincount(L[..., z - z0][M[..., 0]]).argmax())
+    rec["label"] = int(np.bincount(L[J]).argmax())
     clear = (air + thr) / 2.0
     den = max(wood - air, 1.0)
     tissue = C > clear
@@ -252,19 +326,39 @@ def paint(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, k: int
     else:
         m = ~tissue & (L != BACKGROUND)
     m &= M & (L != 7)
-    if not m[..., z - z0].any() and T not in (WOOD, BARK, BACKGROUND):
-        # nothing in the CT to follow on the pin's slice (a speck the user saw): the area there takes the class
-        m[..., z - z0] = M[..., 0] & (L[..., z - z0] != 7) & (I[..., z - z0] if T != CRACK else True)
+    if not (m & J).any() and T not in (WOOD, BARK, BACKGROUND):
+        # nothing in the CT to follow where it is judged (a speck the user saw): the area there takes the class
+        m |= J & (L != 7) & (I if T != CRACK else True)
     rec["voxels"] = int((m & (L != T)).sum())
     L[m] = T
     out[b] = L
-    # what should hold the class on the pin's slice: for wood and bark the tissue the layer and this step decide
+    # what should hold the class: for wood and bark the tissue the layer and this step decide
     if T in (WOOD, BARK):
-        want = M[..., 0] & (C[..., z - z0] > thr) & np.isin(L[..., z - z0], (WOOD, BARK, KNOT, BACKGROUND)) \
-            & (I[..., z - z0] if T == WOOD else True)
+        want = J & (C > thr) & np.isin(L, (WOOD, BARK, KNOT, BACKGROUND)) & (I if T == WOOD else True)
     else:
-        want = m[..., z - z0]
-    return rec, (b[0], b[1], z, want)
+        want = m & J
+    return rec, (b, want)
+
+
+def _area_voxels(pin: dict, part: dict, T: int, half: int, shape, zooms: Optional[Sequence[float]]):
+    """An area's voxels (x, y, z), and those it is judged on. On a cross-section: its outline's voxels over its slice and
+    *half* slices each way (at most AREA_SLICES for the defect classes), judged on its slice. On a plane along the log:
+    its voxels on the plane widened RADIAL_W_MM across it, over its own slices, judged on the plane."""
+    a, c = area(part["pts"])
+    if _radial(pin):
+        vox, judge = plane_voxels(pin, a, c, _across(zooms)), plane_voxels(pin, a, c, 0)
+    else:
+        z = int(pin["z"])
+        reach = half if T in (WOOD, BARK) else min(half, AREA_SLICES)
+        zz = np.arange(max(z - reach, 0), min(z + reach + 1, shape[2]))
+        vox = (np.repeat(a, len(zz)), np.repeat(c, len(zz)), np.tile(zz, len(a)))
+        judge = (a, c, np.full(len(a), z))
+
+    def inside_vol(v):
+        x, y, z = v
+        ok = (x >= 0) & (y >= 0) & (z >= 0) & (x < shape[0]) & (y < shape[1]) & (z < shape[2])
+        return x[ok], y[ok], z[ok]
+    return inside_vol(vox), inside_vol(judge)
 
 
 def _window(p: Tuple[int, int, int], r_mm: float, half: int, zooms, shape, axis: int):
@@ -574,19 +668,21 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, pins: List[dic
     *layer*: the bark layer the labels were built with (Bark areas, `paint`)."""
     out = np.array(labels, np.uint8, copy=True)
     done = []                                   # (record, the point pin, or an area's voxels on its slice)
+    zooms = tuple(float(z) for z in zooms)
+    along = max(int(round(LINE_R_MM / zooms[axis])), 1)   # a point of a line drawn along the log reaches this far along it
     for pin in sorted(pins, key=lambda q: q.get("created_at", "")):
         for q in points(pin):
-            done.append((fix_pin(out, ct, inside, q, tuple(float(z) for z in zooms), axis, half, air, wood, thr), q))
-        done += [paint(out, ct, inside, pin, k, half, air, wood, thr, layer) for k, part in enumerate(parts(pin))
+            done.append((fix_pin(out, ct, inside, q, zooms, axis, along if q.get("radial") else half, air, wood, thr), q))
+        done += [paint(out, ct, inside, pin, k, half, air, wood, thr, layer, zooms) for k, part in enumerate(parts(pin))
                  if part.get("fill")]
     for r, q in done:
         if r["rule"] == "fill":                 # an area holds where AREA_OK of what it should change has its class
-            bx, by, z, want = q
+            b, want = q
             T = NAMES[r["target"]]
             n = max(int(want.sum()), 1)
-            r["share"] = round(float((out[bx, by, z][want] == T).sum()) / n, 3) if want.any() else 1.0
+            r["share"] = round(float((out[b][want] == T).sum()) / n, 3) if want.any() else 1.0
             r["ok"] = r["share"] >= AREA_OK
-            r["ok_by_rules"] = bool(want.any()) and float((labels[bx, by, z][want] == T).sum()) / n >= AREA_OK
+            r["ok_by_rules"] = bool(want.any()) and float((labels[b][want] == T).sum()) / n >= AREA_OK
             continue
         r["after"] = int(out[int(q["x"]), int(q["y"]), int(q["z"])])
         r["ok"] = holds(out, q, axis)
