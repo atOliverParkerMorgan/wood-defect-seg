@@ -86,6 +86,13 @@ Revised order for the benchmark (ask before any GPU campaign, CLAUDE.md):
 6. Not worth GPU time now: further loss terms (cbDice, clCE, Betti matching), Mamba/xLSTM/large-kernel U-Nets,
    SAM-family models as the segmentation network, MedNeXt-v2 until its code exists.
 
+Score every model twice (`scripts/benchmark/score.sh`, 2026-11-12): against the final gold (labels_final_v5), the
+benchmark's number, and against the hand labels (data/raw/labels), which no labelling rule has touched. The final
+gold passed the hand labels through the bark layer, crack redraw, background, void and reconcile steps that also
+made the 31 logs, so its Bark, Healthy wood and crack width partly measure agreement with those rules (the
+pipeline's bark scores 0.993 against it); Knot, Rot and Insect damage against the hand labels are the independent
+check.
+
 Report crack and insect with surface Dice and clDice next to Dice, and insect detection recall/precision (all from
 `bench-eval`; voxel recall per class is derivable from the stored tp/fp/fn), with bootstrap intervals over the gold
 logs: the expected architecture effects (about 1 DSC) are smaller than the fold spread.

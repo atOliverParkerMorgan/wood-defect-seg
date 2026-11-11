@@ -22,7 +22,7 @@ The work grew out of a bachelor thesis (`docs/thesis/text.tex`) and a dataset pa
 | | |
 |---|---|
 | Logs | 40 scanned at CZU. 5 annotated by hand (21 sub-volumes, the **gold**); 31 labelled by the `annotate` pipeline; DUB_32's archive is truncated; DUB_7/33/38 are not in the working copy. |
-| Labels | Release `data/release/final_labels_2026-10-29` (31 logs + gold `labels_final_v5`), on the cluster. Zero-labour score of the pipeline against the gold: mean Dice about 0.79. |
+| Labels | Release `data/release/final_labels_2026-10-29` (31 logs + gold `labels_final_v5`), on the cluster. Zero-labour score of the pipeline against the gold: mean Dice about 0.79. The gold went through the same bark, crack and background rules, so for those classes this is partly self-agreement; `scripts/benchmark/score.sh` also scores against the untouched hand labels. |
 | Models | Teacher `d2:e02_baseline` (5 gold logs) and student `d11:e02_baseline` (gold + pseudo-labels): the voters of the pipeline. |
 | Next | The benchmark (`scripts/benchmark/`, Dataset012, arms b01-b04) is built and smoke-tested, not trained. See `docs/BENCHMARK_MODELS.md`. |
 
