@@ -399,9 +399,12 @@ Read with `ArtifactData list pins out_dir=data/annotation/human_review2/raw_2026
   the crack lines of round 3 found their points already Crack and stopped taking the air beside them: 0.82 cm³
   of the user's mouths went back to Background. Fixed in `pins._rule` (a crack line on a Crack mouth still takes
   the clear air beside it, `_mouth_air`); the rest, a click's along the log, showed that the rule itself missed the
-  mouth's tip between the lips (fixed in `background.crack_mouths`, above). After any new rule, compare each log's
-  `pins.json` with the previous round's (pin records that did something and are now `already`, and pins that held
-  and no longer do), and look at every `x->0` change no pin explains.
+  mouth's tip between the lips (fixed in `background.crack_mouths`, above). Then DUB_16 #34 (a wood area over the
+  dim wedge beside a mouth, and a wood line whose points slipped into the air) showed the general fix: the pins
+  read the labels without the new rule's voxels (`pins.apply(mouths=...)`), so every earlier drawing does what it
+  did, and the mouths come back where the pins left Background. Do the same for any new rule that runs before
+  the pins. After any new rule, compare each log's `pins.json` with the previous round's (records whose rule,
+  voxels or label changed; pins that held and no longer do), and look at every `x->0` change no pin explains.
 - Insect spots and short galleries the user circled (26 pins) stay local fixes: round 3 showed no pocket rule separates
   them from thousands of look-alikes.
 - `insect_check.py` and the round-3 QA scripts hard-code `~/rv4` or read `FINAL_RUN_HOME`: copy them per round (the round-4

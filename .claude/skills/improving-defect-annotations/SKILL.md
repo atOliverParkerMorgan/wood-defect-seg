@@ -49,4 +49,5 @@ without the guide.
    `bark.refine.learn_presence` does for DUB_4's bark (0.96 held out). The pins step then only
    handles the local remainder. A new rule that runs before the pins can turn earlier pins into
    `already` and undo part of what they did (round 4: crack mouths shrank DUB_13's drawn mouths),
-   so compare each log's `pins.json` with the previous round's before releasing.
+   so let the pins read the labels without the new rule's voxels (`pins.apply(mouths=...)`) and
+   compare each log's `pins.json` with the previous round's before releasing.
