@@ -19,16 +19,20 @@ FAMILY = {**{c: "bright bark over dried sapwood" for c in ("DUB_14", "DUB_16", "
           **{c: "dried sapwood band" for c in ("DUB_17", "DUB_23", "DUB_36")},
           **{c: "bright stripe under the bark" for c in ("DUB_2", "DUB_29", "DUB_35", "DUB_39")}}
 CLS = ["Healthy wood", "Knot", "Rot", "Bark", "Crack", "Insect damage"]
-INTRO = ("The labels of all 31 logs and 21 gold parts after the fixes for your pins of 26 and 28 October (730 pins, "
-         "200 of them drawn areas). Your earlier pins are on each log: green where they hold now, red where they do not "
-         "(for a drawn area: the share of what it asked for, read with the CT, as the labelling step judged it). Compare "
-         "with the {before} labels, and wherever a label is still wrong, pick its class (keys 0-6) and click, drag a "
-         "line, or drag a loop back to its start to fill an area; further drags add to the same pin until Enter, and "
-         "H hides a pin's dialog. Note (C) asks for a comment with each pin. Pins are saved for Claude as you make "
-         "them. New on 8 November: under the cross-section, a plane along the log through its axis (16 of them, [ ] "
-         "to turn, Alt+click on the cross-section for the one through that point). Draw on it the same way: a stroke "
-         "along the log fixes the whole stretch at once, and reaches 3 mm to each side of the plane. Your notes of 25 "
-         "October are under Your notes.")
+INTRO = ("The labels of all 31 logs and 21 gold parts after round 4: your 117 drawings of 6-8 November (111 on DUB_4, "
+         "6 on DUB_2), read as an idea, not only where you drew. DUB_4's bark is now learned from your bark and wood "
+         "drawings for the whole log: bare where the rays run up to the surface, the loose plates down to the gap under "
+         "them, also on the 16 frames you did not draw. The open mouth of a crack at the surface is Crack on every log. "
+         "Your earlier pins are on each log: green where they hold now, red where they do not (for a drawn area: the "
+         "share of what it asked for, read with the CT). Compare with the {before} labels, and wherever a label is "
+         "still wrong, pick its class (keys 0-6) and click, drag a line, or drag a loop back to its start to fill an "
+         "area; further drags add to the same pin until Enter, and H hides a pin's dialog. Note (C) asks for a comment "
+         "with each pin. Pins are saved for Claude as you make them. You need not draw every frame: a pattern drawn on a "
+         "few frames is taken to the rest of the log where the CT shows the same thing (say so in a comment, or tick "
+         "\"same problem elsewhere in this log\"). Under the cross-section is a plane along the log through its axis (16 "
+         "of them, [ ] to turn, Alt+click on the cross-section for the one through that point): a stroke along the log "
+         "there fixes a whole stretch at once, 3 mm to each side of the plane. Your notes of 25 October are under Your "
+         "notes.")
 
 
 def pin_ok(d) -> dict:
@@ -88,7 +92,7 @@ def main():
                 for k in range(8):
                     tot_b[k] += m["before"].get(k, 0.0)
                     tot_a[k] += m["after"].get(k, 0.0)
-        for k in ("bark", "knot"):
+        for k in ("bark", "knot", "bark_learned"):
             if d.get(k):
                 m[k] = d[k]
         m["family"] = FAMILY.get(name)

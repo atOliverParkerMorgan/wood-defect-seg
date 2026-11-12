@@ -74,6 +74,11 @@ def log_steps(case: str) -> dict:
             top = max(ch, key=ch.get)
             out["bark"] = f"{top} ({ch[top]}/{sum(ch.values())} sectors)"
     out["knot"] = "apply" if (cd / "knot" / "applied.json").exists() else "leave"
+    rf = cd / "bark" / "refine.json"
+    learn = json.loads(rf.read_text()).get("learn") if rf.exists() else None
+    if learn and learn.get("used"):        # round 4: where the bark is, learned from the user's drawings
+        out["bark_learned"] = (f"learned from your drawings: {learn['n_bark'] + learn['n_wood']:,} drawn columns, "
+                               f"{100 * learn['acc']:.0f} % of held-out stretches right")
     return out
 
 

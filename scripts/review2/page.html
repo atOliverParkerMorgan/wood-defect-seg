@@ -503,6 +503,7 @@ function chipsFor(m) {
   if (m.kind === "log") {
     if (m.bark) out.push(`<span class="chip">bark line <b>${esc(m.bark)}</b></span>`);
     if (m.knot) out.push(`<span class="chip">knot step <b>${esc(m.knot)}</b></span>`);
+    if (m.bark_learned) out.push(`<span class="chip">bark ${esc(m.bark_learned)}</span>`);
   } else out.push(`<span class="chip">gold part of <b>${esc(m.log || "")}</b></span>`);
   if (m.family) out.push(`<span class="chip">${esc(m.family)}</span>`);
   if (m.changed_cm3 != null) out.push(`<span class="chip">changed since ${esc(BEFORE)} <b class="num">${fmt(m.changed_cm3, 1)} cm³</b></span>`);
