@@ -30,6 +30,12 @@ the log. Then:
   rulings on single voids (configs/rulings/voids.json);
 - last, a closed bubble of Background of at most BUBBLE_MM3 surrounded by bark (BUBBLE_BARK) is bark (`air_in_bark`),
   then a closed piece of Healthy wood of at most ISLAND_MM3 surrounded mostly by bark is bark (`wood_in_bark`).
+- the mouth of a crack that opens at the surface is Crack (`crack_mouths`, round 4, 2026-11-12: the user drew it on 11
+  pins of DUB_4 alone, and in every round before): per cross-section, in the bark's polar frame (rows = depth under
+  the smoothed outline, columns = angle) a radial crack is a column; from the top of each crack MOUTH_MM deep or less,
+  the air above it up to MOUTH_UP_MM outside the smoothed outline, through air only and widening at most MOUTH_DEG on
+  each side (a drying check is a wedge), then only air joined to the crack in the cross-section. A gap under lifting
+  bark that the crack opens into is Crack only over the crack's own width (the user's lines across it, DUB_4 #65/#77);
 - last, defects that touch are decided as one object (`annotation.reconcile`, review 2, 2026-10-25): insect and crack
   by their length along the log, crack in decayed tissue becomes rot, rot on a crack through a sound knot crack.
 
@@ -58,11 +64,16 @@ ISLAND_MM3 = 30.0
 ISLAND_BARK = 0.6
 BUBBLE_MM3 = 30.0
 BUBBLE_BARK = 0.8
+MOUTH_MM = 12.0
+MOUTH_UP_MM = 0.5
+MOUTH_DEG = 30.0
+CRACK = 5
 S26 = np.ones((3, 3, 3), bool)
 PARAMS = {"close_mm": CLOSE_MM, "piece_mm2": PIECE_MM2, "piece_gap_mm": PIECE_GAP_MM, "split_mm2": SPLIT_MM2,
           "cavity_mm": CAVITY_MM,
           "speck_mm3": SPECK_MM3, "rot_shell": ROT_SHELL, "island_mm3": ISLAND_MM3, "island_bark": ISLAND_BARK,
-          "bubble_mm3": BUBBLE_MM3, "bubble_bark": BUBBLE_BARK}
+          "bubble_mm3": BUBBLE_MM3, "bubble_bark": BUBBLE_BARK, "mouth_mm": MOUTH_MM, "mouth_up_mm": MOUTH_UP_MM,
+          "mouth_deg": MOUTH_DEG}
 
 
 def log_slice(material: np.ndarray, spacing: np.ndarray) -> Optional[Tuple[np.ndarray, np.ndarray]]:
@@ -206,6 +217,8 @@ def apply(labels: np.ndarray, ct: np.ndarray, axis: int, zooms: Sequence[float],
         from wood_seg.annotation import voids as voids_mod
 
         out, stats["voids"] = voids_mod.apply(out, ct, inside, zooms, thr, layer=layer, rulings=rulings, axis=axis)
+    if voids and thr is not None:
+        out, stats["crack_mouth"] = crack_mouths(out, ct, inside, axis, zooms, thr)
     if reconcile and thr is not None:
         from wood_seg.annotation import reconcile as reconcile_mod
         from wood_seg.annotation import voids as voids_mod
@@ -218,6 +231,79 @@ def apply(labels: np.ndarray, ct: np.ndarray, axis: int, zooms: Sequence[float],
     out, stats["air_in_bark"] = air_in_bark(out, inside, zooms, layer)
     out, stats["wood_in_bark"] = wood_in_bark(out, zooms, layer)
     return out, stats
+
+
+def mouth_polar(crack: np.ndarray, air: np.ndarray, dep: np.ndarray, rs: np.ndarray) -> np.ndarray:
+    """The mouths of the cracks of one polar image (rows = depth under the smoothed outline, *dep* in mm; columns =
+    angle; *rs* the outline's radius per column, mm): from MOUTH_MM deep upward, the air above a crack, through air
+    only, widening by MOUTH_DEG on each side (module doc)."""
+    n = crack.shape[1]
+    out = np.zeros(crack.shape, bool)
+    rows = np.flatnonzero((dep >= -MOUTH_UP_MM) & (dep <= MOUTH_MM))
+    if not rows.size or not crack[rows].any():
+        return out
+    col_mm = float(np.median(rs)) * 2 * np.pi / n
+    step = math.tan(math.radians(MOUTH_DEG)) * float(abs(dep[1] - dep[0])) / max(col_mm, 1e-6)
+    allowed = np.zeros(n, bool)
+    spread = 0.0
+    for k in rows[::-1]:                                   # from deep up to the outline
+        allowed |= crack[k]
+        if allowed.any():
+            spread += step
+            while spread >= 1.0:
+                allowed = allowed | np.roll(allowed, 1) | np.roll(allowed, -1)
+                spread -= 1.0
+        out[k] = allowed & air[k] & ~crack[k]
+        allowed &= air[k] | crack[k]                       # the mouth goes on through air only
+    return out
+
+
+def crack_mouths(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, axis: int, zooms: Sequence[float],
+                 thr: float) -> Tuple[np.ndarray, int]:
+    """The mouth of each crack that opens at the surface becomes Crack (module doc): Background air inside the log,
+    joined to the crack in its cross-section."""
+    from wood_seg.annotation.bark.refine import N_THETA, polar_frame, unwrap
+
+    sp = [float(z) for i, z in enumerate(zooms) if i != axis]
+    out = labels
+    total = 0
+    for z in range(labels.shape[axis]):
+        L = slice_of(out, axis, z)
+        crack = L == CRACK
+        if not crack.any():
+            continue
+        ins = np.asarray(slice_of(inside, axis, z))
+        fr = polar_frame(ins, sp)
+        if fr is None:
+            continue
+        c, th, rs = fr
+        air = (np.asarray(slice_of(ct, axis, z), np.float32) < thr)
+        dep, Pc = unwrap(crack.astype(np.uint8), c, th, rs, sp, order=0)
+        _, Pa = unwrap(air.astype(np.uint8), c, th, rs, sp, order=0)
+        m = mouth_polar(Pc > 0, Pa > 0, dep, rs)
+        if not m.any():
+            continue
+        m = ndi.binary_dilation(m, np.ones((3, 3), bool)) & (Pa > 0)       # the voxel grid is coarser than the frame
+        cand = ins & air & (L == BACKGROUND)
+        rows, cols = np.nonzero(cand)
+        if not rows.size:
+            continue
+        dy, dx = (rows - c[0]) * sp[0], (cols - c[1]) * sp[1]
+        j = np.rint(np.mod(np.arctan2(dy, dx), 2 * np.pi) / (2 * np.pi) * N_THETA).astype(int) % N_THETA
+        r = np.rint((rs[j] - np.hypot(dy, dx) - dep[0]) / (dep[1] - dep[0])).astype(int)
+        ok = (r >= 0) & (r < m.shape[0])
+        hit = np.zeros(L.shape, bool)
+        hit[rows[ok], cols[ok]] = m[r[ok], j[ok]]
+        if not hit.any():
+            continue
+        lab, n = ndi.label(hit | crack, STRUCT8)
+        keep = np.zeros(n + 1, bool)
+        keep[np.unique(lab[crack])] = True
+        keep[0] = False
+        add = hit & keep[lab]
+        L[add] = CRACK
+        total += int(add.sum())
+    return out, total
 
 
 def air_in_bark(labels: np.ndarray, inside: np.ndarray, zooms: Sequence[float], layer: Optional[np.ndarray] = None

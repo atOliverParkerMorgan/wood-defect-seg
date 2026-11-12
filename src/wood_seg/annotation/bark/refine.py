@@ -48,6 +48,23 @@ After the user's pins of 2026-10-28 (review 2, round 3):
   reached into it and took half of it): the bark goes at least down to the bark areas and the wood starts no lower than
   the wood's top; where the user's outlines overlap, the line is halfway through the overlap.
 
+After the user's drawings of 2026-11-06/08 (review 2, round 4): on DUB_4 the user drew bark and wood along the edge of
+20 consecutive frames ("they are not perfect but good approximation ... get the idea"), the fourth time they said its
+only bark is the loose plates. The log is partly debarked: on the bare sides oak's rays run up to the surface through a
+darker, dried band; where bark is left it is a bright plate without rays, 4-15 mm thick, often over an air gap or a
+seam of galleries. The ruling of round 2 (bark at most 3.5 mm) left a band of bark on the bare sides and cut the thick
+plates in half (frame 8: the plate's lower part was Healthy wood). A ruling `learn` now lets the drawings decide where a
+log has bark, for every slice (`learn_presence`): per column, four features of the polar image (LEARN_FEATURES: the
+outer 3 mm brighter than the wood 5-9 mm down; rays continuing from the surface layer to 4-6 mm, as a correlation
+around the log; the depth of the darkest seam under the surface; the outer layer's fine texture), a logistic regression
+fitted on the columns the user drew (bark at the surface, or wood up to it), used only when enough columns of both kinds
+were drawn (LEARN_MIN_COLS) and it predicts held-out stretches of the log well (LEARN_MIN_ACC; DUB_4: 0.97 per frame).
+Where it says bark, the bark goes down to the seam (`seam_line`: to the air where the seam is an air gap, else where the
+grey drops halfway from the plate's grey to the seam's darkest, SEAM_FRAC; the user's drawn plates end 0.0 mm from it,
+median, 0.5 mm deeper over air gaps: their drawings, not perfect, set the noise); where it says none, there is no
+bark, also beyond the smoothed outline. The gap, bulge and depth-cap steps are skipped on such a log; the drawings
+themselves (hints) still move the line where they are, last.
+
 The approved layer (`bark/layer.nii.gz`, the user's line choices of 2026-10-11) is not changed; the refined layer is
 written next to it (`layer_refined.nii.gz`), and `layer_path` returns it when it exists.
 """
@@ -91,13 +108,26 @@ STRIPE_UP_MM = 4.0
 STRIPE_SMOOTH = 3         # columns each way the image is averaged over for the stripe step
 HINT_SMOOTH = 4
 HINT_MARGIN_MM = 0.5
+# learned presence (round 4, 2026-11-12): see the module doc
+LEARN_FEATURES = ("bright", "rays", "seam", "texture")
+LEARN_DEG = 3.0           # the bark probability is averaged over +- this around the log
+LEARN_TOP_MM = 2.0        # a column's drawn class at the surface: the drawing covers half of the rows this deep
+LEARN_MIN_COLS = 300      # drawn columns of each kind (bark at the surface, wood up to it) needed to learn
+LEARN_MIN_ACC = 0.9       # held-out accuracy (one stretch of LEARN_GROUP slices left out at a time) needed to use it
+LEARN_GROUP = 70          # slices per held-out stretch (two of the page's frames)
+LEARN_EVERY = 3           # every n-th slice with drawings is read for learning
+LEARN_L2 = 1.0
+SEAM_MM = (2.0, 16.0)     # the seam under a bark plate: the darkest grey this deep under the surface
+SEAM_FRAC = 0.5           # the plate ends where the grey has dropped this far from the plate's grey to the seam's
 RULINGS = Path(__file__).resolve().parents[4] / "configs" / "rulings" / "bark.json"
 PARAMS = dict(N_THETA=N_THETA, DR=DR, SLAB=SLAB, DARK_BAND=sorted(DARK_BAND), BARK_REF_MM=BARK_REF_MM, DROP=DROP,
               STAY_MM=STAY_MM, BAND_SEARCH_MM=BAND_SEARCH_MM, GAP_DEG=GAP_DEG, SIDE_COLS=SIDE_COLS, FLAT_MM=FLAT_MM, FLAT_FRAC=FLAT_FRAC,
               BULGE_DEG=BULGE_DEG, BULGE_MM=BULGE_MM, SMOOTH_SLICES=SMOOTH_SLICES, MIN_BARK_MM=MIN_BARK_MM,
               DESPIKE_DEG=DESPIKE_DEG, STRIPE_HU=STRIPE_HU, STRIPE_PEAK_MM=STRIPE_PEAK_MM, STRIPE_WOOD_MM=STRIPE_WOOD_MM,
               STRIPE_FRAC=STRIPE_FRAC, STRIPE_UP_MM=STRIPE_UP_MM, STRIPE_SMOOTH=STRIPE_SMOOTH, HINT_SMOOTH=HINT_SMOOTH,
-              HINT_MARGIN_MM=HINT_MARGIN_MM)
+              HINT_MARGIN_MM=HINT_MARGIN_MM, LEARN_DEG=LEARN_DEG, LEARN_TOP_MM=LEARN_TOP_MM, LEARN_MIN_COLS=LEARN_MIN_COLS,
+              LEARN_MIN_ACC=LEARN_MIN_ACC, LEARN_GROUP=LEARN_GROUP, LEARN_EVERY=LEARN_EVERY, SEAM_MM=SEAM_MM,
+              SEAM_FRAC=SEAM_FRAC)
 REFINED = "layer_refined.nii.gz"
 
 
@@ -122,6 +152,129 @@ def read_stripe(case: str, path: Path = RULINGS) -> bool:
     if not p.exists():
         return False
     return bool((json.loads(p.read_text()).get("logs", {}).get(case) or {}).get("stripe"))
+
+
+def read_learn(case: str, path: Path = RULINGS) -> bool:
+    """Whether the ruling says *case*'s bark presence is learned from the user's drawings (module doc, round 4)."""
+    p = Path(path)
+    if not p.exists():
+        return False
+    return bool((json.loads(p.read_text()).get("logs", {}).get(case) or {}).get("learn"))
+
+
+def _rows_below(P: np.ndarray, surf: np.ndarray, a_mm: float, b_mm: float) -> np.ndarray:
+    """The rows a_mm..b_mm under each column's surface row (clipped to the image)."""
+    idx = np.maximum(surf, 0)[None, :] + np.arange(int(round(a_mm / DR)), int(round(b_mm / DR)))[:, None]
+    return np.take_along_axis(P, np.clip(idx, 0, P.shape[0] - 1), axis=0)
+
+
+def presence_features(P: np.ndarray, surf: np.ndarray) -> np.ndarray:
+    """Per column (angles x LEARN_FEATURES) of a polar image: whether bark is left there (module doc, round 4)."""
+    w = 2 * int(round(LEARN_DEG * N_THETA / 360.0)) + 1
+    smooth = lambda v: ndi.uniform_filter1d(v, w, mode="wrap")
+    H = P - ndi.uniform_filter1d(P, 2 * int(round(1.5 * N_THETA / 360.0)) + 1, axis=1, mode="wrap")   # rays, rings out
+    a, b = _rows_below(H, surf, 0.75, 2.5).mean(axis=0), _rows_below(H, surf, 4.0, 6.0).mean(axis=0)
+    ma, mb = smooth(a), smooth(b)
+    cov = smooth(a * b) - ma * mb
+    var = (smooth(a * a) - ma * ma) * (smooth(b * b) - mb * mb)
+    rays = cov / np.sqrt(np.maximum(var, 0) + 1e-6)
+    outer, wood = _rows_below(P, surf, 0.75, 3.0).mean(axis=0), _rows_below(P, surf, 5.0, 9.0).mean(axis=0)
+    seam = wood - _rows_below(P, surf, *SEAM_MM).min(axis=0)
+    return np.stack([smooth(outer - wood), rays, smooth(seam), smooth(np.abs(a))], axis=1)
+
+
+def seam_line(P: np.ndarray, surf: np.ndarray, dep: np.ndarray, air_thr: Optional[float] = None) -> np.ndarray:
+    """Per column, the bottom of a bark plate (mm below the smoothed outline, like the line; NaN off the log): above
+    the darkest seam SEAM_MM under the surface, where the grey has dropped SEAM_FRAC of the way from the plate's grey
+    (1-3 mm under the surface) to the seam's; where the seam is an air gap (below *air_thr*), down to the air, so no
+    line of wood is left between the plate and the gap."""
+    sm = ndi.uniform_filter1d(P, 2 * int(round(1.0 * N_THETA / 360.0)) + 1, axis=1, mode="wrap")
+    out = np.full(P.shape[1], np.nan)
+    s0, s1 = (int(round(m / DR)) for m in SEAM_MM)
+    r1, r3 = int(round(1.0 / DR)), int(round(3.0 / DR))
+    for j in np.flatnonzero(surf >= 0):
+        s = int(surf[j])
+        a, b = s + s0, min(s + s1, P.shape[0])
+        if b - a < 4:
+            continue
+        k = a + int(np.argmin(sm[a:b, j]))
+        if air_thr is not None and sm[k, j] < air_thr:
+            r = k
+            while r > s + r1 and sm[r - 1, j] < air_thr:
+                r -= 1
+            out[j] = dep[r]
+            continue
+        thr = sm[k, j] + SEAM_FRAC * (float(np.median(sm[s + r1:s + r3, j])) - sm[k, j])
+        r = k
+        while r > s + r1 and sm[r - 1, j] < thr:
+            r -= 1
+        out[j] = dep[r]
+    return out
+
+
+def drawn_columns(hint_polar, surf: np.ndarray) -> np.ndarray:
+    """Per column what the user drew at the surface: 2 bark, 1 wood up to it, 0 neither or both."""
+    from wood_seg.annotation.pins import BARK as P_BARK, WOOD as P_WOOD
+
+    n = int(round(LEARN_TOP_MM / DR))
+    got = {P_BARK: np.zeros(len(surf), bool), P_WOOD: np.zeros(len(surf), bool)}
+    for T, fill, A in hint_polar:
+        if T in got:
+            got[T] |= _rows_below(A.astype(np.uint8), surf, 0.0, LEARN_TOP_MM).sum(axis=0) >= n // 2
+    out = np.zeros(len(surf), np.uint8)
+    out[got[P_WOOD] & ~got[P_BARK]] = 1
+    out[got[P_BARK] & ~got[P_WOOD]] = 2
+    out[surf < 0] = 0
+    return out
+
+
+def _logit(X: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """Logistic regression (classes weighted equally, L2), by Newton steps: the weights, intercept last."""
+    Xb = np.c_[X, np.ones(len(X))]
+    w = np.where(y, 0.5 / max(y.sum(), 1), 0.5 / max((~y).sum(), 1)) * len(y)
+    beta = np.zeros(Xb.shape[1])
+    reg = LEARN_L2 * np.eye(len(beta))
+    reg[-1, -1] = 0.0
+    for _ in range(50):
+        p = 1.0 / (1.0 + np.exp(-np.clip(Xb @ beta, -30, 30)))
+        g = Xb.T @ (w * (y - p)) - reg @ beta
+        H = Xb.T @ (Xb * (w * p * (1 - p))[:, None]) + reg
+        step = np.linalg.solve(H, g)
+        beta = beta + step
+        if np.abs(step).max() < 1e-6:
+            break
+    return beta
+
+
+def fit_presence(X: np.ndarray, y: np.ndarray, groups: np.ndarray) -> dict:
+    """The model of `learn_presence` from drawn columns (features, bark?, stretch of the log), with its held-out
+    accuracy: each stretch predicted by a model fitted on the others."""
+    model = {"n_bark": int(y.sum()), "n_wood": int((~y).sum()), "acc": None, "used": False}
+    if min(model["n_bark"], model["n_wood"]) < LEARN_MIN_COLS:
+        return model
+    mu, sd = X.mean(axis=0), X.std(axis=0) + 1e-6
+    Z = (X - mu) / sd
+    hits, per = 0, {}
+    for gi in np.unique(groups):
+        test = groups == gi
+        if test.all() or y[~test].all() or not y[~test].any():
+            continue
+        beta = _logit(Z[~test], y[~test])
+        ok = ((np.c_[Z[test], np.ones(test.sum())] @ beta) > 0) == y[test]
+        hits += int(ok.sum())
+        per[int(gi)] = round(float(ok.mean()), 3)
+    held = sum(int((groups == g).sum()) for g in per)
+    model.update(mu=mu.tolist(), sd=sd.tolist(), beta=_logit(Z, y).tolist(), held_out=per,
+                 acc=round(hits / held, 4) if held else None)
+    model["used"] = bool(model["acc"] is not None and model["acc"] >= LEARN_MIN_ACC)
+    return model
+
+
+def predict_presence(model: dict, X: np.ndarray) -> np.ndarray:
+    """The bark probability per column, averaged over +-LEARN_DEG around the log."""
+    Z = (X - np.asarray(model["mu"])) / np.asarray(model["sd"])
+    p = 1.0 / (1.0 + np.exp(-np.clip(np.c_[Z, np.ones(len(Z))] @ np.asarray(model["beta"]), -30, 30)))
+    return ndi.uniform_filter1d(p, 2 * int(round(LEARN_DEG * N_THETA / 360.0)) + 1, mode="wrap")
 
 
 def _nanmedian_wrap(v: np.ndarray, w: int) -> np.ndarray:
@@ -275,10 +428,9 @@ def _runs(mask: np.ndarray):
     return [(np.flatnonzero(lab == i) + start) % n for i in range(1, k + 1)]
 
 
-def refine_slice(slab: np.ndarray, layer2d: np.ndarray, sp, air_thr: float, dark_band: bool,
-                 max_bark_mm: Optional[float], stripe: bool = False, hints: Sequence = ()) -> Optional[dict]:
-    """Polar frame and per angle the refined line (mm below the smoothed outline; NaN: no bark) of one cross-section.
-    *hints*: the user's drawn bark and wood on this slice, (class, fill, 2-D mask)."""
+def _polar_slice(slab: np.ndarray, layer2d: np.ndarray, sp, air_thr: float):
+    """(centre, angles, outline radii, depth per row, polar image, polar layer, surface row per column) of one
+    cross-section, or None off the log."""
     if (layer2d == UNTOUCHED).all() or not (layer2d != OUTSIDE).any():
         return None
     fr = polar_frame((layer2d != OUTSIDE) & (layer2d != UNTOUCHED), sp)
@@ -290,25 +442,48 @@ def refine_slice(slab: np.ndarray, layer2d: np.ndarray, sp, air_thr: float, dark
     lay = np.rint(lay).astype(np.uint8)
     mat = (P > air_thr) & (lay != OUTSIDE)
     surf = np.where(mat.any(axis=0), np.argmax(mat, axis=0), -1)
+    return c, th, rs, dep, P, lay, surf
+
+
+def refine_slice(slab: np.ndarray, layer2d: np.ndarray, sp, air_thr: float, dark_band: bool,
+                 max_bark_mm: Optional[float], stripe: bool = False, hints: Sequence = (),
+                 learned: Optional[dict] = None) -> Optional[dict]:
+    """Polar frame and per angle the refined line (mm below the smoothed outline; NaN: no bark) of one cross-section.
+    *hints*: the user's drawn bark and wood on this slice, (class, fill, 2-D mask). *learned*: a model of
+    `learn_presence` that decides where the bark is (module doc, round 4)."""
+    got = _polar_slice(slab, layer2d, sp, air_thr)
+    if got is None:
+        return None
+    c, th, rs, dep, P, lay, surf = got
     wood = lay == WOOD
     first_wood = np.where(wood.any(axis=0), np.argmax(wood, axis=0), -1)
     has = (lay == BARK).any(axis=0) & (first_wood > 0)
     line = np.where(has, dep[np.maximum(first_wood, 0)], np.nan)
     surf_mm = np.where(surf >= 0, dep[np.maximum(surf, 0)], np.nan)
-    stats = {"band": 0, "gap": 0, "flat": 0, "bulge": 0, "ruling": 0, "despike": 0, "stripe": 0, "hint": 0}
+    stats = {"band": 0, "gap": 0, "flat": 0, "bulge": 0, "ruling": 0, "despike": 0, "stripe": 0, "hint": 0,
+             "learned_bark": 0, "learned_bare": 0}
+    cleared = np.zeros(N_THETA, bool)
+    if learned is not None:
+        on = (predict_presence(learned, presence_features(P, surf)) > 0.5) & (surf >= 0)
+        seam = seam_line(P, surf, dep, air_thr)
+        has = on & np.isfinite(seam)
+        line = np.where(has, seam, np.nan)
+        cleared = (surf >= 0) & ~has          # no bark plate here: nor loose bark beyond the smoothed outline
+        stats["learned_bark"], stats["learned_bare"] = int(has.sum()), int(cleared.sum())
+        dark_band, max_bark_mm, stripe = False, None, False
     if dark_band:
         b = band_depth(P, surf)
         ok = b > 0
         stats["band"] = int(ok.sum())
         line = np.where(ok, dep[np.maximum(b, 0)], line)
         has = has | ok
-    flat = straight(rs, th) & np.isfinite(surf_mm)
+    flat = straight(rs, th) & np.isfinite(surf_mm) & (learned is None)
     stats["flat"] = int((flat & has).sum())
     has = has & ~flat
     line = np.where(has, line, np.nan)
     thick = line - surf_mm
     gap_cols = int(round(GAP_DEG / 360.0 * N_THETA))
-    if has.any() and not has.all():
+    if has.any() and not has.all() and learned is None:     # a learned log's bare stretches are bare, not gaps
         for run in _runs(~has):
             if len(run) > gap_cols or flat[run].any():
                 continue
@@ -332,8 +507,8 @@ def refine_slice(slab: np.ndarray, layer2d: np.ndarray, sp, air_thr: float, dark
         ok = has & np.isfinite(sm)
         stats["despike"] = int((ok & (np.abs(sm - line) >= DR)).sum())
         line = np.where(ok, sm, line)
-    # the cambium is smooth: no bulge deeper than its neighbours
-    if has.sum() > 10:
+    # the cambium is smooth: no bulge deeper than its neighbours (a learned log's plates are 4-15 mm thick: no)
+    if has.sum() > 10 and learned is None:
         r_in = np.where(has, rs - line, np.nan)
         good = np.isfinite(r_in)
         filled = np.interp(np.arange(N_THETA), np.flatnonzero(good), r_in[good], period=N_THETA)
@@ -351,7 +526,6 @@ def refine_slice(slab: np.ndarray, layer2d: np.ndarray, sp, air_thr: float, dark
         moved = has & np.isfinite(new) & (new < line - DR / 2)
         stats["stripe"] = int(moved.sum())
         line = np.where(moved, new, line)
-    cleared = np.zeros(N_THETA, bool)
     if len(hints):
         polar = []
         for T, fill, m in hints:
@@ -362,35 +536,74 @@ def refine_slice(slab: np.ndarray, layer2d: np.ndarray, sp, air_thr: float, dark
     return {"c": c, "th": th, "rs": rs, "line": line, "stats": stats, "cleared": cleared}
 
 
+def _slab(ct: np.ndarray, axis: int, z: int) -> np.ndarray:
+    n = ct.shape[axis]
+    return np.mean([np.asarray(slice_of(ct, axis, k), np.float32)
+                    for k in range(max(z - SLAB, 0), min(z + SLAB + 1, n))], axis=0)
+
+
+def _hint_masks(hints: Dict[int, list], z: int, shape) -> list:
+    out = []
+    for T, fill, xs, ys in hints.get(z, ()):
+        m = np.zeros(shape, bool)
+        ok = (xs >= 0) & (ys >= 0) & (xs < m.shape[0]) & (ys < m.shape[1])
+        m[xs[ok], ys[ok]] = True
+        out.append((T, fill, m))
+    return out
+
+
+def learn_presence(ct: np.ndarray, layer: np.ndarray, axis: int, sp, air_thr: float,
+                   hints: Dict[int, list]) -> dict:
+    """Where the log has bark, learned from the user's drawn bark and wood (module doc, round 4): the model of
+    `fit_presence` from every LEARN_EVERY-th slice with drawings."""
+    X, y, g = [], [], []
+    for z in sorted(hints)[::LEARN_EVERY]:
+        L = np.asarray(slice_of(layer, axis, z))
+        got = _polar_slice(_slab(ct, axis, z), L, sp, air_thr)
+        if got is None:
+            continue
+        c, th, rs, dep, P, lay, surf = got
+        polar = [(T, fill, unwrap(m.astype(np.uint8), c, th, rs, sp, order=0)[1] > 0)
+                 for T, fill, m in _hint_masks(hints, z, L.shape)]
+        cols = drawn_columns(polar, surf)
+        ok = cols > 0
+        if ok.any():
+            X.append(presence_features(P, surf)[ok])
+            y.append(cols[ok] == 2)
+            g.append(np.full(int(ok.sum()), z // LEARN_GROUP))
+    if not X:
+        return {"n_bark": 0, "n_wood": 0, "acc": None, "used": False}
+    return fit_presence(np.concatenate(X), np.concatenate(y), np.concatenate(g))
+
+
 def refine_layer(ct: np.ndarray, layer: np.ndarray, axis: int, zooms: Sequence[float], air_thr: float,
                  case: str = "", max_bark_mm: Optional[float] = None, stripe: bool = False,
-                 hints: Optional[Dict[int, list]] = None) -> Tuple[np.ndarray, Dict[str, object]]:
+                 hints: Optional[Dict[int, list]] = None, learn: bool = False) -> Tuple[np.ndarray, Dict[str, object]]:
     """The layer with the refined bark (module doc) and what each step did. *hints*: {slice: [(class, fill, xs, ys)]},
-    the user's drawn bark and wood (`annotation.pins.layer_hints`)."""
+    the user's drawn bark and wood (`annotation.pins.layer_hints`). *learn*: decide where the bark is from them
+    (`learn_presence`), where they teach it well enough."""
     sp = [float(z) for k, z in enumerate(zooms) if k != axis]
     n = ct.shape[axis]
     hints = hints or {}
+    model = learn_presence(ct, layer, axis, sp, air_thr, hints) if learn else None
+    learned = model if model and model["used"] else None
     per: Dict[int, dict] = {}
     for z in range(n):
         L = np.asarray(slice_of(layer, axis, z))
         if (L == UNTOUCHED).all() or not (L != OUTSIDE).any():
             continue
-        lo, hi = max(z - SLAB, 0), min(z + SLAB + 1, n)
-        slab = np.mean([np.asarray(slice_of(ct, axis, k), np.float32) for k in range(lo, hi)], axis=0)
-        hz = []
-        for T, fill, xs, ys in hints.get(z, ()):
-            m = np.zeros(L.shape, bool)
-            ok = (xs >= 0) & (ys >= 0) & (xs < m.shape[0]) & (ys < m.shape[1])
-            m[xs[ok], ys[ok]] = True
-            hz.append((T, fill, m))
-        r = refine_slice(slab, L, sp, air_thr, case in DARK_BAND, max_bark_mm, stripe=stripe, hints=hz)
+        r = refine_slice(_slab(ct, axis, z), L, sp, air_thr, case in DARK_BAND, max_bark_mm, stripe=stripe,
+                         hints=_hint_masks(hints, z, L.shape), learned=learned)
         if r is not None:
             per[z] = r
     out = np.array(layer, np.uint8, copy=True)
     stats: Dict[str, object] = {"slices": len(per), "to_bark": 0, "to_wood": 0,
                                 "steps": {k: int(sum(per[z]["stats"][k] for z in per))
                                           for k in ("band", "gap", "flat", "bulge", "ruling", "despike", "stripe",
-                                                    "hint")}}
+                                                    "hint", "learned_bark", "learned_bare")}}
+    if model is not None:
+        stats["learn"] = {k: v for k, v in model.items() if k not in ("mu", "sd")}
+        stats["learn"]["features"] = list(LEARN_FEATURES)
     if not per:
         return out, stats
     keys = sorted(per)

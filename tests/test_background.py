@@ -307,3 +307,34 @@ def test_a_small_closed_bubble_of_air_in_the_bark_is_bark():
     assert (out[30:34, 6:10, 8:12] == bg.BACKGROUND).all()
     assert (out[10:12, 0:4, 8:12] == bg.BACKGROUND).all()
     assert (out[3:13, 3:6, 13:19] == bg.BACKGROUND).all()
+
+
+def test_the_mouth_of_a_crack_open_at_the_surface_is_crack():
+    # round 4 (DUB_4 #52/#63/#77): the crack reaches the surface, its last millimetres were left Background
+    yy, xx, r = _grid()
+    th = np.degrees(np.arctan2(yy, xx))
+    ct, lab = _log()
+    slit = (np.abs(yy) < 0.9) & (xx > 8) & (r < R_LOG + 1)             # a radial check along +x, open at the surface
+    ct[slit] = AIR
+    lab[slit & (r < R_LOG - 5)] = 5                                     # labelled crack up to 5 mm under the surface
+    lab[slit & (r >= R_LOG - 5)] = 0
+    # a gap 1.6 mm thick under a bark plate on the other side, a crack along -y running into it
+    gap = (r >= R_LOG - 4.6) & (r < R_LOG - 3) & (th > -150) & (th < -30)
+    ct[gap] = AIR
+    lab[gap] = 0
+    into = (np.abs(xx) < 0.9) & (yy < -8) & (r < R_LOG - 4.6)
+    ct[into] = AIR
+    lab[into] = 5
+    # a crack closed under sound wood: no mouth
+    shut = (np.abs(yy - xx) < 1.0) & (yy > 5) & (r < R_LOG - 6)
+    ct[shut] = AIR
+    lab[shut] = 5
+    out, st = bg.apply(lab, ct, 2, SP)
+    z = NZ // 2
+    mouth = slit & (r >= R_LOG - 4.5) & (r < R_LOG - 0.5)
+    assert (out[..., z][mouth] == 5).mean() > 0.9
+    assert (out[..., z][gap & (np.abs(xx) < 0.7)] == 5).mean() > 0.9          # the gap over the crack's width
+    far = gap & ((th < -120) | (th > -60))
+    assert (out[..., z][far] == 0).all()                                    # the rest of the gap stays Background
+    assert (out[..., z][(r > R_LOG + 2)] == 0).all()
+    assert st["crack_mouth"] > 0

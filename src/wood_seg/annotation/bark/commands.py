@@ -300,7 +300,8 @@ def register(app: typer.Typer) -> None:
                                                      ctv.data.shape[axis], zooms=ctv.zooms)
             new, stats = refine.refine_layer(ctv.data, lv.data, axis, ctv.zooms, float(air_threshold(ctv.data)),
                                              case=job["case"], max_bark_mm=refine.read_ruling(job["case"]),
-                                             stripe=refine.read_stripe(job["case"]), hints=hints)
+                                             stripe=refine.read_stripe(job["case"]), hints=hints,
+                                             learn=refine.read_learn(job["case"]))
             stats["hint_slices"] = len(hints)
             vox = float(np.prod(ctv.zooms)) / 1e3
             stats.update(bark_cm3_before=round(float((lv.data == BARK).sum()) * vox, 1),
