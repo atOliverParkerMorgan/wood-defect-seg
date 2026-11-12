@@ -239,6 +239,25 @@ def test_a_drawn_crack_line_to_the_surface_takes_the_air_of_its_mouth_but_not_th
     assert rc[0]["voxels"] == 0
 
 
+def test_a_drawn_crack_line_on_a_mouth_already_crack_still_takes_the_air_beside_it():
+    # round 4 (2026-11-12): `background.crack_mouths` makes the middle of a mouth Crack before the pins, so a line drawn
+    # on it found its point already Crack and left the rest of the mouth it drew Background (DUB_13 #5/#20, 0.8 cm3)
+    ct, lab, inside, r = _log()
+    xx, yy = np.mgrid[0:N, 0:N]
+    vee = np.repeat(((np.abs(yy - 60) <= 5 - (xx - 10) // 3) & (xx >= 10) & (xx < 22))[..., None], NZ, axis=2)
+    gap = np.repeat(((np.abs(yy - 60) <= 1) & (xx >= 10) & (xx < 34))[..., None], NZ, axis=2)
+    ct[vee | gap], inside[vee] = AIR, False
+    lab[vee] = pm.BACKGROUND
+    lab[gap] = pm.CRACK                                              # the rule's mouth: the crack's width
+    line = dict(_pin(30, 60, 20, "Crack"), parts=[{"pts": [[x, 60] for x in range(30, 10, -1)], "fill": False}])
+    out, recs = pm.apply(lab, ct, inside, [line], SP, 2, 6, AIR, WOOD, -600.0)
+    drawn = vee[..., 20] & (np.abs(yy - 60) <= 3) & (r < 40.0)       # the drawn mouth within LINE_R_MM, inside
+    assert (out[..., 20][drawn] == pm.CRACK).all()
+    assert (out[..., 20][~vee[..., 20] & ~gap[..., 20]] == lab[..., 20][~vee[..., 20] & ~gap[..., 20]]).all()
+    assert out[8, 60, 20] == pm.BACKGROUND                            # beyond the surface: air
+    assert all(q["ok"] for q in recs)
+
+
 def test_a_wood_area_takes_the_dim_tissue_joined_to_the_log_that_the_mask_leaves_out():
     ct, lab, inside, r = _log()
     wedge, gap = _wedge(ct, lab, inside)

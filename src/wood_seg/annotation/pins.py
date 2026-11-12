@@ -58,7 +58,9 @@ where a line ran out of the log): Knot and Rot take their voxels within LINE_R_M
 drew them there); Bark and Healthy wood across the bark line are the bark layer's (`bark.refine` takes the bark down to
 the line); a Crack line on air takes the clear air within LINE_R_MM inside the log's outline over R_MOUTH_MM (a line
 drawn out to the surface: the mouth, also where dim tissue beside it cuts the mouth out of the log's mask and a click's
-window sees one side of it, DUB_16 #35/#47, DUB_4 #43); the other rules are those of a click; no patch.
+window sees one side of it, DUB_16 #35/#47, DUB_4 #43), also where the line lies on a mouth that is already Crack
+(`background.crack_mouths` since 2026-11-12 makes it the crack's width; the drawn mouth is often wider, DUB_13 #5/#20);
+the other rules are those of a click; no patch.
 Since 2026-11-08 the page also takes drawings on 16 planes along the log, through its axis every 11.25 degrees (the
 user's request to "label along the y and z axis"; `radial`, view "radial" with `plane`): a point [s, z] lies s voxels
 from the axis along the plane's direction on slice z. Such a drawing reaches RADIAL_W_MM across its plane and no slices
@@ -514,6 +516,23 @@ def _fallback(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, re
     rec["patch"] = int(m.sum())
 
 
+def _mouth_air(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, p: Tuple[int, int, int], zooms: Sequence[float],
+               axis: int, half: int, air: float, thr: float, through: Optional[int] = None):
+    """A crack line's mouth at *p*: the clear Background air within LINE_R_MM inside the log's local outline (its hull
+    over R_MOUTH_MM), the piece at *p*, joined through voxels labelled *through* if given; (window, mask in it)."""
+    sl = _window(p, LINE_R_MM, half, zooms, out.shape, axis)
+    big = _window(p, R_MOUTH_MM, half, zooms, out.shape, axis)
+    cut = tuple(slice(a.start - b.start, a.stop - b.start) for a, b in zip(sl, big))
+    near = _inplane_dist(sl, p, zooms, axis) <= LINE_R_MM
+    view = out[sl]
+    cand = (near & (view == BACKGROUND) & _hull(np.asarray(inside[big], bool), axis)[cut]
+            & (np.asarray(ct[sl], np.float32) <= (air + thr) / 2.0))
+    loc = tuple(c - q.start for c, q in zip(p, sl))
+    if through is None:
+        return sl, _connected(cand, loc)
+    return sl, _connected(cand | (near & (view == through)), loc) & cand
+
+
 def _rule(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, zooms: Sequence[float], axis: int,
           half: int, air: float, wood: float, thr: float) -> dict:
     """The rule of the pin's class (module doc), in place; what was done."""
@@ -521,11 +540,18 @@ def _rule(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, zooms:
     T = NAMES[pin["target"]]
     C = int(out[p])
     rec = {"id": pin["id"], "target": pin["target"], "label": int(C), "voxels": 0, "rule": ""}
+    line = bool(pin.get("line"))
     if C == T:
         rec["rule"] = "already"
+        if line and T == CRACK:
+            # the crack's mouth is Crack since round 4 (`background.crack_mouths`, the crack's width): a line drawn on
+            # it still takes the clear air beside it, as on air (DUB_13 #5/#20 drew mouths wider than the crack)
+            sl, m = _mouth_air(out, ct, inside, p, zooms, axis, half, air, thr, through=CRACK)
+            if m.any():
+                out[sl][m] = CRACK
+                rec.update(voxels=int(m.sum()), rule="the mouth's air beside the pin")
         return rec
     den = max(wood - air, 1.0)
-    line = bool(pin.get("line"))
     R = (lambda r: min(r, LINE_R_MM)) if line else (lambda r: r)    # noqa: E731
     loc_of = lambda sl: tuple(c - q.start for c, q in zip(p, sl))   # noqa: E731
     ins = lambda sl: np.asarray(inside[sl], bool)                     # noqa: E731
@@ -556,8 +582,12 @@ def _rule(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, zooms:
         view[m] = T
         rec["voxels"] = int(m.sum())
         return rec
-    mouth = line and T == CRACK and C == BACKGROUND
-    radius = {INSECT: R_HOLE_MM, CRACK: LINE_R_MM if mouth else R_CRACK_MM, ROT: R(R_ROT_MM)}
+    radius = {INSECT: R_HOLE_MM, CRACK: R_CRACK_MM, ROT: R(R_ROT_MM)}
+    if line and T == CRACK and C == BACKGROUND:
+        sl, m = _mouth_air(out, ct, inside, p, zooms, axis, half, air, thr)
+        out[sl][m] = T
+        rec.update(voxels=int(m.sum()), rule="the defect piece at the pin")
+        return rec
     if T in radius and C in (CRACK, INSECT, ROT, BACKGROUND):
         r = radius[T]
         sl = _window(p, r, half, zooms, out.shape, axis)
@@ -565,11 +595,7 @@ def _rule(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, zooms:
         # air at a crack pin may be the open mouth of a split, beyond the log's closed outline: the air inside the
         # local outline (the hull of the log in the window) is
         cand = near & (out[sl] == C)
-        if mouth:
-            big = _window(p, R_MOUTH_MM, half, zooms, out.shape, axis)
-            cut = tuple(slice(a.start - b.start, a.stop - b.start) for a, b in zip(sl, big))
-            cand &= _hull(ins(big), axis)[cut] & (np.asarray(ct[sl], np.float32) <= (air + thr) / 2.0)
-        elif C == BACKGROUND:
+        if C == BACKGROUND:
             cand &= _hull(ins(sl), axis) if T == CRACK else ins(sl)
         m = _connected(cand, loc_of(sl))
         out[sl][m] = T
