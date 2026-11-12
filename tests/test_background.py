@@ -338,3 +338,21 @@ def test_the_mouth_of_a_crack_open_at_the_surface_is_crack():
     assert (out[..., z][far] == 0).all()                                    # the rest of the gap stays Background
     assert (out[..., z][(r > R_LOG + 2)] == 0).all()
     assert st["crack_mouth"] > 0
+
+
+def test_the_mouth_of_a_wide_crack_closes_at_the_line_between_its_lips():
+    # round 4 (DUB_13 #5, #19, #20): a wide crack opening into a notch; the log's outline dips into the notch, so the
+    # mouth stopped at the crack's end and left the notch between the lips Background
+    yy, xx, r = _grid()
+    ct, lab = _log()
+    half = np.where(r < R_LOG - 6, 2.5, 2.5 + (r - (R_LOG - 6)) * 0.6)  # 5 mm wide, opening to 12 mm at the surface
+    crack = (np.abs(yy) < half) & (xx > 8) & (r < R_LOG + 1)
+    ct[crack] = AIR
+    lab[crack & (r < R_LOG - 6)] = 5
+    lab[crack & (r >= R_LOG - 6)] = 0
+    out, st = bg.apply(lab, ct, 2, SP)
+    z = NZ // 2
+    # the lips' line is at x = 29.4 mm; an 8 mm disc bridges this 12 mm opening 2.8 mm below it in the middle
+    notch = crack & (r >= R_LOG - 6) & (xx < R_LOG - 3.5)
+    assert (out[..., z][notch] == 5).mean() > 0.9
+    assert (out[..., z][(r > R_LOG + 2)] == 0).all()

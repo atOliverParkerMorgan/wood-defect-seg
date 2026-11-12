@@ -35,7 +35,11 @@ the log. Then:
   the smoothed outline, columns = angle) a radial crack is a column; from the top of each crack MOUTH_MM deep or less,
   the air above it up to MOUTH_UP_MM outside the smoothed outline, through air only and widening at most MOUTH_DEG on
   each side (a drying check is a wedge), then only air joined to the crack in the cross-section. A gap under lifting
-  bark that the crack opens into is Crack only over the crack's own width (the user's lines across it, DUB_4 #65/#77);
+  bark that the crack opens into is Crack only over the crack's own width (the user's lines across it, DUB_4 #65/#77).
+  The outline here is the log's with its cracks, closed over MOUTH_CLOSE_MM: the log's mask leaves a wide crack and
+  its notch out, the outline dipped into the notch and the mouth ended at the crack's end, short of the line between
+  its lips (DUB_13 #5/#19/#20); a notch much wider than MOUTH_CLOSE_MM keeps a sliver under that line (12 mm: 2.8 mm
+  in the middle), as a larger disc would also bridge the bark's furrows;
 - last, defects that touch are decided as one object (`annotation.reconcile`, review 2, 2026-10-25): insect and crack
   by their length along the log, crack in decayed tissue becomes rot, rot on a crack through a sound knot crack.
 
@@ -67,13 +71,15 @@ BUBBLE_BARK = 0.8
 MOUTH_MM = 12.0
 MOUTH_UP_MM = 0.5
 MOUTH_DEG = 30.0
+MOUTH_CLOSE_MM = 8.0
 CRACK = 5
 S26 = np.ones((3, 3, 3), bool)
 PARAMS = {"close_mm": CLOSE_MM, "piece_mm2": PIECE_MM2, "piece_gap_mm": PIECE_GAP_MM, "split_mm2": SPLIT_MM2,
           "cavity_mm": CAVITY_MM,
           "speck_mm3": SPECK_MM3, "rot_shell": ROT_SHELL, "island_mm3": ISLAND_MM3, "island_bark": ISLAND_BARK,
           "bubble_mm3": BUBBLE_MM3, "bubble_bark": BUBBLE_BARK, "mouth_mm": MOUTH_MM, "mouth_up_mm": MOUTH_UP_MM,
-          "mouth_deg": MOUTH_DEG}
+          "mouth_deg": MOUTH_DEG,
+          "mouth_close_mm": MOUTH_CLOSE_MM}
 
 
 def log_slice(material: np.ndarray, spacing: np.ndarray) -> Optional[Tuple[np.ndarray, np.ndarray]]:
@@ -258,6 +264,14 @@ def mouth_polar(crack: np.ndarray, air: np.ndarray, dep: np.ndarray, rs: np.ndar
     return out
 
 
+def _closed(m: np.ndarray, sp: Sequence[float], r_mm: float) -> np.ndarray:
+    """*m* closed over *r_mm* (a disc, by distance), holes filled: a notch narrower than 2 *r_mm* is bridged."""
+    if not m.any():
+        return m
+    grown = ndi.distance_transform_edt(~m, sampling=sp) <= r_mm
+    return ndi.binary_fill_holes(ndi.distance_transform_edt(grown, sampling=sp) > r_mm) | m
+
+
 def crack_mouths(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, axis: int, zooms: Sequence[float],
                  thr: float) -> Tuple[np.ndarray, int]:
     """The mouth of each crack that opens at the surface becomes Crack (module doc): Background air inside the log,
@@ -272,7 +286,7 @@ def crack_mouths(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, axis: i
         crack = L == CRACK
         if not crack.any():
             continue
-        ins = np.asarray(slice_of(inside, axis, z))
+        ins = _closed(np.asarray(slice_of(inside, axis, z), bool) | crack, sp, MOUTH_CLOSE_MM)
         fr = polar_frame(ins, sp)
         if fr is None:
             continue
