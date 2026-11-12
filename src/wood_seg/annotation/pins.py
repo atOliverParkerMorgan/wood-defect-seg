@@ -688,11 +688,19 @@ def holds(labels: np.ndarray, pin: dict, axis: int) -> bool:
 
 
 def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, pins: List[dict], zooms: Sequence[float],
-          axis: int, half: int, air: float, wood: float, thr: float, layer: Optional[np.ndarray] = None
-          ) -> Tuple[np.ndarray, List[dict]]:
+          axis: int, half: int, air: float, wood: float, thr: float, layer: Optional[np.ndarray] = None,
+          mouths: Optional[np.ndarray] = None) -> Tuple[np.ndarray, List[dict]]:
     """The labels with every pin's correction (module doc), in the order the user made them; per pin what was done.
-    *layer*: the bark layer the labels were built with (Bark areas, `paint`)."""
+    *layer*: the bark layer the labels were built with (Bark areas, `paint`). *mouths*: the voxels
+    `background.crack_mouths` made Crack; the pins read the labels without them (Background, as the user saw
+    them when drawing until round 4), and they are Crack again where the pins left Background (round 4, DUB_16
+    #34: a wood area does not take a mouth's dim tissue, and a wood line's points that slipped into the air erased
+    the crack around them). Whether a pin held by the rules is judged on *labels*."""
     out = np.array(labels, np.uint8, copy=True)
+    held = None
+    if mouths is not None:
+        held = np.asarray(mouths, bool) & (out == CRACK)
+        out[held] = BACKGROUND
     done = []                                   # (record, the point pin, or an area's voxels on its slice)
     zooms = tuple(float(z) for z in zooms)
     along = max(int(round(LINE_R_MM / zooms[axis])), 1)   # a point of a line drawn along the log reaches this far along it
@@ -701,6 +709,8 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, pins: List[dic
             done.append((fix_pin(out, ct, inside, q, zooms, axis, along if q.get("radial") else half, air, wood, thr), q))
         done += [paint(out, ct, inside, pin, k, half, air, wood, thr, layer, zooms) for k, part in enumerate(parts(pin))
                  if part.get("fill")]
+    if held is not None:
+        out[held & (out == BACKGROUND)] = CRACK
     for r, q in done:
         if r["rule"] == "fill":                 # an area holds where AREA_OK of what it should change has its class
             b, want = q

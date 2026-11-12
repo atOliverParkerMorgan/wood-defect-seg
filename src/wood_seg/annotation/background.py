@@ -141,13 +141,14 @@ def _shell_counts(lab: np.ndarray, n: int, masks: Dict[str, np.ndarray]) -> Dict
 
 def apply(labels: np.ndarray, ct: np.ndarray, axis: int, zooms: Sequence[float], thr: Optional[float] = None,
           before: Optional[np.ndarray] = None, layer: Optional[np.ndarray] = None, voids: bool = True,
-          rulings: Sequence[dict] = (), reconcile: bool = True, gap: Optional[np.ndarray] = None
-          ) -> Tuple[np.ndarray, Dict[str, int]]:
+          rulings: Sequence[dict] = (), reconcile: bool = True, gap: Optional[np.ndarray] = None,
+          mouths: Optional[np.ndarray] = None) -> Tuple[np.ndarray, Dict[str, int]]:
     """The labels with Background and Healthy wood set from the CT; and voxel counts per rule.
 
     *before*, *layer*: the labels before the bark layer and the layer, to undo the layer's Bark on split-off pieces.
     *voids*: then assign the air left inside the log (`annotation.voids`), with *rulings* on single voids.
-    *reconcile*: then decide touching defects as one object (`annotation.reconcile`); *gap*: the redrawn crack."""
+    *reconcile*: then decide touching defects as one object (`annotation.reconcile`); *gap*: the redrawn crack.
+    *mouths*: a boolean volume that gets the voxels `crack_mouths` made Crack (the pins read the labels without them)."""
     if labels.shape != ct.shape:
         raise ValueError(f"labels {labels.shape} and CT {ct.shape} differ")
     zooms = tuple(float(z) for z in zooms)
@@ -224,7 +225,7 @@ def apply(labels: np.ndarray, ct: np.ndarray, axis: int, zooms: Sequence[float],
 
         out, stats["voids"] = voids_mod.apply(out, ct, inside, zooms, thr, layer=layer, rulings=rulings, axis=axis)
     if voids and thr is not None:
-        out, stats["crack_mouth"] = crack_mouths(out, ct, inside, axis, zooms, thr)
+        out, stats["crack_mouth"] = crack_mouths(out, ct, inside, axis, zooms, thr, mark=mouths)
     if reconcile and thr is not None:
         from wood_seg.annotation import reconcile as reconcile_mod
         from wood_seg.annotation import voids as voids_mod
@@ -273,9 +274,9 @@ def _closed(m: np.ndarray, sp: Sequence[float], r_mm: float) -> np.ndarray:
 
 
 def crack_mouths(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, axis: int, zooms: Sequence[float],
-                 thr: float) -> Tuple[np.ndarray, int]:
+                 thr: float, mark: Optional[np.ndarray] = None) -> Tuple[np.ndarray, int]:
     """The mouth of each crack that opens at the surface becomes Crack (module doc): Background air inside the log,
-    joined to the crack in its cross-section."""
+    joined to the crack in its cross-section; *mark* (boolean, the labels' shape) gets those voxels."""
     from wood_seg.annotation.bark.refine import N_THETA, polar_frame, unwrap
 
     sp = [float(z) for i, z in enumerate(zooms) if i != axis]
@@ -316,6 +317,8 @@ def crack_mouths(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, axis: i
         keep[0] = False
         add = hit & keep[lab]
         L[add] = CRACK
+        if mark is not None:
+            slice_of(mark, axis, z)[add] = True
         total += int(add.sum())
     return out, total
 

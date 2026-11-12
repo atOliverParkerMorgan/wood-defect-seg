@@ -271,6 +271,28 @@ def test_a_wood_area_takes_the_dim_tissue_joined_to_the_log_that_the_mask_leaves
     assert out[15, 66, 20] == pm.BACKGROUND                           # the wedge beyond the drawing
 
 
+def test_the_drawings_read_the_labels_without_the_crack_mouths_and_the_mouths_come_back_where_they_left_air():
+    # round 4: `background.crack_mouths` runs before the pins; on DUB_16 it made the dim wedge the user had painted
+    # wood (#34) Crack, which a wood area does not take, and a wood line's points that slipped into the mouth's air
+    # erased the crack around them. The pins now see the labels as before the mouths.
+    ct, lab, inside, r = _log()
+    wedge, gap = _wedge(ct, lab, inside)
+    mouths = (wedge | gap) & (lab == pm.BACKGROUND) & (ct < -600.0)  # the mouth rule took the wedge's dim voxels and air
+    with_mouths = lab.copy()
+    with_mouths[mouths] = pm.CRACK
+    box = [[8, 49], [22, 49], [22, 59], [8, 59]]
+    area = dict(_pin(15, 54, 20, "Healthy wood", 1), parts=[{"pts": box, "fill": True}])
+    line = dict(_pin(12, 61, 20, "Healthy wood", 2), parts=[{"pts": [[12, 61], [14, 61]], "fill": False}])
+    out, recs = pm.apply(with_mouths, ct, inside, [area, line], SP, 2, 6, AIR, WOOD, -600.0, mouths=mouths)
+    ref, ref_recs = pm.apply(lab, ct, inside, [area, line], SP, 2, 6, AIR, WOOD, -600.0)
+    sel = wedge[8:23, 49:59, 20] & ~gap[8:23, 49:59, 20]
+    assert (out[8:23, 49:59, 20][sel] == pm.WOOD).all()              # the painted wedge is wood, as without mouths
+    assert (out[gap] == pm.CRACK).all()                               # the crack's air, the line's points included
+    assert ((out == ref) | (mouths & (ref == pm.BACKGROUND))).all()  # the rest as without mouths
+    assert [q["rule"] for q in recs] == [q["rule"] for q in ref_recs]
+    assert recs[-1]["ok_by_rules"] == (with_mouths[12, 61, 20] == pm.WOOD)
+
+
 def test_a_bark_area_takes_the_wood_the_layer_calls_bark_and_no_other():
     # DUB_13 #16: on a log split in two, `background` gave the split-off half's layer bark back to wood, under the
     # user's bark area; the layer (moved by the area, `bark.refine`) and the area agree there
