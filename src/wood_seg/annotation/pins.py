@@ -58,9 +58,9 @@ where a line ran out of the log): Knot and Rot take their voxels within LINE_R_M
 drew them there); Bark and Healthy wood across the bark line are the bark layer's (`bark.refine` takes the bark down to
 the line); a Crack line on air takes the clear air within LINE_R_MM inside the log's outline over R_MOUTH_MM (a line
 drawn out to the surface: the mouth, also where dim tissue beside it cuts the mouth out of the log's mask and a click's
-window sees one side of it, DUB_16 #35/#47, DUB_4 #43), also where the line lies on a mouth that is already Crack
-(`background.crack_mouths` since 2026-11-12 makes it the crack's width; the drawn mouth is often wider, DUB_13 #5/#20);
-the other rules are those of a click; no patch.
+window sees one side of it, DUB_16 #35/#47, DUB_4 #43), and the same where its point is already Crack (since
+2026-11-12: the line takes the same air whichever label its point landed on); the other rules are those of a click;
+no patch. The pins read the labels without the crack mouths (`apply(mouths=...)`), as the user saw them.
 Since 2026-11-08 the page also takes drawings on 16 planes along the log, through its axis every 11.25 degrees (the
 user's request to "label along the y and z axis"; `radial`, view "radial" with `plane`): a point [s, z] lies s voxels
 from the axis along the plane's direction on slice z. Such a drawing reaches RADIAL_W_MM across its plane and no slices
@@ -544,8 +544,8 @@ def _rule(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, zooms:
     if C == T:
         rec["rule"] = "already"
         if line and T == CRACK:
-            # the crack's mouth is Crack since round 4 (`background.crack_mouths`, the crack's width): a line drawn on
-            # it still takes the clear air beside it, as on air (DUB_13 #5/#20 drew mouths wider than the crack)
+            # a crack line takes the clear air beside its point inside the log's outline whether the point landed on
+            # the crack's air labelled Crack or Background (module doc)
             sl, m = _mouth_air(out, ct, inside, p, zooms, axis, half, air, thr, through=CRACK)
             if m.any():
                 out[sl][m] = CRACK
