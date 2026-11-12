@@ -31,6 +31,8 @@ things they do not say.
     - Excluding a node does not help.
     - Keep array tasks idempotent and resubmit the failed ones.
     - For a long task, consider `--exclusive`.
+    - `--exclusive=user` does not help: the jobs that share the node are your own (2026-11-12, `amd`: a gold
+      array lost 19 of 21 parts and a rebuild was killed after 3 s). Run one job that runs the items itself.
     - Check with `sacct -S now-30hours -u morgaoli --format=JobID,State,ExitCode,End,NodeList -X -n -P`
       and compare end times per node.
 - **Moving code:** push a branch from the laptop (`git push -u origin <branch>`), then on the
@@ -360,3 +362,48 @@ Cluster: everything in `~/rv4/` (scripts `run/`, backups `final_before/` and `go
 - **Test the page headless** before publishing: Chrome and Playwright are on this machine (`pip install playwright` in
   the scratch venv, `chromium.launch(executable_path="/usr/bin/google-chrome-stable")`, open index.html from disk).
   Pins live in localStorage there (no db); seed earlier pins with `add_init_script`.
+
+## Review 2, round 4 (2026-11-12): the user's 117 drawings of 6-8 November
+
+The user switched to the gmail claude.ai account, so DmXbTGYaXBzQoBmNCddXWk (and its db, 847 pins) was readable again.
+Their 117 new pins (release "2026-10-29", all cross-section drawings): 111 on DUB_4 frames 17-36, 6 on DUB_2. Their
+words: "they are not perfect but good approximation ... get the idea and fix issues ... improve the labelling process".
+Read with `ArtifactData list pins out_dir=data/annotation/human_review2/raw_2026-11-12`, then `pin_targets.py` ->
+`pins_2026-11-08.json`. Cluster run home `~/rv6/` (code copied as a tarball to `~/rv6/code`, not pushed; backups
+`final_before/`, scripts `run/`).
+
+- **Read a batch of drawings as one idea before treating them as pins.** On DUB_4 the 111 pins were one statement
+  repeated over 20 frames: the log is partly debarked (rays run up to the surface on the bare sides; the bark left is
+  bright plates without rays, 4-15 mm thick, over an air gap), plus crack mouths and a few insect spots. The pins alone
+  would have fixed z 600-1282 (each frame reaches half the frame spacing) and left the 16 undrawn frames as they were.
+  It was the fourth time the user said DUB_4's only bark is the plates; the round-2 ruling (bark at most 3.5 mm) was
+  wrong both ways (a bark band on the bare sides; plates cut in half, their lower part Healthy wood, frame 8).
+- **Drawings as training data** (`bark.refine.learn_presence`, ruling `learn`): the drawn columns (bark at the surface,
+  or wood up to it) train a logistic regression on four polar features; it is used on every slice only when held-out
+  stretches of the log score >= LEARN_MIN_ACC. DUB_4: 77k bark and 179k wood columns, 0.958 held out (per frame
+  0.92-0.99; a prototype by frame gave 0.966). The single best feature was the outer 3 mm brighter than the wood 5-9 mm
+  down (AUC 0.92), then a dark seam (0.90) and ray continuity from the surface layer to 4-6 mm (0.88, as a correlation
+  of the angular high-pass between the two depths over +-3 degrees). Earlier sessions found ray texture too noisy per
+  column; over +-3 degrees and between two depths it is not, at least on DUB_4.
+- **Depth of a plate**: down to the seam (darkest grey 2-16 mm under the surface), to the air when the seam is an air gap
+  (halfway to the seam's grey left a line of wood between plate and gap). The user's plate bottoms are 0.0 mm from it
+  (median; 61 % within 1 mm, against 21 % for the old layer); their drawing noise is about +-1.5 mm.
+- **Crack mouths** (`background.crack_mouths`): a crack reaching the surface left its last 2-5 mm (the open mouth) as
+  Background, since the mouth air joins the outside and the void step calls it under-bark or surface air. In the polar
+  frame the mouth is the air above the crack's top, followed upward through air and widening at most 30 degrees; a gap
+  under a plate that the crack opens into becomes Crack only over the crack's width (the user's lines across it).
+  The frame's outline comes from the log mask with its cracks, closed over 8 mm: the mask leaves a wide crack and
+  its notch out, so the outline dipped into the notch and the mouth stopped short of the lips (DUB_13 #5, where the
+  user's click of 26 Oct had filled the mouth up to the lips).
+- **A new rule before the pins can undo a pin.** Crack mouths made the middle of DUB_13's drawn mouths Crack, so
+  the crack lines of round 3 found their points already Crack and stopped taking the air beside them: 0.82 cm³
+  of the user's mouths went back to Background. Fixed in `pins._rule` (a crack line on a Crack mouth still takes
+  the clear air beside it, `_mouth_air`); the rest, a click's along the log, showed that the rule itself missed the
+  mouth's tip between the lips (fixed in `background.crack_mouths`, above). After any new rule, compare each log's
+  `pins.json` with the previous round's (pin records that did something and are now `already`, and pins that held
+  and no longer do), and look at every `x->0` change no pin explains.
+- Insect spots and short galleries the user circled (26 pins) stay local fixes: round 3 showed no pocket rule separates
+  them from thousands of look-alikes.
+- `insect_check.py` and the round-3 QA scripts hard-code `~/rv4` or read `FINAL_RUN_HOME`: copy them per round (the round-4
+  pilot was cancelled and resubmitted before its insect check would have written into round 3's QA folder).
+- The VPN drops while waiting on long jobs (DNS failures from ssh); a waiter loop must reconnect, or check by hand.

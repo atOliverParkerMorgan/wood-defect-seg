@@ -41,6 +41,9 @@ queue and `apply`. It is described in `AGENTIC_ANNOTATION.md`.
    air pockets thicker than 6 mm are Background; specks under 1 mm³ in wood are wood; a crack-split piece the bark
    layer took as a loose bark fragment gets its labels back. It changes only Background, Healthy wood and Knot
    (and Bark on such pieces). The log's healthy-wood grey in `meta.json` is recomputed from the result.
+   Since 2026-11-12 the open mouth of a crack at the surface is Crack, up to the line between its lips
+   (`background.crack_mouths`), and on logs with the
+   bark ruling `learn` (DUB_4) where the bark is comes from the user's drawings (`bark.refine.learn_presence`).
 7. Label 7 is written outside the valid slice range.
 
 Steps 1–3 are `cli._decided` (also what `annotate knot` reads), 4–7 `cli._apply_case`.

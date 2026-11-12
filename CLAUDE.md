@@ -41,6 +41,12 @@ cluster config. `scontrol show partition <name>` is the source of truth — `Max
 `TotalNodes`, `TRES` (mem/cpu totals) — check it before trusting a number here if a job
 gets stuck `PD` for a reason that doesn't match what's written.
 
+**Key gotcha #3**: when any of your jobs ends on a node, all your other processes on that node
+are killed (SIGTERM, `ExitCode 0:15`, ends within seconds of the other job). Arrays need
+`--exclusive` (one task per node). On the single `amd` node never run two of your jobs at once:
+run one job that starts the items itself (`xargs -P`, see `~/rv6/run/rv6_fin.sh`). On 2026-11-12 a
+gold array on `amd` lost 19 of 21 tasks this way.
+
 ## GPU gres names (for `--gres=gpu:<name>:1`)
 
 `p100_16` (16GB) · `v100_32` (32GB) · `a100_40` (40GB) · `a100_80` (80GB) · `mi210` (64GB,

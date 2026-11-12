@@ -41,3 +41,12 @@ without the guide.
    disagreement. Bind decisions to a revision of the candidates.
 5. **Ask before** spending agent quota (give the item count and cost), any GPU retraining, and
    merging into master. Each stage, from design to spec to plan, needs the user's approval.
+6. **Read the user's drawings as one idea, not as separate pins.** The user draws approximately
+   and repeats a pattern over many frames ("not perfect but good approximation ... get the idea").
+   Start a round with `scripts/review2/new_pins_sheet.py` on the page's own images, name the
+   pattern, and fix it for the whole log, including frames nobody drew on. Where a pattern can be
+   learned from the CT, use the drawn columns as training data with a held-out check, as
+   `bark.refine.learn_presence` does for DUB_4's bark (0.96 held out). The pins step then only
+   handles the local remainder. A new rule that runs before the pins can turn earlier pins into
+   `already` and undo part of what they did (round 4: crack mouths shrank DUB_13's drawn mouths),
+   so compare each log's `pins.json` with the previous round's before releasing.
