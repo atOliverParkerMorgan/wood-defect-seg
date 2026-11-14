@@ -10,7 +10,9 @@ after the void step:
    redraw called crack). Of the 804 insect components touching a crack on the 31 logs, many kept ones were Y-shaped
    galleries 1-5 mm along the log with red tips; others ring shakes split into crack and insect pieces.
 2. Crack -> Rot: air in decayed tissue is rot (the user's Q3: air enclosed in rot is rot; only a crack that continues
-   into sound wood is crack). A crack piece (26-connected) becomes Rot when at least NEAR_SHARE of it lies within
+   into sound wood is crack). Round 5 (2026-11-14, DUB_36 #81 #91 #97 #98 #115): a crack voxel within IN_ROT_MM of rot
+   is in the rot and Rot, whatever the piece's size; a piece with at least IN_ROT_SHARE of its voxels there is Rot up
+   to LEAVE_MM from the rot, and runs on as Crack beyond ("in_rot"). A crack piece (26-connected) becomes Rot when at least NEAR_SHARE of it lies within
    NEAR_ROT_MM of rot (a crack along the edge of rot or inside it: DUB_8, DUB_21, DUB_27, DUB_34), or when it is a cavity
    at least CAVITY_MM thick whose surroundings (a shell CONTEXT_MM out) are mostly knot and rot (a hollow, decayed knot:
    DUB_15, DUB_28). Only the piece's voxels within NEAR_ROT_MM of the rot (or of the decayed knot) change: where the
@@ -57,6 +59,9 @@ THIN_MM = 8.0
 AIR_MAX = 0.35
 POROUS_MAX = 0.5
 MIN_VOX = 20
+IN_ROT_MM = 2.0                 # round 5: a crack voxel this close to rot is in the rot
+IN_ROT_SHARE = 0.6
+LEAVE_MM = 5.0
 ROT_SHEET_SD_MM = 1.5
 SPECK_MM3 = 30.0
 GROW_DARK = 0.4
@@ -194,42 +199,59 @@ def grow(labels: np.ndarray, ct: np.ndarray, zooms: Sequence[float], axis: int, 
 def crack_to_rot(labels: np.ndarray, zooms: Sequence[float]) -> Tuple[np.ndarray, Dict[str, int]]:
     """Step 2 (module doc)."""
     out = np.array(labels, np.uint8, copy=True)
-    stats = {"near_rot": 0, "decayed_knot_cavity": 0}
+    stats = {"near_rot": 0, "decayed_knot_cavity": 0, "in_rot": 0}
     cl, n = ndi.label(out == CRACK, S26)
     if not n or not (out == ROT).any():
         return out, stats
     sizes = np.bincount(cl.ravel())
     near_b, c_in, c_out = _ball(NEAR_ROT_MM, zooms), _ball(CONTEXT_MM[0], zooms), _ball(CONTEXT_MM[1], zooms)
     for i, o in enumerate(ndi.find_objects(cl), start=1):
-        if o is None or sizes[i] < MIN_VOX:
+        if o is None:
             continue
-        oo = _box(o, max(NEAR_ROT_MM, CONTEXT_MM[1]), zooms, out.shape)
+        oo = _box(o, max(NEAR_ROT_MM, CONTEXT_MM[1], LEAVE_MM), zooms, out.shape)
         m = cl[oo] == i
         L = out[oo]
         rot = L == ROT
         if not rot.any():
             continue
-        kind = None
-        # a cavity in a decayed knot first (the user's Q4: a hollow knot centre is rot): all of it near knot or rot,
-        # not only the rim along the rot (DUB_23: a ring of crack had stayed inside a hollow knot)
-        ring = ndi.binary_dilation(m, c_out) & ~ndi.binary_dilation(m, c_in)
-        ctx = L[ring]
-        tissue = np.isin(ctx, (WOOD, KNOT, ROT))
-        share = float(np.isin(ctx, (KNOT, ROT)).sum()) / max(int(tissue.sum()), 1)
-        if share >= CONTEXT_SHARE and _thick_mm(m, zooms) >= CAVITY_MM:
-            kind = "decayed_knot_cavity"
-            # its thick body (what survives an opening with a 1.5 mm ball) and everything near knot or rot; a thin
-            # sheet that runs off into the wood is a crack leaving the cavity and stays (DUB_36)
-            body = ndi.binary_dilation(ndi.binary_opening(np.pad(m, 3), c_in)[3:-3, 3:-3, 3:-3], S26) & m
-            close = body | (ndi.binary_dilation(np.isin(L, (KNOT, ROT)), near_b) & m)
-        else:
-            close = ndi.binary_dilation(rot, near_b) & m
-            if float(close.sum()) / float(m.sum()) >= NEAR_SHARE:
-                kind = "near_rot"
+        # round 5 (DUB_36 #81 #91 #97 #98 #115: "the cracks labelled here are rot"): a crack voxel within IN_ROT_MM of
+        # rot is in the rot; a piece that lies mostly there is rot up to LEAVE_MM out, and runs on as crack beyond
+        drot = ndi.distance_transform_edt(~rot, sampling=zooms)
+        inr = m & (drot <= IN_ROT_MM)
+        if inr.sum() >= IN_ROT_SHARE * m.sum():
+            inr = m & (drot <= LEAVE_MM)
+        kind, close = (None, np.zeros_like(m)) if sizes[i] < MIN_VOX else \
+            _crack_kind(m, L, rot, near_b, c_in, c_out, zooms)
         if kind:
             L[close] = ROT
             stats[kind] += int(close.sum())
+        extra = inr & ~close
+        L[extra] = ROT
+        stats["in_rot"] += int(extra.sum())
     return out, stats
+
+
+def _crack_kind(m: np.ndarray, L: np.ndarray, rot: np.ndarray, near_b: np.ndarray, c_in: np.ndarray,
+                c_out: np.ndarray, zooms: Sequence[float]):
+    """Step 2's rules of 2026-10-25 for one crack piece *m* in its box of labels *L*: (kind or None, voxels to Rot)."""
+    kind = None
+    # a cavity in a decayed knot first (the user's Q4: a hollow knot centre is rot): all of it near knot or rot,
+    # not only the rim along the rot (DUB_23: a ring of crack had stayed inside a hollow knot)
+    ring = ndi.binary_dilation(m, c_out) & ~ndi.binary_dilation(m, c_in)
+    ctx = L[ring]
+    tissue = np.isin(ctx, (WOOD, KNOT, ROT))
+    share = float(np.isin(ctx, (KNOT, ROT)).sum()) / max(int(tissue.sum()), 1)
+    if share >= CONTEXT_SHARE and _thick_mm(m, zooms) >= CAVITY_MM:
+        kind = "decayed_knot_cavity"
+        # its thick body (what survives an opening with a 1.5 mm ball) and everything near knot or rot; a thin
+        # sheet that runs off into the wood is a crack leaving the cavity and stays (DUB_36)
+        body = ndi.binary_dilation(ndi.binary_opening(np.pad(m, 3), c_in)[3:-3, 3:-3, 3:-3], S26) & m
+        close = body | (ndi.binary_dilation(np.isin(L, (KNOT, ROT)), near_b) & m)
+    else:
+        close = ndi.binary_dilation(rot, near_b) & m
+        if float(close.sum()) / float(m.sum()) >= NEAR_SHARE:
+            kind = "near_rot"
+    return kind, (close if kind else np.zeros_like(m))
 
 
 def rot_to_crack(labels: np.ndarray, ct: np.ndarray, zooms: Sequence[float], axis: int, air: float, wood: float,

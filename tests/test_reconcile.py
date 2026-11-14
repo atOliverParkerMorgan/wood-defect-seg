@@ -64,10 +64,10 @@ def test_a_crack_running_on_from_rot_into_sound_wood_keeps_that_part():
     lab[10:20, 10:30, 10:40] = rc.ROT
     lab[20, 10:30, 10:40] = rc.CRACK                 # along the rot ...
     lab[21:24, 28:30, 10:40] = rc.CRACK              # ... and short bits joining it (keep the share near rot high)
-    lab[20, 30:36, 10:40] = rc.CRACK                 # ... running on 6 voxels into the wood
+    lab[20, 30:40, 10:40] = rc.CRACK                 # ... running on 10 voxels into the wood
     out, _ = rc.crack_to_rot(lab, SP)
     assert (out[20, 10:30, 10:40] == rc.ROT).all()
-    assert (out[20, 34:36, 10:40] == rc.CRACK).all()  # more than 3 mm from the rot: still crack
+    assert (out[20, 37:40, 10:40] == rc.CRACK).all()  # more than LEAVE_MM (5 mm) from the rot: still crack
 
 
 def test_a_hollow_knot_with_a_rot_rim_becomes_rot_all_through():
@@ -119,3 +119,25 @@ def test_insect_grows_along_a_dark_gallery_and_rot_into_dark_knot_tissue():
     out, st = rc.grow(lab, ct, SP, 2, AIR, WOOD)
     assert (out[20, 13:15, :] == rc.INSECT).all() and (out[20, 25:30, :] == 1).all()   # up to 2.5 mm
     assert (out[35:41, 35:41, :] == rc.ROT).all() and (out[31, 31, :] == rc.KNOT).all()
+
+
+# ---- round 5 (2026-11-14): cracks in rot are rot (DUB_36 #81 #91 #97 #98 #115) ----------------------------------------
+def test_small_crack_patches_inside_rot_are_rot():
+    lab = np.ones((60, 60, 60), np.uint8)
+    lab[10:50, 10:50, 10:50] = rc.ROT
+    for k in range(5):                                # five 8-voxel specks of crack in the rot
+        lab[15 + 6 * k:17 + 6 * k, 20:22, 20:22] = rc.CRACK
+    out, st = rc.crack_to_rot(lab, SP)
+    assert (out[lab == rc.CRACK] == rc.ROT).all()
+    assert st["in_rot"] == 40
+
+
+def test_a_crack_leaving_rot_keeps_its_part_in_sound_wood():
+    lab = np.ones((60, 80, 40), np.uint8)
+    lab[10:50, 5:20, :] = rc.ROT                      # rot up to y = 19
+    lab[30, 15:45, 5:35] = rc.CRACK                   # a crack: 4 mm in the rot, 20 mm on into sound wood
+    out, st = rc.crack_to_rot(lab, SP)
+    assert (out[30, 15:20, 5:35] == rc.ROT).all()     # its part in the rot
+    far = out[30, 27:45, 5:35]                        # more than LEAVE_MM (5 mm) from the rot
+    assert (far == rc.CRACK).all()
+    assert st["in_rot"] > 0
