@@ -47,6 +47,8 @@ BY_PIN = {
     ("DUB_24", 3): ("Knot", "cut off ('this big part is a contin'): the bulge continues the knot"),
     ("DUB_24", 4): ("Knot", "cut off ('agao'): the same bulge"),
     ("DUB_36", 18): ("Rot", "cut off ('same a'), as the user's pin before it (crack -> rot)"),
+    ("DUB_36", 89): ("Knot", "the comment 'this is knot review and fix in all other frames' (2026-11-14): the area is "
+                            "a knot; `pins.grow_knot` follows it along the log"),
 }
 
 # a part of a drawn pin read as another class than the pin's (by its place and grey; the user can overturn it)

@@ -28,6 +28,27 @@ CT, and applied to whole logs; the pins still apply last as local fixes.
    it, within 15 mm of the seed's centre line in the cross-section, until the bright tissue ends; Wood and Bark there
    become Knot.
 
+### Calibration (2026-11-14, `scripts/review2/round5_probe.py`, `round5_porosity.py`, `round5_knot_probe.py`)
+
+Measured on the 2026-11-12 labels of DUB_36/39/40 under the 106 new drawings:
+
+- Rule 1: closed Background pieces inside the log (shell < 20 % outside and < 20 % bark) are 43 cm3 on DUB_36 (692
+  pieces), 15 cm3 on DUB_40 (808), 0.02 cm3 on DUB_39; none above 20 cm3 on these logs (WALLED_MAX_MM3 = 20,000 kept;
+  DUB_4's 1,231 cm3 stays out). The gap under the bark is 49 / 41 cm3 (DUB_36 / DUB_40) and stays Background. As built,
+  pockets are judged on the air left after the dim-tissue split (`voids` step 4), and a piece wider than 6 mm at about
+  one depth under the surface is a gap, not a pocket.
+- Rule 2: the drawn rot over crack on DUB_36 is two things. Small patches beside rot (#81: 76-86 % within 2 mm of
+  rot) are covered by the rule. The large ones (#97 #98 #115 #116 #123) are crack networks of 100-280 cm3 in a
+  decayed knot and pitted tissue with almost no Rot label near (3-10 % within 2 mm); no CT measure tried separates them
+  from real cracks (porosity of the tissue around, crack share in 3 mm, darkness: DUB_36 rot drawings 0.13 / 0.67 /
+  0.12 against the user's crack drawings on DUB_13 0.53 / 0.78 / 0.29). They stay with the user's areas (the pins).
+  The rule is per voxel (a crack voxel within 2 mm of rot is Rot; a piece >= 60 % there is Rot up to 5 mm).
+- Rule 3: the knot pieces under DUB_40 #97 are 0.2-20 mm3, 1-8 mm deep, 0.7-1.4 mm from the layer: specks, covered.
+  Over a log, pieces within 4 mm of the layer that are < 50 mm3 or < 8 mm deep are 98-99 % of those pieces but only
+  2.3-2.4 cm3 (of 22-583 cm3 of knot near the layer). DUB_39 #27/#29 lie on 1.7-4 cm3 knot pieces 1-16 mm deep that
+  the rule does not reach (see the knot probe).
+- Rule 4: the seed's grey is its 75th percentile (a drawn area is approximate, part of it wood).
+
 Each rule gets a test on a synthetic volume, stats in `background.json` / `pins.json`, and is checked per log against
 the new drawings (share of drawn points that hold, before and after) and against round 4's labels (cm3 per change).
 Expected scale: rule 1 about 0-120 cm3 per log; rules 2-3 a few cm3 per log, more on DUB_36/39/40.
