@@ -107,6 +107,8 @@ span.muted { color: var(--muted); font-size: 12px; }
 .pin { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px;
   border: 1.5px solid var(--viewer); background: var(--pin); color: var(--pin-fg); font: 600 11px/17px var(--mono); text-align: center; }
 .pin[aria-current="true"] { box-shadow: 0 0 0 2px var(--pin-ring); }
+.look-ring { position: absolute; transform: translate(-50%, -50%); width: 34px; height: 34px; border-radius: 50%; border: 2px dashed #ffd400; pointer-events: none; box-shadow: 0 0 0 2px #0008; }
+.looks { display: flex; flex-wrap: wrap; gap: 6px; }
 .pin.ghost { opacity: .55; pointer-events: none; height: 14px; min-width: 14px; font-size: 9px; line-height: 11px; padding: 0 3px; }
 .pin.cls-set { border-width: 3px; line-height: 14px; }
 /* pins of an earlier release: green where the label is now what the pin asked for, red where it is still wrong */
@@ -557,6 +559,7 @@ function renderCase() {
       <div class="hover" id="r-hover"></div>
     </div>
   </section>
+  ${lookList(d)}
   <section class="block"><h2 id="pins-h">Pins</h2><div id="pin-list"></div></section>
   ${volRows(m)}
   <section class="verdict" aria-label="Verdict"><h2 style="font-size:17px">Your verdict on ${esc(current)}</h2>
@@ -570,6 +573,20 @@ function renderCase() {
   </section>`;
   bindCase(); setTool(tool); refreshVerdict(); drawAll(); renderPinList(); renderStatus();
 }
+// where to look (round 5): the places where the two models disagree most (scripts/review2/render.py
+// disagreement_blobs); a button opens the cross-section and the plane along the log through the place, ringed
+function lookList(d) {
+  const ls = (d && d.look) || [];
+  if (!ls.length) return "";
+  return `<section class="block"><h2>Where to look</h2><p class="lede" style="margin:0 0 8px">The places where the two models disagree most in this log, largest first. You need not scan all 36 frames: a look at these, and a drawing where a label is wrong, does the most.</p>
+    <div class="looks">${ls.map((b, i) => `<button class="btn" type="button" data-look="${i}">Frame ${nearestFrame(C, b.z) + 1} · ${fmt(b.mm3 / 1000, 1)} cm³ · ${esc(b.classes.map(short).join(" / "))}</button>`).join("")}</div></section>`;
+}
+function openLook(i) {
+  const b = C.look[i]; if (!b) return;
+  view.look = b; view.k = nearestFrame(C, b.z); const z = $("#v-z"); if (z) z.value = view.k;
+  setPlane(planeThrough(C, b));
+  const st = $("#st-x"); if (st) st.scrollIntoView({block: "nearest", behavior: "smooth"});
+}
 function refreshVerdict() {
   if (!current || !$("#note")) return;
   const v = dec(current);
@@ -578,6 +595,7 @@ function refreshVerdict() {
 }
 function toggle(key) { view[key] = !view[key]; drawAll(); }
 function bindCase() {
+  document.querySelectorAll("[data-look]").forEach(b => b.addEventListener("click", () => openLook(+b.dataset.look)));
   $("#v-z").addEventListener("input", e => { view.k = +e.target.value; closePop(); drawAll(); });
   $("#v-ov").addEventListener("click", () => toggle("overlay"));
   $("#v-b").addEventListener("click", () => toggle("before"));
@@ -907,6 +925,13 @@ function drawPins() {
       const tip = `${p.n}${t ? ": " + t.target : ""}${p.comment ? " – " + p.comment : ""}${st && st.mark ? ` (${st.mark})` : ""}`;
       return line + `<button type="button" class="${cls}" data-pin="${esc(p.id)}" aria-current="${p.id === popId}" style="left:${q.left}%;top:${q.top}%${!isOld(p) && p.should_be ? `;border-color:${clsRGB(p.should_be)}` : ""}" title="${esc(tip)}">${p.n}</button>`;
     }).join("");
+    const lk = view.look;
+    if (lk && C.look && C.look.includes(lk)) {
+      let q = null;
+      if (viewName === "x" && nearestFrame(C, lk.z) === view.k) q = {c: lk.x - C.crop.x[0], r: C.crop.y[1] - 1 - lk.y};
+      if (viewName === "radial") { const u = voxelToRadial(C, view.a, lk); if (Math.abs(u.off) <= 2 * acrossVox(C)) q = {c: u.c, r: u.r}; }
+      if (q) html += `<span class="look-ring" style="left:${100 * (q.c + 0.5) / w}%;top:${100 * (q.r + 0.5) / h}%"></span>`;
+    }
     if (live && live.view === viewName && live.path.length > 1) {
       const i = closeAt(live.path);   // the fill shows as soon as the drag would close
       html += partSvg((i < 0 ? live.path : live.path.slice(i)).map(([c, r]) => [r, c]), i >= 0, live.cls, w, h, true);
