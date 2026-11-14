@@ -90,13 +90,13 @@ def test_gap_open_to_the_outside_stays():
     assert st["outside"] == 6 * 4 * 45
 
 
-def test_walled_cavity_keeps_air_and_speckle_becomes_tissue():
+def test_a_walled_cavity_is_a_pocket_and_speckle_becomes_tissue():
     ct, lab, inside = _log()
     _void(ct, lab, (slice(30, 40), slice(30, 40), slice(20, 30)))       # a clear cavity with sound walls
     lab[60, 60, 30] = vd.BACKGROUND                                       # a speck: low-density tissue, not air
     ct[60, 60, 30] = -650.0
     out, st = vd.apply(lab, ct, inside, SP, THR)
-    assert (out[31:39, 31:39, 21:29] == vd.BACKGROUND).all()
+    assert (out[31:39, 31:39, 21:29] == vd.INSECT).all()                 # round 5: a pocket in the wood
     assert out[60, 60, 30] == vd.WOOD
     assert st["speckle_to_wood"] == 1                                     # clear air (the cavity's corners) stays
 
@@ -124,7 +124,7 @@ def test_ruling_decayed_region_covers_the_walls():
             _void(ct, lab, (slice(x, x + 2), slice(y, y + 2), slice(10, 50)))
     _void(ct, lab, (slice(30, 50), slice(30, 50), slice(9, 10)))         # a floor joins them into one void
     out0, _ = vd.apply(lab, ct, inside, SP, THR)
-    assert (out0[32, 32, 30] == vd.WOOD) and (out0[30, 30, 30] == vd.BACKGROUND)
+    assert (out0[32, 32, 30] == vd.WOOD) and (out0[30, 30, 30] == vd.INSECT)      # round 5: a pocket
     out, st = vd.apply(lab, ct, inside, SP, THR, rulings=[{"point": [30, 30, 30], "to": "rot", "region": "decayed"}])
     assert out[30, 30, 30] == vd.ROT and out[32, 32, 30] == vd.ROT        # void and wall
     assert out[60, 60, 30] == vd.WOOD                                      # sound wood elsewhere
@@ -195,7 +195,7 @@ def test_a_crack_mouth_across_the_surface_is_crack_a_sheet_along_it_is_not():
     assert (out2[22:58, 6:8, 12:48] == vd.BACKGROUND).all()
 
 
-def test_dim_tissue_around_a_hole_is_tissue_and_the_hole_stays_air():
+def test_dim_tissue_around_a_hole_is_tissue_and_the_hole_is_a_pocket():
     # DUB_16 (2026-10-28): a band of dim tissue below the air threshold, labelled Background, joins a hole into one
     # walled component; the band is wood, the hole's air stays, and the noise in the band does not keep air in it
     ct, lab, inside = _log()
@@ -204,7 +204,51 @@ def test_dim_tissue_around_a_hole_is_tissue_and_the_hole_stays_air():
     lab[band] = vd.BACKGROUND
     _void(ct, lab, (slice(38, 41), slice(14, 17), slice(25, 30)))          # a 2.4 mm hole at the band's edge
     out, st = vd.apply(lab, ct, inside, SP, THR)
-    assert (out[38:41, 14:17, 25:30] == vd.BACKGROUND).all()
+    assert (out[38:41, 14:17, 25:30] == vd.INSECT).all()                 # round 5: the air left is a pocket
     assert (out[21:35, 10:16, 12:48] == vd.WOOD).mean() > 0.97
     assert (out[45:59, 10:16, 12:48] == vd.WOOD).mean() > 0.97
     assert st["split_tissue"] > 0
+
+
+# ---- round 5 (2026-11-14): closed pockets in the wood are a defect; cambium galleries are insect --------------------
+def test_a_closed_pocket_in_sound_wood_is_insect():
+    ct, lab, inside = _log()
+    _void(ct, lab, (slice(30, 40), slice(30, 40), slice(20, 30)))          # 8 x 8 x 4 mm, sound walls: not a hole
+    out, st = vd.apply(lab, ct, inside, SP, THR)
+    assert (out[30:40, 30:40, 20:30] == vd.INSECT).all()
+    assert st["pocket_insect"] == 10 * 10 * 10
+
+
+def test_a_long_thin_pocket_is_crack():
+    ct, lab, inside = _log()
+    _void(ct, lab, (slice(30, 32), slice(30, 43), slice(20, 30)))          # 1.6 x 10.4 mm in-plane, 4 mm along
+    out, st = vd.apply(lab, ct, inside, SP, THR)
+    assert (out[30:32, 30:43, 20:30] == vd.CRACK).all()
+    assert st["pocket_crack"] == 2 * 13 * 10
+
+
+def test_a_pocket_in_rot_is_rot():
+    ct, lab, inside = _log()
+    lab[26:44, 26:44, 16:34] = vd.ROT
+    _void(ct, lab, (slice(30, 40), slice(30, 40), slice(20, 30)))
+    out, _ = vd.apply(lab, ct, inside, SP, THR)
+    assert (out[30:40, 30:40, 20:30] == vd.ROT).all()
+
+
+def test_a_huge_walled_air_stays_background():
+    ct, lab, inside = _log()
+    _void(ct, lab, (slice(15, 60), slice(15, 60), slice(5, 55)))           # 25.9 cm3: the outside, not a pocket
+    out, st = vd.apply(lab, ct, inside, SP, THR)
+    assert (out[16:59, 16:59, 6:54] == vd.BACKGROUND).all()
+    assert st["walled"] == 45 * 45 * 50
+
+
+def test_the_gap_under_lifting_bark_stays_background_but_a_short_gallery_at_the_cambium_is_insect():
+    ct, lab, inside = _log()
+    lab[4:10, 4:-4] = vd.BARK                                                # the bark layer along one side
+    _void(ct, lab, (slice(10, 12), slice(15, 55), slice(10, 50)))          # a gap: 32 mm across, 16 mm along
+    _void(ct, lab, (slice(10, 12), slice(62, 68), slice(5, 55)))           # a gallery: 4.8 mm across, 20 mm along
+    out, st = vd.apply(lab, ct, inside, SP, THR)
+    assert (out[10:12, 16:54, 11:49] == vd.BACKGROUND).all()
+    assert (out[10:12, 62:68, 5:55] == vd.INSECT).all()
+    assert st["gallery"] == 2 * 6 * 50

@@ -38,7 +38,10 @@ Steps, changing only Background voxels inside the log (the background step's log
      not) -> Insect, with its partial-volume rim (slit-like pockets at the bottom of bark furrows are not holes): the user's pins of 2026-10-26 (77 on
      Background, DUB_14/40/23/4/18/17/36) call such holes in the sapwood and at the bark/wood boundary insect damage;
      a long gap along the surface under lifting bark is wide in the cross-section and stays Background;
-   - otherwise the component has sound walls ("walled"): step 1b, then step 3.
+   - otherwise the component has sound walls: up to WALLED_MAX_MM3 a closed pocket ("pocket": steps 1b, 3, then 4),
+     above it ("walled", DUB_4's 1,231 cm3 that is the outside air at the scan's end) step 1b, then step 3;
+   - a gap under the bark that is a short gallery at the cambium (closed, at most GALLERY_INPLANE_MM across in the
+     cross-section and GALLERY_ALONG_MM along the log, mostly clear air) -> Insect ("gallery", round 5).
 1b. A walled component (or a gap under the bark) of at least SPLIT_MIN voxels is split (the user's pins of 2026-10-28):
    on the dark-band logs most of such "air" is dim tissue, and a single component ran through the dried band and under
    the bark (DUB_16's areas "this is healthy wood" on the band; DUB_4's edge, where the wood is darker). Air is a core of
@@ -54,9 +57,11 @@ Steps, changing only Background voxels inside the log (the background step's log
    between air and the air threshold), with at least SPECK_NEIGHBOURS of its 26 neighbours above the threshold and a
    3x3x3 mean above it, sits in tissue and takes the tissue class most common around it (Healthy wood, Knot or Rot);
    one surrounded mostly by bark lies on the bark side of the gap under lifting bark and stays Background (Bark exists
-   only inside the bark layer). The clear air
-   stays Background: a cavity with sound walls is the user's open question, and air under lifting bark is
-   background (the partial-volume rims of that gap are material, as the crack work found).
+   only inside the bark layer). The clear air under lifting bark stays Background (the partial-volume rims of that
+   gap are material, as the crack work found).
+4. Round 5 (2026-11-14, DUB_40 #81 "inside the wood surrounded there should never be background"): each piece of the
+   clear air left in a pocket is a defect (`_pockets`): Rot in rot, Crack touching a crack or long and thin in the
+   cross-section (POCKET_ELONG, POCKET_WIDTH_MM), else Insect; a gap running along the surface stays Background.
 """
 from __future__ import annotations
 
@@ -97,25 +102,40 @@ HOLE_MIN_MM = 1.5
 HOLE_ROUND = 2.5
 HOLE_AIR_SHARE = 0.5
 RADIAL_COS = 0.7071
+WALLED_MAX_MM3 = 20000.0        # round 5: a closed pocket up to this; above it (DUB_4: 1,231 cm3) it is the outside
+POCKET_ELONG = 4.0
+POCKET_WIDTH_MM = 2.0
+GALLERY_INPLANE_MM = 6.0
+GALLERY_ALONG_MM = 30.0
+GAP_DEPTH_SPREAD = 0.5
 PARAMS = {"surface_share": SURFACE_SHARE, "insect_share": INSECT_SHARE, "insect_min": INSECT_MIN, "rot_in_knot": ROT_IN_KNOT, "knot_rot_enclosed": KNOT_ROT_ENCLOSED,
           "enclosed": ENCLOSED, "hollow_mm": HOLLOW_MM, "crack_share": CRACK_SHARE, "decay_close_mm": DECAY_CLOSE_MM,
           "speck_neighbours": SPECK_NEIGHBOURS, "sheet_mm": SHEET_MM, "sheet_mid_sd_mm": SHEET_MID_SD_MM,
           "sheet_thin_sd_mm": SHEET_THIN_SD_MM, "sheet_ratio": SHEET_RATIO, "hole_mm3": HOLE_MM3,
           "hole_inplane_mm": HOLE_INPLANE_MM, "hole_min_mm": HOLE_MIN_MM, "hole_round": HOLE_ROUND, "hole_air_share": HOLE_AIR_SHARE,
-          "radial_cos": RADIAL_COS, "split_min": SPLIT_MIN, "core_deep": CORE_DEEP, "core_min": CORE_MIN}
+          "radial_cos": RADIAL_COS, "split_min": SPLIT_MIN, "core_deep": CORE_DEEP, "core_min": CORE_MIN,
+          "walled_max_mm3": WALLED_MAX_MM3, "pocket_elong": POCKET_ELONG, "pocket_width_mm": POCKET_WIDTH_MM,
+          "gallery_inplane_mm": GALLERY_INPLANE_MM, "gallery_along_mm": GALLERY_ALONG_MM,
+          "gap_depth_spread": GAP_DEPTH_SPREAD}
 KINDS = ("outside", "under_bark", "near_surface", "sheet", "insect", "rot", "hollow_knot", "knot", "crack", "walled",
-         "hole")
+         "hole", "pocket", "pocket_insect", "pocket_crack", "pocket_gap", "gallery")
 
 
-def classify(shell: Dict[int, int], outside: int, thick_mm: float, sheet: bool = False) -> Tuple[str, int]:
+def classify(shell: Dict[int, int], outside: int, thick_mm: float, sheet: bool = False, mm3: Optional[float] = None,
+             elong: float = 1.0, width_mm: float = 0.0, under_bark_gallery: bool = False) -> Tuple[str, int]:
     """(kind, label) for an air component from its shell counts per label, its shell voxels outside the log, its
-    thickness in mm and whether it is a sheet. 'outside', 'under_bark' and 'walled' keep Background."""
+    thickness in mm and whether it is a sheet. 'outside', 'under_bark' and 'walled' keep Background.
+
+    Round 5 (2026-11-14): a closed component with sound walls of at most WALLED_MAX_MM3 (*mm3*; None: not known, it
+    stays walled) is a pocket in the wood: Crack when it touches a crack or is long and thin in the cross-section
+    (*elong* at least POCKET_ELONG, *width_mm* at most POCKET_WIDTH_MM), else Insect. A gap under the bark that is a
+    short gallery at the cambium (*under_bark_gallery*) is Insect."""
     tot = max(sum(shell.values()) + outside, 1)
     f = {k: shell.get(k, 0) / tot for k in (WOOD, KNOT, ROT, BARK, CRACK, INSECT)}
     if outside / tot >= SURFACE_SHARE:
         return "outside", BACKGROUND
     if f[BARK] >= SURFACE_SHARE:
-        return "under_bark", BACKGROUND
+        return ("gallery", INSECT) if under_bark_gallery and not sheet else ("under_bark", BACKGROUND)
     if sheet:
         return "sheet", CRACK
     if f[INSECT] >= INSECT_SHARE and shell.get(INSECT, 0) >= INSECT_MIN and f[INSECT] >= f[CRACK]:
@@ -126,7 +146,25 @@ def classify(shell: Dict[int, int], outside: int, thick_mm: float, sheet: bool =
         return ("hollow_knot", ROT) if thick_mm >= HOLLOW_MM else ("knot", KNOT)
     if f[CRACK] >= CRACK_SHARE:
         return "crack", CRACK
+    if mm3 is not None and mm3 <= WALLED_MAX_MM3:
+        if shell.get(CRACK, 0) or (elong >= POCKET_ELONG and width_mm <= POCKET_WIDTH_MM):
+            return "pocket_crack", CRACK
+        return "pocket_insect", INSECT
     return "walled", BACKGROUND
+
+
+def inplane_shape(lab: np.ndarray, i: int, o: Tuple[slice, ...], zooms: Sequence[float], axis: int = 2
+                  ) -> Tuple[float, float]:
+    """(elongation, width in mm) of component *i* on its largest cross-section: the ratio of the spreads along its two
+    principal axes there, and its width across (sqrt 12 times the smaller spread). 1 and 0 for a speck."""
+    comp = np.moveaxis(lab[o] == i, axis, 0)
+    k = int(np.argmax(comp.reshape(comp.shape[0], -1).sum(1)))
+    sp = np.array([z for j, z in enumerate(zooms) if j != axis], np.float64)
+    q = np.argwhere(comp[k]).astype(np.float64) * sp
+    if len(q) < 3:
+        return 1.0, 0.0
+    sd = np.sqrt(np.maximum(np.linalg.eigvalsh(np.cov(q.T)), 0.0))
+    return float(sd[1] / max(sd[0], 1e-3)), float(np.sqrt(12.0) * sd[0])
 
 
 def neighbourhood(ct: np.ndarray, idx: Tuple[np.ndarray, ...], thr: float) -> Tuple[np.ndarray, np.ndarray]:
@@ -186,6 +224,13 @@ def depth_mm(inside: np.ndarray, lab: np.ndarray, i: int, o: Tuple[slice, ...], 
              axis: int = 2) -> float:
     """Median depth (mm, in-plane) of component *i* below the log's surface, from per-slice distance maps of
     *inside* over the component's box padded by more than SHEET_MM; depths beyond the pad read as the pad."""
+    d = depths_mm(inside, lab, i, o, zooms, axis)
+    return float(np.median(d)) if d.size else float("inf")
+
+
+def depths_mm(inside: np.ndarray, lab: np.ndarray, i: int, o: Tuple[slice, ...], zooms: Sequence[float],
+              axis: int = 2) -> np.ndarray:
+    """The depth (mm, in-plane) of each voxel of component *i* below the log's surface (`depth_mm`)."""
     sp = [z for k, z in enumerate(zooms) if k != axis]
     pad = [int(np.ceil((SHEET_MM + 2) / z)) for z in zooms]
     pad[axis] = 0
@@ -203,7 +248,7 @@ def depth_mm(inside: np.ndarray, lab: np.ndarray, i: int, o: Tuple[slice, ...], 
         e = ndi.distance_transform_edt(np.pad(m, 1, constant_values=True), sampling=sp)[1:-1, 1:-1] \
             if not m.all() else np.full(m.shape, np.inf)
         d.append(e[c])
-    return float(np.median(np.concatenate(d))) if d else float("inf")
+    return np.concatenate(d) if d else np.zeros(0)
 
 
 def along_surface(inside: np.ndarray, lab: np.ndarray, i: int, o: Tuple[slice, ...], zooms: Sequence[float],
@@ -305,6 +350,7 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequenc
     new = np.zeros(n + 1, np.uint8)
     walled = np.zeros(n + 1, bool)
     holes = np.zeros(n + 1, bool)
+    pocket = np.zeros(n + 1, bool)               # closed, sound walls, at most WALLED_MAX_MM3: step 4
     clear = (air_level(ct, inside) + thr) / 2.0          # clear air: below the midpoint of air and the air threshold
     for i in range(1, n + 1):
         thick = 0.0
@@ -312,11 +358,20 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequenc
             comp = np.pad(lab[objs[i - 1]] == i, 1)
             thick = 2 * float(ndi.distance_transform_edt(comp, sampling=zooms).max())
         sheet = bool(sizes[i] >= SHAPE_MIN_VOX and is_sheet(lab, i, objs[i - 1], zooms))
-        kind, to = classify({k: int(counts[k][i]) for k in counts}, int(outside[i]), thick, sheet)
+        o = objs[i - 1]
+        mm3 = float(sizes[i]) * vox
+        ext = sorted((o[k].stop - o[k].start) * zooms[k] for k in range(3) if k != axis)
+        gallery = ext[1] <= GALLERY_INPLANE_MM and (o[axis].stop - o[axis].start) * zooms[axis] <= GALLERY_ALONG_MM \
+            and mm3 >= HOLE_MM3[0] and float((np.asarray(ct[o])[lab[o] == i] <= clear).mean()) >= HOLE_AIR_SHARE
+        kind, to = classify({k: int(counts[k][i]) for k in counts}, int(outside[i]), thick, sheet, mm3,
+                            under_bark_gallery=gallery)
+        if kind in ("pocket_insect", "pocket_crack"):
+            kind, to = "pocket", BACKGROUND           # its air is judged once the dim tissue in it is tissue (step 4)
         if kind in ("crack", "sheet") and depth_mm(inside, lab, i, objs[i - 1], zooms) <= SHEET_MM \
                 and along_surface(inside, lab, i, objs[i - 1], zooms, axis):
             kind, to = "near_surface", BACKGROUND
-        if kind in ("walled", "under_bark") and not sheet and HOLE_MM3[0] <= sizes[i] * vox <= HOLE_MM3[1]:
+        if kind in ("walled", "under_bark", "pocket", "gallery") and not sheet \
+                and HOLE_MM3[0] <= sizes[i] * vox <= HOLE_MM3[1]:
             o = objs[i - 1]
             inpl = [k for k in range(3) if k != axis]
             ext = sorted((o[k].stop - o[k].start) * zooms[k] for k in inpl)
@@ -324,7 +379,8 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequenc
                     and float((np.asarray(ct[o])[lab[o] == i] <= clear).mean()) >= HOLE_AIR_SHARE:
                 kind, to = "hole", INSECT
         new[i] = to
-        walled[i] = kind in ("walled", "under_bark")
+        pocket[i] = kind == "pocket"
+        walled[i] = kind in ("walled", "under_bark", "pocket")
         holes[i] = kind == "hole"
         stats[kind] += int(sizes[i])
         if sizes[i] * vox >= BIG_MM3:
@@ -342,6 +398,7 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequenc
         if i:
             new[i] = 0
             walled[i] = False
+            pocket[i] = False
         ruled.append((r, p, i))
     # 1b. walled air that is dim tissue around a few pockets of air (module doc): the tissue away from the pockets
     dim_tissue = _split_walled(lab, objs, sizes, walled, ct, air_level(ct, inside), thr)
@@ -390,7 +447,6 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequenc
         stats["rulings"].append(rec)
     # 3. speckle in voids with sound walls and gaps under the bark: tissue at partial volume, not air
     idx = np.nonzero(walled[lab] & (out == BACKGROUND))
-    del lab
     if len(idx[0]):
         n_mat, mean = neighbourhood(ct, idx, thr)
         air = air_level(ct, inside)
@@ -405,4 +461,41 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequenc
         stats["speckle_to_wood"] = int((to == WOOD).sum())
         stats["speckle_bark_side_kept"] = int((to == BARK).sum())
         stats["speckle_to_other"] = int(((to != WOOD) & (to != BARK)).sum())
+    # 4. round 5: the air left in a closed pocket is a defect
+    if pocket.any():
+        _pockets(out, inside, pocket[lab] & (out == BACKGROUND), zooms, axis, stats)
+    del lab
     return out, stats
+
+
+def _pockets(out: np.ndarray, inside: np.ndarray, rem: np.ndarray, zooms: Sequence[float], axis: int,
+             stats: Dict[str, object]) -> None:
+    """Step 4 (round 5, 2026-11-14), in place: each 26-connected piece of the air left in the closed pockets (*rem*)
+    after steps 1b and 3 is classified again from its own shell (`classify` with its volume and in-plane shape): Rot
+    in rot, Crack touching a crack or long and thin, else Insect. A piece wider than GALLERY_INPLANE_MM that lies
+    within SHEET_MM of the surface and runs along it is a gap under a plate of bark or a shallow shake and stays
+    Background ("pocket_gap": its depth under the surface varies by at most GAP_DEPTH_SPREAD of its width; the
+    principal-axis test of `along_surface` misreads a short curved gap); so does one now open to the outside or to
+    bark."""
+    vox = float(np.prod(zooms))
+    l2, n2 = ndi.label(rem, S26)
+    for j, o in enumerate(ndi.find_objects(l2), 1):
+        if o is None:
+            continue
+        oo = tuple(slice(max(s.start - 1, 0), min(s.stop + 1, d)) for s, d in zip(o, out.shape))
+        c = l2[oo] == j
+        sh = ndi.binary_dilation(c, S26) & ~c
+        L, I = out[oo][sh], np.asarray(inside[oo], bool)[sh]
+        shell = {k: int(((L == k) & I).sum()) for k in (WOOD, KNOT, ROT, BARK, CRACK, INSECT)}
+        thick = 2 * float(ndi.distance_transform_edt(np.pad(c, 1), sampling=zooms).max()) if shell[KNOT] else 0.0
+        elong, width = inplane_shape(l2, j, o, zooms, axis)
+        kind, to = classify(shell, int((~I).sum()), thick, False, float(c.sum()) * vox, elong, width)
+        ext = max((o[k].stop - o[k].start) * zooms[k] for k in range(3) if k != axis)
+        if to and to != ROT and ext > GALLERY_INPLANE_MM:
+            d = depths_mm(inside, l2, j, o, zooms, axis)
+            if d.size and np.median(d) <= SHEET_MM and np.ptp(d) <= GAP_DEPTH_SPREAD * ext:
+                kind, to = "pocket_gap", BACKGROUND    # it runs along the surface at about one depth
+        if to:
+            out[oo][c] = to
+        key = kind if kind.startswith("pocket") else f"pocket_{kind}"
+        stats[key] = int(stats.get(key, 0)) + int(c.sum())

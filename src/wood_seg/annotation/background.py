@@ -22,7 +22,8 @@ the log. Then:
 - an air pocket inside the log (labelled Background or Healthy wood) whose shell is mostly Rot becomes Rot: air
   enclosed in rot is rot (the user's Q3, 2026-10-11);
 - a closed air pocket thicker than CAVITY_MM labelled Healthy wood becomes Background. Whether such cavities with
-  sound walls are something else is the user's open question; thinner voids are left to the crack step;
+  sound walls are something else was the user's open question, answered 2026-11-14: a closed pocket in the wood is a
+  defect (`voids` step 4); thinner voids are left to the crack step;
 - a closed Background speck smaller than SPECK_MM3 inside wood becomes Healthy wood (the component pipeline's
   1 mm3 minimum: below it a hole is a few voxels of noise);
 - then the air left inside the log goes to the defect it belongs to (`annotation.voids`, 2026-10-19): insect

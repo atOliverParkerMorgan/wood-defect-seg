@@ -84,7 +84,7 @@ def test_a_material_piece_away_from_the_log_is_not_log():
     assert (out[2:6, 20:120] == 0).all()
 
 
-def test_a_closed_cavity_thicker_than_6_mm_is_background_a_thin_void_stays():
+def test_a_closed_cavity_thicker_than_6_mm_is_a_pocket_a_thin_void_stays():
     ct, lab = _log()
     cav = _ball((0.0, 0.0, 6.0), 4.0)       # 8 mm across, inside sound wood
     ct[cav] = AIR
@@ -92,7 +92,7 @@ def test_a_closed_cavity_thicker_than_6_mm_is_background_a_thin_void_stays():
     thin[90:94, 60:80, 8:20] = True        # 3.2 mm thick void, 16 mm long, called wood
     ct[thin] = AIR
     out, stats = bg.apply(lab, ct, 2, SP)
-    assert (out[cav] == 0).all()
+    assert (out[cav] == 6).all()            # round 5: the background step frees it, voids makes the pocket insect
     assert (out[thin] == 1).all()
     assert stats["cavity_to_background"] == int(cav.sum())
     assert len(stats["cavities"]) == 1 and stats["cavities"][0]["thick_mm"] > 6
@@ -110,18 +110,18 @@ def test_air_enclosed_in_rot_is_rot():
     assert stats["air_in_rot_to_rot"] == int(pocket.sum())
 
 
-def test_a_speck_of_background_in_wood_becomes_wood_a_small_hole_is_insect_a_cavity_stays():
+def test_a_speck_of_background_in_wood_becomes_wood_a_small_hole_is_insect_a_cavity_is_a_pocket():
     ct, lab = _log()
     ct[50, 50, 10] = AIR                    # one air voxel (0.26 mm3), called background
     lab[50, 50, 10] = 0
     ct[80:84, 80:84, 10:14] = AIR           # 64 voxels (16 mm3): an insect hole (the user's pins, 2026-10-26)
     lab[80:84, 80:84, 10:14] = 0
-    ct[60:72, 55:67, 15:28] = AIR           # 9.6 mm across: a cavity, the open question, stays Background
+    ct[60:72, 55:67, 15:28] = AIR           # 9.6 mm across: a cavity in the wood, a pocket (round 5): Insect
     lab[60:72, 55:67, 15:28] = 0
     out, stats = bg.apply(lab, ct, 2, SP)
     assert out[50, 50, 10] == 1
     assert (out[80:84, 80:84, 10:14] == 6).all()
-    assert (out[61:71, 56:66, 16:27] == 0).all()
+    assert (out[61:71, 56:66, 16:27] == 6).all()
     assert stats["speck_to_wood"] == 1
 
 
