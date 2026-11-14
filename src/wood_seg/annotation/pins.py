@@ -17,6 +17,8 @@ pin hold, with a correction of the structure the pin sits on, not of one voxel:
 - Rot on tissue: the darker-than-wood voxels (ROT_DARK) connected to the pin within R_ROT_MM, closed with a
   CLOSE_MM ball (the walls between the voids of cubical rot are rot too: DUB_36);
 - Knot (from wood): the voxels at least as bright as the pin's neighbourhood less KNOT_TOL connected to it, R_KNOT_MM;
+  a Knot area on a cross-section, or a Knot pin with `scope: "log"`, is then followed along the log through its bright
+  tissue (`grow_knot`, KNOT_GROW_MM; round 5, DUB_36 #89 "fix in all other frames");
 - Healthy wood from knot, crack, rot or insect: the piece of that class at the pin within R_PIECE_MM (material only;
   air becomes Background); from Background: the air within R_AIR_MM (the user calls it wood);
 - Background from tissue or a defect: air within R_AIR_MM (below the air threshold plus BG_TOL of the way to wood: the
@@ -115,6 +117,7 @@ AREA_OK = 0.8
 LINE_R_MM = 3.0
 R_MOUTH_MM = 15.0
 RADIAL_W_MM = 3.0
+KNOT_GROW_MM = 15.0
 PARAMS ={k: v for k, v in globals().items() if k.isupper() and isinstance(v, float)}
 
 
@@ -334,12 +337,71 @@ def paint(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, k: int
     rec["voxels"] = int((m & (L != T)).sum())
     L[m] = T
     out[b] = L
+    if T == KNOT and m.any() and not _radial(pin):
+        # round 5: a knot drawn on a cross-section is followed along the log through its bright tissue (`grow_knot`);
+        # one drawn on a plane along the log says itself how far it runs
+        w = np.nonzero(m)
+        rec["grown"] = grow_knot(out, ct, tuple(a + q.start for a, q in zip(w, b)), zooms or (0.75, 0.75, 0.4), 2,
+                                 KNOT_TOL * den)
     # what should hold the class: for wood and bark the tissue the layer and this step decide
     if T in (WOOD, BARK):
         want = J & (C > thr) & np.isin(L, (WOOD, BARK, KNOT, BACKGROUND)) & (I if T == WOOD else True)
     else:
         want = m & J
     return rec, (b, want)
+
+
+def grow_knot(out: np.ndarray, ct: np.ndarray, seed: Tuple[np.ndarray, ...], zooms: Sequence[float], axis: int,
+              tol: float) -> int:
+    """A drawn knot followed along the log (round 5, DUB_36 #89 "this is knot ... fix in all other frames"), in place:
+    from the Knot voxels of *seed* (index arrays), slice by slice each way along *axis*, the Healthy wood, Bark and
+    Knot voxels at least as bright as the seed's 75th percentile less *tol* (CT units; a drawn area is approximate and
+    may be half wood) that touch the knot of the slice before,
+    within KNOT_GROW_MM in the cross-section of that knot's centre (so a bright latewood ring through the knot is not
+    followed round the log), until none is left. Wood and Bark there become Knot; the count."""
+    from wood_seg.annotation.bark.pipeline import slice_of
+
+    seed = tuple(np.asarray(i, int) for i in seed)
+    ok = out[seed] == KNOT
+    if not ok.any():
+        return 0
+    seed = tuple(i[ok] for i in seed)
+    lo = float(np.percentile(np.asarray(ct)[seed], 75)) - float(tol)
+    sp = [float(z) for k, z in enumerate(zooms) if k != axis]
+    other = [k for k in range(3) if k != axis]
+    g = np.ogrid[tuple(slice(0, d) for d in slice_of(out, axis, 0).shape)]
+    s8 = np.ones((3, 3), bool)
+
+    def follow(prev: np.ndarray, z: int) -> Tuple[np.ndarray, int]:
+        """The knot on slice *z*: bright tissue joined to *prev* near its centre; it is made Knot."""
+        c = np.array(ndi.center_of_mass(prev))
+        near = np.hypot((g[0] - c[0]) * sp[0], (g[1] - c[1]) * sp[1]) <= KNOT_GROW_MM
+        L = slice_of(out, axis, z)
+        cand = near & (np.asarray(slice_of(ct, axis, z)) >= lo) & np.isin(L, (WOOD, BARK, KNOT))
+        lab2, _ = ndi.label(cand, s8)
+        hit = np.unique(lab2[ndi.binary_dilation(prev, s8) & cand])
+        cur = np.isin(lab2, hit[hit > 0])
+        new = cur & (L != KNOT)
+        L[new] = KNOT                         # slice_of is a view: writes reach *out*
+        return cur | prev, int(new.sum())
+
+    n = 0
+    ends = {}
+    for z in np.unique(seed[axis]):
+        prev = np.zeros(g[0].shape[0:1] + g[1].shape[1:2], bool)
+        on = seed[axis] == z
+        prev[seed[other[0]][on], seed[other[1]][on]] = True
+        cur, k = follow(prev, int(z))
+        n += k
+        ends[int(z)] = cur
+    for zstart, step in ((max(ends), 1), (min(ends), -1)):
+        prev, z = ends[zstart], zstart + step
+        while 0 <= z < out.shape[axis] and prev.any():
+            prev, k = follow(prev, z)
+            prev &= np.asarray(slice_of(out, axis, z)) == KNOT
+            n += k
+            z += step
+    return n
 
 
 def _area_voxels(pin: dict, part: dict, T: int, half: int, shape, zooms: Optional[Sequence[float]]):
@@ -650,6 +712,10 @@ def _rule(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, zooms:
         m = _connected(cand, loc)
         out[sl][m] = KNOT
         rec.update(voxels=int(m.sum()), rule="bright tissue at the pin")
+        if pin.get("scope") == "log" and m.any():
+            # round 5: "the same problem elsewhere in this log": the knot followed along the log (`grow_knot`)
+            w = np.nonzero(m)
+            rec["grown"] = grow_knot(out, ct, tuple(a + q.start for a, q in zip(w, sl)), zooms, axis, KNOT_TOL * den)
         return rec
     if T == WOOD:
         if C == BACKGROUND:

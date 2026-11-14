@@ -374,3 +374,45 @@ def test_bark_drawn_on_a_plane_along_the_log_hints_the_slices_it_crosses_beside_
     w = int(round(pm.RADIAL_W_MM / SP[0]))
     assert T == pm.BARK and not fill and set(xs) == {100} and set(ys) == set(range(60 - w, 61 + w))
     assert [f for _, f, _, _ in h[14]] == [False, True] and 30 in h and not h.get(31)
+
+
+# ---- round 5 (2026-11-14): a drawn knot grows along the log (DUB_36 #89 "fix in all other frames") ---------------------
+def _knot_log():
+    """A log with a bright knot 4 mm across along slices 5-34 at (60, 75), all labelled Healthy wood."""
+    ct, lab, inside, r = _log()
+    yy, xx = np.mgrid[0:N, 0:N]
+    disc = np.hypot(yy - 60, xx - 75) * SP[0] <= 4.0
+    ct[..., 5:35][disc] = WOOD + 250
+    return ct, lab, inside, r, disc
+
+
+def _square(cx, cy, h):
+    return [[cx - h, cy - h], [cx + h, cy - h], [cx + h, cy + h], [cx - h, cy + h]]
+
+
+def test_a_knot_area_grows_along_the_log():
+    ct, lab, inside, r, disc = _knot_log()
+    pin = dict(_pin(60, 75, 20, "Knot"), parts=[{"pts": _square(60, 75, 4), "fill": True}])
+    out, recs = pm.apply(lab, ct, inside, [pin], SP, 2, 3, AIR, WOOD, -600.0)
+    assert (out[..., 5:35][disc] == pm.KNOT).all()                     # all 30 slices, far beyond the area's reach
+    assert (out[..., :5][disc] == pm.WOOD).all() and (out[..., 35:][disc] == pm.WOOD).all()
+
+
+def test_a_knot_area_grows_only_through_the_knot():
+    ct, lab, inside, r, disc = _knot_log()
+    ring = (np.abs(r - 12.0) <= 0.6)                                   # a bright latewood ring through the knot
+    ct[ring] = WOOD + 250
+    pin = dict(_pin(60, 75, 20, "Knot"), parts=[{"pts": _square(60, 75, 4), "fill": True}])
+    out, _ = pm.apply(lab, ct, inside, [pin], SP, 2, 3, AIR, WOOD, -600.0)
+    yy, xx = np.mgrid[0:N, 0:N]
+    far = ring[..., 0] & (np.hypot(yy - 60, xx - 75) * SP[0] > pm.KNOT_GROW_MM)
+    assert (out[..., 5:35][far] == pm.WOOD).all()
+    assert (out[..., 5:35][disc] == pm.KNOT).all()
+
+
+def test_a_knot_pin_for_the_whole_log_grows_along_it():
+    ct, lab, inside, r, disc = _knot_log()
+    out, _ = pm.apply(lab, ct, inside, [dict(_pin(60, 75, 20, "Knot"), scope="log")], SP, 2, 3, AIR, WOOD, -600.0)
+    assert (out[..., 5:35][disc] == pm.KNOT).all()
+    out1, _ = pm.apply(lab, ct, inside, [_pin(60, 75, 20, "Knot")], SP, 2, 3, AIR, WOOD, -600.0)
+    assert (out1[..., 5:10][disc] == pm.WOOD).all()                    # a plain click reaches its frame only
