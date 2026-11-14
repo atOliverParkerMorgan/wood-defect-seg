@@ -61,6 +61,12 @@ PARAMS: Dict[str, float] = {
     "CLOSE_MM": 5.0,      # envelope closing: bridges crack mouths and rind fissures
     "ZONE_COST_MM": 3.0,  # sideways travel allowed inside the band zone, from the knot below it
     "ZONE_TILT": 60.0,    # degrees a knot may run along the log off the depth direction there
+    # round 5 (2026-11-14, DUB_40 #97 "knot is in small noise around bark ... fix this systematically"): a failing
+    # piece the SMALL_MM rule kept is a speck, Wood, when its whole knot piece is under SPECK_MM3 or never deeper than
+    # SPECK_DEPTH_MM below the bark/wood boundary, and it lies within SPECK_EDGE_MM of that boundary
+    "SPECK_MM3": 50.0,
+    "SPECK_DEPTH_MM": 8.0,
+    "SPECK_EDGE_MM": 4.0,
 }
 # 13 of the 26 neighbours; each pair is visited once and given edges both ways
 _HALF26 = [(dz, dr, dc) for dz in (0, 1) for dr in (-1, 0, 1) for dc in (-1, 0, 1) if (dz, dr, dc) > (0, 0, 0)]
@@ -226,6 +232,19 @@ def _grow(start, allowed, pairs) -> np.ndarray:
     return allowed & hit[comp]
 
 
+def _pieces(n: int, pairs) -> np.ndarray:
+    """The connected piece of each of the *n* collected knot voxels (an index per voxel)."""
+    from scipy.sparse import csr_matrix
+    from scipy.sparse.csgraph import connected_components
+
+    if n == 0:
+        return np.zeros(0, int)
+    a = np.concatenate([p[0] for p in pairs])
+    b = np.concatenate([p[1] for p in pairs])
+    _, comp = connected_components(csr_matrix((np.ones(len(a), np.int8), (a, b)), shape=(n, n)), directed=False)
+    return comp
+
+
 def _small_pieces(lin, sel, pairs, shape2d, spacing3, small_mm) -> np.ndarray:
     """Of the selected voxels, those in connected pieces no larger than *small_mm* along and across the log."""
     from scipy.sparse import csr_matrix
@@ -283,13 +302,27 @@ def near_bark(labels: np.ndarray, layer: np.ndarray, axis: int, spacing: Sequenc
     failing = zone & ~deep & ~prot
     band = failing & ~_small_pieces(lin, failing, pairs, shape2d, spacing3, params["SMALL_MM"])
     band |= _grow(band, rim & ~deep & ~prot, pairs)
+    speck = np.zeros(len(lin), bool)
+    if "SPECK_MM3" in params and (failing & ~band).any():
+        comp = _pieces(len(lin), pairs)
+        n = comp.max() + 1
+        vol = np.bincount(comp, minlength=n) * float(np.prod(spacing3))
+        dmax = np.full(n, -np.inf)
+        np.maximum.at(dmax, comp, s)
+        dmin = np.full(n, np.inf)
+        np.minimum.at(dmin, comp, s)
+        sel = (vol < params["SPECK_MM3"]) | (dmax < params["SPECK_DEPTH_MM"])
+        sel &= dmin <= params["SPECK_EDGE_MM"]
+        speck = failing & ~band & sel[comp]
+        band |= speck
     stub_sel = bark & (_outward(s, s >= params["D_STUB_MM"], pairs, params["OUTWARD"]) | prot)
     out = labels.copy()
     stub = np.zeros(labels.shape, bool)
     if len(lin):
         out[tuple(i[band] for i in idx)] = LABEL_WOOD
         stub[tuple(i[stub_sel] for i in idx)] = True
-    stats = {"band_candidates": int(zone.sum()), "band": int(band.sum()), "small_kept": int((failing & ~band).sum()),
+    stats = {"band_candidates": int(zone.sum()), "band": int((band & ~speck).sum()), "speck": int(speck.sum()),
+             "small_kept": int((failing & ~band).sum()),
              "in_bark": int(bark.sum()),
              "stub": int(stub_sel.sum()), "protected": int(prot.sum())}
     return out, stub, stats

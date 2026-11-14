@@ -78,8 +78,9 @@ def test_free_band_under_bark_becomes_wood():
     assert not stub.any()
 
 
-def test_small_compact_knot_under_bark_stays():
-    # oak's epicormic knots: real, a few mm across, and shallow (their bud trace inward is invisible)
+def test_a_shallow_compact_knot_under_bark_is_a_speck():
+    # was "oak's epicormic knots: real, a few mm across, and shallow"; round 5 (the user, DUB_40 #97, 2026-11-14):
+    # knot in small pieces around the bark is noise; a knot piece never deeper than SPECK_DEPTH_MM is not a knot
     yy, xx, r, ang = _grid()
     lab, layer = _log()
     blob = np.zeros(lab.shape, bool)
@@ -88,7 +89,7 @@ def test_small_compact_knot_under_bark_stays():
             blob[..., k] = (r >= R_WOOD - 3.5) & (r < R_WOOD) & (np.abs(ang - 130) < 6)
     lab[blob] = 2
     out, _, stats = knot.near_bark(lab, layer, 2, SPACING)
-    assert (out[blob] == 2).all() and stats["band"] == 0
+    assert (out[blob] == 1).all() and stats["band"] == 0 and stats["speck"] == int(blob.sum())
 
 
 def test_bright_bark_beside_a_stub_is_not_a_stub():
@@ -605,3 +606,40 @@ def test_a_steeply_tilted_knot_keeps_its_end_under_the_bark(tilt):
     lab[k] = 2
     out, _, stats = knot.near_bark(lab, layer, 2, SPACING)
     assert (out[k & (layer == WOOD)] == 2).mean() > 0.97
+
+
+# ---- round 5 (2026-11-14): knot specks along the bark (DUB_40 #97, DUB_39 #27/#29) -----------------------------------
+def _speck(r_lo, r_hi, ang0=130, half_deg=2.0, z=(10.0, 12.0)):
+    yy, xx, r, ang = _grid()
+    m = np.zeros((N, N, NZ), bool)
+    for k in range(NZ):
+        if z[0] <= k * DZ <= z[1]:
+            m[..., k] = (r >= r_lo) & (r < r_hi) & (np.abs(ang - ang0) < half_deg)
+    return m
+
+
+def test_small_knot_pieces_along_the_bark_are_not_knot():
+    lab, layer = _log()
+    under = _speck(R_WOOD - 2.5, R_WOOD - 1.0)               # about 20 mm3, 1-2.5 mm under the bark
+    inside = _speck(R_WOOD + 1.0, R_WOOD + 2.5, ang0=60)     # the same inside the bark layer
+    lab[under | inside] = 2
+    out, stub, st = knot.near_bark(lab, layer, 2, SPACING)
+    assert (out[under] == 1).all()
+    assert not stub[inside].any()                            # not a stub: the layer makes it Bark
+    assert st["speck"] > 0
+
+
+def test_knot_keeps_near_the_bark_stay():
+    lab, layer = _log()
+    under = _speck(R_WOOD - 2.5, R_WOOD - 1.0)
+    lab[under] = 2
+    out, _, st = knot.near_bark(lab, layer, 2, SPACING, protect=under)
+    assert (out[under] == 2).all() and st["speck"] == 0
+
+
+def test_a_branch_stub_reaching_deep_stays_knot():
+    lab, layer = _log()
+    k = _knot(0, radius=2.5)                                  # a branch straight out, from the pith to the surface
+    lab[k] = 2
+    out, stub, st = knot.near_bark(lab, layer, 2, SPACING)
+    assert (out[k] == 2).all() and st["speck"] == 0
