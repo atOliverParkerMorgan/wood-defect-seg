@@ -224,7 +224,9 @@ def apply(labels: np.ndarray, ct: np.ndarray, axis: int, zooms: Sequence[float],
     if voids and thr is not None:
         from wood_seg.annotation import voids as voids_mod
 
-        out, stats["voids"] = voids_mod.apply(out, ct, inside, zooms, thr, layer=layer, rulings=rulings, axis=axis)
+        pockets = np.zeros(out.shape, bool)
+        out, stats["voids"] = voids_mod.apply(out, ct, inside, zooms, thr, layer=layer, rulings=rulings, axis=axis,
+                                              pockets=pockets)
     if voids and thr is not None:
         out, stats["crack_mouth"] = crack_mouths(out, ct, inside, axis, zooms, thr, mark=mouths)
     if reconcile and thr is not None:
@@ -235,7 +237,8 @@ def apply(labels: np.ndarray, ct: np.ndarray, axis: int, zooms: Sequence[float],
         w = np.asarray(ct)[out == WOOD]
         wood = float(np.median(w[:: max(w.size // 1_000_000, 1)])) if w.size else float(thr)
         del w
-        out, stats["reconcile"] = reconcile_mod.apply(out, ct, zooms, axis, air, wood, gap=gap)
+        out, stats["reconcile"] = reconcile_mod.apply(out, ct, zooms, axis, air, wood, gap=gap,
+                                                      quiet=pockets if voids else None)
     out, stats["air_in_bark"] = air_in_bark(out, inside, zooms, layer)
     out, stats["wood_in_bark"] = wood_in_bark(out, zooms, layer)
     return out, stats

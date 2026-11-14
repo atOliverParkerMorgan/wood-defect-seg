@@ -356,3 +356,24 @@ def test_the_mouth_of_a_wide_crack_closes_at_the_line_between_its_lips():
     notch = crack & (r >= R_LOG - 6) & (xx < R_LOG - 3.5)
     assert (out[..., z][notch] == 5).mean() > 0.9
     assert (out[..., z][(r > R_LOG + 2)] == 0).all()
+
+
+def test_a_pocket_in_dark_wood_is_insect_but_does_not_spread_into_the_wood():
+    # round 5 (DUB_4 pilot): pockets became insect, then the insect growth into dark wood took 4x their volume of
+    # the dried band around them; a pocket is its own air only, a gallery the models called insect still grows
+    _, _, r = _grid()
+    ct, lab = _log()
+    dark = WOOD_HU - 0.5 * (WOOD_HU - AIR)                              # a dark band, as dark as dried sapwood
+    band = r < 20
+    ct[band] = dark
+    ct[60:70, 60:70, 8:24] = AIR                                         # a closed pocket in it, 8 mm across
+    lab[60:70, 60:70, 8:24] = 0
+    out, st = bg.apply(lab, ct, 2, SP)
+    assert (out[60:70, 60:70, 8:24] == 6).all()
+    assert (out[56:59, 60:70, 8:24] == 1).all() and (out[71:74, 60:70, 8:24] == 1).all()
+    ct2, lab2 = _log()
+    ct2[band] = dark
+    ct2[60:70, 60:70, 8:24] = AIR
+    lab2[60:70, 60:70, 8:24] = 6                                         # the models' insect: it still grows
+    out2, _ = bg.apply(lab2, ct2, 2, SP)
+    assert (out2[58, 60:70, 8:24] == 6).any()

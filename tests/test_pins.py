@@ -416,3 +416,22 @@ def test_a_knot_pin_for_the_whole_log_grows_along_it():
     assert (out[..., 5:35][disc] == pm.KNOT).all()
     out1, _ = pm.apply(lab, ct, inside, [_pin(60, 75, 20, "Knot")], SP, 2, 3, AIR, WOOD, -600.0)
     assert (out1[..., 5:10][disc] == pm.WOOD).all()                    # a plain click reaches its frame only
+
+
+def test_a_knot_area_over_plain_wood_does_not_grow():
+    ct, lab, inside, r = _log()                                         # no knot: the area is drawn on wood
+    pin = dict(_pin(60, 75, 20, "Knot"), parts=[{"pts": _square(60, 75, 4), "fill": True}])
+    out, recs = pm.apply(lab, ct, inside, [pin], SP, 2, 3, AIR, WOOD, -600.0)
+    assert recs[0].get("grown", 0) == 0
+    assert (out[..., :16] != pm.KNOT).all() and (out[..., 25:] != pm.KNOT).all()
+
+
+def test_a_knot_grow_stops_where_the_bright_tissue_widens():
+    ct, lab, inside, r, disc = _knot_log()
+    yy, xx = np.mgrid[0:N, 0:N]
+    big = np.hypot(yy - 60, xx - 75) * SP[0] <= 12.0                  # from slice 30 a bright patch 24 mm across
+    ct[..., 30:][big] = WOOD + 250
+    pin = dict(_pin(60, 75, 20, "Knot"), parts=[{"pts": _square(60, 75, 4), "fill": True}])
+    out, _ = pm.apply(lab, ct, inside, [pin], SP, 2, 3, AIR, WOOD, -600.0)
+    assert (out[..., 5:30][disc] == pm.KNOT).all()
+    assert (out[..., 30:][big & ~disc] == pm.WOOD).all()

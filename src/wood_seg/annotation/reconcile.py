@@ -157,8 +157,10 @@ def specks(labels: np.ndarray, zooms: Sequence[float]) -> Tuple[np.ndarray, Dict
     return out, stats
 
 
-def _grow(out: np.ndarray, seed_cls: int, into: np.ndarray, mm: float, zooms: Sequence[float], axis: int) -> int:
-    """Grow *seed_cls* into the voxels of *into* connected to it, up to *mm* in the cross-section; the count."""
+def _grow(out: np.ndarray, seed_cls: int, into: np.ndarray, mm: float, zooms: Sequence[float], axis: int,
+          quiet: Optional[np.ndarray] = None) -> int:
+    """Grow *seed_cls* (but not its *quiet* voxels) into the voxels of *into* connected to it, up to *mm* in the
+    cross-section; the count."""
     inplane = np.ones((3, 3, 3), bool)
     for sl in (slice(0, 1), slice(2, 3)):
         idx = [slice(None)] * 3
@@ -166,6 +168,8 @@ def _grow(out: np.ndarray, seed_cls: int, into: np.ndarray, mm: float, zooms: Se
         inplane[tuple(idx)] = False
     step = float(min(z for k, z in enumerate(zooms) if k != axis))
     grown = out == seed_cls
+    if quiet is not None:
+        grown &= ~quiet
     total = 0
     for _ in range(max(int(round(mm / step)), 1)):
         new = ndi.binary_dilation(grown, inplane) & into & ~grown
@@ -177,15 +181,17 @@ def _grow(out: np.ndarray, seed_cls: int, into: np.ndarray, mm: float, zooms: Se
     return total
 
 
-def grow(labels: np.ndarray, ct: np.ndarray, zooms: Sequence[float], axis: int, air: float, wood: float
-         ) -> Tuple[np.ndarray, Dict[str, int]]:
-    """Steps 5 and 6 (module doc)."""
+def grow(labels: np.ndarray, ct: np.ndarray, zooms: Sequence[float], axis: int, air: float, wood: float,
+         quiet: Optional[np.ndarray] = None) -> Tuple[np.ndarray, Dict[str, int]]:
+    """Steps 5 and 6 (module doc). *quiet*: insect voxels that do not grow (round 5: the pockets of `voids` step 4,
+    air in the wood whose surroundings are not a gallery's dark walls; on DUB_4 they had grown into 4x their volume of
+    the dried band)."""
     out = np.array(labels, np.uint8, copy=True)
     den = max(wood - air, 1.0)
     dark = (wood - np.asarray(ct, np.float32)) / den
     stats = {"insect": 0, "rot": 0}
     if (out == INSECT).any():
-        stats["insect"] = _grow(out, INSECT, (out == WOOD) & (dark >= GROW_DARK), GROW_MM, zooms, axis)
+        stats["insect"] = _grow(out, INSECT, (out == WOOD) & (dark >= GROW_DARK), GROW_MM, zooms, axis, quiet)
     if (out == ROT).any() and (out == KNOT).any():
         # inside knots: the knot voxels, and wood enclosed by the knot (its closing in the cross-section)
         shape = [5, 5, 5]
@@ -298,12 +304,12 @@ def rot_to_crack(labels: np.ndarray, ct: np.ndarray, zooms: Sequence[float], axi
 
 
 def apply(labels: np.ndarray, ct: np.ndarray, zooms: Sequence[float], axis: int, air: float, wood: float,
-          gap: Optional[np.ndarray] = None) -> Tuple[np.ndarray, Dict[str, object]]:
-    """Steps 1-6 in order (module doc)."""
+          gap: Optional[np.ndarray] = None, quiet: Optional[np.ndarray] = None) -> Tuple[np.ndarray, Dict[str, object]]:
+    """Steps 1-6 in order (module doc); *quiet*: insect voxels that do not grow (`grow`)."""
     zooms = tuple(float(z) for z in zooms)
     out, s1 = unify_insect_crack(labels, zooms, axis)
     out, s2 = crack_to_rot(out, zooms)
     out, s3 = rot_to_crack(out, ct, zooms, axis, air, wood, gap)
     out, s4 = specks(out, zooms)
-    out, s5 = grow(out, ct, zooms, axis, air, wood)
+    out, s5 = grow(out, ct, zooms, axis, air, wood, quiet)
     return out, {"insect_crack": s1, "crack_to_rot": s2, "rot_to_crack": s3, "specks": s4, "grow": s5}

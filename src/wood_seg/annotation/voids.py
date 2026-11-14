@@ -321,10 +321,13 @@ def load_rulings(path) -> Dict[str, List[dict]]:
 
 
 def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequence[float], thr: float,
-          layer: Optional[np.ndarray] = None, rulings: Sequence[dict] = (), axis: int = 2
-          ) -> Tuple[np.ndarray, Dict[str, object]]:
+          layer: Optional[np.ndarray] = None, rulings: Sequence[dict] = (), axis: int = 2,
+          pockets: Optional[np.ndarray] = None) -> Tuple[np.ndarray, Dict[str, object]]:
     """The labels with the air inside the log assigned (module doc); per kind the voxels it covered, the speckle
     voxels, the rulings applied, and every component of at least BIG_MM3 (point, mm3, kind) for review.
+
+    *pockets*: a boolean volume set True, in place, on the voxels step 4 gave a class (the background step keeps
+    them out of the insect growth of `reconcile.grow`).
 
     *layer* is accepted for the background step's call and not used: the bark layer marks every air voxel outside,
     deep cavities included, so it cannot tell the gap under the bark from a gallery (checked 2026-10-18)."""
@@ -463,13 +466,13 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequenc
         stats["speckle_to_other"] = int(((to != WOOD) & (to != BARK)).sum())
     # 4. round 5: the air left in a closed pocket is a defect
     if pocket.any():
-        _pockets(out, inside, pocket[lab] & (out == BACKGROUND), zooms, axis, stats)
+        _pockets(out, inside, pocket[lab] & (out == BACKGROUND), zooms, axis, stats, pockets)
     del lab
     return out, stats
 
 
 def _pockets(out: np.ndarray, inside: np.ndarray, rem: np.ndarray, zooms: Sequence[float], axis: int,
-             stats: Dict[str, object]) -> None:
+             stats: Dict[str, object], mark: Optional[np.ndarray] = None) -> None:
     """Step 4 (round 5, 2026-11-14), in place: each 26-connected piece of the air left in the closed pockets (*rem*)
     after steps 1b and 3 is classified again from its own shell (`classify` with its volume and in-plane shape): Rot
     in rot, Crack touching a crack or long and thin, else Insect. A piece wider than GALLERY_INPLANE_MM that lies
@@ -497,5 +500,7 @@ def _pockets(out: np.ndarray, inside: np.ndarray, rem: np.ndarray, zooms: Sequen
                 kind, to = "pocket_gap", BACKGROUND    # it runs along the surface at about one depth
         if to:
             out[oo][c] = to
+            if mark is not None:
+                mark[oo][c] = True
         key = kind if kind.startswith("pocket") else f"pocket_{kind}"
         stats[key] = int(stats.get(key, 0)) + int(c.sum())

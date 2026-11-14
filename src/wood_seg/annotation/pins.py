@@ -118,6 +118,7 @@ LINE_R_MM = 3.0
 R_MOUTH_MM = 15.0
 RADIAL_W_MM = 3.0
 KNOT_GROW_MM = 15.0
+KNOT_GROW_WIDEN = 2.0
 PARAMS ={k: v for k, v in globals().items() if k.isupper() and isinstance(v, float)}
 
 
@@ -342,7 +343,7 @@ def paint(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, k: int
         # one drawn on a plane along the log says itself how far it runs
         w = np.nonzero(m)
         rec["grown"] = grow_knot(out, ct, tuple(a + q.start for a, q in zip(w, b)), zooms or (0.75, 0.75, 0.4), 2,
-                                 KNOT_TOL * den)
+                                 KNOT_TOL * den, wood + 0.5 * KNOT_TOL * den)
     # what should hold the class: for wood and bark the tissue the layer and this step decide
     if T in (WOOD, BARK):
         want = J & (C > thr) & np.isin(L, (WOOD, BARK, KNOT, BACKGROUND)) & (I if T == WOOD else True)
@@ -352,13 +353,16 @@ def paint(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, k: int
 
 
 def grow_knot(out: np.ndarray, ct: np.ndarray, seed: Tuple[np.ndarray, ...], zooms: Sequence[float], axis: int,
-              tol: float) -> int:
+              tol: float, floor: Optional[float] = None) -> int:
     """A drawn knot followed along the log (round 5, DUB_36 #89 "this is knot ... fix in all other frames"), in place:
     from the Knot voxels of *seed* (index arrays), slice by slice each way along *axis*, the Healthy wood, Bark and
     Knot voxels at least as bright as the seed's 75th percentile less *tol* (CT units; a drawn area is approximate and
     may be half wood) that touch the knot of the slice before,
     within KNOT_GROW_MM in the cross-section of that knot's centre (so a bright latewood ring through the knot is not
-    followed round the log), until none is left. Wood and Bark there become Knot; the count."""
+    followed round the log), until none is left. Never darker than *floor* (CT; the log's wood grey plus half of
+    KNOT_TOL: an area drawn on plain wood does not walk along the sound wood), and it stops where the bright tissue on a
+    slice is more than KNOT_GROW_WIDEN times the knot's largest cross-section on the drawn slices (it ran into a
+    bright band or another knot). Wood and Bark there become Knot; the count."""
     from wood_seg.annotation.bark.pipeline import slice_of
 
     seed = tuple(np.asarray(i, int) for i in seed)
@@ -367,13 +371,16 @@ def grow_knot(out: np.ndarray, ct: np.ndarray, seed: Tuple[np.ndarray, ...], zoo
         return 0
     seed = tuple(i[ok] for i in seed)
     lo = float(np.percentile(np.asarray(ct)[seed], 75)) - float(tol)
+    if floor is not None:
+        lo = max(lo, float(floor))
     sp = [float(z) for k, z in enumerate(zooms) if k != axis]
     other = [k for k in range(3) if k != axis]
     g = np.ogrid[tuple(slice(0, d) for d in slice_of(out, axis, 0).shape)]
     s8 = np.ones((3, 3), bool)
 
-    def follow(prev: np.ndarray, z: int) -> Tuple[np.ndarray, int]:
-        """The knot on slice *z*: bright tissue joined to *prev* near its centre; it is made Knot."""
+    def follow(prev: np.ndarray, z: int, cap: float = np.inf) -> Tuple[np.ndarray, int]:
+        """The knot on slice *z*: bright tissue joined to *prev* near its centre; it is made Knot. Nothing when it is
+        larger than *cap* voxels."""
         c = np.array(ndi.center_of_mass(prev))
         near = np.hypot((g[0] - c[0]) * sp[0], (g[1] - c[1]) * sp[1]) <= KNOT_GROW_MM
         L = slice_of(out, axis, z)
@@ -381,6 +388,8 @@ def grow_knot(out: np.ndarray, ct: np.ndarray, seed: Tuple[np.ndarray, ...], zoo
         lab2, _ = ndi.label(cand, s8)
         hit = np.unique(lab2[ndi.binary_dilation(prev, s8) & cand])
         cur = np.isin(lab2, hit[hit > 0])
+        if cur.sum() > cap:
+            return np.zeros_like(prev), 0
         new = cur & (L != KNOT)
         L[new] = KNOT                         # slice_of is a view: writes reach *out*
         return cur | prev, int(new.sum())
@@ -394,10 +403,11 @@ def grow_knot(out: np.ndarray, ct: np.ndarray, seed: Tuple[np.ndarray, ...], zoo
         cur, k = follow(prev, int(z))
         n += k
         ends[int(z)] = cur
+    cap = KNOT_GROW_WIDEN * max(float((slice_of(out, axis, z) == KNOT)[c].sum()) for z, c in ends.items())
     for zstart, step in ((max(ends), 1), (min(ends), -1)):
         prev, z = ends[zstart], zstart + step
         while 0 <= z < out.shape[axis] and prev.any():
-            prev, k = follow(prev, z)
+            prev, k = follow(prev, z, cap)
             prev &= np.asarray(slice_of(out, axis, z)) == KNOT
             n += k
             z += step
@@ -715,7 +725,8 @@ def _rule(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, zooms:
         if pin.get("scope") == "log" and m.any():
             # round 5: "the same problem elsewhere in this log": the knot followed along the log (`grow_knot`)
             w = np.nonzero(m)
-            rec["grown"] = grow_knot(out, ct, tuple(a + q.start for a, q in zip(w, sl)), zooms, axis, KNOT_TOL * den)
+            rec["grown"] = grow_knot(out, ct, tuple(a + q.start for a, q in zip(w, sl)), zooms, axis, KNOT_TOL * den,
+                                     wood + 0.5 * KNOT_TOL * den)
         return rec
     if T == WOOD:
         if C == BACKGROUND:
