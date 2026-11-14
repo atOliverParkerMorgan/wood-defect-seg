@@ -130,6 +130,7 @@ span.muted { color: var(--muted); font-size: 12px; }
 .long { display: grid; gap: 6px; }
 .long .stage { max-width: none; }
 .vcap { font-size: 11.5px; color: var(--viewer-muted); }
+.plane-help { margin-top: 4px; line-height: 1.45; }
 kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--viewer-line); border-radius: 3px; padding: 0 4px; }
 
 .pop { position: absolute; z-index: 20; width: min(340px, calc(100vw - 32px)); background: var(--surface); color: var(--fg); border: 1px solid var(--line);
@@ -405,7 +406,7 @@ function renderOverview() {
   $("#main").innerHTML = `
   <section class="block"><h2>What this page is for</h2>
     <p class="lede">${R.intro}</p>
-    <p class="lede">In a case: click the cross-section or the plane along the log to drop a pin and say what is wrong there; click a pin to change or delete it. Drag on either to draw a line; come back to where you started and the inside fills (every voxel in it takes the pin's class). A drawn pin stays open, so further drags add lines or areas to the same pin until <kbd>Enter</kbd> or a click on the image. The plane along the log runs through the log's axis: <kbd>[</kbd> <kbd>]</kbd> turn it, <kbd>Alt</kbd>+click on the cross-section puts it through that point, <kbd>G</kbd> over it goes to the cross-section under the pointer; a drawing on it reaches ${ACROSS_MM} mm to each side of the plane and as far along the log as you drew. Keys: <kbd>←</kbd> <kbd>→</kbd> cross-sections, <kbd>Space</kbd> labels on or off, <kbd>B</kbd> the ${esc(BEFORE)} labels, <kbd>D</kbd> outline what changed, <kbd>O</kbd> outlines, <kbd>J</kbd> <kbd>K</kbd> next or previous case, <kbd>0</kbd>–<kbd>6</kbd> pin as a class (in a pin's dialog: its class), <kbd>Enter</kbd> done with a pin, <kbd>H</kbd> hide or show an open pin's dialog, <kbd>Ctrl</kbd> <kbd>Z</kbd> take back the last part or pin, <kbd>Esc</kbd> close a pin.</p>
+    <p class="lede">In a case: click the cross-section or the plane along the log to drop a pin and say what is wrong there; click a pin to change or delete it. Drag on either to draw a line; come back to where you started and the inside fills (every voxel in it takes the pin's class). A drawn pin stays open, so further drags add lines or areas to the same pin until <kbd>Enter</kbd> or a click on the image. The plane along the log runs through the log's axis: <kbd>[</kbd> <kbd>]</kbd> turn it, <kbd>Alt</kbd>+click on the cross-section puts it through that point, <kbd>G</kbd> over it goes to the cross-section under the pointer; a drawing on it reaches ${ACROSS_MM} mm to each side of the plane and as far along the log as you drew. Keys: <kbd>←</kbd> <kbd>→</kbd> cross-sections, hold <kbd>Space</kbd> to see the ${esc(BEFORE)} labels while it is down, <kbd>V</kbd> labels on or off, <kbd>B</kbd> the ${esc(BEFORE)} labels (stays), <kbd>D</kbd> outline what changed, <kbd>O</kbd> outlines, <kbd>J</kbd> <kbd>K</kbd> next or previous case, <kbd>0</kbd>–<kbd>6</kbd> pin as a class (in a pin's dialog: its class), <kbd>Enter</kbd> done with a pin, <kbd>H</kbd> hide or show an open pin's dialog, <kbd>Ctrl</kbd> <kbd>Z</kbd> take back the last part or pin, <kbd>Esc</kbd> close a pin.</p>
     <div class="chips"><button class="btn primary" type="button" id="go-notes">Start with your notes of 25 October</button></div>
   </section>
   ${volumeTable()}
@@ -527,8 +528,8 @@ function renderCase() {
   ${note}
   <section class="viewer" aria-label="CT viewer">
     <div class="controls">
-      <button class="vbtn" type="button" id="v-ov" aria-pressed="${view.overlay}">Labels <kbd>Space</kbd></button>
-      <button class="vbtn" type="button" id="v-b" aria-pressed="${view.before}">${esc(BEFORE)} <kbd>B</kbd></button>
+      <button class="vbtn" type="button" id="v-ov" aria-pressed="${view.overlay}">Labels <kbd>V</kbd></button>
+      <button class="vbtn" type="button" id="v-b" aria-pressed="${view.before}">${esc(BEFORE)} <kbd>B</kbd> · hold <kbd>Space</kbd></button>
       <button class="vbtn" type="button" id="v-d" aria-pressed="${view.diff}">What changed <kbd>D</kbd></button>
       <button class="vbtn" type="button" id="v-o" aria-pressed="${view.outline}">Outlines <kbd>O</kbd></button>
       <label>Opacity <input type="range" id="v-op" min="0.2" max="1" step="0.05" value="${view.opacity}"></label>
@@ -550,7 +551,8 @@ function renderCase() {
     <div class="vcap" id="x-cap"></div>
     <div class="long">
       <div class="zrow"><input type="range" id="v-a" min="0" max="${d.radial.n - 1}" value="${view.a}" aria-label="Plane along the log"><span class="mono" id="v-at"></span></div>
-      <div class="vcap">Along the log through its axis, on the dashed line of the cross-section (its dot end at the top here). Draw on it as on the cross-section; a drawing reaches ${ACROSS_MM} mm to each side of the plane. <kbd>[</kbd> <kbd>]</kbd> turn the plane, <kbd>Alt</kbd>+click on the cross-section: the plane through that point, <kbd>G</kbd>: the cross-section under the pointer (the yellow line marks the one shown).</div>
+      <div class="vcap">Along the log through its axis, on the dashed line of the cross-section (its dot end at the top here); the yellow line marks the cross-section shown.</div>
+      <div class="vcap plane-help" id="plane-help"><b>Drawing here.</b> A click drops a pin; a drag draws a line, and a loop back to its start fills its inside, as on the cross-section. A drawing covers exactly the slices you drew over (left to right is along the log) and reaches ${ACROSS_MM} mm to each side of the plane, so it is the way to mark something that runs along the log, such as a crack, a knot's path or rot, in one stroke. On the cross-section it shows as a dashed strip wherever it crosses the slice shown. Keys: <kbd>[</kbd> <kbd>]</kbd> turn the plane, <kbd>Alt</kbd>+click on the cross-section: the plane through that point, <kbd>G</kbd> over the plane: the cross-section under the pointer, hold <kbd>Space</kbd>: the ${esc(BEFORE)} labels.</div>
       <div class="stage pinnable" id="st-r"><canvas id="r-ct" role="img" aria-label="CT along the log through its axis; click to drop a pin, drag to draw"></canvas><canvas id="r-ov" class="ov"></canvas><div class="pins" id="r-pins"></div></div>
       <div class="hover" id="r-hover"></div>
     </div>
@@ -629,7 +631,7 @@ function bindStage(viewName, stage) {
     const p = pixel(e), o = popId && pins[popId];
     if (isX && e.altKey) { if (p.c >= 0 && p.r >= 0 && p.c < p.w && p.r < p.h) setPlane(planeThrough(C, tileToVoxel(C, view.k, p.c, p.r))); e.preventDefault(); return; }
     // the open pin takes a drag as its next part when it is a drawn pin of this cross-section or this plane
-    const here = o && !isOld(o) && partsOf(o).length && o.view === viewName
+    const here = o && partsOf(o).length && o.view === viewName
       && (isX ? o.frame === view.k + 1 : o.plane && o.plane.a === view.a);
     down = {x: e.clientX, y: e.clientY, moved: false, shift: e.shiftKey, open: !!popId, to: here ? popId : null,
             path: [[clamp(p.c, p.w), clamp(p.r, p.h)]]};
@@ -808,7 +810,7 @@ $("#toast").addEventListener("click", e => {
 });
 function toolHelp() {
   const o = popId && pins[popId];
-  if (o && partsOf(o).length && (o.view === "x" || o.view === "radial") && !isOld(o))
+  if (o && partsOf(o).length && (o.view === "x" || o.view === "radial"))
     return `Pin ${o.n} (${o.should_be || "no class yet"}) is open: a drag on its ${o.view === "x" ? "cross-section" : "plane"} adds a line or an area to it, 0-6 its class, Enter or a click on the image finishes it, H ${popHidden ? "shows" : "hides"} its dialog. Ctrl+Z takes back its last part.`;
   return (tool ? `Click: a pin that says ${tool}, no dialog. Drag on the cross-section or the plane along the log: a line; come back to where you started and the inside fills. More drags add to the same pin until Enter or a click. Shift: the same with the dialog.`
     : `Click: a pin with a note. Drag on the cross-section or the plane along the log: a line, or a loop whose inside fills, with a note. Pick a class (keys 0-6) to drop pins without a dialog.`)
@@ -852,10 +854,34 @@ function pinPos(p, viewName, w, h) {
 let live = null;   // the drag being drawn: {path, cls}
 const isOld = p => !!p.release && p.release !== R.release;
 // a part on the cross-section: a line, or an area (its outline closed, the inside tinted in the class colour)
-function partSvg(rc, fill, cls, w, h, live = false) {
+function partSvg(rc, fill, cls, w, h, live = false, dash = false) {
   const pts = rc.map(([r, c]) => `${c + 0.5},${r + 0.5}`).join(" "), col = cls ? clsRGB(cls) : "var(--pin)";
-  const shape = (stroke, width, op, fl) => `<${fill ? "polygon" : "polyline"} points="${pts}" fill="${fl}" fill-opacity="0.35" fill-rule="evenodd" stroke="${stroke}" stroke-opacity="${op}" stroke-width="${width}" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/>`;
+  const shape = (stroke, width, op, fl) => `<${fill ? "polygon" : "polyline"} points="${pts}" fill="${fl}" fill-opacity="0.35" fill-rule="evenodd" stroke="${stroke}" stroke-opacity="${op}" stroke-width="${width}"${dash ? ' stroke-dasharray="5 4"' : ""} vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/>`;
   return `<svg${live ? ' class="live"' : ""} viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">${shape("#000", 6, 0.55, "none")}${shape(col, 3, 1, fill ? col : "none")}</svg>`;
+}
+// a drawing on a plane along the log where it crosses the cross-section shown (slice z, half a frame step each way):
+// per part, each run of its points along the plane there as a strip ACROSS_MM to each side of the plane, in tile
+// rows and columns; filled for an area. What `annotation.pins.plane_voxels` paints on that slice.
+function planeStrips(p, z) {
+  const half = C.radial.z_step / 2 + 0.5, t = Math.PI * p.plane.theta / 180, a = acrossVox(C);
+  const ux = Math.cos(t), uy = Math.sin(t), out = [];
+  for (const part of partsOf(p)) {
+    const pts = part.fill ? areaOf(part.pts) : part.pts;
+    const ss = [...new Set(pts.filter(([s, zz]) => Math.abs(zz - z) <= half).map(([s]) => Math.round(s)))].sort((m, n) => m - n);
+    let i = 0;
+    while (i < ss.length) {
+      let j = i;
+      while (j + 1 < ss.length && ss[j + 1] - ss[j] <= 2) j++;
+      const s0 = ss[i] - 0.5, s1 = ss[j] + 0.5;
+      const rc = [[s0, -a], [s1, -a], [s1, a], [s0, a]].map(([s_, o]) => {
+        const x = p.plane.cx + s_ * ux - o * uy, y = p.plane.cy + s_ * uy + o * ux;
+        return [C.crop.y[1] - 1 - y, x - C.crop.x[0]];
+      });
+      out.push({rc, fill: !!part.fill});
+      i = j + 1;
+    }
+  }
+  return out;
 }
 function drawPins() {
   if (!C) return;
@@ -873,7 +899,9 @@ function drawPins() {
         const ps = partsOf(p).map(t => ({rc: radialPts(p, t.pts).map(v => { const u = voxelToRadial(C, view.a, v); return [u.r, u.c]; }), fill: t.fill}));
         line = ps.map(t => partSvg(t.rc, t.fill, p.should_be, w, h)).join("");
       }
-      if (q.ghost) return `<span class="pin ghost" style="left:${q.left}%;top:${q.top}%">${p.n}</span>`;
+      if (q.ghost && partsOf(p).length && p.view === "radial" && viewName === "x" && p.plane)
+        line = planeStrips(p, C.z[view.k]).map(t => partSvg(t.rc.concat(t.fill ? [] : [t.rc[0]]), t.fill, targetOf(p) && targetOf(p).target, w, h, false, true)).join("");
+      if (q.ghost) return line + `<span class="pin ghost" style="left:${q.left}%;top:${q.top}%">${p.n}</span>`;
       const st = isOld(p) ? pinStatus(p) : null, t = targetOf(p);
       const cls = ["pin", isOld(p) ? "old" : "", st && st.mark ? (st.ok ? "ok" : "bad") : "", !isOld(p) && p.should_be ? "cls-set" : ""].filter(Boolean).join(" ");
       const tip = `${p.n}${t ? ": " + t.target : ""}${p.comment ? " – " + p.comment : ""}${st && st.mark ? ` (${st.mark})` : ""}`;
@@ -888,11 +916,11 @@ function drawPins() {
   put("x-pins", "x", C.tile[0], C.tile[1]);
   put("r-pins", "radial", C.radial.width, C.radial.rows);
 }
-// the class a pin asks for: its "should be", or Claude's reading of its comment (review_index.js targets)
+// the class a pin asks for: its "should be" (the user's own class always wins, as in scripts/review2/pin_targets.py),
+// else Claude's reading of its comment (review_index.js targets)
 function targetOf(p) {
-  const t = (R.targets || {})[p.id];
-  if (t) return t;
-  return p.should_be ? {target: p.should_be, from: "should be"} : null;
+  if (p.should_be) return {target: p.should_be, from: "should be"};
+  return (R.targets || {})[p.id] || null;
 }
 // the labels under a cross-section pin in the labels shown now: its voxel and its in-plane neighbours
 function labelsNow(p, row = p.row, col = p.col) {
@@ -993,7 +1021,7 @@ function openPop(id, isNew = false, hidden = false) {
     <div class="where"><span id="pop-at">${esc(whereText(p))}</span> · voxel ${p.x}, ${p.y}, ${p.z}<br>${p.release && p.release !== R.release
       ? (st => `when pinned (release ${esc(p.release)}) <b>${esc(p.label_new)}</b>, now <b>${esc(st.now)}</b>${st.mark ? ` <span class="${st.ok ? "ok" : "bad"}">${st.mark}</span>` : ""}`)(pinStatus(p))
       : `label now <b>${esc(p.label_new)}</b>, ${esc(BEFORE)} <b>${esc(p.label_before)}</b>`}</div>
-    <div class="where">Should be</div>
+    <div class="where">Should be${isOld(p) ? (t => t && t.from !== "should be" ? ` (Claude read your note as <b>${esc(t.target)}</b>; a class you pick here wins)` : " (a class you pick here wins over Claude's reading of your note)")((R.targets || {})[p.id] && {target: R.targets[p.id].target, from: R.targets[p.id].from}) : ""}</div>
     <div class="pchips" role="group" aria-label="Should be">${SHOULD.map((s, k) => `<button type="button" class="pchip" data-s="${esc(s)}" aria-pressed="${p.should_be === s}"><span class="sw" style="background:${clsRGB(s)}"></span>${esc(short(s))} <kbd>${k}</kbd></button>`).join("")}</div>
     <textarea id="pin-text" placeholder="What is wrong here? Click here to write; Claude reads this.">${esc(p.comment)}</textarea>
     <label class="where"><input type="checkbox" id="pin-all" ${p.scope === "log" ? "checked" : ""}> The same problem elsewhere in this log: Claude looks for it everywhere</label>
@@ -1132,7 +1160,8 @@ document.addEventListener("keydown", e => {
   if (!current || !C || typing || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === "ArrowRight" || e.key === "ArrowLeft") { if (t && t.id === "v-z") return;
     closePop(); view.k = Math.max(0, Math.min(C.z.length - 1, view.k + (e.key === "ArrowRight" ? 1 : -1))); $("#v-z").value = view.k; drawAll(); e.preventDefault(); }
-  else if (e.key === " ") { toggle("overlay"); e.preventDefault(); }
+  else if (e.key === " ") { if (!e.repeat && !spaceHeld) { spaceHeld = true; spaceWas = view.before; view.before = !spaceWas; drawAll(); } e.preventDefault(); }
+  else if (e.key === "v" || e.key === "V") toggle("overlay");
   else if (e.key === "b" || e.key === "B") toggle("before");
   else if (e.key === "d" || e.key === "D") toggle("diff");
   else if (e.key === "o" || e.key === "O") toggle("outline");
@@ -1146,6 +1175,13 @@ document.addEventListener("keydown", e => {
   else if (e.key === "[" || e.key === "]") { setPlane(view.a + (e.key === "]" ? 1 : -1)); e.preventDefault(); }
   else if ((e.key === "g" || e.key === "G") && rHoverZ != null) gotoZ(rHoverZ);
 });
+
+// hold Space: the other labels (the earlier ones over the new) while the key is down; back on key up or when the
+// window loses the focus (a key up the page never sees)
+let spaceHeld = false, spaceWas = false;
+function spaceUp() { if (!spaceHeld) return; spaceHeld = false; view.before = spaceWas; if (current && C) drawAll(); }
+document.addEventListener("keyup", e => { if (e.key === " " && spaceHeld) { e.preventDefault(); spaceUp(); } });
+window.addEventListener("blur", spaceUp);
 
 // ---------- start ----------
 $("#subtitle").textContent = R.subtitle;
