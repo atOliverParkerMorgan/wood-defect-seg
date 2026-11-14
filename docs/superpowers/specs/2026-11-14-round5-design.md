@@ -41,9 +41,14 @@ Expected scale: rule 1 about 0-120 cm3 per log; rules 2-3 a few cm3 per log, mor
   the plane's width, filled for areas), not only as a faint dot.
 - A help strip under the plane: how to draw on it, how far a drawing reaches, the keys.
 
-## Out of scope (ideas for later)
+## Phase 2 (approved 2026-11-14, after the rules)
 
-- Jump to where the two models disagree most; learn per-log appearance (as for DUB_4's bark) for knots and insect.
+- **Where to look**: per log, the places where the two voters (Dataset002, Dataset011) disagree most, ranked by
+  volume in 3D blobs, as a list on the page ("Look here" buttons that open the frame and the plane through the blob).
+  The user draws where it matters instead of scanning 36 frames.
+- **Learned appearance for knots and insect**: as `bark.refine.learn_presence` does for DUB_4's bark, a small
+  per-log classifier on CT features trained on the user's drawn Knot/Insect/Wood voxels, used only where held-out
+  drawings score >= 0.9, and only to add or remove candidates the rules already found (no new class from scratch).
 
 ## Order
 
