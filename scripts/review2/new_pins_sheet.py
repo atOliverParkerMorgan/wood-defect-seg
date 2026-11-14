@@ -52,7 +52,7 @@ def main():
         tw, th = C["tile"]
         x0, y1 = C["crop"]["x"][0], C["crop"]["y"][1]
         for f, ps in sorted(frames.items()):
-            r, c = divmod(f, C["cols"])
+            r, c = divmod(f - 1, C["cols"])   # the page counts frames from 1, its tiles from 0
             t = ct[r * th:(r + 1) * th, c * tw:(c + 1) * tw]
             lt = lab[r * th:(r + 1) * th, c * tw:(c + 1) * tw]
             left = Image.fromarray(t).convert("RGB")
