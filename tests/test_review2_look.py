@@ -30,3 +30,14 @@ def test_no_blobs_outside_the_log_or_in_ignore():
     labels = np.zeros(agree.shape, np.uint8)
     labels[:, :, 20:] = 7
     assert render.disagreement_blobs(agree, labels, ZO, 2) == []
+
+
+def test_disagreement_on_the_bark_line_is_left_out():
+    # the bark comes from the user-approved layer, not from the voters: their disagreement there is not worth a look
+    agree = np.full((60, 60, 60), 100, np.uint8)
+    labels = np.ones(agree.shape, np.uint8)
+    labels[:, :8] = 4                                   # bark along one side
+    agree[20:30, 4:12, 10:20] = 50                      # a blob across the bark line
+    agree[40:46, 30:36, 30:36] = 50                     # one in the wood
+    looks = render.disagreement_blobs(agree, labels, ZO, 2)
+    assert len(looks) == 1 and looks[0]["classes"] == ["Healthy wood"]

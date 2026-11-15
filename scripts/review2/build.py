@@ -19,20 +19,19 @@ FAMILY = {**{c: "bright bark over dried sapwood" for c in ("DUB_14", "DUB_16", "
           **{c: "dried sapwood band" for c in ("DUB_17", "DUB_23", "DUB_36")},
           **{c: "bright stripe under the bark" for c in ("DUB_2", "DUB_29", "DUB_35", "DUB_39")}}
 CLS = ["Healthy wood", "Knot", "Rot", "Bark", "Crack", "Insect damage"]
-INTRO = ("The labels of all 31 logs and 21 gold parts after round 4: your 117 drawings of 6-8 November (111 on DUB_4, "
-         "6 on DUB_2), read as an idea, not only where you drew. DUB_4's bark is now learned from your bark and wood "
-         "drawings for the whole log: bare where the rays run up to the surface, the loose plates down to the gap under "
-         "them, also on the 16 frames you did not draw. The open mouth of a crack at the surface is Crack on every log. "
-         "Your earlier pins are on each log: green where they hold now, red where they do not (for a drawn area: the "
-         "share of what it asked for, read with the CT). Compare with the {before} labels, and wherever a label is "
-         "still wrong, pick its class (keys 0-6) and click, drag a line, or drag a loop back to its start to fill an "
-         "area; further drags add to the same pin until Enter, and H hides a pin's dialog. Note (C) asks for a comment "
-         "with each pin. Pins are saved for Claude as you make them. You need not draw every frame: a pattern drawn on a "
-         "few frames is taken to the rest of the log where the CT shows the same thing (say so in a comment, or tick "
-         "\"same problem elsewhere in this log\"). Under the cross-section is a plane along the log through its axis (16 "
-         "of them, [ ] to turn, Alt+click on the cross-section for the one through that point): a stroke along the log "
-         "there fixes a whole stretch at once, 3 mm to each side of the plane. Your notes of 25 October are under Your "
-         "notes.")
+INTRO = ("The labels of all 31 logs and 21 gold parts after round 5: your 106 drawings of 12-14 November (DUB_36, "
+         "DUB_40, DUB_39, DUB_4), measured on the CT and applied to every log where the CT supports it. Closed air pockets "
+         "inside the wood are now a defect (Insect by default, Crack when long and thin, Rot in rot); the gap under lifting "
+         "bark stays Background. Crack labels in rot are rot. Small or shallow knot pieces along the bark are wood, and on "
+         "the stripe logs the knot along the stripe goes down to 12 mm. Not done: DUB_36's large crack networks you drew "
+         "as rot are rot only where you drew (no CT measure told them from real cracks), and #89's knot is a fix on its "
+         "own frames. New on this page: hold Space to see the {before} labels (V turns labels on and off); your earlier "
+         "pins can be changed (class, note, more lines or areas on their own frame or plane); a drawing on the plane "
+         "along the log shows on the cross-section as a dashed strip; each log lists where the two models disagree "
+         "most (Where to look), so you need not scan all 36 frames. Your earlier pins are on each log: green where "
+         "they hold now, red where they do not. Pick a class (keys 0-6) and click, drag a line, or drag a loop back to "
+         "its start to fill an area; further drags add to the same pin until Enter. Tick \"same problem elsewhere in "
+         "this log\" when a drawing stands for more than its frame.")
 
 
 def pin_ok(d) -> dict:

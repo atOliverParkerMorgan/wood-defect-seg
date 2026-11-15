@@ -69,8 +69,9 @@ NAMES = ["Background", "Healthy wood", "Knot", "Rot", "Bark", "Crack", "Insect d
 def disagreement_blobs(agreement: np.ndarray, labels: np.ndarray, zooms, axis: int, n: int = 8) -> list:
     """Where to look (round 5): the *n* largest 3D blobs inside the log (labels not Background or Ignore) where the
     voters disagree (agreement below 100 %), after an opening with a 3x3 square in the cross-section so the one-voxel bands
-    along every class boundary drop out; per blob its voxel nearest its centre (x, y, z), mm3 and the classes it holds now (those over
-    a fifth of it, most first)."""
+    along every class boundary drop out, leaving out blobs a fifth or more Bark (the bark line is the user-approved
+    layer, not the voters'); per blob its voxel nearest its centre (x, y, z), mm3 and the classes it holds now (those
+    over a fifth of it, most first)."""
     from scipy import ndimage as ndi
 
     m = (np.asarray(agreement) < 100) & (labels != 0) & (labels != 7)
@@ -85,14 +86,16 @@ def disagreement_blobs(agreement: np.ndarray, labels: np.ndarray, zooms, axis: i
     vox = float(np.prod(zooms))
     out = []
     objs = ndi.find_objects(lab)
-    for i in np.argsort(sizes)[::-1][:n]:
-        if not sizes[i]:
+    for i in np.argsort(sizes)[::-1]:
+        if not sizes[i] or len(out) == n:
             break
         o = objs[i - 1]
         pts = np.argwhere(lab[o] == i)
         c = pts.mean(axis=0)
         x, y, z = (pts[np.argmin(((pts - c) ** 2).sum(1))] + [s.start for s in o]).tolist()
         cls = np.bincount(labels[o][lab[o] == i], minlength=8)
+        if cls[4] >= 0.2 * sizes[i]:
+            continue                        # on the bark line, which is the user-approved layer, not the voters'
         names = [NAMES[j] for j in np.argsort(cls)[::-1] if cls[j] >= 0.2 * sizes[i]]
         out.append({"x": int(x), "y": int(y), "z": int(z), "mm3": round(float(sizes[i]) * vox, 1), "classes": names})
     return out
