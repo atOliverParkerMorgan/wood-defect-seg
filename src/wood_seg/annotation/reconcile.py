@@ -205,6 +205,7 @@ def grow(labels: np.ndarray, ct: np.ndarray, zooms: Sequence[float], axis: int, 
 def crack_to_rot(labels: np.ndarray, zooms: Sequence[float]) -> Tuple[np.ndarray, Dict[str, int]]:
     """Step 2 (module doc)."""
     out = np.array(labels, np.uint8, copy=True)
+    src = np.asarray(labels)                       # rot and knot as given: what one piece became does not judge the next
     stats = {"near_rot": 0, "decayed_knot_cavity": 0, "in_rot": 0}
     cl, n = ndi.label(out == CRACK, S26)
     if not n or not (out == ROT).any():
@@ -217,7 +218,7 @@ def crack_to_rot(labels: np.ndarray, zooms: Sequence[float]) -> Tuple[np.ndarray
         oo = _box(o, max(NEAR_ROT_MM, CONTEXT_MM[1], LEAVE_MM), zooms, out.shape)
         m = cl[oo] == i
         L = out[oo]
-        rot = L == ROT
+        rot = src[oo] == ROT
         if not rot.any():
             continue
         # round 5 (DUB_36 #81 #91 #97 #98 #115: "the cracks labelled here are rot"): a crack voxel within IN_ROT_MM of
@@ -227,7 +228,7 @@ def crack_to_rot(labels: np.ndarray, zooms: Sequence[float]) -> Tuple[np.ndarray
         if inr.sum() >= IN_ROT_SHARE * m.sum():
             inr = m & (drot <= LEAVE_MM)
         kind, close = (None, np.zeros_like(m)) if sizes[i] < MIN_VOX else \
-            _crack_kind(m, L, rot, near_b, c_in, c_out, zooms)
+            _crack_kind(m, np.asarray(src[oo]), rot, near_b, c_in, c_out, zooms)
         if kind:
             L[close] = ROT
             stats[kind] += int(close.sum())

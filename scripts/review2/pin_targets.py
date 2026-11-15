@@ -67,6 +67,13 @@ BY_REACH = {
 }
 
 
+# pins whose note asks for the fix elsewhere in the log, read as the page's "same problem elsewhere in this log"
+# (`scope: "log"`; `pins.grow_knot` follows a knot drawn so along the log)
+BY_SCOPE = {
+    ("DUB_36", 89): "'this is knot review and fix in all other frames'",
+}
+
+
 def main():
     src, out = Path(sys.argv[1]), Path(sys.argv[2])
     pins, unread = [], []
@@ -94,6 +101,8 @@ def main():
             per, why_part = BY_PART[(p["case"], p["n"])]
             p["parts"] = [dict(q, target=per[i]) if i in per else q for i, q in enumerate(p["parts"])]
             p["part_target_from"] = why_part
+        if (p["case"], p["n"]) in BY_SCOPE and not p.get("scope"):
+            p["scope"], p["scope_from"] = "log", BY_SCOPE[(p["case"], p["n"])]
         if (p["case"], p["n"]) in BY_REACH:
             p["z_from"], p["reach_from"] = BY_REACH[(p["case"], p["n"])]
         pins.append(p)

@@ -313,7 +313,10 @@ def near_bark(labels: np.ndarray, layer: np.ndarray, axis: int, spacing: Sequenc
         np.minimum.at(dmin, comp, s)
         sel = (vol < params["SPECK_MM3"]) | (dmax < params["SPECK_DEPTH_MM"])
         sel &= dmin <= params["SPECK_EDGE_MM"]
-        speck = failing & ~band & sel[comp]
+        kept = np.zeros(n, bool)
+        kept[comp[failing & ~band]] = True               # a piece the SMALL_MM rule kept
+        # all of the piece that is not deep, not the user's and in the wood: a speck reaching below the zone goes whole
+        speck = sel[comp] & kept[comp] & ~deep & ~prot & ~bark & (s > 0) & ~band
         band |= speck
     stub_sel = bark & (_outward(s, s >= params["D_STUB_MM"], pairs, params["OUTWARD"]) | prot)
     out = labels.copy()

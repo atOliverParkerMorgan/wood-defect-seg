@@ -141,3 +141,22 @@ def test_a_crack_leaving_rot_keeps_its_part_in_sound_wood():
     far = out[30, 27:45, 5:35]                        # more than LEAVE_MM (5 mm) from the rot
     assert (far == rc.CRACK).all()
     assert st["in_rot"] > 0
+
+
+def test_a_dotted_crack_into_sound_wood_is_judged_the_same_from_either_side():
+    # the review of round 5: rot made from one speck must not pull in the next (order of the pieces)
+    sp = (0.5, 0.5, 0.5)
+
+    def run(flip):
+        lab = np.ones((40, 80, 20), np.uint8)
+        lab[5:35, 0:10, :] = rc.ROT                               # rot up to y = 9
+        for k in range(12):                                       # specks 1.5 mm long, 1 mm apart, from the rot out
+            y = 11 + 5 * k
+            lab[20, y:y + 3, 8:12] = rc.CRACK
+        if flip:
+            lab = lab[:, ::-1].copy()
+        out, _ = rc.crack_to_rot(lab, sp)
+        return out[:, ::-1] if flip else out
+    a, b = run(False), run(True)
+    assert (a == b).all()
+    assert (a[20, 16:80, 8:12] != rc.ROT).all()                  # beyond the first speck: still crack

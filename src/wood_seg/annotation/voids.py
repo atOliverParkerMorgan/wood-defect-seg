@@ -72,6 +72,8 @@ from typing import Dict, List, Optional, Sequence, Tuple
 import numpy as np
 from scipy import ndimage as ndi
 
+from wood_seg.annotation.bark.pipeline import slice_of
+
 BACKGROUND, WOOD, KNOT, ROT, BARK, CRACK, INSECT = 0, 1, 2, 3, 4, 5, 6
 NAMES = {"background": BACKGROUND, "wood": WOOD, "knot": KNOT, "rot": ROT, "bark": BARK, "crack": CRACK,
          "insect": INSECT}
@@ -118,7 +120,7 @@ PARAMS = {"surface_share": SURFACE_SHARE, "insect_share": INSECT_SHARE, "insect_
           "gallery_inplane_mm": GALLERY_INPLANE_MM, "gallery_along_mm": GALLERY_ALONG_MM,
           "gap_depth_spread": GAP_DEPTH_SPREAD}
 KINDS = ("outside", "under_bark", "near_surface", "sheet", "insect", "rot", "hollow_knot", "knot", "crack", "walled",
-         "hole", "pocket", "pocket_insect", "pocket_crack", "pocket_gap", "gallery")
+         "hole", "pocket", "pocket_insect", "pocket_crack", "pocket_gap", "pocket_open", "gallery")
 
 
 def classify(shell: Dict[int, int], outside: int, thick_mm: float, sheet: bool = False, mm3: Optional[float] = None,
@@ -346,7 +348,12 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequenc
     grown = ndi.grey_dilation(lab, footprint=S26)
     shell = (grown > 0) & (lab == 0)
     counts = {k: np.bincount(grown[shell & (out == k)], minlength=n + 1) for k in (WOOD, KNOT, ROT, BARK, CRACK, INSECT)}
+    # round 5 (the review): the ignored scan ends (label 7) and the first and last slice (a gold part is a crop along
+    # the log) are not walls: air running into them is not known to be closed
     outside = np.bincount(grown[shell & ~inside], minlength=n + 1)
+    open_end = np.bincount(grown[shell & (out == 7)], minlength=n + 1) > 0
+    for z in (0, out.shape[axis] - 1):
+        open_end |= np.bincount(np.asarray(slice_of(lab, axis, z)).ravel(), minlength=n + 1) > 0
     del grown, shell
     sizes = np.bincount(lab.ravel(), minlength=n + 1)
     objs = ndi.find_objects(lab)
@@ -366,8 +373,8 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequenc
         ext = sorted((o[k].stop - o[k].start) * zooms[k] for k in range(3) if k != axis)
         gallery = ext[1] <= GALLERY_INPLANE_MM and (o[axis].stop - o[axis].start) * zooms[axis] <= GALLERY_ALONG_MM \
             and mm3 >= HOLE_MM3[0] and float((np.asarray(ct[o])[lab[o] == i] <= clear).mean()) >= HOLE_AIR_SHARE
-        kind, to = classify({k: int(counts[k][i]) for k in counts}, int(outside[i]), thick, sheet, mm3,
-                            under_bark_gallery=gallery)
+        kind, to = classify({k: int(counts[k][i]) for k in counts}, int(outside[i]), thick, sheet,
+                            None if open_end[i] else mm3, under_bark_gallery=gallery)
         if kind in ("pocket_insect", "pocket_crack"):
             kind, to = "pocket", BACKGROUND           # its air is judged once the dim tissue in it is tissue (step 4)
         if kind in ("crack", "sheet") and depth_mm(inside, lab, i, objs[i - 1], zooms) <= SHEET_MM \
@@ -465,9 +472,10 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequenc
         stats["speckle_bark_side_kept"] = int((to == BARK).sum())
         stats["speckle_to_other"] = int(((to != WOOD) & (to != BARK)).sum())
     # 4. round 5: the air left in a closed pocket is a defect
-    if pocket.any():
-        _pockets(out, inside, pocket[lab] & (out == BACKGROUND), zooms, axis, stats, pockets)
+    rem = pocket[lab] & (out == BACKGROUND) if pocket.any() else None
     del lab
+    if rem is not None:
+        _pockets(out, inside, rem, zooms, axis, stats, pockets)
     return out, stats
 
 
@@ -488,11 +496,16 @@ def _pockets(out: np.ndarray, inside: np.ndarray, rem: np.ndarray, zooms: Sequen
         oo = tuple(slice(max(s.start - 1, 0), min(s.stop + 1, d)) for s, d in zip(o, out.shape))
         c = l2[oo] == j
         sh = ndi.binary_dilation(c, S26) & ~c
-        L, I = out[oo][sh], np.asarray(inside[oo], bool)[sh]
+        L = out[oo][sh]
+        I = np.asarray(inside[oo], bool)[sh] & (L != 7)
         shell = {k: int(((L == k) & I).sum()) for k in (WOOD, KNOT, ROT, BARK, CRACK, INSECT)}
+        n_out = int((~I).sum())
+        if o[axis].start == 0 or o[axis].stop == out.shape[axis] or (L == 7).any():
+            stats["pocket_open"] = int(stats.get("pocket_open", 0)) + int(c.sum())   # not known to be closed
+            continue
         thick = 2 * float(ndi.distance_transform_edt(np.pad(c, 1), sampling=zooms).max()) if shell[KNOT] else 0.0
         elong, width = inplane_shape(l2, j, o, zooms, axis)
-        kind, to = classify(shell, int((~I).sum()), thick, False, float(c.sum()) * vox, elong, width)
+        kind, to = classify(shell, n_out, thick, False, float(c.sum()) * vox, elong, width)
         ext = max((o[k].stop - o[k].start) * zooms[k] for k in range(3) if k != axis)
         if to and to != ROT and ext > GALLERY_INPLANE_MM:
             d = depths_mm(inside, l2, j, o, zooms, axis)

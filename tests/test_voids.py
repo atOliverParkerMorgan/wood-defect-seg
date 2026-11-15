@@ -252,3 +252,16 @@ def test_the_gap_under_lifting_bark_stays_background_but_a_short_gallery_at_the_
     assert (out[10:12, 16:54, 11:49] == vd.BACKGROUND).all()
     assert (out[10:12, 62:68, 5:55] == vd.INSECT).all()
     assert st["gallery"] == 2 * 6 * 50
+
+
+def test_air_cut_by_the_end_of_the_scan_or_the_ignored_slices_is_not_a_pocket():
+    # the review of round 5: a gold part is a crop along a log, and the scan ends are label 7; air running into
+    # either is not known to be closed
+    ct, lab, inside = _log()
+    _void(ct, lab, (slice(30, 40), slice(30, 40), slice(50, 60)))          # runs into the last slice
+    _void(ct, lab, (slice(30, 40), slice(30, 40), slice(2, 14)))           # touches the ignored first slices
+    lab[..., :2][inside[..., :2]] = 7
+    out, st = vd.apply(lab, ct, inside, SP, THR)
+    assert (out[31:39, 31:39, 51:60] == vd.BACKGROUND).all()
+    assert (out[31:39, 31:39, 3:13] == vd.BACKGROUND).all()
+    assert st.get("pocket_insect", 0) == 0

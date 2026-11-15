@@ -44,9 +44,10 @@ queue and `apply`. It is described in `AGENTIC_ANNOTATION.md`.
    Since 2026-11-12 the open mouth of a crack at the surface is Crack, up to the line between its lips
    (`background.crack_mouths`), and on logs with the
    bark ruling `learn` (DUB_4) where the bark is comes from the user's drawings (`bark.refine.learn_presence`).
-   Since 2026-11-14 (round 5) air is never Background inside the wood: a closed pocket (sound walls, up to 20 cm³) is
+   Since 2026-11-14 (round 5) a closed air pocket in the wood (sound walls, up to 20 cm³, not open to a scan end) is
    Rot in rot, Crack when it touches a crack or is long and thin, else Insect (`voids` step 4); the gap under
-   lifting bark stays Background, except short galleries at the cambium (Insect).
+   lifting bark stays Background, except short galleries at the cambium (Insect); so do larger air, a gap at about one
+   depth along the surface, and the air inside the user's Healthy wood areas.
 7. Label 7 is written outside the valid slice range.
 
 Steps 1–3 are `cli._decided` (also what `annotate knot` reads), 4–7 `cli._apply_case`.

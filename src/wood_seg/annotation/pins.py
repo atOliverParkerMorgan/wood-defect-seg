@@ -17,8 +17,9 @@ pin hold, with a correction of the structure the pin sits on, not of one voxel:
 - Rot on tissue: the darker-than-wood voxels (ROT_DARK) connected to the pin within R_ROT_MM, closed with a
   CLOSE_MM ball (the walls between the voids of cubical rot are rot too: DUB_36);
 - Knot (from wood): the voxels at least as bright as the pin's neighbourhood less KNOT_TOL connected to it, R_KNOT_MM;
-  a Knot area on a cross-section, or a Knot pin with `scope: "log"`, is then followed along the log through its bright
-  tissue (`grow_knot`, KNOT_GROW_MM; round 5, DUB_36 #89 "fix in all other frames");
+  a Knot drawing or pin with `scope: "log"` (the user asks for "the same problem elsewhere in this log", or Claude
+  read it in the note) is then followed along the log through its bright tissue (`grow_knot`, KNOT_GROW_MM; round 5,
+  DUB_36 #89 "fix in all other frames");
 - Healthy wood from knot, crack, rot or insect: the piece of that class at the pin within R_PIECE_MM (material only;
   air becomes Background); from Background: the air within R_AIR_MM (the user calls it wood);
 - Background from tissue or a defect: air within R_AIR_MM (below the air threshold plus BG_TOL of the way to wood: the
@@ -119,6 +120,7 @@ R_MOUTH_MM = 15.0
 RADIAL_W_MM = 3.0
 KNOT_GROW_MM = 15.0
 KNOT_GROW_WIDEN = 2.0
+KNOT_GROW_ALONG_MM = 40.0
 PARAMS ={k: v for k, v in globals().items() if k.isupper() and isinstance(v, float)}
 
 
@@ -281,10 +283,12 @@ def points(pin: dict) -> List[dict]:
 
 
 def paint(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, k: int, half: int, air: float, wood: float,
-          thr: float, layer: Optional[np.ndarray] = None, zooms: Optional[Sequence[float]] = None) -> Tuple[dict, tuple]:
+          thr: float, layer: Optional[np.ndarray] = None, zooms: Optional[Sequence[float]] = None,
+          cover: Optional[np.ndarray] = None) -> Tuple[dict, tuple]:
     """Area *k* of the pin, in place, read by its class (module doc): the page's x, y, z are the volume's axes 0, 1, 2
     (the log along 2). The record, and for the check the voxels that should hold the class: on a cross-section those of
-    the pin's slice, on a plane along the log those on the plane (`_area_voxels`)."""
+    the pin's slice, on a plane along the log those on the plane (`_area_voxels`). *cover*: set True, in place, over a
+    Healthy wood or Bark area (`apply`'s pockets)."""
     part = parts(pin)[k]
     name = part.get("target") or pin["target"]      # a part may carry its own class (pin_targets)
     T = NAMES[name]
@@ -303,6 +307,8 @@ def paint(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, k: int
     C = np.asarray(ct[b], np.float32)
     I = np.asarray(inside[b], bool)
     rec["label"] = int(np.bincount(L[J]).argmax())
+    if cover is not None and T in (WOOD, BARK):
+        cover[b] |= M
     clear = (air + thr) / 2.0
     den = max(wood - air, 1.0)
     tissue = C > clear
@@ -338,9 +344,11 @@ def paint(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, k: int
     rec["voxels"] = int((m & (L != T)).sum())
     L[m] = T
     out[b] = L
-    if T == KNOT and m.any() and not _radial(pin):
-        # round 5: a knot drawn on a cross-section is followed along the log through its bright tissue (`grow_knot`);
-        # one drawn on a plane along the log says itself how far it runs
+    if T == KNOT and m.any() and not _radial(pin) and pin.get("scope") == "log":
+        # round 5: a knot drawn on a cross-section, where the user asks for it ("the same problem elsewhere in this
+        # log", or a note Claude read so), is followed along the log through its bright tissue (`grow_knot`); one
+        # drawn on a plane along the log says itself how far it runs. A plain drawing is a local fix: grown, the knot
+        # areas of earlier rounds took 117-353 cm3 of wood on DUB_13/15/36 (the round-5 rebuild)
         w = np.nonzero(m)
         rec["grown"] = grow_knot(out, ct, tuple(a + q.start for a, q in zip(w, b)), zooms or (0.75, 0.75, 0.4), 2,
                                  KNOT_TOL * den, wood + 0.5 * KNOT_TOL * den)
@@ -362,7 +370,9 @@ def grow_knot(out: np.ndarray, ct: np.ndarray, seed: Tuple[np.ndarray, ...], zoo
     followed round the log), until none is left. Never darker than *floor* (CT; the log's wood grey plus half of
     KNOT_TOL: an area drawn on plain wood does not walk along the sound wood), and it stops where the bright tissue on a
     slice is more than KNOT_GROW_WIDEN times the knot's largest cross-section on the drawn slices (it ran into a
-    bright band or another knot). Wood and Bark there become Knot; the count."""
+    bright band or another knot), where what is left is a thin arc (nothing survives an opening with a 3x3 square: a
+    latewood ring or the stripe under the bark), and at most KNOT_GROW_ALONG_MM along the log from the drawn slices.
+    Wood and Bark there become Knot; the count."""
     from wood_seg.annotation.bark.pipeline import slice_of
 
     seed = tuple(np.asarray(i, int) for i in seed)
@@ -388,11 +398,11 @@ def grow_knot(out: np.ndarray, ct: np.ndarray, seed: Tuple[np.ndarray, ...], zoo
         lab2, _ = ndi.label(cand, s8)
         hit = np.unique(lab2[ndi.binary_dilation(prev, s8) & cand])
         cur = np.isin(lab2, hit[hit > 0])
-        if cur.sum() > cap:
+        if cur.sum() > cap or not ndi.binary_opening(cur, s8).any():
             return np.zeros_like(prev), 0
         new = cur & (L != KNOT)
         L[new] = KNOT                         # slice_of is a view: writes reach *out*
-        return cur | prev, int(new.sum())
+        return cur, int(new.sum())
 
     n = 0
     ends = {}
@@ -404,11 +414,11 @@ def grow_knot(out: np.ndarray, ct: np.ndarray, seed: Tuple[np.ndarray, ...], zoo
         n += k
         ends[int(z)] = cur
     cap = KNOT_GROW_WIDEN * max(float((slice_of(out, axis, z) == KNOT)[c].sum()) for z, c in ends.items())
+    reach = int(round(KNOT_GROW_ALONG_MM / float(zooms[axis])))
     for zstart, step in ((max(ends), 1), (min(ends), -1)):
         prev, z = ends[zstart], zstart + step
-        while 0 <= z < out.shape[axis] and prev.any():
+        while 0 <= z < out.shape[axis] and abs(z - zstart) <= reach and prev.any():
             prev, k = follow(prev, z, cap)
-            prev &= np.asarray(slice_of(out, axis, z)) == KNOT
             n += k
             z += step
     return n
@@ -766,28 +776,41 @@ def holds(labels: np.ndarray, pin: dict, axis: int) -> bool:
 
 def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, pins: List[dict], zooms: Sequence[float],
           axis: int, half: int, air: float, wood: float, thr: float, layer: Optional[np.ndarray] = None,
-          mouths: Optional[np.ndarray] = None) -> Tuple[np.ndarray, List[dict]]:
+          mouths: Optional[np.ndarray] = None, pockets: Optional[np.ndarray] = None) -> Tuple[np.ndarray, List[dict]]:
     """The labels with every pin's correction (module doc), in the order the user made them; per pin what was done.
     *layer*: the bark layer the labels were built with (Bark areas, `paint`). *mouths*: the voxels
     `background.crack_mouths` made Crack; the pins read the labels without them (Background, as the user saw
     them when drawing until round 4), and they are Crack again where the pins left Background (round 4, DUB_16
     #34: a wood area does not take a mouth's dim tissue, and a wood line's points that slipped into the air erased
-    the crack around them). Whether a pin held by the rules is judged on *labels*."""
+    the crack around them). *pockets*: the same for the closed pockets `voids` made a defect (round 5): hidden from
+    the pins, their class again where the pins left Background, except inside a Healthy wood or Bark area (the user
+    called it wood there; its air stays Background as it was drawn). Whether a pin held by the rules is judged on
+    *labels*."""
     out = np.array(labels, np.uint8, copy=True)
     held = None
     if mouths is not None:
         held = np.asarray(mouths, bool) & (out == CRACK)
         out[held] = BACKGROUND
+    pk, pk_cls, cover = None, None, None
+    if pockets is not None and np.asarray(pockets).any():
+        pk = np.nonzero(np.asarray(pockets, bool) & (out != BACKGROUND))
+        pk_cls = out[pk].copy()
+        out[pk] = BACKGROUND
+        cover = np.zeros(out.shape, bool)
     done = []                                   # (record, the point pin, or an area's voxels on its slice)
     zooms = tuple(float(z) for z in zooms)
     along = max(int(round(LINE_R_MM / zooms[axis])), 1)   # a point of a line drawn along the log reaches this far along it
     for pin in sorted(pins, key=lambda q: q.get("created_at", "")):
         for q in points(pin):
             done.append((fix_pin(out, ct, inside, q, zooms, axis, along if q.get("radial") else half, air, wood, thr), q))
-        done += [paint(out, ct, inside, pin, k, half, air, wood, thr, layer, zooms) for k, part in enumerate(parts(pin))
-                 if part.get("fill")]
+        done += [paint(out, ct, inside, pin, k, half, air, wood, thr, layer, zooms, cover)
+                 for k, part in enumerate(parts(pin)) if part.get("fill")]
     if held is not None:
         out[held & (out == BACKGROUND)] = CRACK
+    if pk is not None:
+        back = (out[pk] == BACKGROUND) & ~cover[pk]
+        out[tuple(i[back] for i in pk)] = pk_cls[back]
+        del cover
     for r, q in done:
         if r["rule"] == "fill":                 # an area holds where AREA_OK of what it should change has its class
             b, want = q

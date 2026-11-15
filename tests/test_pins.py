@@ -392,7 +392,7 @@ def _square(cx, cy, h):
 
 def test_a_knot_area_grows_along_the_log():
     ct, lab, inside, r, disc = _knot_log()
-    pin = dict(_pin(60, 75, 20, "Knot"), parts=[{"pts": _square(60, 75, 4), "fill": True}])
+    pin = dict(_pin(60, 75, 20, "Knot"), scope="log", parts=[{"pts": _square(60, 75, 4), "fill": True}])
     out, recs = pm.apply(lab, ct, inside, [pin], SP, 2, 3, AIR, WOOD, -600.0)
     assert (out[..., 5:35][disc] == pm.KNOT).all()                     # all 30 slices, far beyond the area's reach
     assert (out[..., :5][disc] == pm.WOOD).all() and (out[..., 35:][disc] == pm.WOOD).all()
@@ -402,12 +402,13 @@ def test_a_knot_area_grows_only_through_the_knot():
     ct, lab, inside, r, disc = _knot_log()
     ring = (np.abs(r - 12.0) <= 0.6)                                   # a bright latewood ring through the knot
     ct[ring] = WOOD + 250
-    pin = dict(_pin(60, 75, 20, "Knot"), parts=[{"pts": _square(60, 75, 4), "fill": True}])
+    pin = dict(_pin(60, 75, 20, "Knot"), scope="log", parts=[{"pts": _square(60, 75, 4), "fill": True}])
     out, _ = pm.apply(lab, ct, inside, [pin], SP, 2, 3, AIR, WOOD, -600.0)
     yy, xx = np.mgrid[0:N, 0:N]
     far = ring[..., 0] & (np.hypot(yy - 60, xx - 75) * SP[0] > pm.KNOT_GROW_MM)
     assert (out[..., 5:35][far] == pm.WOOD).all()
     assert (out[..., 5:35][disc] == pm.KNOT).all()
+    assert (out[..., :5][ring[..., 0]] == pm.WOOD).all() and (out[..., 35:][ring[..., 0]] == pm.WOOD).all()
 
 
 def test_a_knot_pin_for_the_whole_log_grows_along_it():
@@ -420,7 +421,7 @@ def test_a_knot_pin_for_the_whole_log_grows_along_it():
 
 def test_a_knot_area_over_plain_wood_does_not_grow():
     ct, lab, inside, r = _log()                                         # no knot: the area is drawn on wood
-    pin = dict(_pin(60, 75, 20, "Knot"), parts=[{"pts": _square(60, 75, 4), "fill": True}])
+    pin = dict(_pin(60, 75, 20, "Knot"), scope="log", parts=[{"pts": _square(60, 75, 4), "fill": True}])
     out, recs = pm.apply(lab, ct, inside, [pin], SP, 2, 3, AIR, WOOD, -600.0)
     assert recs[0].get("grown", 0) == 0
     assert (out[..., :16] != pm.KNOT).all() and (out[..., 25:] != pm.KNOT).all()
@@ -431,7 +432,34 @@ def test_a_knot_grow_stops_where_the_bright_tissue_widens():
     yy, xx = np.mgrid[0:N, 0:N]
     big = np.hypot(yy - 60, xx - 75) * SP[0] <= 12.0                  # from slice 30 a bright patch 24 mm across
     ct[..., 30:][big] = WOOD + 250
-    pin = dict(_pin(60, 75, 20, "Knot"), parts=[{"pts": _square(60, 75, 4), "fill": True}])
+    pin = dict(_pin(60, 75, 20, "Knot"), scope="log", parts=[{"pts": _square(60, 75, 4), "fill": True}])
     out, _ = pm.apply(lab, ct, inside, [pin], SP, 2, 3, AIR, WOOD, -600.0)
     assert (out[..., 5:30][disc] == pm.KNOT).all()
     assert (out[..., 30:][big & ~disc] == pm.WOOD).all()
+
+
+def test_a_knot_area_grows_only_when_asked_and_not_beyond_the_reach():
+    ct, lab, inside, r, disc = _knot_log()
+    pin = dict(_pin(60, 75, 20, "Knot"), parts=[{"pts": _square(60, 75, 4), "fill": True}])
+    out, recs = pm.apply(lab, ct, inside, [pin], SP, 2, 3, AIR, WOOD, -600.0)
+    assert "grown" not in recs[0] and (out[..., :17][disc] == pm.WOOD).all()     # a local fix stays local
+    sp = (0.8, 0.8, 4.0)                                                 # slices 4 mm apart: 40 mm is 10 slices
+    pin2 = dict(pin, scope="log")
+    out2, _ = pm.apply(lab, ct, inside, [pin2], sp, 2, 3, AIR, WOOD, -600.0)
+    k = int(pm.KNOT_GROW_ALONG_MM / sp[2])
+    assert (out2[..., 23 + k + 1:35][disc] == pm.WOOD).all() and (out2[..., 23:23 + k][disc] == pm.KNOT).all()
+
+
+def test_the_pins_read_the_labels_without_the_pockets():
+    # the review of round 5: as with the crack mouths (round 4), pockets made before the pins are hidden from them;
+    # they are a defect again where the pins leave air, except inside the user's Wood or Bark areas
+    ct, lab, inside, r = _log()
+    for sl in ((slice(30, 34), slice(56, 60), slice(18, 23)), (slice(80, 84), slice(56, 60), slice(18, 23))):
+        ct[sl] = AIR
+        lab[sl] = pm.INSECT                                             # pockets the voids step made Insect
+    pockets = lab == pm.INSECT
+    box = _square(32, 58, 6)
+    pin = dict(_pin(32, 58, 20, "Healthy wood"), parts=[{"pts": box, "fill": True}])
+    out, _ = pm.apply(lab, ct, inside, [pin], SP, 2, 3, AIR, WOOD, -600.0, pockets=pockets)
+    assert (out[30:34, 56:60, 19:22] == pm.BACKGROUND).all()           # under the wood area: air, as drawn before
+    assert (out[80:84, 56:60, 18:23] == pm.INSECT).all()               # elsewhere: the pocket's class again

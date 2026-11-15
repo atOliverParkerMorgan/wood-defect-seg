@@ -143,7 +143,8 @@ def _shell_counts(lab: np.ndarray, n: int, masks: Dict[str, np.ndarray]) -> Dict
 def apply(labels: np.ndarray, ct: np.ndarray, axis: int, zooms: Sequence[float], thr: Optional[float] = None,
           before: Optional[np.ndarray] = None, layer: Optional[np.ndarray] = None, voids: bool = True,
           rulings: Sequence[dict] = (), reconcile: bool = True, gap: Optional[np.ndarray] = None,
-          mouths: Optional[np.ndarray] = None) -> Tuple[np.ndarray, Dict[str, int]]:
+          mouths: Optional[np.ndarray] = None, pockets: Optional[np.ndarray] = None
+          ) -> Tuple[np.ndarray, Dict[str, int]]:
     """The labels with Background and Healthy wood set from the CT; and voxel counts per rule.
 
     *before*, *layer*: the labels before the bark layer and the layer, to undo the layer's Bark on split-off pieces.
@@ -224,7 +225,8 @@ def apply(labels: np.ndarray, ct: np.ndarray, axis: int, zooms: Sequence[float],
     if voids and thr is not None:
         from wood_seg.annotation import voids as voids_mod
 
-        pockets = np.zeros(out.shape, bool)
+        if pockets is None:                      # the voxels `voids` step 4 makes a defect (set in place when given)
+            pockets = np.zeros(out.shape, bool)
         out, stats["voids"] = voids_mod.apply(out, ct, inside, zooms, thr, layer=layer, rulings=rulings, axis=axis,
                                               pockets=pockets)
     if voids and thr is not None:

@@ -643,3 +643,12 @@ def test_a_branch_stub_reaching_deep_stays_knot():
     lab[k] = 2
     out, stub, st = knot.near_bark(lab, layer, 2, SPACING)
     assert (out[k] == 2).all() and st["speck"] == 0
+
+
+def test_a_speck_reaching_below_the_band_zone_goes_whole():
+    # the review of round 5: a 1-7 mm deep speck kept its part below the 4 mm zone as Knot
+    lab, layer = _log()
+    sp = _speck(R_WOOD - 7.0, R_WOOD - 1.0, half_deg=1.5)
+    lab[sp] = 2
+    out, _, st = knot.near_bark(lab, layer, 2, SPACING)
+    assert (out[sp] == 1).all() and st["speck"] == int(sp.sum())
