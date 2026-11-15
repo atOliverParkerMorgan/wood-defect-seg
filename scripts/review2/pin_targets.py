@@ -69,9 +69,9 @@ BY_REACH = {
 
 # pins whose note asks for the fix elsewhere in the log, read as the page's "same problem elsewhere in this log"
 # (`scope: "log"`; `pins.grow_knot` follows a knot drawn so along the log)
-BY_SCOPE = {
-    ("DUB_36", 89): "'this is knot review and fix in all other frames'",
-}
+# DUB_36 #89 ('this is knot review and fix in all other frames') was read so in round 5 and taken back: beside the
+# decay the tissue it marks is barely brighter than the wood, and the grow came out as speckled discs over 100 slices
+BY_SCOPE = {}
 
 
 def main():
