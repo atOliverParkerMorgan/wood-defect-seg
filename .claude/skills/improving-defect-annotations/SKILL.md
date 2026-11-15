@@ -25,6 +25,9 @@ without the guide.
 - **Watch for look-alikes.** Dried sapwood (a dark band under the bark, rings intact) on
   DUB_14/16/17/18/22/23/36/40 is not rot. Bark furrows and the gap under lifting bark are not
   cracks. Lengthwise insect galleries can look like cracks.
+- **Measure the user's drawings before writing a rule from them.** In round 5 (2026-11-14) two of four planned rules
+  did not reach what was drawn (`scripts/review2/round5_*probe*.py`), and a grow that passed its synthetic tests
+  flooded 100-350 cm³ on real logs. Pilot on the drawn logs and run a fresh whole-branch review before the full rebuild.
 - **Treat CVAT as a style, not the truth.** Judge on real crops and with the user's choices, not
   on Dice against CVAT alone.
 
