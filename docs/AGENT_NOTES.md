@@ -410,3 +410,40 @@ Read with `ArtifactData list pins out_dir=data/annotation/human_review2/raw_2026
 - `insect_check.py` and the round-3 QA scripts hard-code `~/rv4` or read `FINAL_RUN_HOME`: copy them per round (the round-4
   pilot was cancelled and resubmitted before its insect check would have written into round 3's QA folder).
 - The VPN drops while waiting on long jobs (DNS failures from ssh); a waiter loop must reconnect, or check by hand.
+
+## Review 2, round 5 (2026-11-14/15): the user's 106 drawings of 12-14 November
+
+106 new pins on DmXb (release "2026-11-12": DUB_36 46, DUB_40 41, DUB_39 18, DUB_4 1), raw dump
+`data/annotation/human_review2/raw_2026-11-14`, targets `pins_2026-11-14.json` (all 953). Spec
+`docs/superpowers/specs/2026-11-14-round5-design.md` (with a Calibration section), plan `docs/superpowers/plans/2026-11-14-round5.md`.
+Cluster run home `~/rv7/` (code tarball `~/rv7/code`, backups `final_before/` = the 2026-11-12 state, scripts `run/`).
+
+- **Calibrate on the drawings before coding a rule** (`scripts/review2/round5_probe.py`, `round5_porosity.py`,
+  `round5_knot_probe.py`). Two of the four spec rules turned out not to reach what the user drew: DUB_36's "the cracks
+  here are rot" are crack networks of 100-280 cm3 in a decayed knot with no rot label near (3-10 % within 2 mm), and no
+  CT measure separates them from real cracks (porosity, crack share, darkness all overlap the user's crack drawings on
+  DUB_13); DUB_39's knot over the stripe was "deep" for the 8 mm zone. The knot probe (the category of `near_bark` each
+  drawn voxel falls into) showed the fix was the stripe logs' zone (12/14/14), not a new rule.
+- **Closed pockets are a defect** (`voids` step 4, the user's answer "pockets yes, gap no"): judged on the air left after
+  the dim-tissue split, not on the walled component (that skipped DUB_16's band split). A piece wider than 6 mm at one
+  depth under the surface is a gap (`pocket_gap`; `along_surface`'s PCA misreads short curved gaps). Air running into
+  the first/last slice or label 7 is not a pocket (gold parts are crops). Pockets do not seed `reconcile.grow` (on DUB_4
+  they grew into 4x their volume of the dried band) and are hidden from the pins like the crack mouths
+  (`pins.apply(pockets=...)`), restored except inside the user's wood and bark areas.
+- **Cracks in rot** (`reconcile.crack_to_rot`): per voxel within 2 mm of rot; judged on the labels given (rot made from
+  one speck chained into the next, order-dependent, before the review).
+- **Knot specks** (`knot.near_bark`, PARAMS SPECK_*): pieces the SMALL_MM rule kept go when small or shallow, whole.
+  `knot.revision` changed with PARAMS; `knot_review.effective` falls back to the decision on the earlier revision, so
+  apply/leave decisions stand. The old "epicormic knots are real" test now expects wood (the user's #97).
+- **A drawn knot grown along the log flooded** (`pins.grow_knot`): 117-353 cm3 from earlier knot areas on DUB_13/15/36,
+  then speckled discs on DUB_36 #89 (tissue beside decay barely brighter than wood). It now runs only for `scope: "log"`
+  and is limited (floor, 2x widening, thin-arc stop, 40 mm); no pin has that scope in this release. Do not grow from
+  a threshold near the wood grey.
+- **The learned appearance filter** (`annotation/appearance.py`) is built and tested but used on no log: at most 4 knot
+  drawings per log. It needs about 20 drawings of each side on a log.
+- **Page**: hold Space for the old labels (V labels), earlier pins editable (the user's class wins over Claude's reading),
+  plane drawings as dashed strips on the cross-section, "Where to look" from `render.disagreement_blobs`.
+  Headless check `scratchpad/pagetest/test_page5.py` (inject pins into localStorage `oak-review2-<release>-pins`).
+- The fresh whole-branch review found five real bugs the unit tests missed (grow along a band, chaining, open-ended
+  air, half specks, pins reading pockets); the pilot on 4 logs found two more (floods, pocket growth). Run both before
+  any release.
