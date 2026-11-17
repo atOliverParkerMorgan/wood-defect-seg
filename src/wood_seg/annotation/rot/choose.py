@@ -5,7 +5,9 @@ Review exports (``kind: "rot"``) hold ``revs`` {case: revision of its objects.js
 {log: approved|open}. Log levels are names and hold across revisions. An object choice made on an
 older revision moves to the object that now holds most of that object's sample voxels (the older
 ``objects.json`` is kept as ``rot/history/<rev>.json``). Where older objects merged into one, the
-choice covering most of their volume wins.
+choice covering most of their volume wins, and only when the older objects with a choice cover at least COVER of the
+new object's wide volume: a small fragment's choice does not decide the much bigger object it merged into (review 2,
+2026-10-25: a 0.2 cm3 fragment's "not rot" had made DUB_15's 27 cm3 decayed-knot cavity crack).
 """
 from __future__ import annotations
 
@@ -20,6 +22,7 @@ from wood_seg.annotation.rot.levels import CHOICES, propose_object
 
 HUMAN = Path("data/annotation/human_rot")
 LEVELS = ("core", "wide", "soft")
+COVER = 0.5
 
 
 def log_of(case: str) -> str:
@@ -49,8 +52,9 @@ def log_level(docs: List[dict], log: str, proposed: str) -> str:
 
 
 def object_choices(case: str, docs: List[dict], rev: str, lab: Optional[np.ndarray] = None,
-                   history: Optional[Path] = None) -> Dict[str, str]:
-    """Your object choices for this revision of *case*, with older revisions' choices carried over."""
+                   history: Optional[Path] = None, new_wide: Optional[Dict[str, float]] = None) -> Dict[str, str]:
+    """Your object choices for this revision of *case*, with older revisions' choices carried over (to objects they
+    cover at least COVER of, by wide volume, when *new_wide* gives the current objects' wide volumes)."""
     out: Dict[str, str] = {}
     for d in sorted(docs, key=lambda d: str(d.get("exported_at", ""))):
         seen = (d.get("revs") or {}).get(case)
@@ -77,6 +81,8 @@ def object_choices(case: str, docs: List[dict], rev: str, lab: Optional[np.ndarr
                 w = moved.setdefault(nid, {})
                 w[c] = w.get(c, 0.0) + float(r.get("vol_mm3", {}).get("wide", 1.0))
         for nid, w in moved.items():                           # merged objects: the choice of most volume
+            if new_wide is not None and sum(w.values()) < COVER * float(new_wide.get(nid, 0.0)):
+                continue
             out[nid] = max(sorted(w), key=lambda c: w[c])
     return out
 

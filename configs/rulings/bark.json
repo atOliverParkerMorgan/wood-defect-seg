@@ -1,0 +1,27 @@
+{
+ "about": "Rulings on the bark layer per log, applied by `annotate bark-refine` (annotation.bark.refine): bark at most max_bark_mm under the surface; stripe: the bark ends at the outer edge of a bright stripe of wood; learn: where the bark is, learned from the user's drawn bark and wood (round 4). Made by Claude in review 2 (2026-10-26/29) from the user's notes and pins; the user can overturn each.",
+ "logs": {
+  "DUB_4": {
+   "max_bark_mm": 3.5,
+   "why": "The user's note of 2026-10-25 on DUB_4: 'The actual bark on this log is on the very very edge of the wood and has different texture ... it also predicts alot of false positive around the edges of this log since the wood tends to get a bit darker at the very edges which resembles bark but isn't.' Both candidate lines lie 9-12 mm deep there, on the edge of a darker band of dried sapwood whose rays continue up to 1-2 mm under the surface (polar strips, 2026-10-26). Pins of 2026-10-26 (frame 24: 'again there is bark here but this should be healthy wood'): also under lifted bark plates, so the limit holds everywhere on this log.",
+   "learn": true,
+   "why_learn": "The user's drawings of 2026-11-06/08 on frames 17-36 of DUB_4 (111 pins, 'they are not perfect but good approximation ... get the idea'): the log is partly debarked. On the bare sides the rays run up to the surface and the user draws wood up to it; where bark is left it is a bright plate without rays, 4-15 mm thick, often over an air gap (the drawn plates end 6.5 mm under the surface, median; the 3.5 mm cap cut them in half and left a band of bark on the bare sides). Bark presence is learned from the drawn columns (bark.refine.learn_presence: 0.97 of held-out frames' columns right), the plate goes down to the seam under it; max_bark_mm is only the fallback when the drawings do not teach it well enough."
+  },
+  "DUB_2": {
+   "stripe": true,
+   "why": "The user's ruling of 2026-10-13: the bright stripe 3-4 mm thick right under the bark of DUB_2/29/35/39 is wood (a growth ring). The line sat at the stripe's peak, leaving its outer half in the bark; the user's 41 wood areas along the bark of DUB_2 (2026-10-28: 'bark is still usually a bit over the correct boundary') start where the grey rises halfway from the wood's grey to the stripe's peak (median 1.0 mm from it, against 2.5 mm for the line)."
+  },
+  "DUB_29": {
+   "stripe": true,
+   "why": "The user's ruling of 2026-10-13: the bright stripe 3-4 mm thick right under the bark of DUB_2/29/35/39 is wood (a growth ring). The line sat at the stripe's peak, leaving its outer half in the bark; the user's 41 wood areas along the bark of DUB_2 (2026-10-28: 'bark is still usually a bit over the correct boundary') start where the grey rises halfway from the wood's grey to the stripe's peak (median 1.0 mm from it, against 2.5 mm for the line)."
+  },
+  "DUB_35": {
+   "stripe": true,
+   "why": "The user's ruling of 2026-10-13: the bright stripe 3-4 mm thick right under the bark of DUB_2/29/35/39 is wood (a growth ring). The line sat at the stripe's peak, leaving its outer half in the bark; the user's 41 wood areas along the bark of DUB_2 (2026-10-28: 'bark is still usually a bit over the correct boundary') start where the grey rises halfway from the wood's grey to the stripe's peak (median 1.0 mm from it, against 2.5 mm for the line)."
+  },
+  "DUB_39": {
+   "stripe": true,
+   "why": "The user's ruling of 2026-10-13: the bright stripe 3-4 mm thick right under the bark of DUB_2/29/35/39 is wood (a growth ring). The line sat at the stripe's peak, leaving its outer half in the bark; the user's 41 wood areas along the bark of DUB_2 (2026-10-28: 'bark is still usually a bit over the correct boundary') start where the grey rises halfway from the wood's grey to the stripe's peak (median 1.0 mm from it, against 2.5 mm for the line)."
+  }
+ }
+}

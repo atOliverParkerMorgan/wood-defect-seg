@@ -78,8 +78,9 @@ def test_free_band_under_bark_becomes_wood():
     assert not stub.any()
 
 
-def test_small_compact_knot_under_bark_stays():
-    # oak's epicormic knots: real, a few mm across, and shallow (their bud trace inward is invisible)
+def test_a_shallow_compact_knot_under_bark_is_a_speck():
+    # was "oak's epicormic knots: real, a few mm across, and shallow"; round 5 (the user, DUB_40 #97, 2026-11-14):
+    # knot in small pieces around the bark is noise; a knot piece never deeper than SPECK_DEPTH_MM is not a knot
     yy, xx, r, ang = _grid()
     lab, layer = _log()
     blob = np.zeros(lab.shape, bool)
@@ -88,7 +89,7 @@ def test_small_compact_knot_under_bark_stays():
             blob[..., k] = (r >= R_WOOD - 3.5) & (r < R_WOOD) & (np.abs(ang - 130) < 6)
     lab[blob] = 2
     out, _, stats = knot.near_bark(lab, layer, 2, SPACING)
-    assert (out[blob] == 2).all() and stats["band"] == 0
+    assert (out[blob] == 1).all() and stats["band"] == 0 and stats["speck"] == int(blob.sum())
 
 
 def test_bright_bark_beside_a_stub_is_not_a_stub():
@@ -401,6 +402,39 @@ def test_a_human_keep_survives_the_knot_step(tmp_path, monkeypatch):
     assert (volumes.load(case_dir / "final" / "T.nii.gz", np.uint8).data[5:9, 5:9, 4:8] == 2).all()
 
 
+def test_a_human_keep_stays_knot_inside_the_bark_layer_on_a_leave_log(tmp_path):
+    pytest.importorskip("matplotlib")
+    import nibabel as nib
+    from test_annotation import _case_fixture
+    from wood_seg.annotation import volumes
+
+    runner, app, case_dir = _case_fixture(tmp_path)
+    lab = np.asarray(nib.load(str(case_dir / "consensus.nii.gz")).dataobj)
+    layer = np.full(lab.shape, OUTSIDE, np.uint8)
+    layer[1:-1, 1:-1] = BARK                     # a thick bark ring: the fixture's knot (5:9) reaches into it
+    layer[7:-7, 7:-7] = WOOD
+    (case_dir / "bark").mkdir(exist_ok=True)
+    nib.save(nib.Nifti1Image(layer, np.diag([0.766, 0.766, 0.4, 1.0])), str(case_dir / "bark" / "layer.nii.gz"))
+    rev = knot.revision(case_dir / "bark" / "layer.nii.gz")
+    human = tmp_path / "human_knot"
+    _decide(human, "T", rev, "leave")
+    in_bark = np.zeros(lab.shape, bool)
+    in_bark[5:9, 5:9, 4:8] = True
+    in_bark &= layer == BARK
+
+    def final():
+        r = runner.invoke(app, ["apply", str(case_dir), "--knot-human", str(human)])
+        assert r.exit_code == 0, r.output
+        return volumes.load(case_dir / "final" / "T.nii.gz", np.uint8).data
+
+    assert in_bark.any() and (final()[in_bark] == 4).all()          # leave, no keep: the layer makes it Bark
+    knot_id = next(r["id"] for r in json.loads((case_dir / "components.json").read_text()) if r["cls"] == 2)
+    (case_dir / "human_decisions.json").write_text(json.dumps({"decisions": {knot_id: {"decision": "keep"}}}))
+    out = final()
+    assert (out[in_bark] == 2).all()                                 # the user's keep stays Knot
+    assert (out[(layer == BARK) & ~in_bark & (out != 0)] == 4).all()
+
+
 # ---------------------------------------------------------------- command and review page
 
 
@@ -501,6 +535,32 @@ def test_previous_decisions_become_the_proposals():
     assert knot_review.effective(docs, "C", "new") == "apply"              # not reviewed: the proposal
 
 
+def test_ruling_replaces_an_earlier_revision_decision_but_not_a_current_one(tmp_path):
+    import json
+
+    from wood_seg.annotation import knot_review
+
+    old = [{"kind": "knot", "exported_at": "2026-10-12T22:25:32Z", "revs": {"A": "old"}, "logs": {"A": "leave"}}]
+    p = tmp_path / "knot.json"
+    p.write_text(json.dumps({"logs": {"A": {"state": "apply", "why": "x"}, "B": {"state": "bogus"}}}))
+    rulings = knot_review.read_rulings(p)
+    assert rulings == {"A": "apply"}
+    assert knot_review.read_rulings(tmp_path / "missing.json") == {}
+    assert knot_review.effective(old, "A", "new", rulings) == "apply"     # the ruling beats the earlier revision
+    now = old + [{"kind": "knot", "exported_at": "2026-10-19T08:00:00Z", "revs": {"A": "new"}, "logs": {"A": "leave"}}]
+    assert knot_review.effective(now, "A", "new", rulings) == "leave"     # the user's decision now beats the ruling
+    assert knot_review.effective(old, "A", "new") == "leave"              # no rulings: as before
+
+
+def test_repo_knot_rulings_parse():
+    from pathlib import Path
+
+    from wood_seg.annotation import knot_review
+
+    p = Path(__file__).resolve().parents[1] / "configs" / "rulings" / "knot.json"
+    assert knot_review.read_rulings(p).get("DUB_39") == "apply"
+
+
 def test_review_page_proposes_your_previous_decision(tmp_path):
     pytest.importorskip("matplotlib")
     pytest.importorskip("sklearn")
@@ -523,3 +583,82 @@ def test_review_page_proposes_your_previous_decision(tmp_path):
     log = json.loads((tmp_path / "rv" / "tasks.js").read_text()[len("window.KNOT = "):].rstrip().rstrip(";"))["logs"][0]
     assert log["state"] is None and log["previous"] == "leave" and log["proposed"] == "leave"
     assert 'id="acceptAll"' in (tmp_path / "rv" / "index.html").read_text()
+
+
+def test_a_knot_crosses_the_stripe_at_its_own_width():
+    # review 2 (2026-10-25), DUB_2: band within 6 mm of a knot survived, so knots flared along the stripe under the bark
+    from scipy import ndimage as ndi
+
+    lab, layer = _log()
+    k = _knot(0, z0_mm=16.0)
+    b = _band(-60, 0, 10, 22) & ~k
+    lab[k | b] = 2
+    out, _, _ = knot.near_bark(lab, layer, 2, SPACING)
+    assert (out[k] == 2).all()
+    flare = b & (ndi.distance_transform_edt(~k, sampling=SPACING) > 4.5)
+    assert flare.any() and (out[flare] == 1).all()
+
+
+@pytest.mark.parametrize("tilt", [45, 55])
+def test_a_steeply_tilted_knot_keeps_its_end_under_the_bark(tilt):
+    lab, layer = _log()
+    k = _knot(tilt)
+    lab[k] = 2
+    out, _, stats = knot.near_bark(lab, layer, 2, SPACING)
+    assert (out[k & (layer == WOOD)] == 2).mean() > 0.97
+
+
+# ---- round 5 (2026-11-14): knot specks along the bark (DUB_40 #97, DUB_39 #27/#29) -----------------------------------
+def _speck(r_lo, r_hi, ang0=130, half_deg=2.0, z=(10.0, 12.0)):
+    yy, xx, r, ang = _grid()
+    m = np.zeros((N, N, NZ), bool)
+    for k in range(NZ):
+        if z[0] <= k * DZ <= z[1]:
+            m[..., k] = (r >= r_lo) & (r < r_hi) & (np.abs(ang - ang0) < half_deg)
+    return m
+
+
+def test_small_knot_pieces_along_the_bark_are_not_knot():
+    lab, layer = _log()
+    under = _speck(R_WOOD - 2.5, R_WOOD - 1.0)               # about 20 mm3, 1-2.5 mm under the bark
+    inside = _speck(R_WOOD + 1.0, R_WOOD + 2.5, ang0=60)     # the same inside the bark layer
+    lab[under | inside] = 2
+    out, stub, st = knot.near_bark(lab, layer, 2, SPACING)
+    assert (out[under] == 1).all()
+    assert not stub[inside].any()                            # not a stub: the layer makes it Bark
+    assert st["speck"] > 0
+
+
+def test_knot_keeps_near_the_bark_stay():
+    lab, layer = _log()
+    under = _speck(R_WOOD - 2.5, R_WOOD - 1.0)
+    lab[under] = 2
+    out, _, st = knot.near_bark(lab, layer, 2, SPACING, protect=under)
+    assert (out[under] == 2).all() and st["speck"] == 0
+
+
+def test_a_branch_stub_reaching_deep_stays_knot():
+    lab, layer = _log()
+    k = _knot(0, radius=2.5)                                  # a branch straight out, from the pith to the surface
+    lab[k] = 2
+    out, stub, st = knot.near_bark(lab, layer, 2, SPACING)
+    assert (out[k] == 2).all() and st["speck"] == 0
+
+
+def test_a_speck_reaching_below_the_band_zone_goes_whole():
+    # the review of round 5: a 1-7 mm deep speck kept its part below the 4 mm zone as Knot
+    lab, layer = _log()
+    sp = _speck(R_WOOD - 7.0, R_WOOD - 1.0, half_deg=1.5)
+    lab[sp] = 2
+    out, _, st = knot.near_bark(lab, layer, 2, SPACING)
+    assert (out[sp] == 1).all() and st["speck"] == int(sp.sum())
+
+
+def test_a_thin_branch_reaching_deep_is_not_a_speck():
+    # deferred minor of round 5: the speck volume counts only the knot near the bark, so a thin branch that reaches
+    # deep read as small; a piece with any deep voxel is a knot, not a speck
+    lab, layer = _log()
+    k = _knot(0, radius=1.0)
+    lab[k] = 2
+    out, _, st = knot.near_bark(lab, layer, 2, SPACING)
+    assert st["speck"] == 0 and (out[k] == 2).mean() > 0.95

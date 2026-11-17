@@ -25,6 +25,9 @@ without the guide.
 - **Watch for look-alikes.** Dried sapwood (a dark band under the bark, rings intact) on
   DUB_14/16/17/18/22/23/36/40 is not rot. Bark furrows and the gap under lifting bark are not
   cracks. Lengthwise insect galleries can look like cracks.
+- **Measure the user's drawings before writing a rule from them.** In round 5 (2026-11-14) two of four planned rules
+  did not reach what was drawn (`scripts/review2/round5_*probe*.py`), and a grow that passed its synthetic tests
+  flooded 100-350 cm³ on real logs. Pilot on the drawn logs and run a fresh whole-branch review before the full rebuild.
 - **Treat CVAT as a style, not the truth.** Judge on real crops and with the user's choices, not
   on Dice against CVAT alone.
 
@@ -41,3 +44,13 @@ without the guide.
    disagreement. Bind decisions to a revision of the candidates.
 5. **Ask before** spending agent quota (give the item count and cost), any GPU retraining, and
    merging into master. Each stage, from design to spec to plan, needs the user's approval.
+6. **Read the user's drawings as one idea, not as separate pins.** The user draws approximately
+   and repeats a pattern over many frames ("not perfect but good approximation ... get the idea").
+   Start a round with `scripts/review2/new_pins_sheet.py` on the page's own images, name the
+   pattern, and fix it for the whole log, including frames nobody drew on. Where a pattern can be
+   learned from the CT, use the drawn columns as training data with a held-out check, as
+   `bark.refine.learn_presence` does for DUB_4's bark (0.96 held out). The pins step then only
+   handles the local remainder. A new rule that runs before the pins can turn earlier pins into
+   `already` and undo part of what they did (round 4: crack mouths shrank DUB_13's drawn mouths),
+   so let the pins read the labels without the new rule's voxels (`pins.apply(mouths=...)`) and
+   compare each log's `pins.json` with the previous round's before releasing.

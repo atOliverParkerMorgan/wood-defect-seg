@@ -90,9 +90,14 @@ _CROSS = np.array([[0, 1, 0], [1, 1, 1], [0, 1, 0]], bool)
 
 def envelope_and_material(ct: np.ndarray, axis: int, zooms: Sequence[float], close_mm: float = 5.0
                           ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Per slice: the log's envelope (largest material piece, holes filled, closed with a *close_mm* disc so
-    crack mouths are inside), the material mask, the envelope's centre (voxels) and equivalent radius (mm).
-    Taken from the CT, not the labels: on some logs the labels call outside air wood."""
+    """Per slice: the log's envelope (the largest material piece with the big pieces near it, holes filled, closed
+    with a *close_mm* disc so crack mouths are inside), the material mask, the envelope's centre (voxels) and
+    equivalent radius (mm). Taken from the CT, not the labels: on some logs the labels call outside air wood.
+
+    A section split by a wide crack is one log: the background step's join (`background.log_slice`) keeps the smaller
+    half and the crack inside the envelope (review 2, 2026-10-25: on DUB_13 and DUB_18 the largest piece alone left
+    them out and the crack between the halves was coded Background)."""
+    from wood_seg.annotation.background import PIECE_GAP_MM, PIECE_MM2
     from wood_seg.annotation.bark.surface import MIN_LOG_VOXELS, STRUCT8, _envelope, air_threshold
 
     sp = np.array([z for i, z in enumerate(zooms) if i != axis], float)
@@ -112,10 +117,19 @@ def envelope_and_material(ct: np.ndarray, axis: int, zooms: Sequence[float], clo
             continue
         sizes = np.bincount(lab.ravel())
         sizes[0] = 0
-        log = ndi.binary_fill_holes(lab == int(np.argmax(sizes)))
-        if log.sum() < MIN_LOG_VOXELS:
+        main = int(np.argmax(sizes))
+        if ndi.binary_fill_holes(lab == main).sum() < MIN_LOG_VOXELS:
             continue
-        log = _envelope(log, sp, close_mm)
+        joined = lab == main
+        big = [i for i in np.flatnonzero(sizes * float(sp[0] * sp[1]) >= PIECE_MM2) if i != main]
+        while big:
+            dist = ndi.distance_transform_edt(~joined, sampling=sp)
+            near = [i for i in big if float(ndi.minimum(dist, lab, i)) <= PIECE_GAP_MM]
+            if not near:
+                break
+            joined |= np.isin(lab, near)
+            big = [i for i in big if i not in near]
+        log = _envelope(ndi.binary_fill_holes(joined), sp, close_mm)
         env[_sl(axis, z, z + 1)] = np.expand_dims(log, axis)
         mat[_sl(axis, z, z + 1)] = np.expand_dims(m, axis)
         r, c = np.nonzero(log)

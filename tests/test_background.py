@@ -84,7 +84,7 @@ def test_a_material_piece_away_from_the_log_is_not_log():
     assert (out[2:6, 20:120] == 0).all()
 
 
-def test_a_closed_cavity_thicker_than_6_mm_is_background_a_thin_void_stays():
+def test_a_closed_cavity_thicker_than_6_mm_is_a_pocket_a_thin_void_stays():
     ct, lab = _log()
     cav = _ball((0.0, 0.0, 6.0), 4.0)       # 8 mm across, inside sound wood
     ct[cav] = AIR
@@ -92,7 +92,7 @@ def test_a_closed_cavity_thicker_than_6_mm_is_background_a_thin_void_stays():
     thin[90:94, 60:80, 8:20] = True        # 3.2 mm thick void, 16 mm long, called wood
     ct[thin] = AIR
     out, stats = bg.apply(lab, ct, 2, SP)
-    assert (out[cav] == 0).all()
+    assert (out[cav] == 6).all()            # round 5: the background step frees it, voids makes the pocket insect
     assert (out[thin] == 1).all()
     assert stats["cavity_to_background"] == int(cav.sum())
     assert len(stats["cavities"]) == 1 and stats["cavities"][0]["thick_mm"] > 6
@@ -110,15 +110,18 @@ def test_air_enclosed_in_rot_is_rot():
     assert stats["air_in_rot_to_rot"] == int(pocket.sum())
 
 
-def test_a_speck_of_background_in_wood_becomes_wood_a_real_hole_stays():
+def test_a_speck_of_background_in_wood_becomes_wood_a_small_hole_is_insect_a_cavity_is_a_pocket():
     ct, lab = _log()
     ct[50, 50, 10] = AIR                    # one air voxel (0.26 mm3), called background
     lab[50, 50, 10] = 0
-    ct[80:84, 80:84, 10:14] = AIR           # 64 voxels (16 mm3)
+    ct[80:84, 80:84, 10:14] = AIR           # 64 voxels (16 mm3): an insect hole (the user's pins, 2026-10-26)
     lab[80:84, 80:84, 10:14] = 0
+    ct[60:72, 55:67, 15:28] = AIR           # 9.6 mm across: a cavity in the wood, a pocket (round 5): Insect
+    lab[60:72, 55:67, 15:28] = 0
     out, stats = bg.apply(lab, ct, 2, SP)
     assert out[50, 50, 10] == 1
-    assert (out[80:84, 80:84, 10:14] == 0).all()
+    assert (out[80:84, 80:84, 10:14] == 6).all()
+    assert (out[61:71, 56:66, 16:27] == 6).all()
     assert stats["speck_to_wood"] == 1
 
 
@@ -261,7 +264,7 @@ def test_apply_case_runs_the_steps_in_the_priority_order(tmp_path, monkeypatch):
     monkeypatch.setattr(rot_pipeline, "apply_case_levels", rec("rot", lambda c, n, final, v, h, p: (final, p)))
     monkeypatch.setattr(crack_logs, "apply_if_ready", rec("crack", lambda c, final: final))
     monkeypatch.setattr(knot_review, "effective", lambda *a: "apply")
-    monkeypatch.setattr(knot, "near_bark", rec("knot", lambda final, layer, *a: (final, np.zeros(final.shape, bool), {})))
+    monkeypatch.setattr(knot, "near_bark", rec("knot", lambda final, layer, *a, **k: (final, np.zeros(final.shape, bool), {})))
     monkeypatch.setattr(layer_mod, "apply_layer", rec("bark layer", lambda final, layer, case, keep=None: final))
     real = background.apply
     monkeypatch.setattr(background, "apply", rec("background", real))
@@ -270,3 +273,107 @@ def test_apply_case_runs_the_steps_in_the_priority_order(tmp_path, monkeypatch):
     assert calls == ["rot", "crack", "knot", "bark layer", "background"]
     final = np.asarray(nib.load(str(d / "final" / "T.nii.gz")).dataobj)
     assert (final[..., :2] == 7).all() and (final[..., -2:] == 7).all()
+
+
+def test_a_small_piece_of_wood_closed_in_the_bark_is_bark():
+    from wood_seg.annotation import background as bg
+    lab = np.full((40, 40, 20), bg.WOOD, np.uint8)
+    lab[:, :8] = bg.BARK
+    lab[20:22, 3:5, 8:12] = bg.WOOD                     # a blob of wood inside the bark: 16 voxels
+    lab[30:34, 4:8, 8:12] = bg.WOOD                     # wood reaching into the bark from below: joined to the wood
+    from wood_seg.annotation.bark.layer import BARK as LB, WOOD as LW
+    layer = np.where(np.arange(40)[None, :, None] < 8, LB, LW).astype(np.uint8) * np.ones((40, 40, 20), np.uint8)
+    out, n = bg.wood_in_bark(lab.copy(), (0.8, 0.8, 0.4), layer)
+    assert (out[20:22, 3:5, 8:12] == bg.BARK).all() and n == 16
+    assert (out[30:34, 4:8, 8:12] == bg.WOOD).all()
+
+
+def test_a_small_closed_bubble_of_air_in_the_bark_is_bark():
+    # DUB_14 #35 "bark should rarely have small blibs / bubbles"; the user's bark drawings lie on such pockets
+    from wood_seg.annotation import background as bg
+    from wood_seg.annotation.bark.layer import BARK as LB, OUTSIDE as LO, WOOD as LW
+    lab = np.full((40, 40, 20), bg.WOOD, np.uint8)
+    lab[:, :8] = bg.BARK
+    inside = np.ones(lab.shape, bool)
+    inside[:, :1] = False                               # the air outside the log
+    lab[20:22, 3:5, 8:12] = bg.BACKGROUND               # a bubble in the bark: 16 voxels
+    lab[30:34, 6:10, 8:12] = bg.BACKGROUND              # a pocket at the cambium: half bark, half wood around it
+    lab[10:12, 0:4, 8:12] = bg.BACKGROUND               # a furrow open to the outside
+    lab[3:13, 3:6, 13:19] = bg.BACKGROUND               # a pocket of 180 voxels (46 mm3): no bubble
+    layer = np.where(np.arange(40)[None, :, None] < 8, LB, LW).astype(np.uint8) * np.ones((40, 40, 20), np.uint8)
+    layer[lab == bg.BACKGROUND] = LO                    # the layer is the material's: its air is outside
+    out, n = bg.air_in_bark(lab.copy(), inside, (0.8, 0.8, 0.4), layer)
+    assert (out[20:22, 3:5, 8:12] == bg.BARK).all() and n == 16
+    assert (out[30:34, 6:10, 8:12] == bg.BACKGROUND).all()
+    assert (out[10:12, 0:4, 8:12] == bg.BACKGROUND).all()
+    assert (out[3:13, 3:6, 13:19] == bg.BACKGROUND).all()
+
+
+def test_the_mouth_of_a_crack_open_at_the_surface_is_crack():
+    # round 4 (DUB_4 #52/#63/#77): the crack reaches the surface, its last millimetres were left Background
+    yy, xx, r = _grid()
+    th = np.degrees(np.arctan2(yy, xx))
+    ct, lab = _log()
+    slit = (np.abs(yy) < 0.9) & (xx > 8) & (r < R_LOG + 1)             # a radial check along +x, open at the surface
+    ct[slit] = AIR
+    lab[slit & (r < R_LOG - 5)] = 5                                     # labelled crack up to 5 mm under the surface
+    lab[slit & (r >= R_LOG - 5)] = 0
+    # a gap 1.6 mm thick under a bark plate on the other side, a crack along -y running into it
+    gap = (r >= R_LOG - 4.6) & (r < R_LOG - 3) & (th > -150) & (th < -30)
+    ct[gap] = AIR
+    lab[gap] = 0
+    into = (np.abs(xx) < 0.9) & (yy < -8) & (r < R_LOG - 4.6)
+    ct[into] = AIR
+    lab[into] = 5
+    # a crack closed under sound wood: no mouth
+    shut = (np.abs(yy - xx) < 1.0) & (yy > 5) & (r < R_LOG - 6)
+    ct[shut] = AIR
+    lab[shut] = 5
+    out, st = bg.apply(lab, ct, 2, SP)
+    z = NZ // 2
+    mouth = slit & (r >= R_LOG - 4.5) & (r < R_LOG - 0.5)
+    assert (out[..., z][mouth] == 5).mean() > 0.9
+    assert (out[..., z][gap & (np.abs(xx) < 0.7)] == 5).mean() > 0.9          # the gap over the crack's width
+    far = gap & ((th < -120) | (th > -60))
+    assert (out[..., z][far] == 0).all()                                    # the rest of the gap stays Background
+    assert (out[..., z][(r > R_LOG + 2)] == 0).all()
+    assert st["crack_mouth"] > 0
+
+
+def test_the_mouth_of_a_wide_crack_closes_at_the_line_between_its_lips():
+    # round 4 (DUB_13 #5, #19, #20): a wide crack opening into a notch; the log's outline dips into the notch, so the
+    # mouth stopped at the crack's end and left the notch between the lips Background
+    yy, xx, r = _grid()
+    ct, lab = _log()
+    half = np.where(r < R_LOG - 6, 2.5, 2.5 + (r - (R_LOG - 6)) * 0.6)  # 5 mm wide, opening to 12 mm at the surface
+    crack = (np.abs(yy) < half) & (xx > 8) & (r < R_LOG + 1)
+    ct[crack] = AIR
+    lab[crack & (r < R_LOG - 6)] = 5
+    lab[crack & (r >= R_LOG - 6)] = 0
+    out, st = bg.apply(lab, ct, 2, SP)
+    z = NZ // 2
+    # the lips' line is at x = 29.4 mm; an 8 mm disc bridges this 12 mm opening 2.8 mm below it in the middle
+    notch = crack & (r >= R_LOG - 6) & (xx < R_LOG - 3.5)
+    assert (out[..., z][notch] == 5).mean() > 0.9
+    assert (out[..., z][(r > R_LOG + 2)] == 0).all()
+
+
+def test_a_pocket_in_dark_wood_is_insect_but_does_not_spread_into_the_wood():
+    # round 5 (DUB_4 pilot): pockets became insect, then the insect growth into dark wood took 4x their volume of
+    # the dried band around them; a pocket is its own air only, a gallery the models called insect still grows
+    _, _, r = _grid()
+    ct, lab = _log()
+    dark = WOOD_HU - 0.5 * (WOOD_HU - AIR)                              # a dark band, as dark as dried sapwood
+    band = r < 20
+    ct[band] = dark
+    ct[60:70, 60:70, 8:24] = AIR                                         # a closed pocket in it, 8 mm across
+    lab[60:70, 60:70, 8:24] = 0
+    out, st = bg.apply(lab, ct, 2, SP)
+    assert (out[60:70, 60:70, 8:24] == 6).all()
+    assert (out[56:59, 60:70, 8:24] == 1).all() and (out[71:74, 60:70, 8:24] == 1).all()
+    ct2, lab2 = _log()
+    ct2[band] = dark
+    ct2[60:70, 60:70, 8:24] = AIR
+    lab2[60:70, 60:70, 8:24] = 6                                         # the models' insect: it still grows
+    out2, _ = bg.apply(lab2, ct2, 2, SP)
+    assert (out2[58, 60:70, 8:24] == 6).any()

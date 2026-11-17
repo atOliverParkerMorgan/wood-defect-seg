@@ -191,6 +191,7 @@ class TrainSettings:
     planner: str = "nnUNetPlannerResEncL"
     plans: str = "nnUNetResEncUNetLPlans"
     configuration: str = "3d_fullres"
+    architecture: str = "resenc"          # resenc (the plans' network) | primus_m | primus_v2m (training/nnunet_trainer_arch.py)
     num_epochs: int = 1000
     oversample_foreground_percent: float = 0.67
     case_oversample_factor: int = 8
@@ -246,6 +247,7 @@ def load_settings() -> Settings:
     ts.planner = str(train_cfg.get("planner", ts.planner))
     ts.plans = str(train_cfg.get("plans", ts.plans))
     ts.configuration = str(train_cfg.get("configuration", ts.configuration))
+    ts.architecture = str(train_cfg.get("architecture", ts.architecture))
     ts.num_epochs = int(train_cfg.get("num_epochs", ts.num_epochs))
     imb = train_cfg.get("imbalance", {}) or {}
     ts.oversample_foreground_percent = float(

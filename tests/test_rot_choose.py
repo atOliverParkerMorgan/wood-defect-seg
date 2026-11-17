@@ -123,3 +123,18 @@ def test_merged_old_objects_take_the_choice_of_most_volume(tmp_path):
     (tmp_path / "old1.json").write_text(json.dumps(old))
     docs = [{"kind": "rot", "exported_at": "1", "revs": {"T": "old1"}, "objects": {"T:r1": "core", "T:r2": "not rot"}}]
     assert object_choices("T", docs, "new", lab, tmp_path) == {"T:r4": "core"}
+
+
+def test_a_small_old_object_does_not_decide_a_much_bigger_new_one(tmp_path):
+    # review 2 (2026-10-25): a 0.2 cm3 fragment the user called "not rot" merged into a 27 cm3 decayed-knot cavity, which
+    # inherited "not rot"; an old choice carries over only when the old objects cover half of the new object
+    shape = (10, 10, 10)
+    lab = np.zeros(shape, np.int32)
+    lab[1:9, 1:9, 1:9] = 4
+    flat = np.ravel_multi_index(np.nonzero(lab == 4), shape)
+    old = [_rec("T", 1, samples=flat[:5].tolist(), vol={"core": 5.0, "wide": 10.0})]
+    (tmp_path / "old1.json").write_text(json.dumps(old))
+    docs = [{"kind": "rot", "exported_at": "1", "revs": {"T": "old1"}, "objects": {"T:r1": "not rot"}}]
+    assert object_choices("T", docs, "new", lab, tmp_path, new_wide={"T:r4": 500.0}) == {}
+    assert object_choices("T", docs, "new", lab, tmp_path, new_wide={"T:r4": 15.0}) == {"T:r4": "not rot"}
+    assert object_choices("T", docs, "new", lab, tmp_path) == {"T:r4": "not rot"}      # no volumes: as before

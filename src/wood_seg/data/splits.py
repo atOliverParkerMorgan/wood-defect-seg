@@ -67,3 +67,40 @@ def write_leave_one_log_out_splits(
     # raises UnicodeEncodeError on U+2192, which fails the run rather than the print.
     print(f"[splits] wrote {len(splits)} fold(s) -> {out_path}")
     return out_path
+
+
+def build_benchmark_splits(case_ids: Iterable[str]) -> List[dict]:
+    """The benchmark folds over gold parts (``<log>_partN``) and whole logs (pseudo- or procedure-labelled):
+
+    - folds 0..k-1: leave one gold log out; its parts are the validation set and every other case, all whole logs
+      included, trains (the self-training folds 31-35 of Dataset011, without the circular whole-log folds);
+    - fold k (the official benchmark split): train on the whole logs only, validate on every gold part.
+    """
+    ids = sorted(case_ids)
+    gold = [c for c in ids if "_part" in c]
+    logs = [c for c in ids if "_part" not in c]
+    if not gold:
+        raise ValueError("no gold parts (<log>_partN) among the cases")
+    groups = defaultdict(list)
+    for c in gold:
+        groups[_source_log(c)].append(c)
+    splits = []
+    for g in sorted(groups):
+        val = sorted(groups[g])
+        splits.append({"train": sorted(c for c in ids if c not in val), "val": val})
+    splits.append({"train": logs, "val": gold})
+    return splits
+
+
+def write_benchmark_splits(preprocessed_dataset_dir: PathLike, output: Optional[PathLike] = None) -> Path:
+    preprocessed_dataset_dir = Path(preprocessed_dataset_dir)
+    case_ids = discover_case_ids(preprocessed_dataset_dir)
+    if not case_ids:
+        raise FileNotFoundError(f"No preprocessed cases found under {preprocessed_dataset_dir}.")
+    splits = build_benchmark_splits(case_ids)
+    out_path = Path(output) if output else preprocessed_dataset_dir / "splits_final.json"
+    with open(out_path, "w", encoding="utf-8") as f:
+        json.dump(splits, f, indent=4)
+    print(f"[splits] wrote {len(splits)} benchmark fold(s) -> {out_path} "
+          f"(0-{len(splits) - 2}: leave one gold log out; {len(splits) - 1}: train logs, test all gold)")
+    return out_path

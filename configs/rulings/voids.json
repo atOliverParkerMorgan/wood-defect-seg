@@ -1,0 +1,39 @@
+{
+ "about": "Rulings on single voids for annotation.voids (step 3). A void is the air component of the final labels' Background inside the log that holds 'point' (voxel indices of the log's label volume). 'region': 'air' (the void only) or 'decayed' (the void closed with a 3 mm ball: the walls between its voids too, over Healthy wood, Crack and Background). Made by Claude in the reviews of 2026-10-19 (while the user slept) and 2026-10-26 (DUB_9, from the user's note); the user can overturn each on the review page (data/annotation/final_review).",
+ "rulings": {
+  "DUB_36": [
+   {
+    "point": [
+     363,
+     262,
+     854
+    ],
+    "to": "rot",
+    "region": "air",
+    "why": "A cavity of about 300 cm3 inside a ring of knot that runs out to the surface along the branch's path: a rotted-out branch. A hollow knot centre of at least 3 mm is rot (the user's rot Q4); the knot ring stays Knot (Q6). The shell rule alone says Crack (11 % crack shell)."
+   },
+   {
+    "point": [
+     264,
+     285,
+     1056
+    ],
+    "to": "rot",
+    "region": "decayed",
+    "why": "A block about 60 x 60 x 185 mm near the pith of cube-shaped voids separated by walls a few mm thick, in rows along the log: wood broken into cubes, brown cubical rot by appearance. Rot is where the CT shows decay with cavities (Q1), and air enclosed in rot is rot (Q3), so the voids and the walls between them are Rot. The shell rule alone says Crack (19 % crack shell)."
+   }
+  ],
+  "DUB_9": [
+   {
+    "point": [
+     94,
+     348,
+     19
+    ],
+    "to": "rot",
+    "region": "decayed",
+    "why": "The user's note of 2026-10-25 on DUB_9: 'top left ... rot incorrectly labelled as crack'. A flattened pocket about 22 x 13 mm at the scan end (frame 2, slice 19), dark and mottled inside a knot's overgrowth; the void step's sheet rule made its air Crack, and its walls are labelled wood, so the general reconcile rules (crack along rot, cavity in a knot) do not reach it. Ruling by Claude, review 2 (2026-10-26)."
+   }
+  ]
+ }
+}

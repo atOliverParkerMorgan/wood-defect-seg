@@ -46,6 +46,7 @@ def build_part(case: str, images: Path = IMAGES, labels: Path = LABELS, gold_v2:
                report: Path = OUT) -> dict:
     """One part's final gold label file, and what each step changed (voxels)."""
     from wood_seg.annotation import background, knot, volumes
+    from wood_seg.annotation.bark import refine
     from wood_seg.annotation.bark.layer import BARK
     from wood_seg.annotation.crack.rules import apply_codes
 
@@ -60,6 +61,19 @@ def build_part(case: str, images: Path = IMAGES, labels: Path = LABELS, gold_v2:
                          f"layer {layer.shape}")
     lab = v2.data.copy()
     doc = {"case": case, "v2": _counts(lab)}
+    ref_p = refine.layer_path(Path(gold_bark) / case / "bark")
+    if ref_p.name != "layer.nii.gz":
+        # gold v2 has the approved layer applied: where the refined layer gives bark back to the wood, the voxels take
+        # CVAT's label again (CVAT's bark there becomes Healthy wood); where it adds bark, wood and knot become Bark
+        # (insect, crack and rot keep their labels in the layer, as in `apply_layer`)
+        ref = volumes.load(ref_p, np.uint8).data
+        back = (layer == BARK) & (ref != BARK) & (lab == volumes.LABEL_BARK)
+        lab[back] = np.where(np.isin(raw[back], (0, volumes.LABEL_BARK)), volumes.LABEL_WOOD, raw[back])
+        add = (layer != BARK) & (ref == BARK) & np.isin(lab, (volumes.LABEL_WOOD, knot.KNOT))
+        lab[add] = volumes.LABEL_BARK
+        doc["bark_refine_to_tissue"], doc["bark_refine_to_bark"] = int(back.sum()), int(add.sum())
+        layer = ref
+        del ref, back, add
 
     _, stub, _ = knot.near_bark(raw, layer, axis, zooms)
     patch = stub & (raw == knot.KNOT) & (layer == BARK) & (lab == volumes.LABEL_BARK)
@@ -72,9 +86,11 @@ def build_part(case: str, images: Path = IMAGES, labels: Path = LABELS, gold_v2:
     before = lab
     lab = apply_codes(lab, code)
     doc["crack_changed"] = int((lab != before).sum())
+    gap = code == 1                                    # the redrawn crack (rules.CODE_CRACK), for the reconcile step
     del before, code
 
-    lab, doc["background"] = background.apply(lab, ctv.data, axis, zooms, before=raw, layer=layer)
+    lab, doc["background"] = background.apply(lab, ctv.data, axis, zooms, before=raw, layer=layer, gap=gap)
+    del gap
     doc["final"] = _counts(lab)
     doc["changed_vs_v2"] = int((lab != v2.data).sum())
     doc["insect_same_as_v2"] = bool(((lab == 6) == (v2.data == 6)).all())
@@ -130,17 +146,20 @@ def zero_labour(case: str, images: Path = IMAGES, gold_bark: Path = GOLD_BARK, g
     ctv = volumes.load(Path(images) / f"{case}_0000.nii.gz")
     zooms = ctv.zooms
     axis = volumes.infer_log_axis(ctv.data.shape, zooms)
-    layer = volumes.load(Path(gold_bark) / case / "bark" / "layer.nii.gz", np.uint8).data
+    from wood_seg.annotation.bark.refine import layer_path
+
+    layer = volumes.load(layer_path(Path(gold_bark) / case / "bark"), np.uint8).data
     # on the logs the crack redraw starts from the final labels, which already had the bark layer
     code, _ = crack_case(ctv.data, apply_layer(lab, layer, case), layer, zooms, axis)
     before = lab
     lab = apply_codes(lab, code)
     steps["crack_changed"] = int((lab != before).sum())
+    gap = code == 1
     del code, before
     lab, keep, steps["knot"] = knot.near_bark(lab, layer, axis, zooms)
     before = lab
     lab = apply_layer(lab, layer, case, keep=keep)
-    lab, steps["background"] = background.apply(lab, ctv.data, axis, zooms, before=before, layer=layer)
+    lab, steps["background"] = background.apply(lab, ctv.data, axis, zooms, before=before, layer=layer, gap=gap)
     return {"old": old, "new": lab, "steps": steps, "zooms": zooms, "axis": axis}
 
 
@@ -189,7 +208,7 @@ def summary(out: Path = OUT) -> dict:
     names = list(config.CLASS_NAMES)
     table: Dict[str, dict] = {}
     for v in VARIANTS:
-        per_log = {}
+        per_log, present, absent_fp = {}, {}, {}
         for lg in logs:
             tot = {c: [0, 0, 0] for c in range(len(names))}
             for d in docs:
@@ -198,13 +217,23 @@ def summary(out: Path = OUT) -> dict:
                         if int(c) < len(names):
                             tot[int(c)] = [a + b for a, b in zip(tot[int(c)], cnt)]
             per_log[lg] = {names[c]: _dice(*tot[c]) for c in range(len(names))}
-        mean = {}
+            present[lg] = {names[c]: tot[c][0] + tot[c][2] > 0 for c in range(len(names))}
+            absent_fp[lg] = {names[c]: tot[c][1] for c in range(len(names)) if tot[c][0] + tot[c][2] == 0}
+        mean, mean_present = {}, {}
         for nm in names:
             vals = [per_log[lg][nm] for lg in logs if math.isfinite(per_log[lg][nm])]
             mean[nm] = sum(vals) / len(vals) if vals else math.nan
+            vals = [per_log[lg][nm] for lg in logs if math.isfinite(per_log[lg][nm]) and present[lg][nm]]
+            mean_present[nm] = sum(vals) / len(vals) if vals else math.nan
         defects = [mean[nm] for nm in names[1:] if math.isfinite(mean[nm])]
+        defects_p = [mean_present[nm] for nm in names[1:] if math.isfinite(mean_present[nm])]
+        # mean_present: over the logs whose reference has the class (dub_11 and dub_5 were annotated without insect
+        # damage, so any insect predicted there scores 0 in `mean`); absent_fp_vox: what was predicted there
         table[v] = {"per_log": per_log, "mean": mean,
-                    "mean_of_classes_1_6": sum(defects) / len(defects) if defects else math.nan}
+                    "mean_of_classes_1_6": sum(defects) / len(defects) if defects else math.nan,
+                    "present": present, "mean_present": mean_present,
+                    "mean_of_classes_1_6_present": sum(defects_p) / len(defects_p) if defects_p else math.nan,
+                    "absent_fp_vox": absent_fp}
     crack = {}
     for key in ("crack_old_vs_final", "crack_new_vs_final"):
         rows = [d[key] for d in docs if key in d]
@@ -227,12 +256,13 @@ def register(app) -> None:
         only: Optional[str] = typer.Option(None, help="Only this part."),
         out: Path = typer.Option(FINAL, help="Where the final gold labels go."),
         report: Path = typer.Option(OUT, help="Where the per-part step records go."),
+        gold_crack: Path = typer.Option(GOLD_CRACK, help="The parts' crack codes (<part>/crack/codes.nii.gz)."),
     ) -> None:
         """The final gold of the annotated parts: gold v2 + knot stubs + crack redraw + background/wood."""
         names = parts()
         names = [only] if only else ([names[index]] if index is not None else names)
         for case in names:
-            doc = build_part(case, out=out, report=report)
+            doc = build_part(case, out=out, report=report, gold_crack=gold_crack)
             typer.echo(f"[final-gold] {case}: {doc['changed_vs_v2']} voxels changed from gold v2 "
                        f"(knot stubs {doc['knot_stubs_to_knot']}, crack {doc['crack_changed']}, "
                        f"background/wood {doc['background']}); insect unchanged: {doc['insect_same_as_v2']}")

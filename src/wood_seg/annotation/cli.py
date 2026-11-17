@@ -619,8 +619,42 @@ def _background_step(case_dir: Path, meta: dict, labels, before, layer):
 
     from wood_seg.annotation import background, scan_range, volumes
 
+    from wood_seg.annotation import voids
+
     ct = volumes.load(meta["ct"]).data
-    out, stats = background.apply(labels, ct, int(meta["axis"]), meta["zooms"], before=before, layer=layer)
+    rulings = voids.load_rulings(voids.RULINGS).get(meta["case"], [])
+    gap = None
+    cdir = case_dir / "crack"
+    if (cdir / "codes.nii.gz").exists() and (cdir / "status.json").exists() and \
+            json.loads((cdir / "status.json").read_text()).get("applied"):
+        gap = volumes.load(cdir / "codes.nii.gz", np.uint8).data == 1      # the redrawn crack (rules.CODE_CRACK)
+    mouths = np.zeros(labels.shape, bool)
+    pockets = np.zeros(labels.shape, bool)
+    out, stats = background.apply(labels, ct, int(meta["axis"]), meta["zooms"], before=before, layer=layer,
+                                  rulings=rulings, gap=gap, mouths=mouths, pockets=pockets)
+    del gap
+    from wood_seg.annotation import pins as pins_mod
+
+    pins = pins_mod.load(meta["case"])
+    if pins:
+        # the user's pins as local corrections, last (review 2, 2026-10-27); a pin reaches half the page's frame
+        # spacing along the log (36 frames over the scanned range)
+        axis = int(meta["axis"])
+        log = background.log_masks(ct, axis, meta["zooms"])[0]
+        half = pins_mod.reach(case_dir, ct.shape[axis])
+        air = voids.air_level(ct, log)
+        w = np.asarray(ct)[out == volumes.LABEL_WOOD]
+        wood = float(np.median(w[:: max(w.size // 1_000_000, 1)])) if w.size else air
+        del w
+        held = int((mouths & (out == volumes.LABEL_CRACK)).sum())
+        out, recs = pins_mod.apply(out, ct, log, pins, meta["zooms"], axis, half, air, wood,
+                                   float(background.air_threshold(ct)), layer=layer, mouths=mouths,
+                                   pockets=pockets)
+        del log
+        stats["pins"] = {"n": len(recs), "ok": sum(r["ok"] for r in recs), "half_slices": half,
+                         "crack_mouth_drawn_over": held - int((mouths & (out == volumes.LABEL_CRACK)).sum())}
+        _dump(case_dir / "pins.json", {"params": pins_mod.PARAMS, "half_slices": half, "pins": recs}, indent=1)
+    del mouths, pockets
     wood = out == volumes.LABEL_WOOD
     rng = scan_range.load_doc(case_dir)
     if rng is not None:
@@ -685,7 +719,9 @@ def _apply_case(case_dir: Path, agent: List[Path], human: List[Path], min_agent_
 
     d = _decided(case_dir, agent, human, min_agent_conf)
     meta, voters, records, decisions, final = d["meta"], d["voters"], d["records"], d["decisions"], d["labels"]
-    layer_path = case_dir / "bark" / "layer.nii.gz"
+    from wood_seg.annotation.bark.refine import layer_path as _layer_path
+
+    layer_path = _layer_path(case_dir / "bark")          # the refined layer once `bark-refine` wrote it
     layer, before_layer = None, final
     if layer_path.exists():
         from wood_seg.annotation import knot, knot_review
@@ -694,14 +730,23 @@ def _apply_case(case_dir: Path, agent: List[Path], human: List[Path], min_agent_
         layer = volumes.load(layer_path, np.uint8).data
         keep = None
         rev = knot.revision(layer_path)
-        if knot_review.effective(knot_review.read_docs(knot_human), meta["case"], rev) == "apply":
+        if knot_review.effective(knot_review.read_docs(knot_human), meta["case"], rev,
+                                 knot_review.read_rulings(knot_review.RULINGS)) == "apply":
             # after the component decisions, before the bark layer (docs/superpowers/specs/2026-10-11-knot-near-bark-design.md)
             protect = apply_mod.kept_mask(voters, records, decisions, knot.KNOT)
-            final, keep, stats = knot.near_bark(final, layer, int(meta["axis"]), meta["zooms"], protect)
-            _dump(case_dir / "knot" / "applied.json", {"rev": rev, "params": knot.PARAMS, "stats": stats}, indent=1)
+            kp = knot_review.ruling_params(meta["case"])
+            final, keep, stats = knot.near_bark(final, layer, int(meta["axis"]), meta["zooms"], protect, params=kp)
+            _dump(case_dir / "knot" / "applied.json", {"rev": rev, "params": kp, "stats": stats}, indent=1)
             typer.echo(f"[apply] {meta['case']}: knot near the bark {stats}")
         else:
             (case_dir / "knot" / "applied.json").unlink(missing_ok=True)
+            # the user's knot keeps stay Knot inside the bark layer on these logs too, as they do where the step
+            # applies (the review of 2026-10-19: 3 keeps on DUB_17/22/40 had become Bark)
+            from wood_seg.annotation.bark.layer import BARK as LAYER_BARK
+
+            protect = apply_mod.kept_mask(voters, records, decisions, knot.KNOT)
+            if protect.any():
+                keep = protect & (final == knot.KNOT) & (layer == LAYER_BARK)
         before_layer = final
         final = apply_layer(final, layer, meta["case"], keep=keep)
     final = _background_step(case_dir, meta, final, before_layer, layer)

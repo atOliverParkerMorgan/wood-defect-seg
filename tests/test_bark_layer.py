@@ -94,7 +94,13 @@ def test_bark_apply_rebuilds_final(tmp_path):
     layer = volumes.load(case_dir / "bark" / "layer.nii.gz").data
     inside = layer == BARK
     assert inside.any() and ((final[inside] == 4) | (final[inside] == 7)).all()
-    assert not ((final == 4) & (layer != BARK)).any()
+    assert not ((final == 4) & np.isin(layer, (1, 3))).any()        # never where the layer says wood or untouched
+    from scipy import ndimage as ndi
+
+    from wood_seg.annotation.background import BUBBLE_MM3
+    pieces, n = ndi.label((final == 4) & (layer == 0))             # air bubbles in the bark (`air_in_bark`) only
+    vox = float(np.prod(volumes.load(case_dir / "final" / "T.nii.gz").zooms))
+    assert np.bincount(pieces.ravel())[1:].max(initial=0) * vox <= BUBBLE_MM3
     status = json.loads((case_dir / "bark" / "status.json").read_text())
     assert status["approved"] is False and status["choices"][status["default"]] > 0
 

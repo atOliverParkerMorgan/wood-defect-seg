@@ -1,0 +1,247 @@
+"""The approved bark layer refined after the user's pins (review 2, 2026-10-26/27)."""
+import numpy as np
+
+from wood_seg.annotation.bark import refine
+from wood_seg.annotation.bark.layer import BARK, OUTSIDE, WOOD
+
+SP = (0.7, 0.7, 0.5)
+N, NZ = 300, 12
+R_LOG = 95.0
+AIR, WOOD_HU, BARK_HU, BAND_HU = -1000.0, -200.0, -300.0, -480.0
+
+
+def _grid():
+    yy, xx = (np.mgrid[0:N, 0:N] - N / 2) * SP[0]
+    return np.hypot(yy, xx), np.degrees(np.arctan2(yy, xx))
+
+
+def _vol(img):
+    return np.repeat(img[..., None], NZ, axis=2) + np.random.default_rng(0).normal(0, 15, (N, N, NZ)).astype(np.float32)
+
+
+def _layer(r, bark_mm, no_bark=None):
+    lay = np.where(r < R_LOG, WOOD, OUTSIDE).astype(np.uint8)
+    b = (r >= R_LOG - bark_mm) & (r < R_LOG)
+    if no_bark is not None:
+        b &= ~no_bark
+    lay[b] = BARK
+    return np.repeat(lay[..., None], NZ, axis=2)
+
+
+def test_bark_over_a_dark_band_ends_at_the_band():
+    # DUB_16/36: bright bark 4 mm, a dark band 10 mm below it; the approved line sat at the bottom of the band (14 mm)
+    r, th = _grid()
+    img = np.full((N, N), AIR, np.float32)
+    img[r < R_LOG] = WOOD_HU
+    img[(r >= R_LOG - 14) & (r < R_LOG - 4)] = BAND_HU
+    img[(r >= R_LOG - 4) & (r < R_LOG)] = BARK_HU
+    new, st = refine.refine_layer(_vol(img), _layer(r, 14.0), 2, SP, -700.0, case="DUB_16")
+    z = NZ // 2
+    band = (r < R_LOG - 5.5) & (r >= R_LOG - 13)
+    assert (new[..., z][band] == WOOD).mean() > 0.95
+    assert (new[..., z][(r >= R_LOG - 3) & (r < R_LOG - 0.5)] == BARK).mean() > 0.95
+    other, _ = refine.refine_layer(_vol(img), _layer(r, 14.0), 2, SP, -700.0, case="DUB_9")   # not a dark-band log
+    assert (other[..., z][band] == BARK).mean() > 0.95
+
+
+def test_a_gap_between_bark_is_filled():
+    r, th = _grid()
+    img = np.full((N, N), AIR, np.float32)
+    img[r < R_LOG] = WOOD_HU
+    gap = (th > -160) & (th < -120)
+    new, st = refine.refine_layer(_vol(img), _layer(r, 5.0, no_bark=gap), 2, SP, -700.0, case="DUB_9")
+    z = NZ // 2
+    assert (new[..., z][gap & (r >= R_LOG - 4.0) & (r < R_LOG - 1.0)] == BARK).mean() > 0.9
+    wide = (th > -170) & (th < 0)                                    # 170 degrees without bark: not a gap
+    kept, _ = refine.refine_layer(_vol(img), _layer(r, 5.0, no_bark=wide), 2, SP, -700.0, case="DUB_9")
+    assert (kept[..., z][(th > -120) & (th < -60) & (r >= R_LOG - 4.0) & (r < R_LOG - 1.0)] == WOOD).all()
+
+
+def test_bark_on_a_sawn_face_goes():
+    # DUB_28: bark along a flat cut face
+    r, th = _grid()
+    yy = (np.mgrid[0:N, 0:N][0] - N / 2) * SP[0]
+    log = (r < R_LOG) & (yy < 70.0)
+    img = np.full((N, N), AIR, np.float32)
+    img[log] = WOOD_HU
+    lay = np.where(log, WOOD, OUTSIDE).astype(np.uint8)
+    rim = log & ~(ndi_erode(log, 7))                                  # bark 5 mm all round, the face included
+    lay[rim] = BARK
+    lay = np.repeat(lay[..., None], NZ, axis=2)
+    new, st = refine.refine_layer(_vol(img), lay, 2, SP, -700.0, case="DUB_9")
+    z = NZ // 2
+    face = rim & (yy > 67) & (np.abs(th - 90) < 25)
+    assert (new[..., z][face] == WOOD).mean() > 0.9
+    side = rim & (np.abs(th + 90) < 30)
+    assert (new[..., z][side] == BARK).mean() > 0.9
+
+
+def ndi_erode(m, it):
+    from scipy import ndimage as ndi
+    return ndi.binary_erosion(m, iterations=it)
+
+
+def test_a_bulge_of_the_line_is_flattened_and_the_ruling_caps_the_bark():
+    r, th = _grid()
+    img = np.full((N, N), AIR, np.float32)
+    img[r < R_LOG] = WOOD_HU
+    lay = _layer(r, 5.0)
+    bulge = (th > 100) & (th < 106) & (r >= R_LOG - 12) & (r < R_LOG)
+    lay[np.repeat(bulge[..., None], NZ, axis=2)] = BARK
+    new, _ = refine.refine_layer(_vol(img), lay, 2, SP, -700.0, case="DUB_9")
+    z = NZ // 2
+    assert (new[..., z][bulge & (r < R_LOG - 7.5)] == WOOD).mean() > 0.9
+    capped, _ = refine.refine_layer(_vol(img), _layer(r, 8.0), 2, SP, -700.0, case="DUB_9", max_bark_mm=3.0)
+    assert (capped[..., z][(r < R_LOG - 4.5) & (r >= R_LOG - 7.5)] == WOOD).mean() > 0.95
+
+
+def test_repo_bark_rulings_parse():
+    assert refine.read_ruling("DUB_4") == 3.5 and refine.read_ruling("DUB_9") is None
+
+
+def test_a_radial_line_of_wood_in_the_bark_is_smoothed_away():
+    # DUB_14 (2026-10-28): "bark should rarely have small blobs or lines of healthy wood within it"
+    r, th = _grid()
+    img = np.full((N, N), AIR, np.float32)
+    img[r < R_LOG] = WOOD_HU
+    lay = _layer(r, 6.0)
+    spike = (np.abs(th - 40) < 0.6) & (r >= R_LOG - 6) & (r < R_LOG - 1)   # a column one degree wide ends 5 mm early
+    lay[np.repeat(spike[..., None], NZ, axis=2)] = WOOD
+    new, st = refine.refine_layer(_vol(img), lay, 2, SP, -700.0, case="DUB_9")
+    z = NZ // 2
+    assert (new[..., z][spike] == BARK).mean() > 0.9 and st["steps"]["despike"] > 0
+
+
+def test_on_a_stripe_log_the_bark_ends_at_the_stripes_outer_edge():
+    # DUB_2: dark bark 6 mm, a bright stripe of wood 3 mm under it; the approved line sat at the stripe's peak (7.5 mm)
+    r, th = _grid()
+    img = np.full((N, N), AIR, np.float32)
+    img[r < R_LOG] = WOOD_HU
+    img[(r >= R_LOG - 6) & (r < R_LOG)] = -550.0
+    img[(r >= R_LOG - 9) & (r < R_LOG - 6)] = 0.0
+    lay = _layer(r, 7.5)
+    new, st = refine.refine_layer(_vol(img), lay, 2, SP, -700.0, case="DUB_9", stripe=True)
+    z = NZ // 2
+    assert (new[..., z][(r >= R_LOG - 7.2) & (r < R_LOG - 6.5)] == WOOD).mean() > 0.9     # the stripe is wood
+    assert (new[..., z][(r >= R_LOG - 5.5) & (r < R_LOG - 0.5)] == BARK).mean() > 0.95
+    same, _ = refine.refine_layer(_vol(img), lay, 2, SP, -700.0, case="DUB_9")              # no ruling: as approved
+    assert (same[..., z][(r >= R_LOG - 7.2) & (r < R_LOG - 6.5)] == BARK).mean() > 0.9
+
+
+def test_the_users_drawn_wood_and_bark_move_the_line_where_they_are():
+    from wood_seg.annotation.pins import BARK as P_BARK, WOOD as P_WOOD
+    r, th = _grid()
+    img = np.full((N, N), AIR, np.float32)
+    img[r < R_LOG] = WOOD_HU
+    lay = _layer(r, 8.0)
+    wood_area = (th > 10) & (th < 30) & (r >= R_LOG - 12) & (r < R_LOG - 3)      # bark ends 3 mm under the surface
+    bark_area = (th > 60) & (th < 80) & (r >= R_LOG - 12) & (r < R_LOG)          # bark down to 12 mm
+    no_bark = (th > 120) & (th < 140) & (r >= R_LOG - 12) & (r < R_LOG + 2)      # a wood area from the air down
+    hints = {z: [(P_WOOD, True, *np.nonzero(wood_area)), (P_BARK, True, *np.nonzero(bark_area)),
+                 (P_WOOD, True, *np.nonzero(no_bark))] for z in range(NZ)}
+    new, st = refine.refine_layer(_vol(img), lay, 2, SP, -700.0, case="DUB_9", hints=hints)
+    z = NZ // 2
+    mid = lambda a, b: (th > a) & (th < b)
+    assert (new[..., z][mid(14, 26) & (r >= R_LOG - 7.5) & (r < R_LOG - 3.5)] == WOOD).mean() > 0.9
+    assert (new[..., z][mid(14, 26) & (r >= R_LOG - 2.5) & (r < R_LOG - 0.5)] == BARK).mean() > 0.9
+    assert (new[..., z][mid(64, 76) & (r >= R_LOG - 11.5) & (r < R_LOG - 8.5)] == BARK).mean() > 0.9
+    assert (new[..., z][mid(124, 136) & (r < R_LOG - 1)] == WOOD).mean() > 0.95
+    assert (new[..., z][mid(-160, -100) & (r >= R_LOG - 7.5) & (r < R_LOG - 0.5)] == BARK).mean() > 0.95   # elsewhere as approved
+    assert st["steps"]["hint"] > 0
+
+
+def test_a_wood_area_and_a_bark_area_drawn_over_each_other_meet_halfway():
+    # DUB_2 frame 36: a bark area drawn after a wood area reached 3 mm into it (a slippery mouse); the user meant the
+    # boundary between them, whatever the order they were drawn in
+    from wood_seg.annotation.pins import BARK as P_BARK, WOOD as P_WOOD
+    r, th = _grid()
+    img = np.full((N, N), AIR, np.float32)
+    img[r < R_LOG] = WOOD_HU
+    lay = _layer(r, 2.0)
+    cols = (th > 20) & (th < 40)
+    wood_area = cols & (r >= R_LOG - 14) & (r < R_LOG - 5)                     # wood from 5 mm
+    bark_area = cols & (r >= R_LOG - 8) & (r < R_LOG)                          # bark down to 8 mm
+    for order in ([(P_WOOD, wood_area), (P_BARK, bark_area)], [(P_BARK, bark_area), (P_WOOD, wood_area)]):
+        hints = {z: [(T, True, *np.nonzero(a)) for T, a in order] for z in range(NZ)}
+        new, _ = refine.refine_layer(_vol(img), lay, 2, SP, -700.0, case="DUB_9", hints=hints)
+        z, mid = NZ // 2, (th > 24) & (th < 36)
+        assert (new[..., z][mid & (r >= R_LOG - 6.0) & (r < R_LOG - 0.5)] == BARK).mean() > 0.9
+        assert (new[..., z][mid & (r >= R_LOG - 13) & (r < R_LOG - 7.0)] == WOOD).mean() > 0.9
+
+
+def test_a_bark_area_never_takes_the_top_of_a_wood_area_below_it():
+    from wood_seg.annotation.pins import BARK as P_BARK, WOOD as P_WOOD
+    r, th = _grid()
+    img = np.full((N, N), AIR, np.float32)
+    img[r < R_LOG] = WOOD_HU
+    lay = _layer(r, 2.0)
+    cols = (th > 20) & (th < 40)
+    bark_area = cols & (r >= R_LOG - 4) & (r < R_LOG)                          # bark down to 4 mm
+    wood_area = cols & (r >= R_LOG - 14) & (r < R_LOG - 6)                     # wood from 6 mm: a 2 mm gap between
+    hints = {z: [(P_BARK, True, *np.nonzero(bark_area)), (P_WOOD, True, *np.nonzero(wood_area))] for z in range(NZ)}
+    new, _ = refine.refine_layer(_vol(img), lay, 2, SP, -700.0, case="DUB_9", hints=hints)
+    z, mid = NZ // 2, (th > 24) & (th < 36)
+    assert (new[..., z][mid & (r >= R_LOG - 3.5) & (r < R_LOG - 0.5)] == BARK).mean() > 0.9
+    assert (new[..., z][mid & (r >= R_LOG - 13) & (r < R_LOG - 6.5)] == WOOD).mean() > 0.9
+
+
+def test_a_bark_line_drawn_round_a_band_takes_the_band():
+    # DUB_10 #16: a bark line along the surface and back along the band's inner edge, not closed: bark down to the
+    # inner crossing, not to the middle of the two
+    from wood_seg.annotation.pins import BARK as P_BARK
+    r, th = _grid()
+    img = np.full((N, N), AIR, np.float32)
+    img[r < R_LOG] = WOOD_HU
+    lay = _layer(r, 2.0)
+    loop = ((th > 20) & (th < 40) & (np.abs(r - (R_LOG - 1)) < 0.4)) | ((th > 20) & (th < 40) & (np.abs(r - (R_LOG - 9)) < 0.4))
+    hints = {z: [(P_BARK, False, *np.nonzero(loop))] for z in range(NZ)}
+    new, _ = refine.refine_layer(_vol(img), lay, 2, SP, -700.0, case="DUB_9", hints=hints)
+    z, mid = NZ // 2, (th > 24) & (th < 36)
+    assert (new[..., z][mid & (r >= R_LOG - 8.6) & (r < R_LOG - 0.5)] == BARK).mean() > 0.9
+    assert (new[..., z][mid & (r >= R_LOG - 14) & (r < R_LOG - 10.5)] == WOOD).mean() > 0.9
+
+
+def test_where_the_bark_is_is_learned_from_the_drawings(monkeypatch):
+    # DUB_4 (round 4): a partly debarked log. On one side rays run up to the surface through a darker, dried band (bare
+    # wood, drawn as wood); on the other a bright plate without rays, 5 mm thick, over a 1.5 mm air gap (drawn as bark).
+    # The drawings cover part of each side; the rest follows what they teach, and the plates keep their full depth.
+    from wood_seg.annotation.pins import BARK as P_BARK, WOOD as P_WOOD
+    monkeypatch.setattr(refine, "LEARN_GROUP", 4)
+    monkeypatch.setattr(refine, "LEARN_MIN_COLS", 100)
+    r, th = _grid()
+    img = np.full((N, N), AIR, np.float32)
+    rays = np.cos(np.radians(th) * 90) > 0.8                                   # a ray every 4 degrees
+    img[r < R_LOG] = WOOD_HU + 150 * rays[r < R_LOG]
+    bare, plate = th < 0, th >= 0
+    img[bare & (r >= R_LOG - 5) & (r < R_LOG)] = -350 + 150 * rays[bare & (r >= R_LOG - 5) & (r < R_LOG)]
+    img[plate & (r >= R_LOG - 5) & (r < R_LOG)] = -120
+    img[plate & (r >= R_LOG - 6.5) & (r < R_LOG - 5)] = AIR
+    lay = _layer(r, 3.5)                                                       # the old cap: 3.5 mm everywhere
+    lay[(plate & (r >= R_LOG - 6.5) & (r < R_LOG - 5))[..., None].repeat(NZ, axis=2)] = OUTSIDE
+    wood_area = (th > -160) & (th < -110) & (r >= R_LOG - 9) & (r < R_LOG + 1)
+    bark_area = (th > 20) & (th < 70) & (r >= R_LOG - 5) & (r < R_LOG + 1)
+    hints = {z: [(P_WOOD, True, *np.nonzero(wood_area)), (P_BARK, True, *np.nonzero(bark_area))] for z in range(NZ)}
+    new, st = refine.refine_layer(_vol(img), lay, 2, SP, -700.0, case="DUB_9", hints=hints, learn=True)
+    assert st["learn"]["used"] and st["learn"]["acc"] > 0.9
+    z = NZ // 2
+    undrawn_bare, undrawn_plate = (th > -70) & (th < -20), (th > 110) & (th < 160)
+    assert (new[..., z][undrawn_bare & (r >= R_LOG - 3) & (r < R_LOG - 0.5)] == WOOD).mean() > 0.95
+    assert (new[..., z][undrawn_plate & (r >= R_LOG - 5.0) & (r < R_LOG - 0.5)] == BARK).mean() > 0.9   # down to the gap
+    assert (new[..., z][undrawn_plate & (r < R_LOG - 7.5)] == WOOD).all()
+    assert st["steps"]["learned_bare"] > 0 and st["steps"]["learned_bark"] > 0
+    # without the ruling the log keeps its old line
+    old, _ = refine.refine_layer(_vol(img), lay, 2, SP, -700.0, case="DUB_9", hints={})
+    assert (old[..., z][undrawn_bare & (r >= R_LOG - 3) & (r < R_LOG - 0.5)] == BARK).mean() > 0.9
+
+
+def test_learning_needs_both_kinds_drawn():
+    from wood_seg.annotation.pins import WOOD as P_WOOD
+    r, th = _grid()
+    img = np.full((N, N), AIR, np.float32)
+    img[r < R_LOG] = WOOD_HU
+    wood_area = (th > -160) & (th < -110) & (r >= R_LOG - 9) & (r < R_LOG + 1)
+    hints = {z: [(P_WOOD, True, *np.nonzero(wood_area))] for z in range(NZ)}
+    new, st = refine.refine_layer(_vol(img), _layer(r, 5.0), 2, SP, -700.0, case="DUB_9", hints=hints, learn=True)
+    assert not st["learn"]["used"] and st["learn"]["n_bark"] == 0
+    assert st["steps"]["learned_bare"] == 0
+    assert refine.read_learn("DUB_4") and not refine.read_learn("DUB_9")

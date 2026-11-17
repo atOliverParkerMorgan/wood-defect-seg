@@ -4,9 +4,10 @@ python3 qa_summary.py  ->  ~/final_run/qa_summary.json and a text table on stdou
 """
 import glob
 import json
+import os
 from pathlib import Path
 
-HOME = Path.home() / "final_run"
+HOME = Path(os.environ.get("FINAL_RUN_HOME", str(Path.home() / "final_run")))   # ~/review_fix for the 2026-10-19 run
 NAMES = ["Background", "Healthy wood", "Knot", "Rot", "Bark", "Crack", "Insect", "Ignore"]
 
 
@@ -33,7 +34,8 @@ def main():
         if ins.exists():
             row["insect"] = {k: v for k, v in json.load(open(ins)).items() if k in ("insect_before", "insect_after",
                                                                                      "lost", "added",
-                                                                                     "added_not_crack_insect_code")}
+                                                                                     "added_not_crack_insect_code",
+                                                                                     "added_not_explained")}
         elif "insect" in q:
             row["insect"] = q["insect"]
         row["background"] = (q.get("background") or {}).get("stats")
@@ -41,7 +43,9 @@ def main():
         bad = [k for k, v in row["checks"].items() if v is False and k not in ("knot_applied", "crack_applied")]
         if kind == "logs" and not row["checks"].get("crack_applied"):
             bad.append("crack_not_applied")
-        if row.get("insect") and (row["insect"].get("lost") or row["insect"].get("added_not_crack_insect_code")):
+        ins_row = row.get("insect") or {}
+        unexplained = ins_row.get("added_not_explained", ins_row.get("added_not_crack_insect_code"))
+        if ins_row and (ins_row.get("lost") or unexplained):
             bad.append("insect")
         if row.get("human", {}).get("not_reflected"):
             row["human_exceptions"] = len(row["human"]["not_reflected"])

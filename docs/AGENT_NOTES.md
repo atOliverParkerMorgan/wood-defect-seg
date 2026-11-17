@@ -31,6 +31,8 @@ things they do not say.
     - Excluding a node does not help.
     - Keep array tasks idempotent and resubmit the failed ones.
     - For a long task, consider `--exclusive`.
+    - `--exclusive=user` does not help: the jobs that share the node are your own (2026-11-12, `amd`: a gold
+      array lost 19 of 21 parts and a rebuild was killed after 3 s). Run one job that runs the items itself.
     - Check with `sacct -S now-30hours -u morgaoli --format=JobID,State,ExitCode,End,NodeList -X -n -P`
       and compare end times per node.
 - **Moving code:** push a branch from the laptop (`git push -u origin <branch>`), then on the
@@ -165,6 +167,33 @@ The physics, on which the current method (candidate D, `bark/polar.py`) rests:
   (`human_diff.py`). That is how the dropped crack relabels (air left as Background inside the wood) were found;
   the class-volume tables did not show them.
 
+## The review of 2026-10-19 (branch `review-fixes`)
+
+- **Air inside the log** after the background step was Background even where it belongs to a defect. The void step
+  (`annotation/voids.py`, last in `background.apply`, so in both `_apply_case` and `final-gold`) assigns each air
+  component inside the log by the labels in its shell: insect (≥ 1 % and ≥ 5 voxels) → Insect, rot/knot → Rot (Q3/Q4,
+  hollow ≥ 3 mm), crack (≥ 5 %) → Crack unless it lies within 8 mm of the surface (gap under lifting bark), outside or
+  bark ≥ 20 % → left alone; partial-volume speckle in sound-walled voids and under-bark gaps → wood/bark.
+  - Probes that failed first: speckle by 3x3x3 mean alone moved the bark/air edge of every gold part by 5-56 cm³;
+    "any outside contact = surface" let DUB_36's 300 cm³ hollow knot through as Crack; the crack rule without the depth
+    test turned 13 cm³ of under-bark gap on dub_37_part2 into Crack. Look at before/after crops of every rule on gold
+    before running logs.
+- **Rulings** are Claude's decisions made while the user was away, kept apart from the user's exports:
+  `configs/rulings/voids.json` (single voids by a point; region "decayed" also takes the walls: DUB_36's hollow knot
+  and its block of cube-shaped voids, cubical rot by appearance) and `configs/rulings/knot.json` (DUB_39: knot step
+  apply, since the user's stripe ruling postdates their 'leave'). A user decision on the current revision beats a
+  ruling. They resolve relative to the code's repo, not the working directory.
+- On knot "leave" logs the user's knot keeps now stay Knot inside the bark layer, as on "apply" logs.
+- `final_gold.summary` adds `mean_present`: insect Dice over the logs whose gold has insect (dub_11 and dub_5 have none,
+  so the plain mean counts 0 for them).
+- Cluster: worktree `~/wood-defect-seg-review`, scripts and backups in `~/review_fix/` (labels before the run in
+  `final_before/`), gold v2 in `data/raw/labels_final_v2/` (labels_final = 2026-10-13, untouched), scores in
+  `data/annotation/final_gold_v2/`. QA/release scripts take `FINAL_RUN_HOME`, `GOLD_FINAL`, `GOLD_PREV`,
+  `GOLD_REPORT`, `RELEASE_README`.
+- Review page: `scripts/final_review/page.html` + `build.py` → `data/annotation/final_review/` (and an artifact). The
+  user's verdicts and keep/revert choices per change are in the artifact's db collection `reviews` (one doc per case),
+  or in a copied JSON (`kind: "final_review"`). A "revert" means: give that change's voxels their 2026-10-13 labels.
+
 ## Lessons from building the pipelines
 
 - Synthetic phantoms pass while real data fails. Every bark fix since the first run came from
@@ -175,3 +204,246 @@ The physics, on which the current method (candidate D, `bark/polar.py`) rests:
   carries over. The page's browser storage key is derived from the revisions.
 - Agents in cloud sessions were rarely confident on bark sectors (confidence 0.4–0.6). Only 2 of
   them passed the 0.7 threshold. Bark review has been the user's job so far.
+
+## Review 2 (2026-10-25/26, branch `review-2`)
+
+The user's notes on 11 logs of the 2026-10-19 release. Spec `docs/superpowers/specs/2026-10-25-review-2-design.md`,
+progress `docs/superpowers/plans/2026-10-25-review-2.md`. Cluster: worktree `~/wood-defect-seg-review2`, everything else
+in `~/rv2/` (spot dumps, census, run scripts `~/rv2/run/`, backups `final_before/`, `crack_before/`).
+
+- **Diagnose by dumping every intermediate layer** at the user's frames (CT, final, stored voters, stage-2 raw voters,
+  rot levels and objects, crack codes, bark layer, consensus: `~/rv2/dump_spots.py`). Each note had a different cause:
+  - rot choice carry-over: a small old object's choice spread to the big object it merged into (DUB_15 cavity);
+  - the stage-2 teacher calls a crack inside a knot "rot", and step 1b may grow rot over crack (DUB_10, DUB_13);
+  - the void step's sheet rule takes a flat decay pocket for a crack (DUB_9; ruling, the general rules miss it);
+  - the per-slice "largest piece" envelope and the bark layer's fragment rule drop a section split by a wide crack, so
+    the crack was coded Background (DUB_13 f36, DUB_18). The AGENT_NOTES warning about per-slice largest pieces holds;
+  - the knot step kept the stripe within 6 mm of any knot, and a band rising through its own 3-4 mm thickness earned
+    more (DUB_2);
+  - DUB_6's bark "bulge" is the approved line jumping 11 -> 22 mm deep in single slices.
+- **Rot vs crack is decided by the tissue around the air** (`annotation/reconcile.py`, last in `background.apply`):
+  porosity alone does not separate them (thin radial checks have high partial-volume porosity); the useful features
+  were: share of a crack piece near rot, knot/rot context of a cavity, and for rot on cracks: thin, mostly tissue,
+  not porous. Thresholds came from crops of 78 pieces on 12 logs (`~/rv2/pieces/`, `piece_crops.py`).
+- **Insect and crack** that touch are one object, Crack if >= 15 mm along the log (the user's choice). Most galleries
+  on DUB_14/17/36 join a crack network that spans the log, so they become crack.
+- **Bark texture (oak rays):** rays are visible in the wood and absent from bark, and the median coherence profile
+  rises at the approved line on every log; but per column it is too noisy (bright bark plates have vertical edges,
+  rays lose contrast in dried bands and break at the line). It is used only for local dips. What fixed DUB_4: the
+  lifted-bark rule (wood starts right under a tangential air sheet) and a per-log ruling from the user's note
+  (`configs/rulings/bark.json`). `bark-trim` writes `layer_trim.nii.gz`; `bark.rays.layer_path` makes every consumer
+  use it.
+- **Cluster:** the `cpu` partition was drained; only the single `amd` node ran. An `srun` debug job ending on that node
+  killed the batch job running there (SIGTERM, as before). Run one thing at a time on amd.
+- The laptop scratchpad is wiped when the session restarts; keep scripts on the cluster (`~/rv2`) or in the repo.
+
+## Review 2, round 2 (2026-10-27): the user's 504 pins
+
+The pin page (scripts/review2, artifact db collection `pins`) collected 504 pins on 28 logs. Read them with
+`ArtifactData list pins out_dir=...`; `scripts/review2/pin_targets.py` turns them into
+`data/annotation/human_review2/pins_2026-10-26.json` (target class per pin: its "should be", or Claude's reading of
+its comment, recorded as such; 13 unreadable). The page saved cut-off comments until 94d3f4a (a click on the image
+closed the popover before the debounced save); "should be" was always saved.
+
+- **What the pins said:** bark missing in gaps (175; both candidate lines had said no bark), bark too deep into the dark
+  band of the dried-band logs (DUB_16/36: the D line sat at the band's bottom, 11-17 mm; the user calls the band wood),
+  holes left as Background (77: insect holes), the ray trim's notches (13), stripe knots on DUB_2/29 (the trim had
+  pushed them out of the 4 mm band zone), cubical rot voids as crack (DUB_36), radial crack mouths at the surface.
+- **The ray trim of round 1 is gone.** Air between two bark plates is not bark lifting off; the ray texture made
+  rectangular notches. `bark/refine.py` (`bark-refine`, `layer_refined.nii.gz`) does: bright-over-dark band end on the
+  dark-band logs, gap fill between bark, no bark on sawn faces (straightness against the log's own curvature: a fixed
+  line-fit threshold flagged most of a round log), bulge flattening, z-median.
+- **Pins as local fixes** (`annotation/pins.py`, last in `_background_step`): the user asked for manual fixes where rules
+  fail. Each pin corrects the structure it sits on, reaching half the frame spacing along the log; `pins.json` per case
+  records what each pin did and whether it holds (its class on its voxel or an in-plane neighbour). In `pins.json`,
+  `ok_by_rules` means "held before the pin step" (the labels going in), not "held by the pin's class rule". Final run:
+  491/491 hold; 220 before the pin step, 251 by the class rule, 8 by a fallback (darkest path to the crack, the crack
+  beside an insect pin), 12 by the 3x3x3 patch (insect or background pinned on wood with nothing in the CT at the pin,
+  bark pinned in air on DUB_13 f19, rot on bark on DUB_40). Look at pins on crops with `~/rv3/run/pin_sheet.py`.
+- **Strokes and scope:** the round-2 page (9efed5a) has a "Pin as" bar (keys 0-6: a click is a finished pin), a drag
+  on the cross-section saves one pin with `stroke` (the voxels along it; `points()` expands it), and a "same problem
+  elsewhere in this log" flag (`scope: "log"`): apply that pattern by hand or by rule across the log, not only at the pin.
+  Earlier pins carry `release` and show green/red on the page by whether they hold in the release shown.
+- **Insect holes:** a closed void that is small, round in the cross-section and mostly clear air is Insect, with its
+  rim. Bark-furrow pockets are slits; speckle is not clear air (the phantom's noisy bark caught both first versions).
+  Only a hole gets the rim: the first full run also rimmed gallery air and nearly doubled insect on the dark-band logs
+  (DUB_22 rim 105,660 voxels for 1,350 hole voxels; fixed in 9c18e08). The gallery grow (2.5 mm into dark wood) still
+  leaves single-voxel speckle around galleries in the dark band (DUB_14/17/23); check new insect with crops of the
+  added voxels (largest objects plus random voxels: `~/rv3/run/ins_view.py`), not totals alone.
+- **Release:** `data/release/final_labels_2026-10-27` (cluster) from 013f571, gold `labels_final_v4`; insect over the
+  logs 247 -> 388 cm3, gold scores as in 2026-10-26 except insect (0.327; dub_11 now has gold insect).
+- **Cluster:** `cpu` was back on 2026-10-27; arrays with `--exclusive` (one task per node) avoid the end-of-job kills.
+- **Artifacts:** the user has two claude.ai accounts. The round-1 page (TsXbdczB7wn4g9aPSu5oJt) belongs to the other
+  one and is "not found" from the one this session uses; the round-2 page was published from this one (memory
+  `project_review2.md` has the URL). Read pins from the artifact the current session can see, and seed a new page's db
+  with the earlier pins (ArtifactData batch, file_path entries, 50 per batch).
+
+## Review 2, round 3 (2026-10-28/29): the user's 226 new pins, 200 of them drawn areas
+
+The page (d3b6f9c) lets a pin hold drawn parts: lines and filled areas (a loop back to its start). Read the db with
+`ArtifactData list pins out_dir=...`, then `pin_targets.py` → `pins_2026-10-28.json` (all 730 pins; `BY_PART` gives a part
+its own class where the pin's class cannot be meant, e.g. DUB_13 #16: four "Knot" bands along the surface are bark).
+Cluster: everything in `~/rv4/` (scripts `run/`, backups `final_before/` and `gold_before/`, sheets `after/`).
+
+- **Read an area by its class, never paint it** (`pins.paint`): the user said "my drawing may be a bit imprecise", and
+  the areas do overshoot (DUB_16 wood areas held up to 1,000 voxels of outside air each). Clear air never becomes tissue;
+  insect/crack take the dark voxels in the area; wood/bark across the bark line go through the layer (`bark.refine`
+  hints), not voxel paint, or the sloppy edge becomes the boundary. Judge an area by `share` of what it should change.
+- **Measure the user's boundary in the polar frame** (`~/rv4/run/bark_polar.py`, `depth_stats.py`, `rule_eval*.py`):
+  DUB_2's wood areas start 1.75 mm above the line; the line sat at the bright stripe's peak; the user's boundary is
+  halfway up the stripe's outer edge (59 % of columns within 1 mm vs 21 %). On the dark-band logs no level rule beat the
+  current band rule consistently (DUB_14 better, DUB_16 worse): only the angular despike went in there.
+- **The bark line was spiky because the band rule is per 0.25-degree column**; a median over +-2 degrees fixes the
+  "lines of wood in the bark" (DUB_14). Smooth the line (depth below the smoothed outline), not the thickness, or the
+  cambium follows the bumpy surface.
+- **A drawn line is a trace, not a row of pins** (`pins.LINE_R_MM`, after the full run of 2026-10-29): with the point
+  rules (windows of 6-12 mm, made for one click, over +-half slices) every second voxel of a line, crack lines left a
+  speckle of crack beside them (the darker-than-tissue test against a bright knot's median), knot lines grew knot, bark
+  lines painted bark into the wood under them (`_depth` of a log mask full of holes at DUB_4's edge) and patches in the
+  air. Look at the pinned slices themselves after any pin change, not only the hold counts: all of these "held". The
+  first fix (every line a 1.5 mm tube, bark/wood lines only through the layer) overshot: 380 line points stopped holding.
+  Lines are used as outlines too (DUB_10 #16 loops round a band of bark without closing), cracks are drawn beside the
+  crack, knots and rot are drawn on the bark. What stayed: knot/rot lines 3 mm (bark included), bark/wood lines through
+  the layer at the line's deepest crossing plus half a millimetre, no patch.
+- **Read a column's drawn bark and wood together** (`bark.refine.apply_hints`): applied in order, a bark area drawn after
+  a wood area took half of it (DUB_2 #89/#91). The user draws neighbouring areas at once; the outlines overlap.
+- **Pocket holes failed** (`pocket_diag.py`): the 51 insect pins on Background pockets sit on voids about 9 mm across and
+  18 mm along the log at the cambium; of 17,000 pockets on six logs no size/shape/air test kept them and dropped the rest
+  (the first pilot made 1,600-1,900 "holes" per log, insect x5-x13). Only the tissue half of the split went in: dim
+  voxels not next to a core of nearly pure air (air + 0.25 of the way to the threshold) are tissue (DUB_16's band, DUB_4's
+  edge). Check new insect per log after any void change (`insect_check.py`), not just the pins.
+- Back up `bark/layer_refined.nii.gz` before `bark-refine` overwrites it, and nowhere after it: the pilot lost round 2's
+  for seven logs, then `rv_apply.py` (which ran after `bark-refine` and copied without checking) overwrote the good
+  backups of the other 24. Round 2's refined layers exist for no log now; regenerate with `bark-refine` at 007a9aa if
+  needed (`final_before/<log>.bark.NOT_ROUND2` marks them). Round 2's final labels are safe (`final_before/<log>.nii.gz`
+  and the 2026-10-27 release).
+- `squeue -h | grep rv4-after` misses jobs: the default name column is 8 characters. Wait on job ids.
+- **Read the failing points on the CT before changing a rule** (the second 7-log rerun, `fail_sheet.py` in the
+  session's scratchpad: a 48-voxel tile per failing part, CT with the drawing | before | after). After the line fix
+  ~200 of 4,000 line points did not hold; most were slips into the air outside the log (DUB_10 #16, DUB_4 #20/#23,
+  DUB_16 #34/#51/#52) and later pins on the same voxels (DUB_4 #26 then #33 a minute later on the same stroke,
+  DUB_15 #10 under #11/#12/#15). Do not patch those. What was left was four systematic gaps:
+  - the log mask (`background.log_masks`, air threshold about -600) leaves dim tissue out: DUB_16's wedge at a crack
+    mouth (-560 median) and DUB_4's speckled bark edge. A wood area now takes the dim tissue joined to the log, and a
+    crack line on air takes the mouth's clear air inside the log's hull over R_MOUTH_MM (a 6 mm window saw one side of
+    the mouth; the mouth diag showed the hull False on every failing point);
+  - `background.apply` gives a split-off half's layer bark back to its earlier label (`split_piece_restored`, pieces
+    of at least SPLIT_MM2 on a log split by a through crack). Only DUB_13 has any (6,193 voxels), all under the user's
+    bark band #16: a bark area now keeps the wood the layer calls bark (`pins.apply(..., layer=)`);
+  - closed air bubbles in the bark (DUB_14 #35 "bubbles"): `background.air_in_bark` (at most 30 mm³, 80 % bark shell);
+    0.25-4.4 cm³ per log on the 9 logs measured, the user's bark drawings lie on them, two insect pins too (re-applied
+    by the pins step after). The refined layer is the material's: its air is OUTSIDE, also inside the bark. The first
+    version required `layer == BARK` on the bubble and changed nothing on any log in a full run (`air_in_bark: 0` in
+    every background.json); try a new rule on one real log (`bubble_try.py`) before a full run;
+  - a note that names more frames than the pin's (DUB_10 #16 "the couple of last frames"): `pin_targets.BY_REACH`
+    sets `z_from`, which `pins.layer_hints` reads.
+
+## Review page: drawing along the log (2026-11-08)
+
+- **Two claude.ai accounts.** The review page DmXbTGYaXBzQoBmNCddXWk (and its `pins` db) belongs to the user's gmail
+  account; TsXbdczB7wn4g9aPSu5oJt (round 1, 504 pins) to oliver.morgan@dthub.cz. A session signed in to the other one
+  gets "no such artifact" for both reading the db and publishing. Check `Artifact list` first; ask the user to share
+  the page with edit access, or to press "Download JSON" on it, before planning a round.
+- **Why planes along the log.** 134 of the user's 715 cross-section pins (19 %) repeat one fix on 3+ consecutive frames
+  at the same place (DUB_16's edge band on 17 frames, DUB_13's split on 10). Within 8 voxels of a plane: the two old
+  centre planes reach 103 pins, 8 radial 264, 16 radial 398, 16 parallel 502. Radial planes were chosen (the user, with
+  a 3 mm reach): they cut the bark square, contain knot axes and radial cracks. Prototype renders (DUB_16 176 deg,
+  DUB_13 46 deg) showed the edge band as one stretch of edge and DUB_13's "crack" as one split along the whole log.
+- **Geometry, shared by render.py, page.html and pins.py:** plane a through (cx, cy) at theta = 180 a / 16 degrees; row
+  r is s = R - r voxels from the axis along theta, column c the slice z0 + c z_step. A drawing is stored as points
+  [s, z] with `plane` {a, theta, cx, cy} and view "radial"; pins.py never needs the page's image geometry. The
+  even-odd fill (`areaOf` / `pins.area`) runs on [s, z] as on [x, y].
+- **Pipeline:** a radial line's points reach LINE_R_MM along the log (a click's frame reach would smear a stroke drawn
+  along it); an area paints a slab RADIAL_W_MM each side of the plane over its own slices and is judged on the plane;
+  bark and wood become `layer_hints` on every slice they cross (lines densified to one point per slice), nothing beyond.
+  `paint` now works on a 3D mask for both kinds of area.
+- **Size:** 16 planes are 1.2-2.1 MB per log as one JPEG sprite (less than the 36 cross-sections); the page is 157 MB
+  (256 MB per version, publish in three batches under 64 MB). Rendering all 52 cases takes 5 minutes (`rv5_render.sh`).
+- **Test the page headless** before publishing: Chrome and Playwright are on this machine (`pip install playwright` in
+  the scratch venv, `chromium.launch(executable_path="/usr/bin/google-chrome-stable")`, open index.html from disk).
+  Pins live in localStorage there (no db); seed earlier pins with `add_init_script`.
+
+## Review 2, round 4 (2026-11-12): the user's 117 drawings of 6-8 November
+
+The user switched to the gmail claude.ai account, so DmXbTGYaXBzQoBmNCddXWk (and its db, 847 pins) was readable again.
+Their 117 new pins (release "2026-10-29", all cross-section drawings): 111 on DUB_4 frames 17-36, 6 on DUB_2. Their
+words: "they are not perfect but good approximation ... get the idea and fix issues ... improve the labelling process".
+Read with `ArtifactData list pins out_dir=data/annotation/human_review2/raw_2026-11-12`, then `pin_targets.py` ->
+`pins_2026-11-08.json`. Cluster run home `~/rv6/` (code copied as a tarball to `~/rv6/code`, not pushed; backups
+`final_before/`, scripts `run/`).
+
+- **Read a batch of drawings as one idea before treating them as pins.** On DUB_4 the 111 pins were one statement
+  repeated over 20 frames: the log is partly debarked (rays run up to the surface on the bare sides; the bark left is
+  bright plates without rays, 4-15 mm thick, over an air gap), plus crack mouths and a few insect spots. The pins alone
+  would have fixed z 600-1282 (each frame reaches half the frame spacing) and left the 16 undrawn frames as they were.
+  It was the fourth time the user said DUB_4's only bark is the plates; the round-2 ruling (bark at most 3.5 mm) was
+  wrong both ways (a bark band on the bare sides; plates cut in half, their lower part Healthy wood, frame 8).
+- **Drawings as training data** (`bark.refine.learn_presence`, ruling `learn`): the drawn columns (bark at the surface,
+  or wood up to it) train a logistic regression on four polar features; it is used on every slice only when held-out
+  stretches of the log score >= LEARN_MIN_ACC. DUB_4: 77k bark and 179k wood columns, 0.958 held out (per frame
+  0.92-0.99; a prototype by frame gave 0.966). The single best feature was the outer 3 mm brighter than the wood 5-9 mm
+  down (AUC 0.92), then a dark seam (0.90) and ray continuity from the surface layer to 4-6 mm (0.88, as a correlation
+  of the angular high-pass between the two depths over +-3 degrees). Earlier sessions found ray texture too noisy per
+  column; over +-3 degrees and between two depths it is not, at least on DUB_4.
+- **Depth of a plate**: down to the seam (darkest grey 2-16 mm under the surface), to the air when the seam is an air gap
+  (halfway to the seam's grey left a line of wood between plate and gap). The user's plate bottoms are 0.0 mm from it
+  (median; 61 % within 1 mm, against 21 % for the old layer); their drawing noise is about +-1.5 mm.
+- **Crack mouths** (`background.crack_mouths`): a crack reaching the surface left its last 2-5 mm (the open mouth) as
+  Background, since the mouth air joins the outside and the void step calls it under-bark or surface air. In the polar
+  frame the mouth is the air above the crack's top, followed upward through air and widening at most 30 degrees; a gap
+  under a plate that the crack opens into becomes Crack only over the crack's width (the user's lines across it).
+  The frame's outline comes from the log mask with its cracks, closed over 8 mm: the mask leaves a wide crack and
+  its notch out, so the outline dipped into the notch and the mouth stopped short of the lips (DUB_13 #5, where the
+  user's click of 26 Oct had filled the mouth up to the lips).
+- **A new rule before the pins can undo a pin.** Crack mouths made the middle of DUB_13's drawn mouths Crack, so
+  the crack lines of round 3 found their points already Crack and stopped taking the air beside them: 0.82 cm³
+  of the user's mouths went back to Background. Fixed in `pins._rule` (a crack line on a Crack mouth still takes
+  the clear air beside it, `_mouth_air`); the rest, a click's along the log, showed that the rule itself missed the
+  mouth's tip between the lips (fixed in `background.crack_mouths`, above). Then DUB_16 #34 (a wood area over the
+  dim wedge beside a mouth, and a wood line whose points slipped into the air) showed the general fix: the pins
+  read the labels without the new rule's voxels (`pins.apply(mouths=...)`), so every earlier drawing does what it
+  did, and the mouths come back where the pins left Background. Do the same for any new rule that runs before
+  the pins. After any new rule, compare each log's `pins.json` with the previous round's (records whose rule,
+  voxels or label changed; pins that held and no longer do), and look at every `x->0` change no pin explains.
+- Insect spots and short galleries the user circled (26 pins) stay local fixes: round 3 showed no pocket rule separates
+  them from thousands of look-alikes.
+- `insect_check.py` and the round-3 QA scripts hard-code `~/rv4` or read `FINAL_RUN_HOME`: copy them per round (the round-4
+  pilot was cancelled and resubmitted before its insect check would have written into round 3's QA folder).
+- The VPN drops while waiting on long jobs (DNS failures from ssh); a waiter loop must reconnect, or check by hand.
+
+## Review 2, round 5 (2026-11-14/15): the user's 106 drawings of 12-14 November
+
+106 new pins on DmXb (release "2026-11-12": DUB_36 46, DUB_40 41, DUB_39 18, DUB_4 1), raw dump
+`data/annotation/human_review2/raw_2026-11-14`, targets `pins_2026-11-14.json` (all 953). Spec
+`docs/superpowers/specs/2026-11-14-round5-design.md` (with a Calibration section), plan `docs/superpowers/plans/2026-11-14-round5.md`.
+Cluster run home `~/rv7/` (code tarball `~/rv7/code`, backups `final_before/` = the 2026-11-12 state, scripts `run/`).
+
+- **Calibrate on the drawings before coding a rule** (`scripts/review2/round5_probe.py`, `round5_porosity.py`,
+  `round5_knot_probe.py`). Two of the four spec rules turned out not to reach what the user drew: DUB_36's "the cracks
+  here are rot" are crack networks of 100-280 cm3 in a decayed knot with no rot label near (3-10 % within 2 mm), and no
+  CT measure separates them from real cracks (porosity, crack share, darkness all overlap the user's crack drawings on
+  DUB_13); DUB_39's knot over the stripe was "deep" for the 8 mm zone. The knot probe (the category of `near_bark` each
+  drawn voxel falls into) showed the fix was the stripe logs' zone (12/14/14), not a new rule.
+- **Closed pockets are a defect** (`voids` step 4, the user's answer "pockets yes, gap no"): judged on the air left after
+  the dim-tissue split, not on the walled component (that skipped DUB_16's band split). A piece wider than 6 mm at one
+  depth under the surface is a gap (`pocket_gap`; `along_surface`'s PCA misreads short curved gaps). Air running into
+  the first/last slice or label 7 is not a pocket (gold parts are crops). Pockets do not seed `reconcile.grow` (on DUB_4
+  they grew into 4x their volume of the dried band) and are hidden from the pins like the crack mouths
+  (`pins.apply(pockets=...)`), restored except inside the user's wood and bark areas.
+- **Cracks in rot** (`reconcile.crack_to_rot`): per voxel within 2 mm of rot; judged on the labels given (rot made from
+  one speck chained into the next, order-dependent, before the review).
+- **Knot specks** (`knot.near_bark`, PARAMS SPECK_*): pieces the SMALL_MM rule kept go when small or shallow, whole.
+  `knot.revision` changed with PARAMS; `knot_review.effective` falls back to the decision on the earlier revision, so
+  apply/leave decisions stand. The old "epicormic knots are real" test now expects wood (the user's #97).
+- **A drawn knot grown along the log flooded** (`pins.grow_knot`): 117-353 cm3 from earlier knot areas on DUB_13/15/36,
+  then speckled discs on DUB_36 #89 (tissue beside decay barely brighter than wood). It now runs only for `scope: "log"`
+  and is limited (floor, 2x widening, thin-arc stop, 40 mm); no pin has that scope in this release. Do not grow from
+  a threshold near the wood grey.
+- **The learned appearance filter** (`annotation/appearance.py`) is built and tested but used on no log: at most 4 knot
+  drawings per log. It needs about 20 drawings of each side on a log.
+- **Page**: hold Space for the old labels (V labels), earlier pins editable (the user's class wins over Claude's reading),
+  plane drawings as dashed strips on the cross-section, "Where to look" from `render.disagreement_blobs`.
+  Headless check `scratchpad/pagetest/test_page5.py` (inject pins into localStorage `oak-review2-<release>-pins`).
+- The fresh whole-branch review found five real bugs the unit tests missed (grow along a band, chaining, open-ended
+  air, half specks, pins reading pockets); the pilot on 4 logs found two more (floods, pocket growth). Run both before
+  any release.

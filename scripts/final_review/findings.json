@@ -1,0 +1,62 @@
+[
+ {
+  "title": "DUB_39: the stripe under the bark was still Knot",
+  "html": "You ruled the bright stripe under the bark of DUB_2/29/35/39 wood on 13 October, after your 'leave' on DUB_39's knot step (12 October, made on images fixed later). The other three logs had it removed. A ruling applies the step to DUB_39: 365.6 cm\u00b3 of knot band became wood. The other five 'leave' logs keep your choice (bands of 1-10 cm\u00b3).",
+  "cases": [
+   "DUB_39",
+   "DUB_2"
+  ]
+ },
+ {
+  "title": "DUB_36: a hollow knot and a block of cubical rot",
+  "html": "Two rulings: a 300 cm\u00b3 cavity inside a ring of knot running out along the branch (a rotted-out branch; your Q4: a hollow knot centre is rot) and a 6 x 6 x 18 cm block of cube-shaped voids near the pith (wood broken into cubes; your Q1/Q3) became Rot: 425.7 cm\u00b3 on a log that had 32 cm\u00b3 of rot. Revert either on the case's cards if you read it differently.",
+  "cases": [
+   "DUB_36"
+  ]
+ },
+ {
+  "title": "Radial checks had become insect slabs",
+  "html": "The crack step called thin pieces of real radial checks 'networks confined to one cross-section' and made them Insect (your crack Q4 is about galleries). The fixed rule keeps a piece as crack when the crack runs on past it along the log. Insect that went back to crack: DUB_18 10,965 voxels, DUB_23 66 voxels; on the gold, dub_37_part4's crack codes went from 28,485 to 0 insect voxels.",
+  "cases": [
+   "DUB_18",
+   "DUB_23",
+   "dub_37_part4"
+  ]
+ },
+ {
+  "title": "Air inside a defect now belongs to it",
+  "html": "After the background step, air no class claimed stayed Background even inside galleries, cracks and rotten knots. A new last step gives it the class around it: Insect 30.3 cm\u00b3 (gallery middles), Crack 86.6 cm\u00b3 (open air of checks and splits, including a split through the pith of DUB_18), Rot 411.9 cm\u00b3 (air in rotten or hollow knots, with DUB_36). Gaps under lifting bark and sheets within 8 mm of the surface stay Background, as do cavities with sound walls (your open question).",
+  "cases": [
+   "DUB_22",
+   "DUB_14",
+   "DUB_18",
+   "DUB_23"
+  ]
+ },
+ {
+  "title": "Speckle in the dried band of stored logs",
+  "html": "Single voxels a little below the air threshold but surrounded by tissue were Background specks, mostly in the dark band under the bark of the stored logs. They are partial-volume tissue: 640.8 cm\u00b3 surrounded mostly by wood became Healthy wood. Specks on the bark side of the gap under lifting bark stay Background (Bark exists only inside your bark layer), and clear air keeps its label.",
+  "cases": [
+   "DUB_16",
+   "DUB_4",
+   "DUB_36"
+  ]
+ },
+ {
+  "title": "Your knot keeps on the 'leave' logs",
+  "html": "On logs where you left the knot step off, the bark layer turned your knot keeps inside it into Bark; where the step applies, they are protected. They are protected on both now: 4.3 cm\u00b3 back to Knot.",
+  "cases": [
+   "DUB_17",
+   "DUB_22",
+   "DUB_40"
+  ]
+ },
+ {
+  "title": "The insect score counted two logs without insect",
+  "html": "dub_11 and dub_5 were annotated without insect damage, so any insect the procedure finds there scores 0 and pulled the mean to 0.359. Over the logs whose gold has insect the new procedure scores 0.471",
+  "cases": [
+   "dub_37_part4",
+   "dub_1_part1"
+  ]
+ }
+]
