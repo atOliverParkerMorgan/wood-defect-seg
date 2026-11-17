@@ -245,3 +245,24 @@ def test_learning_needs_both_kinds_drawn():
     assert not st["learn"]["used"] and st["learn"]["n_bark"] == 0
     assert st["steps"]["learned_bare"] == 0
     assert refine.read_learn("DUB_4") and not refine.read_learn("DUB_9")
+
+
+def test_the_deeper_ruling_moves_the_line_down_where_there_is_bark():
+    # round 6 (2026-11-17): on DUB_23/24/27/28/31/34 the user's bark areas end 2.3-4.5 mm under the line, steadily
+    # along each log (round6_probe.py ramp: one offset per log, held out by stretch, beats a grey-level rule)
+    r, th = _grid()
+    img = np.full((N, N), AIR, np.float32)
+    img[r < R_LOG] = WOOD_HU
+    bare = (th > 40) & (th < 160)                                     # wider than a gap (GAP_DEG)
+    lay = _layer(r, 5.0, no_bark=bare)
+    new, st = refine.refine_layer(_vol(img), lay, 2, SP, -700.0, case="DUB_9", deeper_mm=3.0)
+    z = NZ // 2
+    side = (th < 20) & (th > -120)
+    assert (new[..., z][side & (r >= R_LOG - 7.5) & (r < R_LOG - 5.5)] == BARK).mean() > 0.95
+    assert (new[..., z][side & (r >= R_LOG - 12) & (r < R_LOG - 8.5)] == WOOD).mean() > 0.95
+    assert (new[..., z][(th > 80) & (th < 120) & (r < R_LOG - 0.5)] == WOOD).mean() > 0.95       # no bark: none added
+    assert st["steps"]["deeper"] > 0
+
+
+def test_repo_deeper_rulings_parse():
+    assert refine.read_deeper("DUB_27") > 2.0 and refine.read_deeper("DUB_9") == 0.0

@@ -118,6 +118,7 @@ AREA_OK = 0.8
 LINE_R_MM = 3.0
 R_MOUTH_MM = 15.0
 RADIAL_W_MM = 3.0
+PLANE_GAP_DEG = 12.0      # round 6: neighbouring planes of the page (11.25 degrees apart)
 KNOT_GROW_MM = 15.0
 KNOT_GROW_WIDEN = 2.0
 KNOT_GROW_ALONG_MM = 40.0
@@ -151,11 +152,14 @@ def layer_hints(case: str, half: int, n_slices: int, root: Path = PINS, zooms: O
     Healthy wood. Strokes of the earlier page (`stroke`) are left to the point rules, which made them hold. A pin with
     `z_from` (Claude's reading of its note, scripts/review2/pin_targets.py BY_REACH) reaches from there. A drawing on a
     plane along the log (`radial`) gives each slice it crosses its voxels there, RADIAL_W_MM across the plane (*zooms*:
-    the volume's voxel size), and no slices beyond its own."""
+    the volume's voxel size), and no slices beyond its own. Wood areas drawn on neighbouring planes on the same slice
+    also cover the sector between them (`_between_planes`, round 6)."""
     out: Dict[int, list] = {}
+    wood_on_planes: Dict[int, list] = {}         # slice -> [(direction, r_min, r_max, cx, cy)] of radial wood areas
     for pin in sorted(load(case, root), key=lambda q: q.get("created_at", "")):
         if _radial(pin) and pin.get("parts"):
             w = _across(zooms)
+            cx, cy, th = _radial(pin)
             for part in pin["parts"]:
                 T = NAMES[part.get("target") or pin["target"]]
                 if T not in (BARK, WOOD):
@@ -166,6 +170,14 @@ def layer_hints(case: str, half: int, n_slices: int, root: Path = PINS, zooms: O
                     if 0 <= k < n_slices:
                         sel = zz == k
                         out.setdefault(int(k), []).append((T, bool(part.get("fill")), xs[sel], ys[sel]))
+                if T == WOOD and part.get("fill"):
+                    ss, zs = np.asarray(ss, float), np.asarray(zs, int)
+                    for k in np.unique(zs):
+                        s = ss[zs == k]
+                        for d, side in ((th, s[s > 0]), (th + math.pi, -s[s < 0])):   # each side of the axis
+                            if side.size and 0 <= k < n_slices:
+                                wood_on_planes.setdefault(int(k), []).append(
+                                    (d, float(side.min()), float(side.max()), cx, cy))
             continue
         if pin.get("view") != "x" or not pin.get("parts"):
             continue
@@ -181,6 +193,35 @@ def layer_hints(case: str, half: int, n_slices: int, root: Path = PINS, zooms: O
                 xs, ys = (np.array([q[i] for q in part["pts"]], int) for i in (0, 1))
             for k in range(max(lo, 0), min(z + half + 1, n_slices)):
                 out.setdefault(k, []).append((T, bool(part.get("fill")), xs, ys))
+    for k, ws in wood_on_planes.items():
+        for xs, ys in _between_planes(ws):
+            out.setdefault(k, []).append((WOOD, True, xs, ys))
+    return out
+
+
+def _between_planes(ws: Sequence[Tuple[float, float, float, float, float]]) -> List[Tuple[np.ndarray, np.ndarray]]:
+    """Round 6 (DUB_30 #16-#22, 'this wasn't completely selected due to the step ... fix it based on the other
+    context'): wood areas drawn on one slice on two neighbouring planes along the log (directions at most
+    PLANE_GAP_DEG apart, on the same side of the axis) cover the sector between them, over the depths both drew: the
+    user samples a bare stretch of the surface plane by plane. (x, y) voxels per filled sector."""
+    out = []
+    ws = sorted(ws, key=lambda w: w[0] % (2 * math.pi))
+    for i in range(len(ws)):
+        for j in range(len(ws)):
+            a, b = ws[i], ws[j]
+            gap = (b[0] - a[0]) % (2 * math.pi)
+            if i == j or not (1e-6 < gap <= math.radians(PLANE_GAP_DEG)):
+                continue
+            r0, r1 = max(a[1], b[1]), min(a[2], b[2])
+            if r1 < r0:
+                continue
+            r = np.arange(r0, r1 + 0.01, 0.5)
+            n = max(int(np.ceil(gap * r1 / 0.5)), 2)
+            phi = a[0] + np.linspace(0.0, gap, n)
+            x = np.rint(a[3] + r[:, None] * np.cos(phi)[None, :]).astype(int).ravel()
+            y = np.rint(a[4] + r[:, None] * np.sin(phi)[None, :]).astype(int).ravel()
+            v = np.unique(np.stack([x, y], 1), axis=0)
+            out.append((v[:, 0], v[:, 1]))
     return out
 
 

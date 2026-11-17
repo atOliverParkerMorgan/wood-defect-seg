@@ -474,3 +474,25 @@ def test_a_knot_grow_leaves_what_an_earlier_pin_set():
     out, recs = pm.apply(lab, ct, inside, [wood, knot], SP, 2, 3, AIR, WOOD, -600.0)
     assert (out[..., 8:12][disc] == pm.WOOD).all()                     # ... the user said wood there first
     assert (out[..., 20:30][disc] == pm.KNOT).all()
+
+
+# ---- round 6 (2026-11-17): wood drawn on neighbouring planes along the log covers the sector between them ---------------
+def test_wood_drawn_on_two_neighbouring_planes_covers_the_sector_between_them(tmp_path):
+    # DUB_30 #16-#22: the user drew the bare surface as wood on seven planes 11.25 degrees apart ('this wasn't completely
+    # selected due to the step ... fix it based on the other context'): the bark between the planes is bare too
+    strip = lambda s0, s1: {"pts": [[s0, 10], [s1, 10], [s1, 30], [s0, 30]], "fill": True}
+    a = _radial_pin(1, "Healthy wood", [strip(52, 58)], theta=90.0)
+    b = _radial_pin(2, "Healthy wood", [strip(52, 58)], theta=101.25)
+    far = _radial_pin(3, "Healthy wood", [strip(52, 58)], theta=135.0)        # not a neighbour of b: no fill to it
+    (tmp_path / "pins_x.json").write_text(json.dumps({"pins": [a, b, far]}))
+    h = pm.layer_hints("T", 9, 40, tmp_path, zooms=SP)
+    got = set()
+    for T, fill, xs, ys in h[20]:
+        assert T == pm.WOOD and fill
+        got |= set(zip(xs.tolist(), ys.tolist()))
+    phi = np.radians(95.6)
+    mid = (int(round(60 + 55 * np.cos(phi))), int(round(60 + 55 * np.sin(phi))))
+    assert mid in got                                                          # between 90 and 101.25 degrees
+    phi = np.radians(118.0)
+    assert (int(round(60 + 55 * np.cos(phi))), int(round(60 + 55 * np.sin(phi)))) not in got
+    assert not any(T for T, *_ in h.get(31, []))                               # no further along the log than drawn

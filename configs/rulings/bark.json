@@ -1,5 +1,5 @@
 {
- "about": "Rulings on the bark layer per log, applied by `annotate bark-refine` (annotation.bark.refine): bark at most max_bark_mm under the surface; stripe: the bark ends at the outer edge of a bright stripe of wood; learn: where the bark is, learned from the user's drawn bark and wood (round 4). Made by Claude in review 2 (2026-10-26/29) from the user's notes and pins; the user can overturn each.",
+ "about": "Rulings on the bark layer per log, applied by `annotate bark-refine` (annotation.bark.refine): bark at most max_bark_mm under the surface; stripe: the bark ends at the outer edge of a bright stripe of wood; learn: where the bark is, learned from the user's drawn bark and wood (round 4). Made by Claude in review 2 (2026-10-26/29) from the user's notes and pins; the user can overturn each; deeper_mm: the line moves this far down where there is bark (round 6).",
  "logs": {
   "DUB_4": {
    "max_bark_mm": 3.5,
@@ -22,6 +22,30 @@
   "DUB_39": {
    "stripe": true,
    "why": "The user's ruling of 2026-10-13: the bright stripe 3-4 mm thick right under the bark of DUB_2/29/35/39 is wood (a growth ring). The line sat at the stripe's peak, leaving its outer half in the bark; the user's 41 wood areas along the bark of DUB_2 (2026-10-28: 'bark is still usually a bit over the correct boundary') start where the grey rises halfway from the wood's grey to the stripe's peak (median 1.0 mm from it, against 2.5 mm for the line)."
+  },
+  "DUB_23": {
+   "deeper_mm": 3.0,
+   "why_deeper": "Round 6 (2026-11-17): the user's bark areas on this log end 3.0 mm under the refined line (median over 76201 drawn columns, scripts/review2/round6_probe.py ramp); held out by stretches of the log, the line moved down by one offset per log is within 1.5 mm of the drawn bottom on 0.35 of the columns against 0.28 before (median error 2.5 mm, 3.25 before), and beats a rule that ends the bark at a fixed fraction of the way from the bark's grey to the wood's. Oak's inner bark (the living phloem, a few mm, greyer than the wood and without its rings) lay under the line."
+  },
+  "DUB_24": {
+   "deeper_mm": 3.25,
+   "why_deeper": "Round 6 (2026-11-17): the user's bark areas on this log end 3.25 mm under the refined line (median over 26743 drawn columns, scripts/review2/round6_probe.py ramp); held out by stretches of the log, the line moved down by one offset per log is within 1.5 mm of the drawn bottom on 0.44 of the columns against 0.25 before (median error 1.75 mm, 3.25 before), and beats a rule that ends the bark at a fixed fraction of the way from the bark's grey to the wood's. Oak's inner bark (the living phloem, a few mm, greyer than the wood and without its rings) lay under the line."
+  },
+  "DUB_27": {
+   "deeper_mm": 2.5,
+   "why_deeper": "Round 6 (2026-11-17): the user's bark areas on this log end 2.5 mm under the refined line (median over 50186 drawn columns, scripts/review2/round6_probe.py ramp); held out by stretches of the log, the line moved down by one offset per log is within 1.5 mm of the drawn bottom on 0.59 of the columns against 0.29 before (median error 1.25 mm, 2.5 before), and beats a rule that ends the bark at a fixed fraction of the way from the bark's grey to the wood's. Oak's inner bark (the living phloem, a few mm, greyer than the wood and without its rings) lay under the line."
+  },
+  "DUB_28": {
+   "deeper_mm": 2.25,
+   "why_deeper": "Round 6 (2026-11-17): the user's bark areas on this log end 2.25 mm under the refined line (median over 21972 drawn columns, scripts/review2/round6_probe.py ramp); held out by stretches of the log, the line moved down by one offset per log is within 1.5 mm of the drawn bottom on 0.38 of the columns against 0.29 before (median error 2.5 mm, 3.0 before), and beats a rule that ends the bark at a fixed fraction of the way from the bark's grey to the wood's. Oak's inner bark (the living phloem, a few mm, greyer than the wood and without its rings) lay under the line."
+  },
+  "DUB_31": {
+   "deeper_mm": 4.5,
+   "why_deeper": "Round 6 (2026-11-17): the user's bark areas on this log end 4.5 mm under the refined line (median over 12216 drawn columns, scripts/review2/round6_probe.py ramp); held out by stretches of the log, the line moved down by one offset per log is within 1.5 mm of the drawn bottom on 0.43 of the columns against 0.13 before (median error 2.0 mm, 4.5 before), and beats a rule that ends the bark at a fixed fraction of the way from the bark's grey to the wood's. Oak's inner bark (the living phloem, a few mm, greyer than the wood and without its rings) lay under the line."
+  },
+  "DUB_34": {
+   "deeper_mm": 3.25,
+   "why_deeper": "Round 6 (2026-11-17): the user's bark areas on this log end 3.25 mm under the refined line (median over 2736 drawn columns, scripts/review2/round6_probe.py ramp); held out by stretches of the log, the line moved down by one offset per log is within 1.5 mm of the drawn bottom on 0.48 of the columns against 0.27 before (median error 1.75 mm, 3.25 before), and beats a rule that ends the bark at a fixed fraction of the way from the bark's grey to the wood's. Oak's inner bark (the living phloem, a few mm, greyer than the wood and without its rings) lay under the line."
   }
  }
 }

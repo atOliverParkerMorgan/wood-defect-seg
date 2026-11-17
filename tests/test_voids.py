@@ -275,3 +275,69 @@ def test_a_big_pocket_is_reported_as_decided_in_step_4():
     big = [b for b in st["big"] if b["kind"] == "pocket"]
     assert len(big) == 1 and big[0]["to"] == vd.INSECT
     assert (out[20:36, 20:36, 10:26] == vd.INSECT).all()
+
+
+# ---- round 6: galleries cut across (step 5) --------------------------------------------------------------------
+def _barked_log():
+    """_log with a 6-voxel bark layer along the first rows and a long gap under it (16 mm around, all slices), as on
+    DUB_23, where the cambium galleries join the gap and the furrows into one 'under the bark' component."""
+    ct, lab, inside = _log()
+    lab[4:10, 4:-4] = vd.BARK
+    _void(ct, lab, (slice(10, 11), slice(20, 40), slice(0, NZ)))
+    return ct, lab, inside
+
+
+def test_a_compact_hole_at_the_cambium_is_insect_in_each_cross_section_the_gap_is_not():
+    ct, lab, inside = _barked_log()
+    _void(ct, lab, (slice(9, 12), slice(46, 50), slice(5, 55)))        # 2.4 x 3.2 mm, 20 mm along the log
+    _void(ct, lab, (slice(10, 11), slice(40, 46), slice(30, 31)))      # joined to the gap on one slice only
+    out, st = vd.apply(lab, ct, inside, SP, THR)
+    assert (out[10, 20:40, :] == vd.BACKGROUND).all()                  # the gap: 16 mm around
+    hole = out[9:12, 46:50]
+    assert (hole[..., 5:30] == vd.INSECT).all() and (hole[..., 31:55] == vd.INSECT).all()
+    assert (hole[..., 30] == vd.BACKGROUND).all()                       # one cross-section with the gap: 21 mm long
+    assert st["gallery_cut"] > 0
+
+
+def test_a_hole_in_the_bark_away_from_the_wood_or_open_to_the_outside_stays_background():
+    ct, lab, inside = _barked_log()
+    lab[4:16, 42:76] = vd.BARK                                          # thick bark: 9.6 mm, 27 mm around
+    _void(ct, lab, (slice(6, 8), slice(54, 62), slice(5, 55)))         # 6.4 mm around, 6.4 mm above the wood
+    _void(ct, lab, (slice(2, 6), slice(66, 68), slice(5, 55)))         # a furrow open to the air
+    ct[2:4, 66:68] = AIR
+    out, st = vd.apply(lab, ct, inside, SP, THR)
+    assert (out[6:8, 54:62, 5:55] == vd.BACKGROUND).all()
+    assert (out[4:6, 66:68, 5:55] == vd.BACKGROUND).all()
+    assert st["gallery_cut"] == 0
+
+
+def test_a_compact_cavity_labelled_crack_near_the_surface_is_insect_a_radial_crack_is_not():
+    ct, lab, inside = _log()
+    ct[12:16, 30:40, 10:40] = AIR                                       # an oval cavity 3.2 x 8 mm, 6 mm deep
+    lab[12:16, 30:40, 10:40] = vd.CRACK
+    ct[8:24, 55, 10:40] = AIR                                           # a radial check 12.8 mm long, one voxel wide
+    lab[8:24, 55, 10:40] = vd.CRACK
+    ct[50:54, 30:40, 10:40] = AIR                                       # the same cavity 37 mm deep: not a gallery
+    lab[50:54, 30:40, 10:40] = vd.CRACK
+    out, st = vd.apply(lab, ct, inside, SP, THR)
+    assert (out[12:16, 30:40, 10:40] == vd.INSECT).all()
+    assert (out[8:24, 55, 10:40] == vd.CRACK).all()
+    assert (out[50:54, 30:40, 10:40] == vd.CRACK).all()
+    assert st["gallery_crack"] == 4 * 10 * 30
+
+
+def test_a_slit_near_the_surface_a_speck_and_a_crack_bit_in_the_bark_are_not_galleries():
+    # the dry run of round 6 on DUB_10: slits in the outer bark 1.5 mm deep, specks of 1-2 mm2, and crack bits the
+    # models drew inside the bark became Insect
+    ct, lab, inside = _barked_log()
+    lab[4:12, 44:76] = vd.BARK                                          # 6.4 mm of bark there
+    _void(ct, lab, (slice(5, 6), slice(50, 56), slice(5, 55)))         # a slit 0.8 x 4.8 mm, 1.6 mm under the surface
+    _void(ct, lab, (slice(11, 12), slice(58, 60), slice(5, 55)))       # 0.8 x 1.6 mm at the cambium: 1.3 mm2
+    ct[7:10, 64:68, 10:40] = AIR                                        # a cavity labelled crack, in the bark
+    lab[7:10, 64:68, 10:40] = vd.CRACK
+    out = lab.copy()
+    st = vd.galleries(out, ct, inside, SP, (AIR + THR) / 2.0)                 # step 5 alone (steps 1-4 have their own)
+    assert (out[5, 50:56, 5:55] == vd.BACKGROUND).all()
+    assert (out[11, 58:60, 5:55] == vd.BACKGROUND).all()
+    assert (out[7:10, 64:68, 10:40] == vd.CRACK).all()
+    assert st["gallery_crack"] == 0

@@ -162,6 +162,14 @@ def read_learn(case: str, path: Path = RULINGS) -> bool:
     return bool((json.loads(p.read_text()).get("logs", {}).get(case) or {}).get("learn"))
 
 
+def read_deeper(case: str, path: Path = RULINGS) -> float:
+    """The ruling's deeper_mm for *case* (round 6: the line moves this far down where there is bark), or 0."""
+    p = Path(path)
+    if not p.exists():
+        return 0.0
+    return float((json.loads(p.read_text()).get("logs", {}).get(case) or {}).get("deeper_mm", 0.0))
+
+
 def _rows_below(P: np.ndarray, surf: np.ndarray, a_mm: float, b_mm: float) -> np.ndarray:
     """The rows a_mm..b_mm under each column's surface row (clipped to the image)."""
     idx = np.maximum(surf, 0)[None, :] + np.arange(int(round(a_mm / DR)), int(round(b_mm / DR)))[:, None]
@@ -447,10 +455,11 @@ def _polar_slice(slab: np.ndarray, layer2d: np.ndarray, sp, air_thr: float):
 
 def refine_slice(slab: np.ndarray, layer2d: np.ndarray, sp, air_thr: float, dark_band: bool,
                  max_bark_mm: Optional[float], stripe: bool = False, hints: Sequence = (),
-                 learned: Optional[dict] = None) -> Optional[dict]:
+                 learned: Optional[dict] = None, deeper_mm: float = 0.0) -> Optional[dict]:
     """Polar frame and per angle the refined line (mm below the smoothed outline; NaN: no bark) of one cross-section.
     *hints*: the user's drawn bark and wood on this slice, (class, fill, 2-D mask). *learned*: a model of
-    `learn_presence` that decides where the bark is (module doc, round 4)."""
+    `learn_presence` that decides where the bark is (module doc, round 4). *deeper_mm*: a ruling moves the line this
+    far down where there is bark, before the drawings (module doc, round 6)."""
     got = _polar_slice(slab, layer2d, sp, air_thr)
     if got is None:
         return None
@@ -461,7 +470,7 @@ def refine_slice(slab: np.ndarray, layer2d: np.ndarray, sp, air_thr: float, dark
     line = np.where(has, dep[np.maximum(first_wood, 0)], np.nan)
     surf_mm = np.where(surf >= 0, dep[np.maximum(surf, 0)], np.nan)
     stats = {"band": 0, "gap": 0, "flat": 0, "bulge": 0, "ruling": 0, "despike": 0, "stripe": 0, "hint": 0,
-             "learned_bark": 0, "learned_bare": 0}
+             "learned_bark": 0, "learned_bare": 0, "deeper": 0}
     cleared = np.zeros(N_THETA, bool)
     if learned is not None:
         on = (predict_presence(learned, presence_features(P, surf)) > 0.5) & (surf >= 0)
@@ -470,7 +479,7 @@ def refine_slice(slab: np.ndarray, layer2d: np.ndarray, sp, air_thr: float, dark
         line = np.where(has, seam, np.nan)
         cleared = (surf >= 0) & ~has          # no bark plate here: nor loose bark beyond the smoothed outline
         stats["learned_bark"], stats["learned_bare"] = int(has.sum()), int(cleared.sum())
-        dark_band, max_bark_mm, stripe = False, None, False
+        dark_band, max_bark_mm, stripe, deeper_mm = False, None, False, 0.0
     if dark_band:
         b = band_depth(P, surf)
         ok = b > 0
@@ -526,6 +535,9 @@ def refine_slice(slab: np.ndarray, layer2d: np.ndarray, sp, air_thr: float, dark
         moved = has & np.isfinite(new) & (new < line - DR / 2)
         stats["stripe"] = int(moved.sum())
         line = np.where(moved, new, line)
+    if deeper_mm:
+        line = np.where(has, line + deeper_mm, line)
+        stats["deeper"] = int(has.sum())
     if len(hints):
         polar = []
         for T, fill, m in hints:
@@ -578,10 +590,11 @@ def learn_presence(ct: np.ndarray, layer: np.ndarray, axis: int, sp, air_thr: fl
 
 def refine_layer(ct: np.ndarray, layer: np.ndarray, axis: int, zooms: Sequence[float], air_thr: float,
                  case: str = "", max_bark_mm: Optional[float] = None, stripe: bool = False,
-                 hints: Optional[Dict[int, list]] = None, learn: bool = False) -> Tuple[np.ndarray, Dict[str, object]]:
+                 hints: Optional[Dict[int, list]] = None, learn: bool = False, deeper_mm: float = 0.0
+                 ) -> Tuple[np.ndarray, Dict[str, object]]:
     """The layer with the refined bark (module doc) and what each step did. *hints*: {slice: [(class, fill, xs, ys)]},
     the user's drawn bark and wood (`annotation.pins.layer_hints`). *learn*: decide where the bark is from them
-    (`learn_presence`), where they teach it well enough."""
+    (`learn_presence`), where they teach it well enough. *deeper_mm*: the ruling of round 6 (`read_deeper`)."""
     sp = [float(z) for k, z in enumerate(zooms) if k != axis]
     n = ct.shape[axis]
     hints = hints or {}
@@ -593,14 +606,14 @@ def refine_layer(ct: np.ndarray, layer: np.ndarray, axis: int, zooms: Sequence[f
         if (L == UNTOUCHED).all() or not (L != OUTSIDE).any():
             continue
         r = refine_slice(_slab(ct, axis, z), L, sp, air_thr, case in DARK_BAND, max_bark_mm, stripe=stripe,
-                         hints=_hint_masks(hints, z, L.shape), learned=learned)
+                         hints=_hint_masks(hints, z, L.shape), learned=learned, deeper_mm=deeper_mm)
         if r is not None:
             per[z] = r
     out = np.array(layer, np.uint8, copy=True)
     stats: Dict[str, object] = {"slices": len(per), "to_bark": 0, "to_wood": 0,
                                 "steps": {k: int(sum(per[z]["stats"][k] for z in per))
                                           for k in ("band", "gap", "flat", "bulge", "ruling", "despike", "stripe",
-                                                    "hint", "learned_bark", "learned_bare")}}
+                                                    "hint", "learned_bark", "learned_bare", "deeper")}}
     if model is not None:
         stats["learn"] = {k: v for k, v in model.items() if k not in ("mu", "sd")}
         stats["learn"]["features"] = list(LEARN_FEATURES)
