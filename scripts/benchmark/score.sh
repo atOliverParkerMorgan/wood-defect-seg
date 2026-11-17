@@ -5,7 +5,7 @@
 #   sbatch scripts/benchmark/score.sh
 #
 # Two gold sets, each in its own folder (a model already scored there is skipped):
-#   results/bench/<GOLD_TAG>/  GOLD, the final gold (default labels_final_v5): the hand labels passed through the same
+#   results/bench/<GOLD_TAG>/  GOLD, the final gold (default labels_final_v7): the hand labels passed through the same
 #       bark layer, crack redraw, background, void and reconcile steps as the 31 logs. The benchmark's main number,
 #       but for Bark, Background/wood and crack width it partly measures agreement with those rules.
 #   results/bench/hand/        HAND, the hand labels (data/raw/labels, CVAT), which no rule has touched: the
@@ -22,7 +22,7 @@ export PATH="$HOME/.local/bin:$PATH"
 cd "${SLURM_SUBMIT_DIR:-$PWD}"
 ENV=$(poetry env info -p)
 export PATH="$ENV/bin:$PATH" WOODSEG_DATA_ROOT=$PWD/data PYTHONPATH=${BENCH_CODE:-$PWD}/src
-GOLD=${GOLD:-data/raw/labels_final_v5}
+GOLD=${GOLD:-data/raw/labels_final_v7}
 GOLD_TAG=${GOLD_TAG:-$(basename "$GOLD")}
 HAND=${HAND:-data/raw/labels}
 R=data/nnUNet_results
