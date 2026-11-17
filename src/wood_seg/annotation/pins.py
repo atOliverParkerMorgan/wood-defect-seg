@@ -284,7 +284,7 @@ def points(pin: dict) -> List[dict]:
 
 def paint(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, k: int, half: int, air: float, wood: float,
           thr: float, layer: Optional[np.ndarray] = None, zooms: Optional[Sequence[float]] = None,
-          cover: Optional[np.ndarray] = None) -> Tuple[dict, tuple]:
+          cover: Optional[np.ndarray] = None, start: Optional[np.ndarray] = None) -> Tuple[dict, tuple]:
     """Area *k* of the pin, in place, read by its class (module doc): the page's x, y, z are the volume's axes 0, 1, 2
     (the log along 2). The record, and for the check the voxels that should hold the class: on a cross-section those of
     the pin's slice, on a plane along the log those on the plane (`_area_voxels`). *cover*: set True, in place, over a
@@ -351,7 +351,7 @@ def paint(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, k: int
         # areas of earlier rounds took 117-353 cm3 of wood on DUB_13/15/36 (the round-5 rebuild)
         w = np.nonzero(m)
         rec["grown"] = grow_knot(out, ct, tuple(a + q.start for a, q in zip(w, b)), zooms or (0.75, 0.75, 0.4), 2,
-                                 KNOT_TOL * den, wood + 0.5 * KNOT_TOL * den)
+                                 KNOT_TOL * den, wood + 0.5 * KNOT_TOL * den, start)
     # what should hold the class: for wood and bark the tissue the layer and this step decide
     if T in (WOOD, BARK):
         want = J & (C > thr) & np.isin(L, (WOOD, BARK, KNOT, BACKGROUND)) & (I if T == WOOD else True)
@@ -361,7 +361,7 @@ def paint(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, k: int
 
 
 def grow_knot(out: np.ndarray, ct: np.ndarray, seed: Tuple[np.ndarray, ...], zooms: Sequence[float], axis: int,
-              tol: float, floor: Optional[float] = None) -> int:
+              tol: float, floor: Optional[float] = None, start: Optional[np.ndarray] = None) -> int:
     """A drawn knot followed along the log (round 5, DUB_36 #89 "this is knot ... fix in all other frames"), in place:
     from the Knot voxels of *seed* (index arrays), slice by slice each way along *axis*, the Healthy wood, Bark and
     Knot voxels at least as bright as the seed's 75th percentile less *tol* (CT units; a drawn area is approximate and
@@ -372,7 +372,8 @@ def grow_knot(out: np.ndarray, ct: np.ndarray, seed: Tuple[np.ndarray, ...], zoo
     slice is more than KNOT_GROW_WIDEN times the knot's largest cross-section on the drawn slices (it ran into a
     bright band or another knot), where what is left is a thin arc (nothing survives an opening with a 3x3 square: a
     latewood ring or the stripe under the bark), and at most KNOT_GROW_ALONG_MM along the log from the drawn slices.
-    Wood and Bark there become Knot; the count."""
+    Wood and Bark there become Knot, but not a voxel an earlier pin changed (where *out* differs from *start*, the
+    labels before the pins); the count."""
     from wood_seg.annotation.bark.pipeline import slice_of
 
     seed = tuple(np.asarray(i, int) for i in seed)
@@ -401,6 +402,8 @@ def grow_knot(out: np.ndarray, ct: np.ndarray, seed: Tuple[np.ndarray, ...], zoo
         if cur.sum() > cap or not ndi.binary_opening(cur, s8).any():
             return np.zeros_like(prev), 0
         new = cur & (L != KNOT)
+        if start is not None:
+            new &= L == slice_of(start, axis, z)
         L[new] = KNOT                         # slice_of is a view: writes reach *out*
         return cur, int(new.sum())
 
@@ -534,10 +537,10 @@ def _dark_path(c2: np.ndarray, start: Tuple[int, int], goal: np.ndarray, lo: flo
 
 
 def fix_pin(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, zooms: Sequence[float], axis: int,
-            half: int, air: float, wood: float, thr: float) -> dict:
+            half: int, air: float, wood: float, thr: float, start: Optional[np.ndarray] = None) -> dict:
     """Correct the structure at one pin in place, by its rule and, where that leaves it not holding, by the fallbacks
     (module doc); what was done."""
-    rec = _rule(out, ct, inside, pin, zooms, axis, half, air, wood, thr)
+    rec = _rule(out, ct, inside, pin, zooms, axis, half, air, wood, thr, start)
     if rec["rule"] != "already" and not holds(out, pin, axis):
         _fallback(out, ct, inside, pin, rec, zooms, axis, half, air, wood, patch=not pin.get("line"))
     return rec
@@ -616,7 +619,7 @@ def _mouth_air(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, p: Tuple[int
 
 
 def _rule(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, zooms: Sequence[float], axis: int,
-          half: int, air: float, wood: float, thr: float) -> dict:
+          half: int, air: float, wood: float, thr: float, start: Optional[np.ndarray] = None) -> dict:
     """The rule of the pin's class (module doc), in place; what was done."""
     p = (int(pin["x"]), int(pin["y"]), int(pin["z"]))
     T = NAMES[pin["target"]]
@@ -736,7 +739,7 @@ def _rule(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, zooms:
             # round 5: "the same problem elsewhere in this log": the knot followed along the log (`grow_knot`)
             w = np.nonzero(m)
             rec["grown"] = grow_knot(out, ct, tuple(a + q.start for a, q in zip(w, sl)), zooms, axis, KNOT_TOL * den,
-                                     wood + 0.5 * KNOT_TOL * den)
+                                     wood + 0.5 * KNOT_TOL * den, start)
         return rec
     if T == WOOD:
         if C == BACKGROUND:
@@ -800,10 +803,13 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, pins: List[dic
     done = []                                   # (record, the point pin, or an area's voxels on its slice)
     zooms = tuple(float(z) for z in zooms)
     along = max(int(round(LINE_R_MM / zooms[axis])), 1)   # a point of a line drawn along the log reaches this far along it
+    # the labels before any pin, kept only when a knot is to be grown along the log (`grow_knot` leaves what pins set)
+    start = out.copy() if any(p.get("scope") == "log" and p.get("target") == "Knot" for p in pins) else None
     for pin in sorted(pins, key=lambda q: q.get("created_at", "")):
         for q in points(pin):
-            done.append((fix_pin(out, ct, inside, q, zooms, axis, along if q.get("radial") else half, air, wood, thr), q))
-        done += [paint(out, ct, inside, pin, k, half, air, wood, thr, layer, zooms, cover)
+            done.append((fix_pin(out, ct, inside, q, zooms, axis, along if q.get("radial") else half, air, wood, thr,
+                                 start), q))
+        done += [paint(out, ct, inside, pin, k, half, air, wood, thr, layer, zooms, cover, start)
                  for k, part in enumerate(parts(pin)) if part.get("fill")]
     if held is not None:
         out[held & (out == BACKGROUND)] = CRACK

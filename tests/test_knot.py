@@ -652,3 +652,13 @@ def test_a_speck_reaching_below_the_band_zone_goes_whole():
     lab[sp] = 2
     out, _, st = knot.near_bark(lab, layer, 2, SPACING)
     assert (out[sp] == 1).all() and st["speck"] == int(sp.sum())
+
+
+def test_a_thin_branch_reaching_deep_is_not_a_speck():
+    # deferred minor of round 5: the speck volume counts only the knot near the bark, so a thin branch that reaches
+    # deep read as small; a piece with any deep voxel is a knot, not a speck
+    lab, layer = _log()
+    k = _knot(0, radius=1.0)
+    lab[k] = 2
+    out, _, st = knot.near_bark(lab, layer, 2, SPACING)
+    assert st["speck"] == 0 and (out[k] == 2).mean() > 0.95

@@ -202,6 +202,30 @@ def grow(labels: np.ndarray, ct: np.ndarray, zooms: Sequence[float], axis: int, 
     return out, stats
 
 
+def _within(mask: np.ndarray, mm: float, zooms: Sequence[float], chunk: int = 128) -> np.ndarray:
+    """Voxels at most *mm* from *mask* (the distance transform thresholded), computed in chunks along the box's longest
+    side padded by *mm*: exact up to *mm*, without a float64 transform of a whole log (a ring shake's box)."""
+    ax = int(np.argmax(mask.shape))
+    pad = int(np.ceil(mm / float(zooms[ax]))) + 1
+    out = np.zeros(mask.shape, bool)
+    n = mask.shape[ax]
+    for a in range(0, n, chunk):
+        b = min(a + chunk, n)
+        lo, hi = max(a - pad, 0), min(b + pad, n)
+        sl = [slice(None)] * 3
+        sl[ax] = slice(lo, hi)
+        sub = mask[tuple(sl)]
+        if not sub.any():
+            continue
+        near = ndi.distance_transform_edt(~sub, sampling=zooms) <= mm
+        keep = [slice(None)] * 3
+        keep[ax] = slice(a - lo, a - lo + (b - a))
+        dst = [slice(None)] * 3
+        dst[ax] = slice(a, b)
+        out[tuple(dst)] = near[tuple(keep)]
+    return out
+
+
 def crack_to_rot(labels: np.ndarray, zooms: Sequence[float]) -> Tuple[np.ndarray, Dict[str, int]]:
     """Step 2 (module doc)."""
     out = np.array(labels, np.uint8, copy=True)
@@ -223,10 +247,9 @@ def crack_to_rot(labels: np.ndarray, zooms: Sequence[float]) -> Tuple[np.ndarray
             continue
         # round 5 (DUB_36 #81 #91 #97 #98 #115: "the cracks labelled here are rot"): a crack voxel within IN_ROT_MM of
         # rot is in the rot; a piece that lies mostly there is rot up to LEAVE_MM out, and runs on as crack beyond
-        drot = ndi.distance_transform_edt(~rot, sampling=zooms)
-        inr = m & (drot <= IN_ROT_MM)
+        inr = m & _within(rot, IN_ROT_MM, zooms)
         if inr.sum() >= IN_ROT_SHARE * m.sum():
-            inr = m & (drot <= LEAVE_MM)
+            inr = m & _within(rot, LEAVE_MM, zooms)
         kind, close = (None, np.zeros_like(m)) if sizes[i] < MIN_VOX else \
             _crack_kind(m, np.asarray(src[oo]), rot, near_b, c_in, c_out, zooms)
         if kind:

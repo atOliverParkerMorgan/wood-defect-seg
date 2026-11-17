@@ -160,3 +160,15 @@ def test_a_dotted_crack_into_sound_wood_is_judged_the_same_from_either_side():
     a, b = run(False), run(True)
     assert (a == b).all()
     assert (a[20, 16:80, 8:12] != rc.ROT).all()                  # beyond the first speck: still crack
+
+
+def test_near_rot_by_chunks_equals_the_whole_box():
+    # deferred minor of round 5: a whole-log crack box took ~9 GB for one distance transform; chunks along the longest
+    # side give the same answer for distances up to the pad
+    from scipy import ndimage as ndi
+    rng = np.random.default_rng(3)
+    rot = rng.random((30, 40, 90)) < 0.003
+    for mm in (2.0, 5.0):
+        want = ndi.distance_transform_edt(~rot, sampling=SP) <= mm
+        got = rc._within(rot, mm, SP, chunk=7)
+        assert (got == want).all()

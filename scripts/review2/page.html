@@ -880,11 +880,13 @@ function partSvg(rc, fill, cls, w, h, live = false, dash = false) {
 // a drawing on a plane along the log where it crosses the cross-section shown (slice z, half a frame step each way):
 // per part, each run of its points along the plane there as a strip ACROSS_MM to each side of the plane, in tile
 // rows and columns; filled for an area. What `annotation.pins.plane_voxels` paints on that slice.
+const areaCache = new WeakMap();   // a part's filled voxels, computed once per part (its pts array is the key)
+function areaCached(pts) { let a = areaCache.get(pts); if (!a) { a = areaOf(pts); areaCache.set(pts, a); } return a; }
 function planeStrips(p, z) {
   const half = C.radial.z_step / 2 + 0.5, t = Math.PI * p.plane.theta / 180, a = acrossVox(C);
   const ux = Math.cos(t), uy = Math.sin(t), out = [];
   for (const part of partsOf(p)) {
-    const pts = part.fill ? areaOf(part.pts) : part.pts;
+    const pts = part.fill ? areaCached(part.pts) : part.pts;
     const ss = [...new Set(pts.filter(([s, zz]) => Math.abs(zz - z) <= half).map(([s]) => Math.round(s)))].sort((m, n) => m - n);
     let i = 0;
     while (i < ss.length) {
@@ -1187,7 +1189,7 @@ document.addEventListener("keydown", e => {
     closePop(); view.k = Math.max(0, Math.min(C.z.length - 1, view.k + (e.key === "ArrowRight" ? 1 : -1))); $("#v-z").value = view.k; drawAll(); e.preventDefault(); }
   else if (e.key === " ") { if (!e.repeat && !spaceHeld) { spaceHeld = true; spaceWas = view.before; view.before = !spaceWas; drawAll(); } e.preventDefault(); }
   else if (e.key === "v" || e.key === "V") toggle("overlay");
-  else if (e.key === "b" || e.key === "B") toggle("before");
+  else if (e.key === "b" || e.key === "B") { if (spaceHeld) spaceWas = !spaceWas; toggle("before"); }   // B while Space is held: kept on key up
   else if (e.key === "d" || e.key === "D") toggle("diff");
   else if (e.key === "o" || e.key === "O") toggle("outline");
   else if (e.key === "j" || e.key === "J") step(1);

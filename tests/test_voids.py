@@ -265,3 +265,13 @@ def test_air_cut_by_the_end_of_the_scan_or_the_ignored_slices_is_not_a_pocket():
     assert (out[31:39, 31:39, 51:60] == vd.BACKGROUND).all()
     assert (out[31:39, 31:39, 3:13] == vd.BACKGROUND).all()
     assert st.get("pocket_insect", 0) == 0
+
+
+def test_a_big_pocket_is_reported_as_decided_in_step_4():
+    # deferred minor of round 5: stats["big"] said to=0 (Background) for a pocket that step 4 makes Insect
+    ct, lab, inside = _log()
+    _void(ct, lab, (slice(20, 36), slice(20, 36), slice(10, 26)))          # 12.8 x 12.8 x 6.4 mm, 1,049 mm3
+    out, st = vd.apply(lab, ct, inside, SP, THR)
+    big = [b for b in st["big"] if b["kind"] == "pocket"]
+    assert len(big) == 1 and big[0]["to"] == vd.INSECT
+    assert (out[20:36, 20:36, 10:26] == vd.INSECT).all()

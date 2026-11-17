@@ -57,3 +57,15 @@ def _mask(shape, sl):
     m = np.zeros(shape, bool)
     m[sl] = True
     return m
+
+
+def test_features_by_chunks_equal_one_box_and_take_the_depth():
+    # deferred minor of round 5: a large component's padded box was filtered whole; the plan's distance to the bark
+    ct, lab, rng = _vol(1)
+    v = np.nonzero(rng.random(ct.shape) < 0.01)
+    a = ap.features(ct, v, ZO)
+    b = ap.features(ct, v, ZO, chunk=5)
+    assert np.allclose(a, b, atol=1e-3)
+    d = np.arange(len(v[0]), dtype=np.float32)
+    c = ap.features(ct, v, ZO, depth_mm=d)
+    assert c.shape == (len(v[0]), a.shape[1] + 1) and np.allclose(c[:, -1], d)

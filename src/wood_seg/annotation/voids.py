@@ -361,6 +361,7 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequenc
     walled = np.zeros(n + 1, bool)
     holes = np.zeros(n + 1, bool)
     pocket = np.zeros(n + 1, bool)               # closed, sound walls, at most WALLED_MAX_MM3: step 4
+    big_pockets = []
     clear = (air_level(ct, inside) + thr) / 2.0          # clear air: below the midpoint of air and the air threshold
     for i in range(1, n + 1):
         thick = 0.0
@@ -399,6 +400,8 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequenc
             p = pts[len(pts) // 2] + [s.start for s in o]
             stats["big"].append({"point": [int(x) for x in p], "mm3": round(float(sizes[i]) * vox, 1), "kind": kind,
                                  "to": int(to), "bbox": [[s.start, s.stop] for s in o]})
+            if kind == "pocket":                       # step 4 decides its class: filled in below
+                big_pockets.append((stats["big"][-1], tuple(a + s.start for a, s in zip(np.nonzero(lab[o] == i), o))))
 
     # 2. rulings: the component holding each point gets the ruling's class instead of the rule's
     ruled = []
@@ -476,6 +479,8 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequenc
     del lab
     if rem is not None:
         _pockets(out, inside, rem, zooms, axis, stats, pockets)
+    for rec, v in big_pockets:                   # the class most of the pocket took (its dim tissue included)
+        rec["to"] = int(np.bincount(out[v], minlength=8).argmax())
     return out, stats
 
 

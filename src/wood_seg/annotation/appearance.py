@@ -2,8 +2,9 @@
 
 As `bark.refine.learn_presence` learns where DUB_4's bark is from the user's bark and wood drawings, this learns what a
 knot looks like in one log from the voxels the user drew as Knot (positive) and drew as Healthy wood or Bark over knot
-labels (negative): a logistic regression on a few CT features per voxel (`features`: the grey, and the local mean and
-spread at about 1 and 3 mm). It is held out by drawing (each pin predicted by a model fitted on the others) and used
+labels (negative): a logistic regression on a few CT features per voxel (`features`: the grey, the local mean and
+spread at about 1 and 3 mm, the depth under the bark when given). It is held out by drawing (each pin predicted by a
+model fitted on the others) and used
 only when at least MIN_ACC of the held-out voxels come out right, and only for the logs listed in
 configs/rulings/appearance.json (written from the cluster probe). It only removes candidates: a 3D component of the
 class whose voxels average a probability below 0.5 becomes Healthy wood (its tissue; air stays as it is). It never
@@ -27,22 +28,36 @@ PAD_MM = 4.0
 RULINGS = Path(__file__).resolve().parents[3] / "configs" / "rulings" / "appearance.json"
 
 
-def features(ct: np.ndarray, voxels: Tuple[np.ndarray, ...], zooms: Sequence[float]) -> np.ndarray:
-    """Per voxel of *voxels* (np.nonzero form): grey, mean and sd over a cube of about 1 mm and of about 3 mm."""
+def features(ct: np.ndarray, voxels: Tuple[np.ndarray, ...], zooms: Sequence[float], depth_mm: Optional[np.ndarray] = None,
+             chunk: int = 64, axis: int = 2) -> np.ndarray:
+    """Per voxel of *voxels* (np.nonzero form): grey, mean and sd over a cube of about 1 mm and of about 3 mm, and the
+    voxel's distance below the bark layer edge in mm when *depth_mm* gives it. Computed in chunks of *chunk* slices
+    along *axis*, each over its own padded box, so a large component is never filtered as one box."""
     v = tuple(np.asarray(i, int) for i in voxels)
+    ncol = 5 + (depth_mm is not None)
+    out = np.zeros((len(v[0]), ncol), np.float32)
     if not len(v[0]):
-        return np.zeros((0, 5), np.float32)
+        return out
     pad = [int(np.ceil(PAD_MM / z)) for z in zooms]
-    o = tuple(slice(max(int(i.min()) - p, 0), min(int(i.max()) + p + 1, s)) for i, p, s in zip(v, pad, ct.shape))
-    C = np.asarray(ct[o], np.float32)
-    loc = tuple(i - s.start for i, s in zip(v, o))
-    cols = [C[loc]]
-    for mm in (1.0, 3.0):
-        size = [max(int(round(mm / z)), 1) * 2 + 1 for z in zooms]
-        m = ndi.uniform_filter(C, size)
-        sq = ndi.uniform_filter(C * C, size)
-        cols += [m[loc], np.sqrt(np.maximum(sq[loc] - m[loc] ** 2, 0.0))]
-    return np.stack(cols, 1)
+    zs = v[axis]
+    for z0 in range(int(zs.min()), int(zs.max()) + 1, chunk):
+        sel = np.flatnonzero((zs >= z0) & (zs < z0 + chunk))
+        if not sel.size:
+            continue
+        w = tuple(i[sel] for i in v)
+        o = tuple(slice(max(int(i.min()) - p, 0), min(int(i.max()) + p + 1, s)) for i, p, s in zip(w, pad, ct.shape))
+        C = np.asarray(ct[o], np.float32)
+        loc = tuple(i - s.start for i, s in zip(w, o))
+        cols = [C[loc]]
+        for mm in (1.0, 3.0):
+            size = [max(int(round(mm / z)), 1) * 2 + 1 for z in zooms]
+            m = ndi.uniform_filter(C, size)
+            sq = ndi.uniform_filter(C * C, size)
+            cols += [m[loc], np.sqrt(np.maximum(sq[loc] - m[loc] ** 2, 0.0))]
+        out[sel, :5] = np.stack(cols, 1)
+    if depth_mm is not None:
+        out[:, 5] = np.asarray(depth_mm, np.float32)
+    return out
 
 
 def fit(X: np.ndarray, y: np.ndarray, groups: np.ndarray) -> dict:

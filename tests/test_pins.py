@@ -463,3 +463,14 @@ def test_the_pins_read_the_labels_without_the_pockets():
     out, _ = pm.apply(lab, ct, inside, [pin], SP, 2, 3, AIR, WOOD, -600.0, pockets=pockets)
     assert (out[30:34, 56:60, 19:22] == pm.BACKGROUND).all()           # under the wood area: air, as drawn before
     assert (out[80:84, 56:60, 18:23] == pm.INSECT).all()               # elsewhere: the pocket's class again
+
+
+def test_a_knot_grow_leaves_what_an_earlier_pin_set():
+    # deferred minor of round 5: the grow made Knot of wood an earlier drawing had set
+    ct, lab, inside, r, disc = _knot_log()
+    lab[..., 8:12][disc] = pm.KNOT                                      # the models' knot on slices 8-11 ...
+    wood = dict(_pin(60, 75, 10, "Healthy wood", 1), parts=[{"pts": _square(60, 75, 6), "fill": True}])
+    knot = dict(_pin(60, 75, 25, "Knot", 2), scope="log", parts=[{"pts": _square(60, 75, 4), "fill": True}])
+    out, recs = pm.apply(lab, ct, inside, [wood, knot], SP, 2, 3, AIR, WOOD, -600.0)
+    assert (out[..., 8:12][disc] == pm.WOOD).all()                     # ... the user said wood there first
+    assert (out[..., 20:30][disc] == pm.KNOT).all()
