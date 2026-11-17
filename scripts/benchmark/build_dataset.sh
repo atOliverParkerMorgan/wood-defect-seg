@@ -25,6 +25,7 @@ echo "gold $(ls $L/gold | wc -l), logs $(ls $L/logs | wc -l)"
 rm -rf data/nnUNet_raw/Dataset012_WoodBench data/nnUNet_preprocessed/Dataset012_WoodBench
 wood-seg prepare --images data/raw/images --images data/pseudo/images --labels "$L/gold" --labels "$L/logs" \
   --dataset-id 12 --dataset-name WoodBench
-wood-seg plan --dataset-id 12 --plans-from 11 --np 6
+# 6 workers needed > 60 GB on whole logs (job 17760, 2026-11-17: OOM in nnUNetv2_preprocess); 2 fit
+wood-seg plan --dataset-id 12 --plans-from 11 --np "${NP:-2}"
 wood-seg gen-splits --dataset-id 12 --benchmark
 echo "== Dataset012_WoodBench built"
