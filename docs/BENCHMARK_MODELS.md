@@ -96,3 +96,32 @@ check.
 Report crack and insect with surface Dice and clDice next to Dice, and insect detection recall/precision (all from
 `bench-eval`; voxel recall per class is derivable from the stored tp/fp/fn), with bootstrap intervals over the gold
 logs: the expected architecture effects (about 1 DSC) are smaller than the fold spread.
+
+## Update 2026-11-18: what to run on the round-6 labels
+
+Checked again (web, 2026-11-18) and on the cluster.
+
+| source | finding |
+|---|---|
+| nnFoundationCNN on the cluster | Checkpoint downloaded (`~/nnssl_models/MIC-DKFZ_nnFoundationCNN`, 410 MB). Its adaptation plan: ResEncL, pretraining without resampling, z-score input, pretraining and recommended downstream patch 192^3. With `-am default_nnunet` the dataset keeps its own spacing (0.65 x 0.40 x 0.65 mm), so the patch covers 125 x 77 x 125 mm: 1.5x the 51 mm along the log of the current plan. The pretrained arm therefore also tests the "more context along the log" item; the from-scratch control on the same plan separates the two. |
+| nnU-Net master (`~/venvs/nnunet-master`, torch 2.14.1+cu130) | `nnUNetv2_preprocess_like_nnssl`, `nnUNetv2_train_pretrained` with `PretrainedTrainer_150ep/_300ep` (SGD, lr 1e-3, 50 warm-up epochs, batch 2, no deep supervision, plain DC+CE) and `--from_scratch` (same plan and trainer, lr 1e-2). GPU smoke test on an A100-40 (driver 620.70): AMP Conv3d steps as fast as the production env (torch 2.6.0), so no torch-2.9-style regression. |
+| nnU-Net 2.9.0 on master, not on PyPI ([MOOSE PR #250](https://github.com/ENHANCE-PET/MOOSE/pull/250)) | A streaming predictor that reads a volume once and runs models on it: relevant to the whole-log prediction OOMs (CLAUDE.md). Not used yet; check before the next whole-log prediction campaign. |
+| nnFoundation ([arXiv 2609.26924](https://arxiv.org/html/2609.26924v1), [model card](https://huggingface.co/MIC-DKFZ/nnFoundationCNN)) | Gains are largest with little data; 150-epoch fine-tunes keep 99 % of the 1000-epoch result. Known issue: `nnUNetv2_find_best_configuration` fails on plans made by `preprocess_like_nnssl` ([#3089](https://github.com/MIC-DKFZ/nnUNet/issues/3089)); we do not use it (fold 5 is scored by `bench-eval`). |
+| MedNeXt-v2 ([arXiv 2512.17774](https://arxiv.org/abs/2512.17774v1)) | The paper says code and weights are in the nnU-Net repository; not found as a trainer in the installed master (2026-11-18). Still not runnable here. |
+| KnotSegNet3D ([Wood Sci. Technol. 2026](https://link.springer.com/article/10.1007/s00226-026-01771-w)) | 3-D knot segmentation on 384 CT volumes of 24 Norway spruce trees (wet and dry), knots only. The closest 3-D log-CT work; no crack, rot, insect or bark classes. The oak dataset's claim (several defect classes, voxel labels, whole logs) holds. |
+| Thin-structure losses ([TRACE, arXiv 2610.22210](https://arxiv.org/pdf/2610.22210); [Arora et al. 2025](https://arxiv.org/abs/2508.11374)) | Nothing new that beats a retrained nnU-Net on 3-D thin structures; skeleton recall's gain comes with false positives. The July 2026 grid here put six loss configurations inside 0.0057 of each other with a 0.0044 repeat floor. No further loss arms. |
+| Noisy labels ([Adaptive Label Correction, arXiv 2503.12218](https://arxiv.org/abs/2503.12218); [self-cleansing, arXiv 2409.05024](https://arxiv.org/html/2409.05024)) | Label correction inside training (loss-based clean/noisy split, mean-teacher refinement) gives about 0.5-1.5 DSC on noisy sets. Here the label noise is handled outside training (rules, the author's pins); a model trained on the round-6 labels is the tool for finding what remains (disagreement maps), not a replacement. |
+
+### The GPU plan (fold 5: train the 31 logs, test the 21 gold parts)
+
+| arm | what | GPU | cost |
+|---|---|---|---|
+| b01 | ResEnc-L + wood recipe (weighted CE + Dice + skeleton recall, rare oversampling), production env | a100_40 | 1000 ep, ~62 h |
+| b05 | ResEnc-L from nnFoundationCNN, `PretrainedTrainer_300ep`, 192^3 patch, z-score, plain DC+CE | a100_80 | 300 ep, ~22-26 h |
+| b05c | the same network, plan and trainer `--from_scratch` | a100_80 | 1000 ep, ~70-85 h |
+| b02 (if GPUs stay idle) | ResEnc-L vanilla (DC+CE, default oversampling): what the wood recipe buys | a100_40 | 1000 ep, ~40 h |
+
+Read-out: b05 vs b05c = pretraining; b05c vs b02 = the 192^3 patch with z-score input against 224 x 128 x 224 with
+CT normalisation (context along the log); b01 vs b02 = the recipe. Score all of them with `scripts/benchmark/score.sh`
+against the same gold (labels_final_v8) and the hand labels, with bootstrap intervals over the 5 gold logs: effects
+under about 1 DSC are inside the interval and are reported as "no difference".
