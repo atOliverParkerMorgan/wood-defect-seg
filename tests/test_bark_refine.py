@@ -293,3 +293,24 @@ def test_a_gap_is_filled_only_where_it_looks_like_bark_and_thin_bark_on_bare_woo
     assert (new[..., z][mid(-50, -30) & outer] == WOOD).mean() > 0.95      # thin band on bare wood cleared
     assert (new[..., z][mid(150, 179) & outer] == BARK).mean() > 0.95      # real bark stays
     assert st["steps"]["gap_bare"] > 0 and st["steps"]["bare"] > 0
+
+
+def test_where_the_models_see_bark_the_pooled_model_alone_does_not_remove_it():
+    # the first full run of round 6 (DUB_10): the pooled model alone took thin smooth bark for bare wood where both
+    # nnU-Net models see bark; a stretch is bare only where both say so
+    r, th = _grid()
+    img = np.full((N, N), AIR, np.float32)
+    img[r < R_LOG] = WOOD_HU                                      # no bright outer layer: the pooled model says bare
+    lay = _layer(r, 4.0, no_bark=(th > 100) & (th < 140))         # one gap
+    cons = np.zeros(lay.shape, bool)
+    seen = (r >= R_LOG - 4) & (r < R_LOG) & ~((th > 40) & (th < 80)) & ~((th > 120) & (th < 140))
+    cons[seen] = True                                             # the models see bark but at 40-80 and 120-140
+    pooled = {"mu": [0, 0, 0, 0], "sd": [1, 1, 1, 1], "beta": [0.05, 0, 0, 0, -3.0]}
+    new, st = refine.refine_layer(_vol(img), lay, 2, SP, -700.0, case="DUB_9", pooled=pooled, models_bark=cons)
+    z = NZ // 2
+    outer = (r >= R_LOG - 2.5) & (r < R_LOG - 0.5)
+    mid = lambda a, b: (th > a) & (th < b)
+    assert (new[..., z][mid(-50, -30) & outer] == BARK).mean() > 0.95      # the models see it: stays
+    assert (new[..., z][mid(40, 80) & outer] == WOOD).mean() > 0.95        # neither: cleared
+    assert (new[..., z][mid(104, 116) & outer] == BARK).mean() > 0.9       # gap half the models see: filled
+    assert (new[..., z][mid(126, 136) & outer] == WOOD).mean() > 0.95      # the other half: left

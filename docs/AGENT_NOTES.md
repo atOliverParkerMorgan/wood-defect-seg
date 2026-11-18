@@ -447,3 +447,40 @@ Cluster run home `~/rv7/` (code tarball `~/rv7/code`, backups `final_before/` = 
 - The fresh whole-branch review found five real bugs the unit tests missed (grow along a band, chaining, open-ended
   air, half specks, pins reading pockets); the pilot on 4 logs found two more (floods, pocket growth). Run both before
   any release.
+
+## Review 2, round 6 (2026-11-17/18): the user's 271 drawings of 15-17 November
+
+271 new pins on DmXb (release "2026-11-14": DUB_23 110, DUB_25 38, DUB_26 36, DUB_28 35, DUB_35 13, DUB_24 10, DUB_30 9,
+DUB_27 8, DUB_31 6, DUB_34 4, DUB_29 2), raw dump `data/annotation/human_review2/raw_2026-11-17`, targets
+`pins_2026-11-17.json` (all 1,224; DUB_24 #2 was edited Crack -> Insect on the page). Spec with calibration
+`docs/superpowers/specs/2026-11-17-round6-design.md`. Cluster run home `~/rv8/` (code tarball `~/rv8/code`, backups
+`final_before/` = the 2026-11-14 state, scripts `run/` copied from ~/rv7 with rv7 -> rv8).
+
+- **Crops first, per pin** (scratchpad `r6crops.py`: the page's own images, CT | labels, cropped around each part of
+  each pin; `r6radial.py` for plane drawings): five ideas in an hour, and one log's 110 pins were one idea (galleries).
+- **The drawn bottom against the line, per column, held out by stretch** (`round6_probe.py ramp`): a constant offset
+  per log beat a grey-fraction boundary on every log. The user's bark on DUB_23/24/27/28/31/34 includes the inner bark.
+- **A 3-D component test cannot see galleries that join a network**: on DUB_23 the holes joined the furrow air and the
+  gap under the bark into components of hundreds of cm3 (`round6_probe.py voids`: "box edge"). Per cross-section they
+  are small enclosed holes (`voids.galleries`). Dry-run a new void rule on all 31 released logs and look at crops of
+  random hits on logs the user never marked (`round6_galleries_dry.py`, `round6_gallery_samples.py`) before the
+  pilot: the first version also took specks and slits in the outer bark.
+- **Plane drawings cover 3 mm**: the user samples a bare stretch plane by plane (DUB_30, 11.25 degrees apart) and
+  expects the stretch fixed (`pins._between_planes`).
+- **Pilot misses became rules, not exceptions**: a Crack pin over a cavity the gallery step made Insect (the pins now
+  read such pieces as Crack: `gallery_crack`), insect lines along faint grey tunnels (a fallback takes the voxels
+  beside the points darker by DARK_CRACK), galleries 2-4 mm into bark plates (GAL_WOOD_MM 2).
+- **Audit every log, not only the drawn ones** (`scripts/review2/audit_logs.py`, `crops_at.py` with `bZ` boundary
+  and `aZ:DEG` points): what the user corrected on a few logs was there on others. A presence model pooled over the
+  drawn columns of six logs flagged bare stretches on DUB_9/20/8 (never drawn on); crops showed the gap step of round 2
+  had painted bark over bare wood. Validate a pooled model on what it was not fitted on: held out by log, on the
+  user's own clicks of earlier rounds (`round6_presence.py pins`), and leave out the families where it fails (stripe
+  logs: 0.38/0.69).
+- **Both models agree and the label differs** is the most useful audit list: it found the 153 insect keeps the
+  insect/crack rule overruled (an open point since 2026-10-29) and the knot pieces; most of its crack volume is the
+  crack redraw and crack-in-rot, by design.
+- **Speckle**: thousands of knot pieces under 5 mm3 on the stripe logs (fragments of the removed stripe) and insect
+  scatter around galleries; `reconcile.tissue_specks` (step 7).
+- Seen, not changed: thin bright radial lines (pin knots or broad rays) are Knot on some logs (DUB_8) and wood on
+  others (DUB_12/21/22); a conical knot at the surface of DUB_13 (381,133,560) the knot step removed; a small knot at
+  DUB_21's pith (233,250,938). Listed for the user.

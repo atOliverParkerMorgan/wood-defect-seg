@@ -70,7 +70,9 @@ painted a 2-3 mm band of bark over bare wood (rings and rays to the surface, bot
 drew away on DUB_25/26. A presence model pooled over the drawn columns of six logs (configs/rulings/
 presence_pooled.json, the four features of round 4) now gates the gap step (a gap column is filled only where it says
 bark, GAP_PRES_P) and clears bark at most BARE_THIN_MM thick where it is sure there is none (BARE_P) over BARE_RUN_DEG,
-on every log but the stripe logs (where it fails) and a learned log. The user's own drawings still move the line last.
+on every log but the stripe logs (where it fails) and a learned log, and only where the nnU-Net models' consensus has
+no bark within MODELS_MM of the surface either (the first full run: alone, the pooled model took thin smooth bark on
+DUB_10 for bare wood). The user's own drawings still move the line last.
 And a ruling `deeper_mm` per log (DUB_23/24/27/28/31/34) moves the line that far down where there is bark: the user's
 bark areas there end 2.3-4.5 mm under it, steadily along each log (the inner bark).
 
@@ -136,6 +138,7 @@ GAP_PRES_P = 0.5          # a gap column is filled only where the pooled model s
 BARE_P = 0.2              # and bark is cleared where it says bark less likely than this ...
 BARE_THIN_MM = 6.0        # ... the layer's bark is at most this thick (DUB_25/26: the drawn-away band 4-5 mm, p90 6-7) ...
 BARE_RUN_DEG = 10.0       # ... over at least this much of the circumference
+MODELS_MM = 10.0          # and only where the nnU-Net models' consensus has no bark this deep under the surface
 PARAMS = dict(N_THETA=N_THETA, DR=DR, SLAB=SLAB, DARK_BAND=sorted(DARK_BAND), BARK_REF_MM=BARK_REF_MM, DROP=DROP,
               STAY_MM=STAY_MM, BAND_SEARCH_MM=BAND_SEARCH_MM, GAP_DEG=GAP_DEG, SIDE_COLS=SIDE_COLS, FLAT_MM=FLAT_MM, FLAT_FRAC=FLAT_FRAC,
               BULGE_DEG=BULGE_DEG, BULGE_MM=BULGE_MM, SMOOTH_SLICES=SMOOTH_SLICES, MIN_BARK_MM=MIN_BARK_MM,
@@ -144,7 +147,7 @@ PARAMS = dict(N_THETA=N_THETA, DR=DR, SLAB=SLAB, DARK_BAND=sorted(DARK_BAND), BA
               HINT_MARGIN_MM=HINT_MARGIN_MM, LEARN_DEG=LEARN_DEG, LEARN_TOP_MM=LEARN_TOP_MM, LEARN_MIN_COLS=LEARN_MIN_COLS,
               LEARN_MIN_ACC=LEARN_MIN_ACC, LEARN_GROUP=LEARN_GROUP, LEARN_EVERY=LEARN_EVERY, SEAM_MM=SEAM_MM,
               SEAM_FRAC=SEAM_FRAC, GAP_PRES_P=GAP_PRES_P, BARE_P=BARE_P, BARE_THIN_MM=BARE_THIN_MM,
-              BARE_RUN_DEG=BARE_RUN_DEG)
+              BARE_RUN_DEG=BARE_RUN_DEG, MODELS_MM=MODELS_MM)
 REFINED = "layer_refined.nii.gz"
 
 
@@ -478,14 +481,16 @@ def _polar_slice(slab: np.ndarray, layer2d: np.ndarray, sp, air_thr: float):
 
 def refine_slice(slab: np.ndarray, layer2d: np.ndarray, sp, air_thr: float, dark_band: bool,
                  max_bark_mm: Optional[float], stripe: bool = False, hints: Sequence = (),
-                 learned: Optional[dict] = None, deeper_mm: float = 0.0, pooled: Optional[dict] = None
-                 ) -> Optional[dict]:
+                 learned: Optional[dict] = None, deeper_mm: float = 0.0, pooled: Optional[dict] = None,
+                 models_bark: Optional[np.ndarray] = None) -> Optional[dict]:
     """Polar frame and per angle the refined line (mm below the smoothed outline; NaN: no bark) of one cross-section.
     *hints*: the user's drawn bark and wood on this slice, (class, fill, 2-D mask). *learned*: a model of
     `learn_presence` that decides where the bark is (module doc, round 4). *deeper_mm*: a ruling moves the line this
     far down where there is bark, before the drawings (module doc, round 6). *pooled*: the pooled presence model
     (`load_pooled`): gap columns are filled only where it says bark (GAP_PRES_P), and thin bark goes where it is sure
-    there is none (BARE_P, BARE_THIN_MM, over BARE_RUN_DEG)."""
+    there is none (BARE_P, BARE_THIN_MM, over BARE_RUN_DEG); *models_bark* (the models' consensus Bark on this slice):
+    neither where the models see bark within MODELS_MM of the surface (the first full run: thin smooth bark on DUB_10
+    the pooled model alone took for bare wood)."""
     got = _polar_slice(slab, layer2d, sp, air_thr)
     if got is None:
         return None
@@ -513,6 +518,10 @@ def refine_slice(slab: np.ndarray, layer2d: np.ndarray, sp, air_thr: float, dark
         line = np.where(ok, dep[np.maximum(b, 0)], line)
         has = has | ok
     pres = predict_presence(pooled, presence_features(P, surf)) if pooled is not None and learned is None else None
+    if pres is not None and models_bark is not None:
+        _, mb = unwrap(models_bark.astype(np.uint8), c, th, rs, sp, order=0)
+        seen = _rows_below((mb > 0).astype(np.uint8), surf, 0.0, MODELS_MM).any(axis=0) & (surf >= 0)
+        pres = np.where(seen, np.maximum(pres, 1.0), pres)          # the models see bark: not bare
     if pres is not None:
         # thin bark where the pooled model is sure there is none, over a stretch (DUB_9/20, like DUB_25/26 drawn)
         thin = has & np.isfinite(line - surf_mm) & ((line - surf_mm) <= BARE_THIN_MM) & (pres < BARE_P)
@@ -631,11 +640,13 @@ def learn_presence(ct: np.ndarray, layer: np.ndarray, axis: int, sp, air_thr: fl
 def refine_layer(ct: np.ndarray, layer: np.ndarray, axis: int, zooms: Sequence[float], air_thr: float,
                  case: str = "", max_bark_mm: Optional[float] = None, stripe: bool = False,
                  hints: Optional[Dict[int, list]] = None, learn: bool = False, deeper_mm: float = 0.0,
-                 pooled: Optional[dict] = None) -> Tuple[np.ndarray, Dict[str, object]]:
+                 pooled: Optional[dict] = None, models_bark: Optional[np.ndarray] = None
+                 ) -> Tuple[np.ndarray, Dict[str, object]]:
     """The layer with the refined bark (module doc) and what each step did. *hints*: {slice: [(class, fill, xs, ys)]},
     the user's drawn bark and wood (`annotation.pins.layer_hints`). *learn*: decide where the bark is from them
     (`learn_presence`), where they teach it well enough. *deeper_mm*: the ruling of round 6 (`read_deeper`).
-    *pooled*: the pooled presence model of round 6 (`load_pooled`; not on the stripe logs, where it fails)."""
+    *pooled*: the pooled presence model of round 6 (`load_pooled`; not on the stripe logs, where it fails);
+    *models_bark*: the models' consensus Bark (a boolean volume), which vetoes it."""
     sp = [float(z) for k, z in enumerate(zooms) if k != axis]
     n = ct.shape[axis]
     hints = hints or {}
@@ -647,7 +658,8 @@ def refine_layer(ct: np.ndarray, layer: np.ndarray, axis: int, zooms: Sequence[f
         if (L == UNTOUCHED).all() or not (L != OUTSIDE).any():
             continue
         r = refine_slice(_slab(ct, axis, z), L, sp, air_thr, case in DARK_BAND, max_bark_mm, stripe=stripe,
-                         hints=_hint_masks(hints, z, L.shape), learned=learned, deeper_mm=deeper_mm, pooled=pooled)
+                         hints=_hint_masks(hints, z, L.shape), learned=learned, deeper_mm=deeper_mm, pooled=pooled,
+                         models_bark=None if models_bark is None else np.asarray(slice_of(models_bark, axis, z)))
         if r is not None:
             per[z] = r
     out = np.array(layer, np.uint8, copy=True)

@@ -304,7 +304,9 @@ def register(app: typer.Typer) -> None:
                                              learn=refine.read_learn(job["case"]),
                                              deeper_mm=refine.read_deeper(job["case"]),
                                              pooled=None if gold or refine.read_stripe(job["case"])
-                                             else refine.load_pooled())
+                                             else refine.load_pooled(),
+                                             models_bark=None if gold or not (Path(job["out"]) / "consensus.nii.gz").exists()
+                                             else volumes.load(Path(job["out"]) / "consensus.nii.gz", np.uint8).data == 4)
             stats["hint_slices"] = len(hints)
             vox = float(np.prod(ctv.zooms)) / 1e3
             stats.update(bark_cm3_before=round(float((lv.data == BARK).sum()) * vox, 1),
