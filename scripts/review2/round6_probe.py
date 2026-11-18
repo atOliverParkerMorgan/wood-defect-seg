@@ -373,7 +373,62 @@ def galleries(case):
                   flush=True)
 
 
+def rampall(case, layer_file=None):
+    """Where the layer's line sits on the bark-to-wood grey ramp, on every bark column of every 12th slice: F at the line
+    (as in `ramp`) and the depth from the line down to where the grey first reaches F 0.8 (the drawn bottoms of
+    DUB_24/27/31/34 sat at F 0.7-0.85). On the logs drawn deeper (DUB_23/24/27/28/31/34) that depth was the offset;
+    the other logs show whether the same inner bark lies under their line. *layer_file*: the refined layer to read
+    (default the case's current one)."""
+    d = Path("data/annotation/cases") / case
+    meta = json.loads((d / "meta.json").read_text())
+    ax, zooms = int(meta["axis"]), [float(z) for z in meta["zooms"]]
+    ct = volumes.load(meta["ct"]).data
+    layer = volumes.load(layer_file or R.layer_path(d / "bark"), np.uint8).data
+    sp = [z for k, z in enumerate(zooms) if k != ax]
+    thr = float(air_threshold(ct))
+    r1, r3, w16, w22 = (int(round(m / R.DR)) for m in (1.0, 3.0, 16.0, 22.0))
+    stay = int(round(1.0 / R.DR))
+    Fl, D8, TH, CON = [], [], [], []
+    for z in range(0, ct.shape[ax], 12):
+        L = np.asarray(slice_of(layer, ax, z))
+        got = R._polar_slice(R._slab(ct, ax, z), L, sp, thr)
+        if got is None:
+            continue
+        c, th, rs, dep, Pi, lay, surf = got
+        sm = ndi.uniform_filter1d(ndi.uniform_filter1d(Pi, 2 * int(round(1.0 * R.N_THETA / 360.0)) + 1, axis=1,
+                                                       mode="wrap"), int(round(1.0 / R.DR)), axis=0)
+        wood = lay == R.WOOD
+        fw = np.where(wood.any(axis=0), np.argmax(wood, axis=0), -1)
+        has = (lay == R.BARK).any(axis=0) & (fw > 0) & (surf >= 0)
+        for j in np.flatnonzero(has)[::4]:
+            s = int(surf[j])
+            if s + w22 >= Pi.shape[0]:
+                continue
+            gb, gw = float(np.median(sm[s + r1:s + r3, j])), float(np.median(sm[s + w16:s + w22, j]))
+            if abs(gw - gb) < 40:
+                continue
+            f = (sm[s:s + w16, j] - gb) / (gw - gb)
+            rc = int(fw[j]) - s
+            if not 0 <= rc < w16:
+                continue
+            ok = ndi.minimum_filter1d((f >= 0.8).astype(np.uint8), stay, origin=-(stay // 2)) > 0
+            ok[:r1 + 2] = False
+            k = np.flatnonzero(ok)
+            Fl.append(f[rc])
+            D8.append(((k[0] if k.size else w16) - rc) * R.DR)
+            TH.append(rc * R.DR)
+            CON.append(gw - gb)
+    if not Fl:
+        print(f"=== {case} rampall: no columns")
+        return
+    print(f"=== {case} rampall: {len(Fl)} columns; bark thickness {_q(TH)}; wood - bark grey {_q(CON)}")
+    print(f"  F at the line {_q(Fl)}; line to F 0.8 (mm) {_q(D8)}", flush=True)
+
+
 if __name__ == "__main__":
-    fn = {"bark": bark, "voids": voids, "galleries": galleries, "ramp": ramp, "knotcore": knotcore}[sys.argv[1]]
+    fn = {"bark": bark, "voids": voids, "galleries": galleries, "ramp": ramp, "knotcore": knotcore, "rampall": rampall}[sys.argv[1]]
     for case in sys.argv[2:]:
-        fn(case)
+        if fn is rampall and ":" in case:           # CASE:LAYER_FILE
+            fn(*case.split(":", 1))
+        else:
+            fn(case)
