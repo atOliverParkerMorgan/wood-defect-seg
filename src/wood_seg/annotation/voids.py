@@ -112,6 +112,7 @@ GALLERY_ALONG_MM = 30.0
 GAP_DEPTH_SPREAD = 0.5
 GAL_LEN_MM = 10.0               # round 6: a gallery's cross-section is at most this long
 GAL_MIN_MM2 = 3.0               # and at least this large (the dry run on DUB_10: 1-2 mm2 specks)
+GAL_MIN_MM3 = 10.0              # and a 3-D piece this large or touching insect (drawn galleries: 33 mm3 and more)
 GAL_MIN_DEPTH_MM = 2.5          # and this deep (slits in the outer bark)
 GAL_BARK_MAX = 0.5              # a crack piece with more bark than this around it is in the bark
 GAL_CORE = 2                    # voxels of clear air in it
@@ -128,7 +129,7 @@ PARAMS = {"surface_share": SURFACE_SHARE, "insect_share": INSECT_SHARE, "insect_
           "walled_max_mm3": WALLED_MAX_MM3, "pocket_elong": POCKET_ELONG, "pocket_width_mm": POCKET_WIDTH_MM,
           "gallery_inplane_mm": GALLERY_INPLANE_MM, "gallery_along_mm": GALLERY_ALONG_MM,
           "gap_depth_spread": GAP_DEPTH_SPREAD, "gal_len_mm": GAL_LEN_MM, "gal_min_mm2": GAL_MIN_MM2,
-          "gal_core": GAL_CORE, "gal_min_depth_mm": GAL_MIN_DEPTH_MM, "gal_bark_max": GAL_BARK_MAX, "gal_wood_mm": GAL_WOOD_MM, "gal_depth_mm": GAL_DEPTH_MM, "gal_width_mm": GAL_WIDTH_MM,
+          "gal_core": GAL_CORE, "gal_min_mm3": GAL_MIN_MM3, "gal_min_depth_mm": GAL_MIN_DEPTH_MM, "gal_bark_max": GAL_BARK_MAX, "gal_wood_mm": GAL_WOOD_MM, "gal_depth_mm": GAL_DEPTH_MM, "gal_width_mm": GAL_WIDTH_MM,
           "gal_elong": GAL_ELONG}
 KINDS = ("outside", "under_bark", "near_surface", "sheet", "insect", "rot", "hollow_knot", "knot", "crack", "walled",
          "hole", "pocket", "pocket_insect", "pocket_crack", "pocket_gap", "pocket_open", "gallery")
@@ -534,13 +535,17 @@ def galleries(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequen
     The pilot's samples (DUB_25/26): pockets inside bark plates 2-4 mm from the wood (air between plates is bark's);
     97 % of the area of DUB_23's holes touches the wood, so GAL_WOOD_MM is 2 mm.
 
-    *mark* (step 4's pockets) gets the Background voxels made Insect, so the pins read them as the user saw them;
+    The holes cut across must make a 3-D piece of at least GAL_MIN_MM3 or touch insect: a gallery runs along the log,
+    a hole that qualifies on a slice or two is a pore (the audit of release 2026-11-18: 8,109 insect pieces under 5 mm3;
+    the drawn galleries of DUB_23 were 33 mm3 and more). *mark* (step 4's pockets) gets the Background voxels made Insect, so the pins read them as the user saw them;
     *from_crack* the Crack voxels made Insect (the pins read them as Crack, `pins.apply` gallery_crack)."""
     sp = [float(z) for k, z in enumerate(zooms) if k != axis]
     px = sp[0] * sp[1]
-    st = {"gallery_cut": 0, "gallery_crack": 0}
+    st = {"gallery_cut": 0, "gallery_crack": 0, "gallery_short": 0}
     s8 = np.ones((3, 3), bool)
     n = out.shape[axis]
+    had_insect = out == INSECT
+    cut = np.zeros(out.shape, bool)
     for z in range(n):
         I = np.asarray(slice_of(inside, axis, z), bool)
         L = slice_of(out, axis, z)
@@ -569,9 +574,27 @@ def galleries(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequen
                     or dw[o][b].min() > GAL_WOOD_MM:
                 continue
             L[o][b] = INSECT
-            if mark is not None:
-                slice_of(mark, axis, z)[o][b] = True
+            slice_of(cut, axis, z)[o][b] = True
             st["gallery_cut"] += nb
+    # a gallery runs along the log: a piece cut on a slice or two only, smaller than GAL_MIN_MM3 and touching no insect,
+    # is a pore (the audit of release 2026-11-18: 8,109 insect pieces under 5 mm3)
+    if cut.any():
+        cl3, k3 = ndi.label(cut, S26)
+        vox = float(np.prod(zooms))
+        sizes = np.bincount(cl3.ravel(), minlength=k3 + 1) * vox
+        touch = np.zeros(k3 + 1, bool)
+        touch[np.unique(ndi.grey_dilation(cl3, footprint=S26)[had_insect])] = True
+        short = (sizes < GAL_MIN_MM3) & ~touch
+        short[0] = False
+        drop = short[cl3]
+        out[drop] = BACKGROUND
+        cut &= ~drop
+        st["gallery_short"] = int(drop.sum())
+        st["gallery_cut"] -= int(drop.sum())
+        del cl3, drop
+        if mark is not None:
+            mark |= cut
+    del cut, had_insect
     # crack pieces whose cross-sections are cavities
     cl, k = ndi.label(np.asarray(inside, bool) & (out == CRACK), S26)
     for i, o in enumerate(ndi.find_objects(cl), 1):

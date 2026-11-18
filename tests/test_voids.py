@@ -341,3 +341,17 @@ def test_a_slit_near_the_surface_a_speck_and_a_crack_bit_in_the_bark_are_not_gal
     assert (out[11, 58:60, 5:55] == vd.BACKGROUND).all()
     assert (out[7:10, 64:68, 10:40] == vd.CRACK).all()
     assert st["gallery_crack"] == 0
+
+
+def test_a_hole_found_on_one_or_two_cross_sections_only_is_not_a_gallery():
+    # the audit of release 2026-11-18: cut per cross-section, holes that qualify on a slice or two became 8,109 insect
+    # pieces under 5 mm3 (20,424 pieces in all); the drawn galleries of DUB_23 were 33 mm3 and more (p10) and run
+    # along the log. A gallery cut across must be a 3-D piece of GAL_MIN_MM3 or touch insect
+    ct, lab, inside = _barked_log()
+    _void(ct, lab, (slice(9, 12), slice(46, 50), slice(5, 55)))        # 20 mm along: a gallery
+    _void(ct, lab, (slice(9, 12), slice(56, 60), slice(30, 32)))       # two slices (0.8 mm) only: 6 mm3
+    out = lab.copy()
+    st = vd.galleries(out, ct, inside, SP, (AIR + THR) / 2.0)
+    assert (out[9:12, 46:50, 5:55] == vd.INSECT).all()
+    assert (out[9:12, 56:60, 30:32] == vd.BACKGROUND).all()
+    assert st["gallery_short"] == 3 * 4 * 2
