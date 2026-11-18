@@ -115,7 +115,7 @@ GAL_MIN_MM2 = 3.0               # and at least this large (the dry run on DUB_10
 GAL_MIN_DEPTH_MM = 2.5          # and this deep (slits in the outer bark)
 GAL_BARK_MAX = 0.5              # a crack piece with more bark than this around it is in the bark
 GAL_CORE = 2                    # voxels of clear air in it
-GAL_WOOD_MM = 4.0               # a hole within this of Healthy wood is at the cambium
+GAL_WOOD_MM = 2.0               # a hole within this of Healthy wood is at the cambium (pilot: 97 % of DUB_23's touch it)
 GAL_DEPTH_MM = 20.0             # and within this of the surface
 GAL_WIDTH_MM = 2.0              # a crack piece's cross-sections at least this wide (a cavity, not a crack)
 GAL_ELONG = 4.0                 # and less elongated than this
@@ -531,6 +531,8 @@ def galleries(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequen
     The dry run on the 31 logs of release 2026-11-14 (round6_galleries_dry.py, round6_gallery_samples.py): holes like
     the drawn ones on logs the user never marked (DUB_19), 6-64 cm3 more insect on the logs with galleries under the
     bark (DUB_14/16/17/18/22), specks and slits in the outer bark before GAL_MIN_MM2, GAL_MIN_DEPTH_MM, GAL_BARK_MAX.
+    The pilot's samples (DUB_25/26): pockets inside bark plates 2-4 mm from the wood (air between plates is bark's);
+    97 % of the area of DUB_23's holes touches the wood, so GAL_WOOD_MM is 2 mm.
 
     *mark* (step 4's pockets) gets the Background voxels made Insect, so the pins read them as the user saw them;
     *from_crack* the Crack voxels made Insect (the pins read them as Crack, `pins.apply` gallery_crack)."""

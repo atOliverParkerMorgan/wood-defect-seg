@@ -50,8 +50,8 @@ Read as ideas (crops of every pin, `scripts/review2/round6_probe.py`):
    drawings. Applied to these logs only: earlier rounds said the opposite on the dark-band and stripe logs.
 2. `pins._between_planes`: wood areas on neighbouring planes (at most 12 degrees apart, same side of the axis, same
    slice) cover the sector between them over the depths both drew (DUB_30).
-3. `voids.galleries` (step 5): per cross-section, an enclosed hole of Background 3-? mm2 large and at most 10 mm long,
-   with 2 voxels of clear air, within 4 mm of Healthy wood, 2.5-20 mm under the surface -> Insect; a 3-D crack piece
+3. `voids.galleries` (step 5): per cross-section, an enclosed hole of Background at least 3 mm2 large and at most 10 mm long,
+   with 2 voxels of clear air, within 2 mm of Healthy wood (4 mm before the pilot), 2.5-20 mm under the surface -> Insect; a 3-D crack piece
    whose cross-sections are cavities (median: at most 10 mm long, at least 2 mm wide, elongation under 4), within 20 mm
    of the surface, not a sheet and not in the bark -> Insect. Dry run on the 31 logs of release 2026-11-14 (before
    the 3 mm2 / 2.5 mm / bark limits): +488 cm3 from Background and +19 from Crack (insect was 446 cm3); DUB_23 +64,
