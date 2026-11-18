@@ -496,3 +496,18 @@ def test_wood_drawn_on_two_neighbouring_planes_covers_the_sector_between_them(tm
     phi = np.radians(118.0)
     assert (int(round(60 + 55 * np.cos(phi))), int(round(60 + 55 * np.sin(phi)))) not in got
     assert not any(T for T, *_ in h.get(31, []))                               # no further along the log than drawn
+
+
+def test_a_crack_pin_keeps_a_cavity_the_gallery_step_made_insect_crack():
+    # round 6 pilot, DUB_24 #1 (a Crack pin of 2026-10-26): voids.galleries made the crack piece under it Insect; the
+    # pins read it as the user saw it (Crack), and a piece with a Crack pin on it stays Crack
+    ct, lab, inside, r = _log()
+    gc = np.zeros(lab.shape, bool)
+    for y0 in (40, 70):                                                   # two cavities the gallery step made Insect
+        ct[50:54, y0:y0 + 6, 10:30] = AIR
+        lab[50:54, y0:y0 + 6, 10:30] = pm.INSECT
+        gc[50:54, y0:y0 + 6, 10:30] = True
+    out, recs = pm.apply(lab, ct, inside, [_pin(52, 42, 20, "Crack")], SP, 2, 6, AIR, WOOD, -600.0,
+                         gallery_crack=gc)
+    assert (out[50:54, 40:46, 10:30] == pm.CRACK).all() and recs[0]["ok"]
+    assert (out[50:54, 70:76, 10:30] == pm.INSECT).all()                 # no pin there: Insect stays

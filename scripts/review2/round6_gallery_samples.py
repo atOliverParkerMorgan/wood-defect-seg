@@ -2,7 +2,7 @@
 per 2-D blob (slice, centre, area, length, width, distance to wood, depth under the surface, mean grey, whether a new
 Insect drawing touches it) and crops of a random sample (CT, labels before) for a look.
 
-python scripts/review2/round6_gallery_samples.py CASE OUT_DIR [N_SAMPLES]    (cwd: the data repo, on a compute node)
+python scripts/review2/round6_gallery_samples.py CASE OUT_DIR [N_SAMPLES [LABELS]]   (cwd: the data repo, on a compute node)
 """
 import json
 import sys
@@ -23,13 +23,13 @@ from round5_probe import pin_voxels  # noqa: E402
 H = 24
 
 
-def main(case, out_dir, n_samples=60):
+def main(case, out_dir, n_samples=60, labels=None):
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     d = Path("data/annotation/cases") / case
     meta = json.loads((d / "meta.json").read_text())
     ax, zooms = int(meta["axis"]), [float(z) for z in meta["zooms"]]
-    lab = volumes.load(d / "final" / f"{case}.nii.gz", np.uint8).data
+    lab = volumes.load(labels or d / "final" / f"{case}.nii.gz", np.uint8).data
     ct = volumes.load(meta["ct"]).data
     inside = background.log_masks(ct, ax, zooms)[0]
     thr = float(air_threshold(ct))
@@ -87,4 +87,4 @@ def main(case, out_dir, n_samples=60):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 60)
+    main(sys.argv[1], sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 60, sys.argv[4] if len(sys.argv) > 4 else None)

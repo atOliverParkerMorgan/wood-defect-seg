@@ -820,7 +820,8 @@ def holds(labels: np.ndarray, pin: dict, axis: int) -> bool:
 
 def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, pins: List[dict], zooms: Sequence[float],
           axis: int, half: int, air: float, wood: float, thr: float, layer: Optional[np.ndarray] = None,
-          mouths: Optional[np.ndarray] = None, pockets: Optional[np.ndarray] = None) -> Tuple[np.ndarray, List[dict]]:
+          mouths: Optional[np.ndarray] = None, pockets: Optional[np.ndarray] = None,
+          gallery_crack: Optional[np.ndarray] = None) -> Tuple[np.ndarray, List[dict]]:
     """The labels with every pin's correction (module doc), in the order the user made them; per pin what was done.
     *layer*: the bark layer the labels were built with (Bark areas, `paint`). *mouths*: the voxels
     `background.crack_mouths` made Crack; the pins read the labels without them (Background, as the user saw
@@ -828,13 +829,18 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, pins: List[dic
     #34: a wood area does not take a mouth's dim tissue, and a wood line's points that slipped into the air erased
     the crack around them). *pockets*: the same for the closed pockets `voids` made a defect (round 5): hidden from
     the pins, their class again where the pins left Background, except inside a Healthy wood or Bark area (the user
-    called it wood there; its air stays Background as it was drawn). Whether a pin held by the rules is judged on
-    *labels*."""
+    called it wood there; its air stays Background as it was drawn). *gallery_crack*: the crack pieces `voids.galleries`
+    made Insect (round 6): Crack to the pins, as the user saw them; Insect again after them unless a Crack pin's point
+    lies in the piece (DUB_24 #1). Whether a pin held by the rules is judged on *labels*."""
     out = np.array(labels, np.uint8, copy=True)
     held = None
     if mouths is not None:
         held = np.asarray(mouths, bool) & (out == CRACK)
         out[held] = BACKGROUND
+    gc = None
+    if gallery_crack is not None and np.asarray(gallery_crack).any():
+        gc = np.asarray(gallery_crack, bool) & (out == INSECT)
+        out[gc] = CRACK
     pk, pk_cls, cover = None, None, None
     if pockets is not None and np.asarray(pockets).any():
         pk = np.nonzero(np.asarray(pockets, bool) & (out != BACKGROUND))
@@ -854,6 +860,14 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, pins: List[dic
                  for k, part in enumerate(parts(pin)) if part.get("fill")]
     if held is not None:
         out[held & (out == BACKGROUND)] = CRACK
+    if gc is not None:
+        lab_gc, _ = ndi.label(gc, np.ones((3, 3, 3), bool))
+        keep = {int(lab_gc[int(q["x"]), int(q["y"]), int(q["z"])]) for r, q in done
+                if r["rule"] != "fill" and r.get("target") == "Crack" and isinstance(q, dict)}
+        keep.discard(0)
+        back = gc & (out == CRACK) & ~np.isin(lab_gc, list(keep))
+        out[back] = INSECT
+        del lab_gc
     if pk is not None:
         back = (out[pk] == BACKGROUND) & ~cover[pk]
         out[tuple(i[back] for i in pk)] = pk_cls[back]

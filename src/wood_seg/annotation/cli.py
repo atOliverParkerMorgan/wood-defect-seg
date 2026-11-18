@@ -630,8 +630,10 @@ def _background_step(case_dir: Path, meta: dict, labels, before, layer):
         gap = volumes.load(cdir / "codes.nii.gz", np.uint8).data == 1      # the redrawn crack (rules.CODE_CRACK)
     mouths = np.zeros(labels.shape, bool)
     pockets = np.zeros(labels.shape, bool)
+    gallery_crack = np.zeros(labels.shape, bool)
     out, stats = background.apply(labels, ct, int(meta["axis"]), meta["zooms"], before=before, layer=layer,
-                                  rulings=rulings, gap=gap, mouths=mouths, pockets=pockets)
+                                  rulings=rulings, gap=gap, mouths=mouths, pockets=pockets,
+                                  gallery_crack=gallery_crack)
     del gap
     from wood_seg.annotation import pins as pins_mod
 
@@ -649,12 +651,12 @@ def _background_step(case_dir: Path, meta: dict, labels, before, layer):
         held = int((mouths & (out == volumes.LABEL_CRACK)).sum())
         out, recs = pins_mod.apply(out, ct, log, pins, meta["zooms"], axis, half, air, wood,
                                    float(background.air_threshold(ct)), layer=layer, mouths=mouths,
-                                   pockets=pockets)
+                                   pockets=pockets, gallery_crack=gallery_crack)
         del log
         stats["pins"] = {"n": len(recs), "ok": sum(r["ok"] for r in recs), "half_slices": half,
                          "crack_mouth_drawn_over": held - int((mouths & (out == volumes.LABEL_CRACK)).sum())}
         _dump(case_dir / "pins.json", {"params": pins_mod.PARAMS, "half_slices": half, "pins": recs}, indent=1)
-    del mouths, pockets
+    del mouths, pockets, gallery_crack
     wood = out == volumes.LABEL_WOOD
     rng = scan_range.load_doc(case_dir)
     if rng is not None:

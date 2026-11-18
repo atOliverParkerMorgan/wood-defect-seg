@@ -335,7 +335,8 @@ def load_rulings(path) -> Dict[str, List[dict]]:
 
 def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequence[float], thr: float,
           layer: Optional[np.ndarray] = None, rulings: Sequence[dict] = (), axis: int = 2,
-          pockets: Optional[np.ndarray] = None) -> Tuple[np.ndarray, Dict[str, object]]:
+          pockets: Optional[np.ndarray] = None, gallery_crack: Optional[np.ndarray] = None
+          ) -> Tuple[np.ndarray, Dict[str, object]]:
     """The labels with the air inside the log assigned (module doc); per kind the voxels it covered, the speckle
     voxels, the rulings applied, and every component of at least BIG_MM3 (point, mm3, kind) for review.
 
@@ -355,7 +356,8 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequenc
     lab, n = ndi.label(inside & (out == BACKGROUND), S26)
     stats["components"] = int(n)
     if not n:                                   # no air: only the crack pieces of step 5
-        stats.update(galleries(out, ct, inside, zooms, (air_level(ct, inside) + thr) / 2.0, axis, pockets))
+        stats.update(galleries(out, ct, inside, zooms, (air_level(ct, inside) + thr) / 2.0, axis, pockets,
+                               gallery_crack))
         return out, stats
     grown = ndi.grey_dilation(lab, footprint=S26)
     shell = (grown > 0) & (lab == 0)
@@ -494,7 +496,7 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequenc
     for rec, v in big_pockets:                   # the class most of the pocket took (its dim tissue included)
         rec["to"] = int(np.bincount(out[v], minlength=8).argmax())
     # 5. round 6: galleries cut across
-    stats.update(galleries(out, ct, inside, zooms, clear, axis, pockets))
+    stats.update(galleries(out, ct, inside, zooms, clear, axis, pockets, gallery_crack))
     return out, stats
 
 
@@ -508,7 +510,8 @@ def _blob_shape(pts_mm: np.ndarray) -> Tuple[float, float]:
 
 
 def galleries(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequence[float], clear: float,
-              axis: int = 2, mark: Optional[np.ndarray] = None) -> Dict[str, int]:
+              axis: int = 2, mark: Optional[np.ndarray] = None, from_crack: Optional[np.ndarray] = None
+              ) -> Dict[str, int]:
     """Step 5 (round 6, 2026-11-17), in place: insect galleries cut across, from the user's 110 drawings on DUB_23
     (and DUB_24/25/28/34). Larvae feeding in the inner bark and the outer sapwood leave tunnels a few millimetres
     across that meander along the log; in a cross-section they are small enclosed holes. Two cases:
@@ -529,7 +532,8 @@ def galleries(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequen
     the drawn ones on logs the user never marked (DUB_19), 6-64 cm3 more insect on the logs with galleries under the
     bark (DUB_14/16/17/18/22), specks and slits in the outer bark before GAL_MIN_MM2, GAL_MIN_DEPTH_MM, GAL_BARK_MAX.
 
-    *mark* (step 4's pockets) gets the Background voxels made Insect, so the pins read them as the user saw them."""
+    *mark* (step 4's pockets) gets the Background voxels made Insect, so the pins read them as the user saw them;
+    *from_crack* the Crack voxels made Insect (the pins read them as Crack, `pins.apply` gallery_crack)."""
     sp = [float(z) for k, z in enumerate(zooms) if k != axis]
     px = sp[0] * sp[1]
     st = {"gallery_cut": 0, "gallery_crack": 0}
@@ -597,6 +601,8 @@ def galleries(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequen
         if float((sh == BARK).mean()) > GAL_BARK_MAX:
             continue
         out[o][c] = INSECT
+        if from_crack is not None:
+            from_crack[o][c] = True
         st["gallery_crack"] += int(c.sum())
     return st
 
