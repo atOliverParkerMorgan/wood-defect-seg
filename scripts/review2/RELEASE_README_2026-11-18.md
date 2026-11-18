@@ -165,6 +165,10 @@ score partly measures consistency; the author's review on the page is the check 
 - Bark thickness: on DUB_23/24/27/28/31/34 the bark includes the inner bark (one offset per log from the author's
   drawings); the other logs keep the approved line. A model trained on the release sees two conventions of the
   bark's inner edge until the author draws on the other logs (the page's bark chips say which logs have an offset).
+- `provenance/qa_summary.json` flags insect on every file: its check (from round 2) counts insect lost and insect added
+  from anything but air or the crack redraw's insect code. This release does both on purpose: the speck and pore
+  steps remove 7 cm³ of insect over the logs, the gallery step and the author's restored insect keeps add 70 cm³ from
+  crack, bark and wood.
 - Insect in `gold/` on dub_11 and dub_5, whose hand labels have none: the holes and galleries the rules call Insect
   (the gallery step adds 25 cm³ over the gold). Score insect against the hand labels separately (`results/bench/hand`).
 - Galleries grown into dark wood leave a scatter of single voxels around some galleries in the dark band under the
