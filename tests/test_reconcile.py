@@ -212,3 +212,23 @@ def test_written_as_is_what_build_writes_for_the_users_keeps_and_relabels():
     m = apply_mod.written_as([a, a], recs, dec, rc.INSECT)
     assert m[1:4, 1:4, 1:4].all() and m[1:4, 8:11, 1:4].all() and not m[6:9, 6:9, 1:4].any()
     assert not apply_mod.written_as([a, a], recs, dec, rc.CRACK).any()
+
+
+def test_tiny_pieces_of_knot_rot_and_insect_tissue_take_the_tissue_around_them():
+    # round 6 audit: 6,436 knot pieces under 5 mm3 over the logs (88 % of DUB_2's knot pieces: fragments of the
+    # removed stripe), 431 of rot, 3,447 of insect (the grow's scatter around galleries); a real knot or rot is never
+    # that small, an insect speck of tissue is the scatter, an insect speck of clear air may be a pinhole
+    lab = np.ones((40, 40, 40), np.uint8)
+    ct = np.full(lab.shape, WOOD, np.float32)
+    lab[5:7, 5:7, 5:7] = rc.KNOT                       # 8 voxels = 2.6 mm3: a speck
+    lab[20:30, 20:30, 20:30] = rc.KNOT                 # a knot
+    lab[22:24, 22:24, 22:24] = rc.ROT                  # a rot speck inside the knot -> knot
+    lab[10, 30, 30] = rc.INSECT                        # a tissue speck of insect -> wood
+    lab[34, 30, 30] = rc.INSECT                        # an air speck of insect: stays
+    ct[34, 30, 30] = AIR
+    lab[0:4, 30:40, 0:40] = rc.BARK
+    lab[1, 35, 20] = rc.KNOT                           # a knot speck in the bark -> bark
+    out, st = rc.tissue_specks(lab, ct, SP, thr=-600.0)
+    assert (out[5:7, 5:7, 5:7] == rc.WOOD).all() and (out[20:30, 20:30, 20:30] == rc.KNOT).all()
+    assert out[10, 30, 30] == rc.WOOD and out[34, 30, 30] == rc.INSECT and out[1, 35, 20] == rc.BARK
+    assert st == {"knot": 9, "rot": 8, "insect": 1}

@@ -64,6 +64,7 @@ IN_ROT_SHARE = 0.6
 LEAVE_MM = 5.0
 ROT_SHEET_SD_MM = 1.5
 SPECK_MM3 = 30.0
+TISSUE_SPECK_MM3 = {KNOT: 5.0, ROT: 5.0, INSECT: 2.0}    # step 7 (round 6 audit): pieces smaller than this
 GROW_DARK = 0.4
 GROW_MM = 2.5
 ROT_DARK = 0.2
@@ -338,11 +339,41 @@ def rot_to_crack(labels: np.ndarray, ct: np.ndarray, zooms: Sequence[float], axi
     return out, stats
 
 
+def tissue_specks(labels: np.ndarray, ct: np.ndarray, zooms: Sequence[float], thr: float
+                  ) -> Tuple[np.ndarray, Dict[str, int]]:
+    """Step 7 (round 6 audit, 2026-11-18): a 26-connected piece of Knot, Rot or Insect smaller than TISSUE_SPECK_MM3
+    takes the tissue most common around each of its voxels (Healthy wood, Knot, Rot or Bark; `voids.majority_tissue`).
+    Over the logs of 2026-11-14 there were 6,436 knot pieces under 5 mm3 (88 % of DUB_2's: fragments of the removed
+    stripe), 431 of rot and 3,447 of insect (the grow's scatter around galleries); a knot or a rot is never that small.
+    Insect voxels of clear air (CT at most *thr*) stay: a pinhole. Voxel counts per class."""
+    from wood_seg.annotation.voids import majority_tissue
+
+    out = np.array(labels, np.uint8, copy=True)
+    vox = float(np.prod(zooms))
+    stats = {"knot": 0, "rot": 0, "insect": 0}
+    for cls, name in ((KNOT, "knot"), (ROT, "rot"), (INSECT, "insect")):
+        lab, n = ndi.label(out == cls, S26)
+        if not n:
+            continue
+        sizes = np.bincount(lab.ravel(), minlength=n + 1) * vox
+        small = sizes < TISSUE_SPECK_MM3[cls]
+        small[0] = False
+        m = small[lab]
+        if cls == INSECT:
+            m &= np.asarray(ct, np.float32) > thr
+        idx = np.nonzero(m)
+        if not idx[0].size:
+            continue
+        out[idx] = majority_tissue(out, idx)
+        stats[name] = int(idx[0].size)
+    return out, stats
+
+
 def apply(labels: np.ndarray, ct: np.ndarray, zooms: Sequence[float], axis: int, air: float, wood: float,
           gap: Optional[np.ndarray] = None, quiet: Optional[np.ndarray] = None,
           spare_insect: Optional[np.ndarray] = None, spare_crack: Optional[np.ndarray] = None
           ) -> Tuple[np.ndarray, Dict[str, object]]:
-    """Steps 1-6 in order (module doc); *quiet*: insect voxels that do not grow (`grow`); *spare_insect*,
+    """Steps 1-7 in order (module doc; 7: `tissue_specks`); *quiet*: insect voxels that do not grow (`grow`); *spare_insect*,
     *spare_crack*: the author's decisions, kept by step 1 (`unify_insect_crack`)."""
     zooms = tuple(float(z) for z in zooms)
     out, s1 = unify_insect_crack(labels, zooms, axis, spare_insect, spare_crack)
@@ -350,4 +381,6 @@ def apply(labels: np.ndarray, ct: np.ndarray, zooms: Sequence[float], axis: int,
     out, s3 = rot_to_crack(out, ct, zooms, axis, air, wood, gap)
     out, s4 = specks(out, zooms)
     out, s5 = grow(out, ct, zooms, axis, air, wood, quiet)
-    return out, {"insect_crack": s1, "crack_to_rot": s2, "rot_to_crack": s3, "specks": s4, "grow": s5}
+    out, s7 = tissue_specks(out, ct, zooms, (air + wood) / 2.0)
+    return out, {"insect_crack": s1, "crack_to_rot": s2, "rot_to_crack": s3, "specks": s4, "grow": s5,
+                 "tissue_specks": s7}
