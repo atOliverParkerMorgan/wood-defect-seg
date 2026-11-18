@@ -66,3 +66,43 @@ Read as ideas (crops of every pin, `scripts/review2/round6_probe.py`):
 - Long lines along the cambium drawn as insect on DUB_23 (#127, #148, #153): the gap under lifting bark stays
   Background by the user's round-5 answer ("pockets yes, gap no"); the drawn ones are Insect where drawn.
 - DUB_35's decayed knot cores (#24-#28) and the stripe still Knot beside one knot (#22, #31).
+
+## After the pilot (job 17769, 11 drawn logs + DUB_19/16/10)
+
+Every earlier pin record held as before on all 14 logs. Fixes from the pilot's misses (each with a test):
+
+- A Crack pin keeps a cavity `voids.galleries` made Insect (DUB_24 #1, a crack pin of 2026-10-26): the gallery step
+  marks the crack pieces it converts, the pins read them as Crack, and a piece with a Crack pin's point stays Crack.
+- An insect line along a faint tunnel takes the voxels beside its points darker than the tissue by DARK_CRACK
+  (DUB_25 #3/#8/#9/#11, DUB_24 #11-#16: tunnels a quarter of the way from wood to air; 60 points did not hold).
+- Galleries within 2 mm of the wood (4 mm before): 97 % of the area of DUB_23's drawn holes touches the wood; the
+  samples on DUB_25/26 at 2-4 mm were pockets inside bark plates.
+
+Left as they are (reported to the user): 81 points of DUB_23's insect lines lie on air open to the outside (long
+gaps along the cambium, #127 #148 #153: the gap under lifting bark stays Background by the round-5 answer); 20 points
+of DUB_35's rot lines lie on the bright knot ring around the decayed core (the core inside takes).
+
+## The audit of every log (scripts/review2/audit_logs.py on release 2026-11-14)
+
+Per log: class volumes, speckle per class, flicker along the log, bark presence and thickness by angle, defects in
+implausible places, and blobs where both models agree and the label differs. Findings and what was done:
+
+1. **Bark on bare wood on logs the user never drew on** (DUB_9, DUB_20, DUB_8): a pooled presence model (the drawn
+   columns of DUB_4/16/13/36/25/26) flagged stretches; crops showed a 2-3 mm band over smooth bare wood with rings to
+   the surface, where both models say no bark. The gap step (up to 90 degrees between bark, round 2) had filled them
+   (DUB_20: 199k columns, 10 %). `bark.refine` now fills a gap column only where the pooled model says bark and clears
+   bark at most 6 mm thick where it says none (p < 0.2) over 10 degrees; not on the stripe logs (the model scores
+   0.38/0.69 held out there) nor DUB_4 (learned). Checks: held out by log 0.84-0.96 on the non-stripe logs; 92/90 %
+   of DUB_25/26's drawn bare columns; 93 % of the user's 134 bark clicks of rounds 1-2 (5 % under p 0.2).
+   `configs/rulings/presence_pooled.json`.
+2. **The user's insect keeps overruled** (DUB_14 35 cm3, DUB_17 22 cm3 where both models say insect and the label
+   says crack): the open point of 2026-10-29 (153 insect keeps made Crack by the insect/crack rule, 18 crack
+   relabels made Insect). The author's decision on an object outranks the general rule: `apply.written_as` gives
+   the voxels their decisions wrote and `reconcile.unify_insect_crack` leaves them.
+3. **Speckle**: 6,436 knot pieces under 5 mm3 (88 % of DUB_2's knot pieces), 431 rot, 3,447 insect. Reconcile step 7
+   (`tissue_specks`): knot and rot under 5 mm3 and insect tissue under 2 mm3 take the tissue around them.
+4. Seen and left: crack where both models say crack and the label does not (the crack redraw keeps the air gap and a
+   voxel; crack in rot is rot); knot where both models say knot and the label says wood (the stripe and the bands
+   under the bark, by the knot rulings); rot far from knots on DUB_36 (its decay, reviewed by the user); insect deeper
+   than 60 mm on DUB_17/22/40 (heartwood borers); bark presence flicker along the log on DUB_30 (the step jump, now
+   drawn) and DUB_16/20 (the gap gate changes DUB_20).
