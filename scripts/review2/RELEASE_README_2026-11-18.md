@@ -66,7 +66,8 @@ Where classes compete, the priority is insect > crack > rot > bark > knot > back
   the cambium (at most 6 mm across and 30 mm along the log), which are Insect (2026-11-14). Galleries cut across are
   Insect (2026-11-17): in a cross-section, an enclosed hole of clear air at least 3 mm² and at most 10 mm long, within
   2 mm of the wood and 2.5-20 mm under the surface (larvae tunnels in the inner bark and the outer sapwood), also where
-  in 3-D it joins the gap under the bark; and a crack piece within 20 mm of the surface whose cross-sections are
+  in 3-D it joins the gap under the bark, when the holes make a 3-D piece of at least 10 mm³ or touch insect; and a
+  crack piece within 20 mm of the surface whose cross-sections are
   cavities (at least 2 mm wide, at most 10 mm long, less than 4 times as long as wide), not in the bark. Voxels just below the air threshold surrounded by tissue (speckle, mostly in the dried band
   under the bark of stored logs) are tissue: Healthy wood, or Bark inside the bark layer. So are the dim voxels of an
   air pocket that are not next to a core of nearly clear air (2026-10-28: DUB_16's band, DUB_4's edge).
@@ -78,8 +79,8 @@ Where classes compete, the priority is insect > crack > rot > bark > knot > back
 Round 6: the author's 271 drawings of 2026-11-15/17 (`data/annotation/human_review2/pins_2026-11-17.json`, which holds
 all 1,224 pins): DUB_23 110, DUB_25 38, DUB_26 36, DUB_28 35, DUB_35 13, DUB_24 10, DUB_30 9, DUB_27 8, DUB_31 6, DUB_34 4,
 DUB_29 2, "not perfect, made by hand". Each idea was measured on the CT first (spec
-`docs/superpowers/specs/2026-11-17-round6-design.md`) and made a rule where the measurement supported it. 11,317 cm³ of
-labels changed over the logs and 38.9 cm³ in `gold/`.
+`docs/superpowers/specs/2026-11-17-round6-design.md`) and made a rule where the measurement supported it. 11,278 cm³ of
+labels changed over the logs and 30.4 cm³ in `gold/`.
 
 - **Bark includes the inner bark** (DUB_23/24/27/28/31/34: the author's bark areas end 2.3-4.5 mm under the line,
   steadily along each log; one offset per log fits them better than any grey-level boundary): 8,530 cm³ wood → bark
@@ -91,9 +92,10 @@ labels changed over the logs and 38.9 cm³ in `gold/`.
   is bark only where a presence model pooled over the author's drawings (six logs) or the nnU-Net models say bark,
   and thin bark goes where both say there is none. On DUB_30 the wood the author drew on neighbouring planes along
   the log covers the stretch between the planes.
-- **Galleries cut across are Insect** (DUB_23's 280 drawn holes at the bark/wood boundary): 433 cm³ Background →
-  Insect over the logs (DUB_23 62, DUB_16 56, DUB_17 36, DUB_36 34, DUB_22 32, DUB_4 32, DUB_40 31, DUB_14 30,
-  DUB_18 30, DUB_19 17), 31 cm³ in `gold/`.
+- **Galleries cut across are Insect** (DUB_23's 280 drawn holes at the bark/wood boundary): 402 cm³ Background →
+  Insect over the logs (DUB_23 60, DUB_16 52, DUB_17 34, DUB_36 32, DUB_22 30, DUB_4 30, DUB_18 29, DUB_40 29,
+  DUB_14 29, DUB_19 16), 25 cm³ in `gold/`. A hole cut across a slice or two only is a pore: the holes must make a
+  3-D piece of at least 10 mm³ or touch insect (the drawn galleries were 33 mm³ and more).
 - **The author's insect keeps stand**: 153 insect components the author kept in the October review had become Crack
   under the insect/crack rule (they join a crack of 15 mm or more along the log); they are Insect again, and 18 crack
   relabels Crack. With cavities the models called crack: 74 cm³ Crack → Insect (DUB_14 22, DUB_17 13).
@@ -137,12 +139,12 @@ annotated parts and scored against `gold/` (Dice, mean over the 5 logs):
 | | wood | knot | rot | bark | crack | insect | mean |
 |---|---|---|---|---|---|---|---|
 | 2026-11-14 procedure vs 2026-11-14 gold | 0.992 | 0.803 | 0.760 | 0.993 | 0.868 | 0.340 | 0.793 |
-| this procedure vs this gold | 0.992 | 0.803 | 0.760 | 0.993 | 0.868 | 0.593 | 0.835 |
+| this procedure vs this gold | 0.992 | 0.803 | 0.760 | 0.993 | 0.868 | 0.569 | 0.831 |
 
-Insect gains from the galleries (+0.253): the gold and the procedure now both label the holes at the bark/wood
+Insect gains from the galleries (+0.229): the gold and the procedure now both label the holes at the bark/wood
 boundary Insect, so the gain is agreement on a rule, not independent evidence. Against the hand labels (CVAT), which
 no rule has touched and whose annotators did not mark those holes, the procedure's insect Dice falls from 0.282 to
-0.194 (mean of classes 1-6 0.665): the author's round-6 drawings and the hand labels differ on what a hole at the
+0.215 (mean of classes 1-6 0.668): the author's round-6 drawings and the hand labels differ on what a hole at the
 cambium is. The bark rulings of round 6 are per log and do not run on the gold.
 
 Bark, crack, void and reconcile labels in `gold/` come from the same procedures as the prediction, so for those the
@@ -164,7 +166,7 @@ score partly measures consistency; the author's review on the page is the check 
   drawings); the other logs keep the approved line. A model trained on the release sees two conventions of the
   bark's inner edge until the author draws on the other logs (the page's bark chips say which logs have an offset).
 - Insect in `gold/` on dub_11 and dub_5, whose hand labels have none: the holes and galleries the rules call Insect
-  (the gallery step adds 31 cm³ over the gold). Score insect against the hand labels separately (`results/bench/hand`).
+  (the gallery step adds 25 cm³ over the gold). Score insect against the hand labels separately (`results/bench/hand`).
 - Galleries grown into dark wood leave a scatter of single voxels around some galleries in the dark band under the
   bark (DUB_14/17/23); the large additions are holes and gallery air.
 - 13 of the author's pins of 2026-10-26 are comments without a class (DUB_2, 4, 9, 12, 14, 20, 22, 35, 36), and one of
