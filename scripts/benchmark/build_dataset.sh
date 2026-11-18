@@ -1,6 +1,6 @@
 #!/bin/bash
-# Dataset012_WoodBench: the 21 gold parts (GOLD, default data/raw/labels_final_v7) + the 31 logs of the
-# release (RELEASE, default data/release/final_labels_2026-11-14/logs; scan ends cropped by `prepare`),
+# Dataset012_WoodBench: the 21 gold parts (GOLD, default data/raw/labels_final_v8) + the 31 logs of the
+# release (RELEASE, default data/release/final_labels_2026-11-18/logs; scan ends cropped by `prepare`),
 # the plans of Dataset011 (ResEnc-L, patch 224x128x224 at 0.65 x 0.40 x 0.65 mm), and the benchmark folds
 # (`gen-splits --benchmark`).
 #   sbatch scripts/benchmark/build_dataset.sh            (from the data repo; code via BENCH_CODE)
