@@ -1,7 +1,7 @@
 # The benchmark (Dataset012_WoodBench)
 
-Data: the 21 gold parts (`data/raw/labels_final_v7`) and the 31 logs of the release
-(`data/release/final_labels_2026-11-14`); `RELEASE=` and `GOLD=` choose others. Folds (`gen-splits --benchmark`): 0-4 leave one gold log out with all 31
+Data: the 21 gold parts (`data/raw/labels_final_v8`) and the 31 logs of the release
+(`data/release/final_labels_2026-11-18`); `RELEASE=` and `GOLD=` choose others. Folds (`gen-splits --benchmark`): 0-4 leave one gold log out with all 31
 logs in training; 5 is the official split, train on the 31 logs and test on all 21 gold parts. Plans are
 Dataset011's (ResEnc-L), so every arm sees the same preprocessed data.
 

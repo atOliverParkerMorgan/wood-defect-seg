@@ -15,8 +15,8 @@ export PATH="$HOME/.local/bin:$PATH"
 cd "${SLURM_SUBMIT_DIR:-$PWD}"
 ENV=$(poetry env info -p)
 export PATH="$ENV/bin:$PATH" WOODSEG_DATA_ROOT=$PWD/data PYTHONPATH=${BENCH_CODE:-$PWD}/src
-RELEASE=${RELEASE:-data/release/final_labels_2026-11-14}
-GOLD=${GOLD:-data/raw/labels_final_v7}
+RELEASE=${RELEASE:-data/release/final_labels_2026-11-18}
+GOLD=${GOLD:-data/raw/labels_final_v8}
 L=data/bench_labels
 rm -rf "$L" && mkdir -p "$L/gold" "$L/logs"
 for f in "$GOLD"/*.nii.gz; do ln -s "$PWD/$f" "$L/gold/"; done

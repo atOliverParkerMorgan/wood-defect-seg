@@ -5,7 +5,7 @@
 #   sbatch scripts/benchmark/score.sh
 #
 # Two gold sets, each in its own folder (a model already scored there is skipped):
-#   results/bench/<GOLD_TAG>/  GOLD, the final gold (default labels_final_v7): the hand labels passed through the same
+#   results/bench/<GOLD_TAG>/  GOLD, the final gold (default labels_final_v8): the hand labels passed through the same
 #       bark layer, crack redraw, background, void and reconcile steps as the 31 logs. The benchmark's main number,
 #       but for Bark, Background/wood and crack width it partly measures agreement with those rules.
 #   results/bench/hand/        HAND, the hand labels (data/raw/labels, CVAT), which no rule has touched: the
@@ -22,7 +22,7 @@ export PATH="$HOME/.local/bin:$PATH"
 cd "${SLURM_SUBMIT_DIR:-$PWD}"
 ENV=$(poetry env info -p)
 export PATH="$ENV/bin:$PATH" WOODSEG_DATA_ROOT=$PWD/data PYTHONPATH=${BENCH_CODE:-$PWD}/src
-GOLD=${GOLD:-data/raw/labels_final_v7}
+GOLD=${GOLD:-data/raw/labels_final_v8}
 GOLD_TAG=${GOLD_TAG:-$(basename "$GOLD")}
 HAND=${HAND:-data/raw/labels}
 R=data/nnUNet_results
@@ -50,6 +50,13 @@ for t in $R/Dataset012_WoodBench/nnUNetTrainerWoodDefect_b*__*; do
   [ -d "$t" ] || continue
   e=$(basename "$t" | sed 's/nnUNetTrainerWoodDefect_//; s/__.*//')
   both "d12_${e}_lolo" "$t"/fold_[0-4]
+  both "d12_${e}_official" "$t"/fold_5
+done
+# b05 (nnFoundationCNN fine-tune, PretrainedTrainer_300ep) and b05c (the same from scratch, PretrainedTrainer), trained
+# with nnU-Net master on the ptPlans of `nnUNetv2_preprocess_like_nnssl` (~/bench/run/b05_*.sh on the cluster)
+for t in $R/Dataset012_WoodBench/PretrainedTrainer*__ptPlans__*; do
+  [ -d "$t" ] || continue
+  e=$(basename "$t" | sed 's/__.*//; s/^PretrainedTrainer_300ep$/b05_pretrained/; s/^PretrainedTrainer$/b05c_scratch/')
   both "d12_${e}_official" "$t"/fold_5
 done
 echo "== against $GOLD (all classes; Bark, wood and crack width follow the labelling rules)"
