@@ -140,8 +140,10 @@ annotated parts and scored against `gold/` (Dice, mean over the 5 logs):
 | this procedure vs this gold | 0.992 | 0.803 | 0.760 | 0.993 | 0.868 | 0.593 | 0.835 |
 
 Insect gains from the galleries (+0.253): the gold and the procedure now both label the holes at the bark/wood
-boundary Insect, so much of the gain is agreement on a rule (the hand labels of dub_11 and dub_5 have no insect at
-all). The bark rulings of round 6 are per log and do not run on the gold.
+boundary Insect, so the gain is agreement on a rule, not independent evidence. Against the hand labels (CVAT), which
+no rule has touched and whose annotators did not mark those holes, the procedure's insect Dice falls from 0.282 to
+0.194 (mean of classes 1-6 0.665): the author's round-6 drawings and the hand labels differ on what a hole at the
+cambium is. The bark rulings of round 6 are per log and do not run on the gold.
 
 Bark, crack, void and reconcile labels in `gold/` come from the same procedures as the prediction, so for those the
 score partly measures consistency; the author's review on the page is the check of correctness.
