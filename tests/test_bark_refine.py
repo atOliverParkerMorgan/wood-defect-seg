@@ -266,3 +266,30 @@ def test_the_deeper_ruling_moves_the_line_down_where_there_is_bark():
 
 def test_repo_deeper_rulings_parse():
     assert refine.read_deeper("DUB_27") > 2.0 and refine.read_deeper("DUB_9") == 0.0
+
+
+def test_a_gap_is_filled_only_where_it_looks_like_bark_and_thin_bark_on_bare_wood_goes():
+    # round 6 audit: on DUB_9/20 (never drawn on) the gap step painted a 2-3 mm band over bare wood (rings to the
+    # surface, both models no bark); the user drew the same band away on DUB_25/26. A pooled presence model (the
+    # drawn columns of six logs) gates the gap step and clears thin bark where it is sure there is none. Here a
+    # stand-in model: bark where the outer 3 mm is brighter than the wood 5-9 mm down
+    r, th = _grid()
+    img = np.full((N, N), AIR, np.float32)
+    img[r < R_LOG] = WOOD_HU
+    barky = (r >= R_LOG - 4) & (r < R_LOG)
+    img[barky & ~((th > 100) & (th < 140))] = BARK_HU + 200      # bright outer layer everywhere but one gap
+    gap1 = (th > 40) & (th < 80)                                  # a gap the CT says is bark
+    gap2 = (th > 100) & (th < 140)                                # a gap of bare wood
+    lay = _layer(r, 4.0, no_bark=gap1 | gap2)
+    thin = (th > -60) & (th < -20)                                # thin bark in the layer over bare wood
+    img[thin & barky] = WOOD_HU
+    pooled = {"mu": [0, 0, 0, 0], "sd": [1, 1, 1, 1], "beta": [0.05, 0, 0, 0, -3.0]}
+    new, st = refine.refine_layer(_vol(img), lay, 2, SP, -700.0, case="DUB_9", pooled=pooled)
+    z = NZ // 2
+    outer = (r >= R_LOG - 2.5) & (r < R_LOG - 0.5)
+    mid = lambda a, b: (th > a) & (th < b)
+    assert (new[..., z][mid(50, 70) & outer] == BARK).mean() > 0.9         # filled
+    assert (new[..., z][mid(110, 130) & outer] == WOOD).mean() > 0.95      # left bare
+    assert (new[..., z][mid(-50, -30) & outer] == WOOD).mean() > 0.95      # thin band on bare wood cleared
+    assert (new[..., z][mid(150, 179) & outer] == BARK).mean() > 0.95      # real bark stays
+    assert st["steps"]["gap_bare"] > 0 and st["steps"]["bare"] > 0

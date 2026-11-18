@@ -65,6 +65,15 @@ median, 0.5 mm deeper over air gaps: their drawings, not perfect, set the noise)
 bark, also beyond the smoothed outline. The gap, bulge and depth-cap steps are skipped on such a log; the drawings
 themselves (hints) still move the line where they are, last.
 
+After the audit of round 6 (2026-11-18): on logs the user never drew on (DUB_9, DUB_20, DUB_8) the gap step had
+painted a 2-3 mm band of bark over bare wood (rings and rays to the surface, both models no bark), the band the user
+drew away on DUB_25/26. A presence model pooled over the drawn columns of six logs (configs/rulings/
+presence_pooled.json, the four features of round 4) now gates the gap step (a gap column is filled only where it says
+bark, GAP_PRES_P) and clears bark at most BARE_THIN_MM thick where it is sure there is none (BARE_P) over BARE_RUN_DEG,
+on every log but the stripe logs (where it fails) and a learned log. The user's own drawings still move the line last.
+And a ruling `deeper_mm` per log (DUB_23/24/27/28/31/34) moves the line that far down where there is bark: the user's
+bark areas there end 2.3-4.5 mm under it, steadily along each log (the inner bark).
+
 The approved layer (`bark/layer.nii.gz`, the user's line choices of 2026-10-11) is not changed; the refined layer is
 written next to it (`layer_refined.nii.gz`), and `layer_path` returns it when it exists.
 """
@@ -120,6 +129,13 @@ LEARN_L2 = 1.0
 SEAM_MM = (2.0, 16.0)     # the seam under a bark plate: the darkest grey this deep under the surface
 SEAM_FRAC = 0.5           # the plate ends where the grey has dropped this far from the plate's grey to the seam's
 RULINGS = Path(__file__).resolve().parents[4] / "configs" / "rulings" / "bark.json"
+# round 6 (audit): a presence model pooled over the drawn columns of six logs gates the gap step and clears thin bark
+# on bare wood (module doc)
+POOLED = Path(__file__).resolve().parents[4] / "configs" / "rulings" / "presence_pooled.json"
+GAP_PRES_P = 0.5          # a gap column is filled only where the pooled model says bark at least this likely
+BARE_P = 0.2              # and bark is cleared where it says bark less likely than this ...
+BARE_THIN_MM = 6.0        # ... the layer's bark is at most this thick (DUB_25/26: the drawn-away band 4-5 mm, p90 6-7) ...
+BARE_RUN_DEG = 10.0       # ... over at least this much of the circumference
 PARAMS = dict(N_THETA=N_THETA, DR=DR, SLAB=SLAB, DARK_BAND=sorted(DARK_BAND), BARK_REF_MM=BARK_REF_MM, DROP=DROP,
               STAY_MM=STAY_MM, BAND_SEARCH_MM=BAND_SEARCH_MM, GAP_DEG=GAP_DEG, SIDE_COLS=SIDE_COLS, FLAT_MM=FLAT_MM, FLAT_FRAC=FLAT_FRAC,
               BULGE_DEG=BULGE_DEG, BULGE_MM=BULGE_MM, SMOOTH_SLICES=SMOOTH_SLICES, MIN_BARK_MM=MIN_BARK_MM,
@@ -127,7 +143,8 @@ PARAMS = dict(N_THETA=N_THETA, DR=DR, SLAB=SLAB, DARK_BAND=sorted(DARK_BAND), BA
               STRIPE_FRAC=STRIPE_FRAC, STRIPE_UP_MM=STRIPE_UP_MM, STRIPE_SMOOTH=STRIPE_SMOOTH, HINT_SMOOTH=HINT_SMOOTH,
               HINT_MARGIN_MM=HINT_MARGIN_MM, LEARN_DEG=LEARN_DEG, LEARN_TOP_MM=LEARN_TOP_MM, LEARN_MIN_COLS=LEARN_MIN_COLS,
               LEARN_MIN_ACC=LEARN_MIN_ACC, LEARN_GROUP=LEARN_GROUP, LEARN_EVERY=LEARN_EVERY, SEAM_MM=SEAM_MM,
-              SEAM_FRAC=SEAM_FRAC)
+              SEAM_FRAC=SEAM_FRAC, GAP_PRES_P=GAP_PRES_P, BARE_P=BARE_P, BARE_THIN_MM=BARE_THIN_MM,
+              BARE_RUN_DEG=BARE_RUN_DEG)
 REFINED = "layer_refined.nii.gz"
 
 
@@ -160,6 +177,12 @@ def read_learn(case: str, path: Path = RULINGS) -> bool:
     if not p.exists():
         return False
     return bool((json.loads(p.read_text()).get("logs", {}).get(case) or {}).get("learn"))
+
+
+def load_pooled(path: Path = POOLED) -> Optional[dict]:
+    """The pooled presence model (configs/rulings/presence_pooled.json: mu, sd, beta with the intercept last), or None."""
+    p = Path(path)
+    return json.loads(p.read_text()) if p.exists() else None
 
 
 def read_deeper(case: str, path: Path = RULINGS) -> float:
@@ -455,11 +478,14 @@ def _polar_slice(slab: np.ndarray, layer2d: np.ndarray, sp, air_thr: float):
 
 def refine_slice(slab: np.ndarray, layer2d: np.ndarray, sp, air_thr: float, dark_band: bool,
                  max_bark_mm: Optional[float], stripe: bool = False, hints: Sequence = (),
-                 learned: Optional[dict] = None, deeper_mm: float = 0.0) -> Optional[dict]:
+                 learned: Optional[dict] = None, deeper_mm: float = 0.0, pooled: Optional[dict] = None
+                 ) -> Optional[dict]:
     """Polar frame and per angle the refined line (mm below the smoothed outline; NaN: no bark) of one cross-section.
     *hints*: the user's drawn bark and wood on this slice, (class, fill, 2-D mask). *learned*: a model of
     `learn_presence` that decides where the bark is (module doc, round 4). *deeper_mm*: a ruling moves the line this
-    far down where there is bark, before the drawings (module doc, round 6)."""
+    far down where there is bark, before the drawings (module doc, round 6). *pooled*: the pooled presence model
+    (`load_pooled`): gap columns are filled only where it says bark (GAP_PRES_P), and thin bark goes where it is sure
+    there is none (BARE_P, BARE_THIN_MM, over BARE_RUN_DEG)."""
     got = _polar_slice(slab, layer2d, sp, air_thr)
     if got is None:
         return None
@@ -470,7 +496,7 @@ def refine_slice(slab: np.ndarray, layer2d: np.ndarray, sp, air_thr: float, dark
     line = np.where(has, dep[np.maximum(first_wood, 0)], np.nan)
     surf_mm = np.where(surf >= 0, dep[np.maximum(surf, 0)], np.nan)
     stats = {"band": 0, "gap": 0, "flat": 0, "bulge": 0, "ruling": 0, "despike": 0, "stripe": 0, "hint": 0,
-             "learned_bark": 0, "learned_bare": 0, "deeper": 0}
+             "learned_bark": 0, "learned_bare": 0, "deeper": 0, "gap_bare": 0, "bare": 0}
     cleared = np.zeros(N_THETA, bool)
     if learned is not None:
         on = (predict_presence(learned, presence_features(P, surf)) > 0.5) & (surf >= 0)
@@ -486,6 +512,17 @@ def refine_slice(slab: np.ndarray, layer2d: np.ndarray, sp, air_thr: float, dark
         stats["band"] = int(ok.sum())
         line = np.where(ok, dep[np.maximum(b, 0)], line)
         has = has | ok
+    pres = predict_presence(pooled, presence_features(P, surf)) if pooled is not None and learned is None else None
+    if pres is not None:
+        # thin bark where the pooled model is sure there is none, over a stretch (DUB_9/20, like DUB_25/26 drawn)
+        thin = has & np.isfinite(line - surf_mm) & ((line - surf_mm) <= BARE_THIN_MM) & (pres < BARE_P)
+        go = np.zeros(N_THETA, bool)
+        for run in _runs(thin) if thin.any() else []:
+            if len(run) >= BARE_RUN_DEG / 360.0 * N_THETA:
+                go[run] = True
+        stats["bare"] = int(go.sum())
+        has = has & ~go
+        cleared = cleared | go
     flat = straight(rs, th) & np.isfinite(surf_mm) & (learned is None)
     stats["flat"] = int((flat & has).sum())
     has = has & ~flat
@@ -506,6 +543,9 @@ def refine_slice(slab: np.ndarray, layer2d: np.ndarray, sp, air_thr: float, dark
             t = np.linspace(0, 1, len(run) + 2)[1:-1]
             fill = (1 - t) * tl + t * tr
             ok = np.isfinite(surf_mm[run])
+            if pres is not None:                    # round 6: not over bare wood (DUB_9/20 audit)
+                stats["gap_bare"] += int((ok & (pres[run] < GAP_PRES_P)).sum())
+                ok &= pres[run] >= GAP_PRES_P
             line[run[ok]] = surf_mm[run[ok]] + fill[ok]
             has[run[ok]] = True
             stats["gap"] += int(ok.sum())
@@ -590,11 +630,12 @@ def learn_presence(ct: np.ndarray, layer: np.ndarray, axis: int, sp, air_thr: fl
 
 def refine_layer(ct: np.ndarray, layer: np.ndarray, axis: int, zooms: Sequence[float], air_thr: float,
                  case: str = "", max_bark_mm: Optional[float] = None, stripe: bool = False,
-                 hints: Optional[Dict[int, list]] = None, learn: bool = False, deeper_mm: float = 0.0
-                 ) -> Tuple[np.ndarray, Dict[str, object]]:
+                 hints: Optional[Dict[int, list]] = None, learn: bool = False, deeper_mm: float = 0.0,
+                 pooled: Optional[dict] = None) -> Tuple[np.ndarray, Dict[str, object]]:
     """The layer with the refined bark (module doc) and what each step did. *hints*: {slice: [(class, fill, xs, ys)]},
     the user's drawn bark and wood (`annotation.pins.layer_hints`). *learn*: decide where the bark is from them
-    (`learn_presence`), where they teach it well enough. *deeper_mm*: the ruling of round 6 (`read_deeper`)."""
+    (`learn_presence`), where they teach it well enough. *deeper_mm*: the ruling of round 6 (`read_deeper`).
+    *pooled*: the pooled presence model of round 6 (`load_pooled`; not on the stripe logs, where it fails)."""
     sp = [float(z) for k, z in enumerate(zooms) if k != axis]
     n = ct.shape[axis]
     hints = hints or {}
@@ -606,14 +647,15 @@ def refine_layer(ct: np.ndarray, layer: np.ndarray, axis: int, zooms: Sequence[f
         if (L == UNTOUCHED).all() or not (L != OUTSIDE).any():
             continue
         r = refine_slice(_slab(ct, axis, z), L, sp, air_thr, case in DARK_BAND, max_bark_mm, stripe=stripe,
-                         hints=_hint_masks(hints, z, L.shape), learned=learned, deeper_mm=deeper_mm)
+                         hints=_hint_masks(hints, z, L.shape), learned=learned, deeper_mm=deeper_mm, pooled=pooled)
         if r is not None:
             per[z] = r
     out = np.array(layer, np.uint8, copy=True)
     stats: Dict[str, object] = {"slices": len(per), "to_bark": 0, "to_wood": 0,
                                 "steps": {k: int(sum(per[z]["stats"][k] for z in per))
                                           for k in ("band", "gap", "flat", "bulge", "ruling", "despike", "stripe",
-                                                    "hint", "learned_bark", "learned_bare", "deeper")}}
+                                                    "hint", "learned_bark", "learned_bare", "deeper", "gap_bare",
+                                                    "bare")}}
     if model is not None:
         stats["learn"] = {k: v for k, v in model.items() if k not in ("mu", "sd")}
         stats["learn"]["features"] = list(LEARN_FEATURES)

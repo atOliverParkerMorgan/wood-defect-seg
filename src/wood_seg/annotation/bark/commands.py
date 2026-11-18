@@ -302,7 +302,9 @@ def register(app: typer.Typer) -> None:
                                              case=job["case"], max_bark_mm=refine.read_ruling(job["case"]),
                                              stripe=refine.read_stripe(job["case"]), hints=hints,
                                              learn=refine.read_learn(job["case"]),
-                                             deeper_mm=refine.read_deeper(job["case"]))
+                                             deeper_mm=refine.read_deeper(job["case"]),
+                                             pooled=None if gold or refine.read_stripe(job["case"])
+                                             else refine.load_pooled())
             stats["hint_slices"] = len(hints)
             vox = float(np.prod(ctv.zooms)) / 1e3
             stats.update(bark_cm3_before=round(float((lv.data == BARK).sum()) * vox, 1),
