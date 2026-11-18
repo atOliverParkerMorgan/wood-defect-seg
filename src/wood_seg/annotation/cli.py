@@ -612,7 +612,7 @@ def _human_files(extra: List[Path], case_dir: Optional[Path] = None) -> List[Pat
     return sorted(files, key=exported) + [p for p in local if p.exists()] + list(extra)
 
 
-def _background_step(case_dir: Path, meta: dict, labels, before, layer):
+def _background_step(case_dir: Path, meta: dict, labels, before, layer, spare_insect=None, spare_crack=None):
     """Background and healthy wood from the CT (`annotation.background`), after every other class; then the log's
     healthy-wood grey in meta.json from the result (inside the valid range), the old value kept as wood_consensus."""
     import numpy as np
@@ -633,7 +633,7 @@ def _background_step(case_dir: Path, meta: dict, labels, before, layer):
     gallery_crack = np.zeros(labels.shape, bool)
     out, stats = background.apply(labels, ct, int(meta["axis"]), meta["zooms"], before=before, layer=layer,
                                   rulings=rulings, gap=gap, mouths=mouths, pockets=pockets,
-                                  gallery_crack=gallery_crack)
+                                  gallery_crack=gallery_crack, spare_insect=spare_insect, spare_crack=spare_crack)
     del gap
     from wood_seg.annotation import pins as pins_mod
 
@@ -751,7 +751,11 @@ def _apply_case(case_dir: Path, agent: List[Path], human: List[Path], min_agent_
                 keep = protect & (final == knot.KNOT) & (layer == LAYER_BARK)
         before_layer = final
         final = apply_layer(final, layer, meta["case"], keep=keep)
-    final = _background_step(case_dir, meta, final, before_layer, layer)
+    # the author's insect keeps and crack relabels outrank the insect/crack rule (round 6 audit)
+    spare_i = apply_mod.written_as(voters, records, decisions, 6)
+    spare_c = apply_mod.written_as(voters, records, decisions, 5)
+    final = _background_step(case_dir, meta, final, before_layer, layer, spare_i, spare_c)
+    del spare_i, spare_c
     _dump(case_dir / "decisions.json", decisions)
     doc = _write_final(case_dir, meta["case"], final, d["affine"], d["provenance"], meta["zooms"])
     conflicts = sum(1 for d in decisions.values() if "conflict" in d)

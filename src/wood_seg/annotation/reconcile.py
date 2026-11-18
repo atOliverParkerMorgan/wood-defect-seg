@@ -74,11 +74,14 @@ PARAMS = {"rot_sheet_sd_mm": ROT_SHEET_SD_MM, "speck_mm3": SPECK_MM3, "grow_dark
           "thin_mm": THIN_MM, "air_max": AIR_MAX, "porous_max": POROUS_MAX}
 
 
-def unify_insect_crack(labels: np.ndarray, zooms: Sequence[float], axis: int) -> Tuple[np.ndarray, Dict[str, int]]:
-    """Step 1: every object of touching insect and crack voxels becomes one class by its length along the log."""
+def unify_insect_crack(labels: np.ndarray, zooms: Sequence[float], axis: int, spare_insect: Optional[np.ndarray] = None,
+                       spare_crack: Optional[np.ndarray] = None) -> Tuple[np.ndarray, Dict[str, int]]:
+    """Step 1: every object of touching insect and crack voxels becomes one class by its length along the log.
+    *spare_insect* / *spare_crack*: voxels the author's own component decisions made Insect / Crack (keeps and
+    relabels); they keep their class (round 6 audit: 153 insect keeps had become Crack, 18 crack relabels Insect)."""
     out = np.array(labels, np.uint8, copy=True)
     both = (out == INSECT) | (out == CRACK)
-    stats = {"objects": 0, "to_crack_vox": 0, "to_insect_vox": 0}
+    stats = {"objects": 0, "to_crack_vox": 0, "to_insect_vox": 0, "spared_vox": 0}
     if not both.any():
         return out, stats
     lab, n = ndi.label(both, S26)
@@ -98,6 +101,14 @@ def unify_insect_crack(labels: np.ndarray, zooms: Sequence[float], axis: int) ->
     t = to[lab]
     go_c = (t == CRACK) & (out == INSECT)
     go_i = (t == INSECT) & (out == CRACK)
+    sp = 0
+    if spare_insect is not None:
+        sp += int((go_c & spare_insect).sum())
+        go_c &= ~np.asarray(spare_insect, bool)
+    if spare_crack is not None:
+        sp += int((go_i & spare_crack).sum())
+        go_i &= ~np.asarray(spare_crack, bool)
+    stats["spared_vox"] = sp
     out[go_c] = CRACK
     out[go_i] = INSECT
     stats.update(objects=int(mixed.size), to_crack_vox=int(go_c.sum()), to_insect_vox=int(go_i.sum()))
@@ -328,10 +339,13 @@ def rot_to_crack(labels: np.ndarray, ct: np.ndarray, zooms: Sequence[float], axi
 
 
 def apply(labels: np.ndarray, ct: np.ndarray, zooms: Sequence[float], axis: int, air: float, wood: float,
-          gap: Optional[np.ndarray] = None, quiet: Optional[np.ndarray] = None) -> Tuple[np.ndarray, Dict[str, object]]:
-    """Steps 1-6 in order (module doc); *quiet*: insect voxels that do not grow (`grow`)."""
+          gap: Optional[np.ndarray] = None, quiet: Optional[np.ndarray] = None,
+          spare_insect: Optional[np.ndarray] = None, spare_crack: Optional[np.ndarray] = None
+          ) -> Tuple[np.ndarray, Dict[str, object]]:
+    """Steps 1-6 in order (module doc); *quiet*: insect voxels that do not grow (`grow`); *spare_insect*,
+    *spare_crack*: the author's decisions, kept by step 1 (`unify_insect_crack`)."""
     zooms = tuple(float(z) for z in zooms)
-    out, s1 = unify_insect_crack(labels, zooms, axis)
+    out, s1 = unify_insect_crack(labels, zooms, axis, spare_insect, spare_crack)
     out, s2 = crack_to_rot(out, zooms)
     out, s3 = rot_to_crack(out, ct, zooms, axis, air, wood, gap)
     out, s4 = specks(out, zooms)

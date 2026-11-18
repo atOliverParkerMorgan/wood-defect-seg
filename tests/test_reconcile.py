@@ -172,3 +172,43 @@ def test_near_rot_by_chunks_equals_the_whole_box():
         want = ndi.distance_transform_edt(~rot, sampling=SP) <= mm
         got = rc._within(rot, mm, SP, chunk=7)
         assert (got == want).all()
+
+
+def test_the_users_insect_keeps_and_crack_relabels_stay_when_they_touch():
+    # round 6 audit: 153 of the author's insect keeps (DUB_14/17/...) became Crack where the gallery joins a crack 15 mm
+    # or longer along the log, and 18 relabels to crack became Insect: the author's decision on the object wins
+    lab = np.ones((40, 40, 80), np.uint8)
+    lab[30, 5:25, 10:60] = rc.CRACK           # a check, 25 mm along the log ...
+    lab[30, 25:30, 30:33] = rc.INSECT         # ... with a gallery the author kept as insect
+    lab[10, 5:20, 10:14] = rc.INSECT          # a short gallery ...
+    lab[10, 20:24, 10:14] = rc.CRACK          # ... with a piece the author relabelled crack
+    spare_i = np.zeros(lab.shape, bool)
+    spare_i[30, 25:30, 30:33] = True
+    spare_c = np.zeros(lab.shape, bool)
+    spare_c[10, 20:24, 10:14] = True
+    out, st = rc.unify_insect_crack(lab, SP, 2, spare_insect=spare_i, spare_crack=spare_c)
+    assert (out[30, 25:30, 30:33] == rc.INSECT).all() and (out[30, 5:25, 10:60] == rc.CRACK).all()
+    assert (out[10, 20:24, 10:14] == rc.CRACK).all() and (out[10, 5:20, 10:14] == rc.INSECT).all()
+    assert st["spared_vox"] == 15 + 16
+
+
+def test_written_as_is_what_build_writes_for_the_users_keeps_and_relabels():
+    from scipy import ndimage as ndi
+
+    from wood_seg.annotation import apply as apply_mod
+    from wood_seg.annotation.components import label_class
+
+    a = np.ones((12, 12, 6), np.uint8)
+    a[1:4, 1:4, 1:4] = rc.INSECT              # kept by the author
+    a[6:9, 6:9, 1:4] = rc.INSECT              # kept by the filter, not the author
+    a[1:4, 8:11, 1:4] = rc.CRACK              # relabelled to insect by the author
+    recs = []
+    for c in (rc.INSECT, rc.CRACK):
+        _, lab, _ = label_class([a, a], c)
+        recs += [{"id": f"T|{c}|{k}", "cls": c, "k": k, "bbox": [[int(s.start), int(s.stop)] for s in sl]}
+                 for k, sl in enumerate(ndi.find_objects(lab), start=1)]
+    dec = {recs[0]["id"]: {"decision": "keep", "source": "human"}, recs[1]["id"]: {"decision": "keep", "source": "filter"},
+           recs[2]["id"]: {"decision": "relabel", "cls": rc.INSECT, "source": "human"}}
+    m = apply_mod.written_as([a, a], recs, dec, rc.INSECT)
+    assert m[1:4, 1:4, 1:4].all() and m[1:4, 8:11, 1:4].all() and not m[6:9, 6:9, 1:4].any()
+    assert not apply_mod.written_as([a, a], recs, dec, rc.CRACK).any()

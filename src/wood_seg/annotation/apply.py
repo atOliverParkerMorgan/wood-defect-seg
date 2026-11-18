@@ -66,6 +66,31 @@ def kept_mask(voters: Sequence[np.ndarray], records: Sequence[dict], decisions: 
     return out
 
 
+def written_as(voters: Sequence[np.ndarray], records: Sequence[dict], decisions: Dict[str, dict], target: int,
+               sources: Sequence[str] = ("human",)) -> np.ndarray:
+    """The voxels `build` writes as class *target* for decisions from *sources*: keeps of *target* components and
+    relabels to *target* (round 6: the author's insect keeps and crack relabels outrank the insect/crack rule)."""
+    out = None
+    by_cls: Dict[int, list] = defaultdict(list)
+    for r in records:
+        d = decisions.get(r["id"]) or {}
+        if d.get("source") not in sources:
+            continue
+        if (d.get("decision") == "keep" and r["cls"] == target) or \
+                (d.get("decision") == "relabel" and int(d.get("cls", -1)) == target):
+            by_cls[r["cls"]].append(r)
+    for c, recs in by_cls.items():
+        votes, lab, _ = label_class(voters, c)
+        if out is None:
+            out = np.zeros(lab.shape, bool)
+        for r in recs:
+            sl = bbox_slices(r)
+            out[sl] |= _written(lab[sl] == r["k"], votes[sl], len(voters))
+    if out is None:
+        out = np.zeros(np.asarray(voters[0]).shape, bool)
+    return out
+
+
 def build(voters: Sequence[np.ndarray], consensus: np.ndarray, records: Sequence[dict],
           decisions: Dict[str, dict]) -> tuple:
     """Deletes (and the old voxels of relabels) first, then keeps and relabels.

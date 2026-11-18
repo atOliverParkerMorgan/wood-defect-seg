@@ -144,7 +144,8 @@ def apply(labels: np.ndarray, ct: np.ndarray, axis: int, zooms: Sequence[float],
           before: Optional[np.ndarray] = None, layer: Optional[np.ndarray] = None, voids: bool = True,
           rulings: Sequence[dict] = (), reconcile: bool = True, gap: Optional[np.ndarray] = None,
           mouths: Optional[np.ndarray] = None, pockets: Optional[np.ndarray] = None,
-          gallery_crack: Optional[np.ndarray] = None) -> Tuple[np.ndarray, Dict[str, int]]:
+          gallery_crack: Optional[np.ndarray] = None, spare_insect: Optional[np.ndarray] = None,
+          spare_crack: Optional[np.ndarray] = None) -> Tuple[np.ndarray, Dict[str, int]]:
     """The labels with Background and Healthy wood set from the CT; and voxel counts per rule.
 
     *before*, *layer*: the labels before the bark layer and the layer, to undo the layer's Bark on split-off pieces.
@@ -240,7 +241,8 @@ def apply(labels: np.ndarray, ct: np.ndarray, axis: int, zooms: Sequence[float],
         wood = float(np.median(w[:: max(w.size // 1_000_000, 1)])) if w.size else float(thr)
         del w
         out, stats["reconcile"] = reconcile_mod.apply(out, ct, zooms, axis, air, wood, gap=gap,
-                                                      quiet=pockets if voids else None)
+                                                      quiet=pockets if voids else None,
+                                                      spare_insect=spare_insect, spare_crack=spare_crack)
     out, stats["air_in_bark"] = air_in_bark(out, inside, zooms, layer)
     out, stats["wood_in_bark"] = wood_in_bark(out, zooms, layer)
     return out, stats
