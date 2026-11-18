@@ -106,3 +106,13 @@ implausible places, and blobs where both models agree and the label differs. Fin
    under the bark, by the knot rulings); rot far from knots on DUB_36 (its decay, reviewed by the user); insect deeper
    than 60 mm on DUB_17/22/40 (heartwood borers); bark presence flicker along the log on DUB_30 (the step jump, now
    drawn) and DUB_16/20 (the gap gate changes DUB_20).
+
+## The bark's inner edge across logs (a question for the author)
+
+`round6_probe.py rampall` on the 2026-11-14 lines: the 13 plain logs (DUB_6/8/9/10/12/13/15/19/20/21/25/26/30) sit on
+the bark-to-wood grey ramp where the six drawn-deeper logs did (F about 0.6), so the same inner bark may lie under
+their line. But the hand annotators of the gold (`round6_gold_bark.py`, per bark column: the CVAT bark's bottom minus
+the gold's refined line) end the bark at the line or above it on four of five gold logs (median dub_1 -0.25 mm, dub_3
+-1.25, dub_37 -1.0 to -2.25, dub_5 -2.25 to +0.5) and deeper only on dub_11 (+0.5 to +5.25). The offset therefore
+stays on the six logs the author drew deeper; whether the inner bark is bark on every log (and in the gold) is the
+author's convention to set.
