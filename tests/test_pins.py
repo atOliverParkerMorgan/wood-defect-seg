@@ -511,3 +511,20 @@ def test_a_crack_pin_keeps_a_cavity_the_gallery_step_made_insect_crack():
                          gallery_crack=gc)
     assert (out[50:54, 40:46, 10:30] == pm.CRACK).all() and recs[0]["ok"]
     assert (out[50:54, 70:76, 10:30] == pm.INSECT).all()                 # no pin there: Insect stays
+
+
+def test_an_insect_line_along_a_faint_tunnel_takes_it():
+    # round 6 pilot, DUB_25 #3/#8/#9/#11: the radial tunnels the user drew as insect are grey (a quarter of the way from
+    # the wood to the air), too faint for the dark-piece rule; the line takes the voxels beside it that are darker than
+    # the tissue by DARK_CRACK, and no plain wood
+    ct, lab, inside, r = _log()
+    ct[44:56, 60, 15:25] = WOOD - 0.27 * (WOOD - AIR)                   # a faint radial tunnel, one voxel wide
+    line = [dict(_pin(x, 60, 20, "Insect damage", n=1), stroke_of="T-p1", line=True) for x in range(44, 56, 2)]
+    plain = [dict(_pin(x, 30, 20, "Insect damage", n=2), stroke_of="T-p2", line=True) for x in range(44, 56, 2)]
+    pin = {"id": "T-p1", "case": "T", "n": 1, "x": 44, "y": 60, "z": 20, "target": "Insect damage", "created_at": "1",
+           "parts": [{"pts": [[x, 60] for x in range(44, 56)], "fill": False}]}
+    pin2 = dict(pin, id="T-p2", n=2, y=30, created_at="2", parts=[{"pts": [[x, 30] for x in range(44, 56)], "fill": False}])
+    out, recs = pm.apply(lab, ct, inside, [pin, pin2], SP, 2, 6, AIR, WOOD, -600.0)
+    assert (out[44:56, 60, 20] == pm.INSECT).mean() > 0.8
+    assert all(q["ok"] for q in recs if q["id"].startswith("T-p1"))
+    assert (out[44:56, 28:33, 20] == pm.WOOD).all()                     # plain wood under a line stays wood

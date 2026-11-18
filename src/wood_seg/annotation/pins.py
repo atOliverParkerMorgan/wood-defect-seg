@@ -624,6 +624,16 @@ def _fallback(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, re
                 m = (view == CRACK) & (dist <= R_CAP_MM)
                 view[m] = INSECT
                 done.append(f"the crack beside the pin ({int(m.sum())})")
+            if pin.get("line") and not holds(out, pin, axis):
+                # round 6 (DUB_25 #3/#8/#9/#11, DUB_24 #11-#16): a line drawn along a tunnel too faint for the dark
+                # piece (grey, a quarter of the way to air) takes the voxels next to its points that are darker
+                # than the tissue by DARK_CRACK; plain wood under a line stays
+                near = tuple(slice(max(loc[k] - 1, 0), loc[k] + 2) for k in range(3))
+                m = np.zeros(view.shape, bool)
+                m[near] = True
+                m &= ((ref - C3) / den >= DARK_CRACK) & np.isin(view, (WOOD, KNOT, BARK)) & ins
+                view[m] = INSECT
+                done.append(f"the faint tunnel at the line ({int(m.sum())})")
         else:
             cand = (dist <= r) & ((ref - C3) / den >= DARK_CRACK) & np.isin(view, (WOOD, KNOT, BARK)) & ins
             m = _connected(cand, loc)
