@@ -121,6 +121,12 @@ Checked again (web, 2026-11-18) and on the cluster.
 | b05c | the same network, plan and trainer `--from_scratch` | a100_80 | 1000 ep, ~70-85 h |
 | b02 (if GPUs stay idle) | ResEnc-L vanilla (DC+CE, default oversampling): what the wood recipe buys | a100_40 | 1000 ep, ~40 h |
 
+Order on master: `nnUNetv2_preprocess_like_nnssl`, then `nnUNetv2_extract_sampling_locations -d 12 -plans_name
+<ptPlans...> -c 3d_fullres` (master samples foreground from a separate location store that `preprocess_like_nnssl` does
+not write; without it the first batch fails with "contains neither a foreground sampling location store", as b05 and
+b05c did on 2026-11-19), then `nnUNetv2_train_pretrained`. The extraction loads each whole log's segmentation: 4
+workers ran out of 60 GB in 41 s, so it runs on `amd` (300 GB, `-np 6`, `~/bench/run/b05_locs.sh`).
+
 Read-out: b05 vs b05c = pretraining; b05c vs b02 = the 192^3 patch with z-score input against 224 x 128 x 224 with
 CT normalisation (context along the log); b01 vs b02 = the recipe. Score all of them with `scripts/benchmark/score.sh`
 against the same gold (labels_final_v8) and the hand labels, with bootstrap intervals over the 5 gold logs: effects
