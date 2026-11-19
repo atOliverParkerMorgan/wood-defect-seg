@@ -40,6 +40,27 @@ def jobs(cases_root: Path, gold: bool, images: Path, labels: Path, with_voters: 
     return out
 
 
+def presence_gate(job: dict, gold: bool, gold_gate: bool = False):
+    """(pooled presence model, veto Bark volume) for the round-6 gate of `bark-refine` (`refine.refine_slice`).
+
+    Logs: the pooled model (not on the stripe logs, where it fails), vetoed by the models' consensus Bark. Gold parts:
+    no gate (their layers of round 3), or with *gold_gate* the pooled model vetoed by the hand labels' Bark: never by a
+    model's, because the benchmark scores models against the gold (round 7: the round-3 gap step had filled the bare
+    sides of dub_11 and dub_37 with bark)."""
+    import numpy as np
+
+    from wood_seg.annotation import volumes
+    from wood_seg.annotation.bark import refine
+
+    if refine.read_stripe(job["case"]) or (gold and not gold_gate):
+        return None, None
+    pooled = refine.load_pooled()
+    if gold:
+        return pooled, volumes.load(job["label"], np.uint8).data == volumes.LABEL_BARK
+    cons = Path(job["out"]) / "consensus.nii.gz"
+    return pooled, (volumes.load(cons, np.uint8).data == volumes.LABEL_BARK if cons.exists() else None)
+
+
 def _select(all_jobs: List[dict], index: Optional[int], only: Optional[str]) -> List[dict]:
     if only is not None:
         hit = [j for j in all_jobs if j["case"] == only]
@@ -273,6 +294,8 @@ def register(app: typer.Typer) -> None:
         images: Path = typer.Option(Path("data/raw/images")),
         labels: Path = typer.Option(Path("data/raw/labels")),
         gold_root: Path = typer.Option(GOLD_ROOT),
+        gold_gate: bool = typer.Option(False, help="With --gold: the round-6 bare-wood gate on the annotated parts, "
+                                                   "vetoed by the hand labels' bark (`presence_gate`)."),
     ) -> None:
         """Refine the approved bark layer after the user's pins (`bark.refine`): bright bark over the dark band, gaps
         filled, sawn faces bare, bulges and single-slice spikes flattened, per-log rulings. Writes
@@ -298,15 +321,15 @@ def register(app: typer.Typer) -> None:
             # the user's drawn bark and wood of the pin page (logs only; the gold parts have no pins)
             hints = {} if gold else pins.layer_hints(job["case"], pins.reach(Path(job["out"]), ctv.data.shape[axis]),
                                                      ctv.data.shape[axis], zooms=ctv.zooms)
+            pooled, veto = presence_gate(job, gold, gold_gate)
             new, stats = refine.refine_layer(ctv.data, lv.data, axis, ctv.zooms, float(air_threshold(ctv.data)),
                                              case=job["case"], max_bark_mm=refine.read_ruling(job["case"]),
                                              stripe=refine.read_stripe(job["case"]), hints=hints,
                                              learn=refine.read_learn(job["case"]),
                                              deeper_mm=refine.read_deeper(job["case"]),
-                                             pooled=None if gold or refine.read_stripe(job["case"])
-                                             else refine.load_pooled(),
-                                             models_bark=None if gold or not (Path(job["out"]) / "consensus.nii.gz").exists()
-                                             else volumes.load(Path(job["out"]) / "consensus.nii.gz", np.uint8).data == 4)
+                                             pooled=pooled, models_bark=veto)
+            del veto
+            stats["gate"] = "off" if pooled is None else ("hand bark veto" if gold else "models' bark veto")
             stats["hint_slices"] = len(hints)
             vox = float(np.prod(ctv.zooms)) / 1e3
             stats.update(bark_cm3_before=round(float((lv.data == BARK).sum()) * vox, 1),
