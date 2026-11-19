@@ -174,6 +174,44 @@ def table(results: Dict[str, dict]) -> str:
     return "\n".join(rows)
 
 
+def _signed(diffs: Dict[str, float], n: int, seed: int) -> dict:
+    v = {lg: d for lg, d in diffs.items() if isinstance(d, float) and math.isfinite(d)}
+    return {"diff": v, "mean": _mean(v.values()), "ci95": bootstrap(list(v.values()), n, seed),
+            "better": sum(d > 0 for d in v.values()), "worse": sum(d < 0 for d in v.values())}
+
+
+def paired(base: dict, other: dict, n: int = 2000, seed: int = 0) -> dict:
+    """``other`` minus ``base``, log by log, on the logs both were scored on: per class over the logs whose gold has
+    it, and for the per-log mean over those classes. The bootstrap resamples the logs' differences, so the shared
+    difficulty of a log cancels; two intervals that overlap side by side can still give a paired difference that
+    excludes 0."""
+    if base.get("gold_dir") != other.get("gold_dir"):
+        raise ValueError(f"scored against different golds: {base.get('gold_dir')} and {other.get('gold_dir')}")
+    a, b = base["summary"]["per_log"], other["summary"]["per_log"]
+    logs = sorted(set(a) & set(b))
+    out = {"logs": logs, "classes": {}}
+    for c in CLASSES.values():
+        out["classes"][c] = _signed({lg: b[lg][c]["dice"] - a[lg][c]["dice"] for lg in logs
+                                     if a[lg][c]["present"] and b[lg][c]["present"]}, n, seed)
+    log_mean = lambda r, lg: _mean([r[lg][c]["dice"] for c in CLASSES.values() if r[lg][c]["present"]])  # noqa: E731
+    out["mean_1_6"] = _signed({lg: log_mean(b, lg) - log_mean(a, lg) for lg in logs}, n, seed)
+    return out
+
+
+def compare_table(base_name: str, base: dict, others: Dict[str, dict]) -> str:
+    """A markdown table of paired differences (other - base): per class and for the mean, the mean difference over
+    logs, its paired bootstrap interval and the logs better/worse."""
+    head = ["comparison"] + [c.replace(" damage", "") for c in CLASSES.values()] + ["mean"]
+    rows = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
+    f = lambda x: "–" if not (isinstance(x, float) and math.isfinite(x)) else f"{x:+.3f}"  # noqa: E731
+    cell = lambda s: f"{f(s['mean'])} [{f(s['ci95'][0])}, {f(s['ci95'][1])}] {s['better']}/{s['worse']}"  # noqa: E731
+    for name, r in others.items():
+        p = paired(base, r)
+        rows.append("| " + " | ".join([f"{name} - {base_name}"] + [cell(p["classes"][c]) for c in CLASSES.values()]
+                                      + [cell(p["mean_1_6"])]) + " |")
+    return "\n".join(rows) + "\n\neach cell: mean difference over logs [paired 95 % bootstrap interval] logs better/worse"
+
+
 def save(result: dict, out: Path) -> None:
     Path(out).parent.mkdir(parents=True, exist_ok=True)
     Path(out).write_text(json.dumps(result, indent=1, default=lambda x: None))

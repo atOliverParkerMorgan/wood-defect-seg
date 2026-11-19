@@ -65,6 +65,40 @@ def test_bootstrap_interval_brackets_the_mean():
     assert all(math.isnan(x) for x in bm.bootstrap([0.5]))
 
 
+def _result(knot, gold="gold_v8", logs=("a", "b", "c")):
+    per_log = {lg: {c: {"dice": 0.9, "present": True} for c in bm.CLASSES.values()} for lg in logs}
+    for lg, d in knot.items():
+        per_log[lg]["Knot"]["dice"] = d
+    per_log["c"]["Insect damage"]["present"] = False           # a log without insect damage in the gold
+    return {"gold_dir": gold, "summary": {"logs": sorted(per_log), "per_log": per_log}}
+
+
+def test_paired_differences_are_per_log_signed_and_over_common_logs():
+    base = _result({"a": 0.5, "b": 0.6, "c": 0.7, "d": 0.1}, logs=("a", "b", "c", "d"))
+    other = _result({"a": 0.6, "b": 0.7, "c": 0.65})
+    p = bm.paired(base, other)
+    assert p["logs"] == ["a", "b", "c"]                         # d was scored for one model only
+    k = p["classes"]["Knot"]
+    assert k["diff"] == pytest.approx({"a": 0.1, "b": 0.1, "c": -0.05})
+    assert k["mean"] == pytest.approx(0.05) and (k["better"], k["worse"]) == (2, 1)
+    assert k["ci95"][0] <= k["mean"] <= k["ci95"][1]
+    assert sorted(p["classes"]["Insect damage"]["diff"]) == ["a", "b"]   # c has none in the gold
+    m = p["mean_1_6"]["diff"]
+    assert m["a"] == pytest.approx(0.1 / 6) and m["c"] == pytest.approx(-0.05 / 5)
+
+
+def test_paired_refuses_results_scored_against_different_golds():
+    with pytest.raises(ValueError, match="gold"):
+        bm.paired(_result({"a": 0.5}), _result({"a": 0.6}, gold="hand"))
+
+
+def test_compare_table_rows_are_other_minus_base():
+    t = bm.compare_table("b01", _result({"a": 0.5, "b": 0.6, "c": 0.7}),
+                         {"b05": _result({"a": 0.6, "b": 0.7, "c": 0.65})})
+    row = [r for r in t.splitlines() if r.startswith("| b05 - b01 |")][0]
+    assert "+0.050" in row and "2/1" in row
+
+
 def test_architecture_setting_and_alias_source(tmp_path, monkeypatch):
     from wood_seg import config
     from wood_seg.training import register

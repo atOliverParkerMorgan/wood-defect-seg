@@ -9,7 +9,7 @@
     wood-seg pseudo-label / pseudo-label-one          # predict a directory of logs (resumable) / one log
     wood-seg postprocess --input ... --output ...     # rule-based cleanup
     wood-seg evaluate --pred-dir ... --gt-dir ...     # Dice/IoU (+ HD95/ASSD)
-    wood-seg bench-eval / bench-table                 # benchmark scoring against the gold parts
+    wood-seg bench-eval / bench-table / bench-compare # benchmark scoring against the gold parts
     wood-seg register-trainer                          # install trainer into nnU-Net
     wood-seg smoke-test                                # tiny synthetic end-to-end check
     wood-seg annotate ...                              # agent-reviewed annotation (docs/AGENTIC_ANNOTATION.md)
@@ -150,6 +150,21 @@ def bench_table(results: List[Path] = typer.Argument(..., help="bench-eval resul
     from wood_seg.evaluation import benchmark
 
     typer.echo(benchmark.table({p.stem: _json.loads(p.read_text()) for p in results}))
+
+
+@app.command("bench-compare")
+def bench_compare(
+    base: Path = typer.Argument(..., help="The reference model's bench-eval JSON."),
+    others: List[Path] = typer.Argument(..., help="bench-eval JSONs scored against the same gold."),
+) -> None:
+    """Paired differences against a reference model, log by log (each model minus the reference), with a paired
+    bootstrap interval over the logs: the test for 'is this arm better', which side-by-side intervals are not."""
+    import json as _json
+
+    from wood_seg.evaluation import benchmark
+
+    typer.echo(benchmark.compare_table(base.stem, _json.loads(base.read_text()),
+                                       {p.stem: _json.loads(p.read_text()) for p in others}))
 
 
 @app.command("register-trainer")

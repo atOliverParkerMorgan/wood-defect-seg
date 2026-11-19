@@ -130,4 +130,6 @@ workers ran out of 60 GB in 41 s, so it runs on `amd` (300 GB, `-np 6`, `~/bench
 Read-out: b05 vs b05c = pretraining; b05c vs b02 = the 192^3 patch with z-score input against 224 x 128 x 224 with
 CT normalisation (context along the log); b01 vs b02 = the recipe. Score all of them with `scripts/benchmark/score.sh`
 against the same gold (labels_final_v8) and the hand labels, with bootstrap intervals over the 5 gold logs: effects
-under about 1 DSC are inside the interval and are reported as "no difference".
+under about 1 DSC are inside the interval and are reported as "no difference". Compare arms with `wood-seg
+bench-compare BASE.json OTHER.json...`: the per-log differences (the same 5 logs, so a log's difficulty cancels) and
+their paired bootstrap interval, not the two arms' intervals side by side.
