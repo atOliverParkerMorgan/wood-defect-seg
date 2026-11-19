@@ -140,21 +140,33 @@ def summarize(cases: Dict[str, dict]) -> dict:
     return summary
 
 
-def evaluate(pred_dir: Path, gold_dir: Path, cases: Optional[Sequence[str]] = None) -> dict:
+def _score_file(job) -> tuple:
     import nibabel as nib
 
     from wood_seg.annotation.volumes import infer_log_axis
 
+    c, pred_dir, gold_dir = job
+    g = nib.load(str(gold_dir / f"{c}.nii.gz"))
+    gold = np.asarray(g.dataobj, np.uint8)
+    pred = np.asarray(nib.load(str(pred_dir / f"{c}.nii.gz")).dataobj, np.uint8)
+    zooms = tuple(float(z) for z in g.header.get_zooms()[:3])
+    return c, score_case(pred, gold, zooms, infer_log_axis(gold.shape, zooms))
+
+
+def evaluate(pred_dir: Path, gold_dir: Path, cases: Optional[Sequence[str]] = None, workers: int = 1) -> dict:
+    """Score every prediction that has a gold part. ``workers`` > 1 scores cases in parallel processes (a whole gold
+    part peaks at about 5.6 GB, so 6 workers fit a 60 GB node); the result is the same."""
     pred_dir, gold_dir = Path(pred_dir), Path(gold_dir)
     names = cases or sorted(p.name[: -len(".nii.gz")] for p in pred_dir.glob("*.nii.gz")
                             if (gold_dir / p.name).exists())
-    per_case = {}
-    for c in names:
-        g = nib.load(str(gold_dir / f"{c}.nii.gz"))
-        gold = np.asarray(g.dataobj, np.uint8)
-        pred = np.asarray(nib.load(str(pred_dir / f"{c}.nii.gz")).dataobj, np.uint8)
-        zooms = tuple(float(z) for z in g.header.get_zooms()[:3])
-        per_case[c] = score_case(pred, gold, zooms, infer_log_axis(gold.shape, zooms))
+    jobs = [(c, pred_dir, gold_dir) for c in names]
+    if workers > 1 and len(jobs) > 1:
+        from concurrent.futures import ProcessPoolExecutor
+
+        with ProcessPoolExecutor(min(workers, len(jobs))) as ex:
+            per_case = dict(ex.map(_score_file, jobs))
+    else:
+        per_case = dict(map(_score_file, jobs))
     return {"pred_dir": str(pred_dir), "gold_dir": str(gold_dir), "cases": per_case, "summary": summarize(per_case)}
 
 

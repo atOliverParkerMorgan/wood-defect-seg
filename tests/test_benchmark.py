@@ -65,6 +65,23 @@ def test_bootstrap_interval_brackets_the_mean():
     assert all(math.isnan(x) for x in bm.bootstrap([0.5]))
 
 
+def test_evaluate_in_parallel_matches_serial(tmp_path):
+    import nibabel as nib
+
+    gold = _vols()
+    pred = gold.copy()
+    pred[10:20, 10:15, 5:15] = 1
+    for d in ("gold", "pred"):
+        (tmp_path / d).mkdir()
+    for case, p in (("a_part0", gold), ("a_part1", pred), ("b_part0", pred)):
+        for d, v in (("gold", gold), ("pred", p)):
+            nib.save(nib.Nifti1Image(v, np.diag([0.8, 0.8, 0.4, 1.0])), str(tmp_path / d / f"{case}.nii.gz"))
+    serial = bm.evaluate(tmp_path / "pred", tmp_path / "gold")
+    parallel = bm.evaluate(tmp_path / "pred", tmp_path / "gold", workers=2)
+    assert list(parallel["cases"]) == ["a_part0", "a_part1", "b_part0"]
+    assert parallel["cases"] == serial["cases"] and parallel["summary"]["logs"] == ["a", "b"]
+
+
 def _result(knot, gold="gold_v8", logs=("a", "b", "c")):
     per_log = {lg: {c: {"dice": 0.9, "present": True} for c in bm.CLASSES.values()} for lg in logs}
     for lg, d in knot.items():

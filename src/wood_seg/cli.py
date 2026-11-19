@@ -132,12 +132,13 @@ def bench_eval(
     pred_dir: Path = typer.Option(..., help="A model's predictions (<case>.nii.gz)."),
     gold_dir: Path = typer.Option(Path("data/raw/labels_final_v2"), help="The gold parts."),
     out: Path = typer.Option(..., help="Where the result JSON goes (e.g. results/bench/<model>.json)."),
+    workers: int = typer.Option(1, help="Cases scored in parallel processes (about 5.6 GB each at most)."),
 ) -> None:
     """Score predictions against the gold parts: Dice, surface Dice and clDice per class and log, insect
     detection, bootstrap intervals over logs (evaluation/benchmark.py)."""
     from wood_seg.evaluation import benchmark
 
-    r = benchmark.evaluate(pred_dir, gold_dir)
+    r = benchmark.evaluate(pred_dir, gold_dir, workers=workers)
     benchmark.save(r, out)
     typer.echo(benchmark.table({out.stem: r}))
 
