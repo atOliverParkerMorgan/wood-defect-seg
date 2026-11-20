@@ -114,7 +114,7 @@ def croissant(out: Path, version: str, files: list, logs: list, parts: list) -> 
            "fileSet": "cr:fileSet", "format": "cr:format", "includes": "cr:includes", "isLiveDataset": "cr:isLiveDataset",
            "jsonPath": "cr:jsonPath", "key": "cr:key", "md5": "cr:md5", "parentField": "cr:parentField", "path": "cr:path",
            "recordSet": "cr:recordSet", "references": "cr:references", "regex": "cr:regex", "repeated": "cr:repeated",
-           "replace": "cr:replace", "sc": "https://schema.org/", "separator": "cr:separator", "source": "cr:source",
+           "replace": "cr:replace", "samplingRate": "cr:samplingRate", "equivalentProperty": "cr:equivalentProperty", "sc": "https://schema.org/", "separator": "cr:separator", "source": "cr:source",
            "subField": "cr:subField", "transform": "cr:transform"}
     dist = [{"@type": "cr:FileObject", "@id": "volumes.csv-file" if f["name"] == "volumes.csv" else f["name"],
              "name": f["name"], "contentUrl": f["name"], "encodingFormat": f["format"], "sha256": f["sha256"],
