@@ -72,7 +72,16 @@ def test_presence_gate_veto_comes_from_hand_labels_on_gold_and_models_on_logs(tm
 
     assert presence_gate(gold_job, gold=True) == (None, None)            # the gold layers of round 3: no gate
     pooled, veto = presence_gate(gold_job, gold=True, gold_gate=True)
-    assert pooled is not None and (veto == (hand == 4)).all()             # the hand labels' bark, never a model's
+    assert pooled is not None and (veto == (hand == 4)).all()             # the hand labels' bark
+    one = np.zeros((4, 4, 4), np.uint8)
+    one[:, :, 0] = 4
+    two = one.copy()
+    two[:, :, 1] = 4                                                      # only one voter: a tie goes to wood
+    for k, v in enumerate((one, two)):
+        volumes.save_labels(tmp_path / f"v{k}.nii.gz", v, np.eye(4))
+    _, veto = presence_gate({**gold_job, "voters": [str(tmp_path / "v0.nii.gz"), str(tmp_path / "v1.nii.gz")]},
+                            gold=True, gold_gate=True)
+    assert (veto == ((hand == 4) | (one == 4))).all()                     # or both held-out models' bark
     pooled, veto = presence_gate(log_job, gold=False)
     assert pooled is not None and (veto == (cons == 4)).all()
     _, veto = presence_gate({**log_job, "out": str(tmp_path / "none")}, gold=False)
