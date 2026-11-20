@@ -22,15 +22,14 @@ from typing import Dict, Iterable, List, Optional, Sequence
 import numpy as np
 from scipy import ndimage as ndi
 
+from wood_seg.data.splits import log_of
+from wood_seg.evaluation.metrics import dice_from_counts as _dice
+
 CLASSES = {1: "Healthy wood", 2: "Knot", 3: "Rot", 4: "Bark", 5: "Crack", 6: "Insect damage"}
 THIN = (5, 6)                         # classes where centreline Dice means something
 DETECT = 6                            # insect galleries are scored as objects too
 MIN_COMPONENT_VOX = 5
 S26 = np.ones((3, 3, 3), bool)
-
-
-def log_of(case: str) -> str:
-    return case.rsplit("_part", 1)[0] if "_part" in case else case
 
 
 def detection_counts(pred: np.ndarray, gold: np.ndarray, min_vox: int = MIN_COMPONENT_VOX) -> Dict[str, int]:
@@ -60,11 +59,6 @@ def score_case(pred: np.ndarray, gold: np.ndarray, zooms: Sequence[float], axis:
         out[str(c)] = s
     out["detect"] = detection_counts(pred == DETECT, gold == DETECT)
     return out
-
-
-def _dice(tp: int, fp: int, fn: int) -> float:
-    d = 2 * tp + fp + fn
-    return 2 * tp / d if d else math.nan
 
 
 def _cldice(cl: Sequence[int]) -> float:
@@ -146,21 +140,33 @@ def summarize(cases: Dict[str, dict]) -> dict:
     return summary
 
 
-def evaluate(pred_dir: Path, gold_dir: Path, cases: Optional[Sequence[str]] = None) -> dict:
+def _score_file(job) -> tuple:
     import nibabel as nib
 
     from wood_seg.annotation.volumes import infer_log_axis
 
+    c, pred_dir, gold_dir = job
+    g = nib.load(str(gold_dir / f"{c}.nii.gz"))
+    gold = np.asarray(g.dataobj, np.uint8)
+    pred = np.asarray(nib.load(str(pred_dir / f"{c}.nii.gz")).dataobj, np.uint8)
+    zooms = tuple(float(z) for z in g.header.get_zooms()[:3])
+    return c, score_case(pred, gold, zooms, infer_log_axis(gold.shape, zooms))
+
+
+def evaluate(pred_dir: Path, gold_dir: Path, cases: Optional[Sequence[str]] = None, workers: int = 1) -> dict:
+    """Score every prediction that has a gold part. ``workers`` > 1 scores cases in parallel processes (a whole gold
+    part peaks at about 5.6 GB, so 6 workers fit a 60 GB node); the result is the same."""
     pred_dir, gold_dir = Path(pred_dir), Path(gold_dir)
     names = cases or sorted(p.name[: -len(".nii.gz")] for p in pred_dir.glob("*.nii.gz")
                             if (gold_dir / p.name).exists())
-    per_case = {}
-    for c in names:
-        g = nib.load(str(gold_dir / f"{c}.nii.gz"))
-        gold = np.asarray(g.dataobj, np.uint8)
-        pred = np.asarray(nib.load(str(pred_dir / f"{c}.nii.gz")).dataobj, np.uint8)
-        zooms = tuple(float(z) for z in g.header.get_zooms()[:3])
-        per_case[c] = score_case(pred, gold, zooms, infer_log_axis(gold.shape, zooms))
+    jobs = [(c, pred_dir, gold_dir) for c in names]
+    if workers > 1 and len(jobs) > 1:
+        from concurrent.futures import ProcessPoolExecutor
+
+        with ProcessPoolExecutor(min(workers, len(jobs))) as ex:
+            per_case = dict(ex.map(_score_file, jobs))
+    else:
+        per_case = dict(map(_score_file, jobs))
     return {"pred_dir": str(pred_dir), "gold_dir": str(gold_dir), "cases": per_case, "summary": summarize(per_case)}
 
 
@@ -178,6 +184,44 @@ def table(results: Dict[str, dict]) -> str:
                                        f(s["mean"]["Crack"]["nsd1"]), f(s["mean"]["Crack"]["cldice"]),
                                        f(s["insect_detection_pooled"]["f1"])]) + " |")
     return "\n".join(rows)
+
+
+def _signed(diffs: Dict[str, float], n: int, seed: int) -> dict:
+    v = {lg: d for lg, d in diffs.items() if isinstance(d, float) and math.isfinite(d)}
+    return {"diff": v, "mean": _mean(v.values()), "ci95": bootstrap(list(v.values()), n, seed),
+            "better": sum(d > 0 for d in v.values()), "worse": sum(d < 0 for d in v.values())}
+
+
+def paired(base: dict, other: dict, n: int = 2000, seed: int = 0) -> dict:
+    """``other`` minus ``base``, log by log, on the logs both were scored on: per class over the logs whose gold has
+    it, and for the per-log mean over those classes. The bootstrap resamples the logs' differences, so the shared
+    difficulty of a log cancels; two intervals that overlap side by side can still give a paired difference that
+    excludes 0."""
+    if base.get("gold_dir") != other.get("gold_dir"):
+        raise ValueError(f"scored against different golds: {base.get('gold_dir')} and {other.get('gold_dir')}")
+    a, b = base["summary"]["per_log"], other["summary"]["per_log"]
+    logs = sorted(set(a) & set(b))
+    out = {"logs": logs, "classes": {}}
+    for c in CLASSES.values():
+        out["classes"][c] = _signed({lg: b[lg][c]["dice"] - a[lg][c]["dice"] for lg in logs
+                                     if a[lg][c]["present"] and b[lg][c]["present"]}, n, seed)
+    log_mean = lambda r, lg: _mean([r[lg][c]["dice"] for c in CLASSES.values() if r[lg][c]["present"]])  # noqa: E731
+    out["mean_1_6"] = _signed({lg: log_mean(b, lg) - log_mean(a, lg) for lg in logs}, n, seed)
+    return out
+
+
+def compare_table(base_name: str, base: dict, others: Dict[str, dict]) -> str:
+    """A markdown table of paired differences (other - base): per class and for the mean, the mean difference over
+    logs, its paired bootstrap interval and the logs better/worse."""
+    head = ["comparison"] + [c.replace(" damage", "") for c in CLASSES.values()] + ["mean"]
+    rows = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
+    f = lambda x: "–" if not (isinstance(x, float) and math.isfinite(x)) else f"{x:+.3f}"  # noqa: E731
+    cell = lambda s: f"{f(s['mean'])} [{f(s['ci95'][0])}, {f(s['ci95'][1])}] {s['better']}/{s['worse']}"  # noqa: E731
+    for name, r in others.items():
+        p = paired(base, r)
+        rows.append("| " + " | ".join([f"{name} - {base_name}"] + [cell(p["classes"][c]) for c in CLASSES.values()]
+                                      + [cell(p["mean_1_6"])]) + " |")
+    return "\n".join(rows) + "\n\neach cell: mean difference over logs [paired 95 % bootstrap interval] logs better/worse"
 
 
 def save(result: dict, out: Path) -> None:

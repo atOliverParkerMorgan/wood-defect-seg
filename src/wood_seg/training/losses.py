@@ -18,7 +18,7 @@ loss maths is unit-testable without the full training stack.
 from __future__ import annotations
 
 import concurrent.futures
-from typing import Callable, List, Optional, Sequence
+from typing import Callable, Optional, Sequence
 
 import numpy as np
 import torch

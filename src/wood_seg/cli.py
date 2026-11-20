@@ -6,8 +6,10 @@
     wood-seg gen-splits                               # leave-one-log-out folds
     wood-seg train --fold 0                           # train the wood-defect model
     wood-seg predict --input LOG --output DIR         # predict + 3D Slicer export
+    wood-seg pseudo-label / pseudo-label-one          # predict a directory of logs (resumable) / one log
     wood-seg postprocess --input ... --output ...     # rule-based cleanup
     wood-seg evaluate --pred-dir ... --gt-dir ...     # Dice/IoU (+ HD95/ASSD)
+    wood-seg bench-eval / bench-table / bench-compare # benchmark scoring against the gold parts
     wood-seg register-trainer                          # install trainer into nnU-Net
     wood-seg smoke-test                                # tiny synthetic end-to-end check
     wood-seg annotate ...                              # agent-reviewed annotation (docs/AGENTIC_ANNOTATION.md)
@@ -130,12 +132,13 @@ def bench_eval(
     pred_dir: Path = typer.Option(..., help="A model's predictions (<case>.nii.gz)."),
     gold_dir: Path = typer.Option(Path("data/raw/labels_final_v2"), help="The gold parts."),
     out: Path = typer.Option(..., help="Where the result JSON goes (e.g. results/bench/<model>.json)."),
+    workers: int = typer.Option(1, help="Cases scored in parallel processes (about 5.6 GB each at most)."),
 ) -> None:
     """Score predictions against the gold parts: Dice, surface Dice and clDice per class and log, insect
     detection, bootstrap intervals over logs (evaluation/benchmark.py)."""
     from wood_seg.evaluation import benchmark
 
-    r = benchmark.evaluate(pred_dir, gold_dir)
+    r = benchmark.evaluate(pred_dir, gold_dir, workers=workers)
     benchmark.save(r, out)
     typer.echo(benchmark.table({out.stem: r}))
 
@@ -148,6 +151,21 @@ def bench_table(results: List[Path] = typer.Argument(..., help="bench-eval resul
     from wood_seg.evaluation import benchmark
 
     typer.echo(benchmark.table({p.stem: _json.loads(p.read_text()) for p in results}))
+
+
+@app.command("bench-compare")
+def bench_compare(
+    base: Path = typer.Argument(..., help="The reference model's bench-eval JSON."),
+    others: List[Path] = typer.Argument(..., help="bench-eval JSONs scored against the same gold."),
+) -> None:
+    """Paired differences against a reference model, log by log (each model minus the reference), with a paired
+    bootstrap interval over the logs: the test for 'is this arm better', which side-by-side intervals are not."""
+    import json as _json
+
+    from wood_seg.evaluation import benchmark
+
+    typer.echo(benchmark.compare_table(base.stem, _json.loads(base.read_text()),
+                                       {p.stem: _json.loads(p.read_text()) for p in others}))
 
 
 @app.command("register-trainer")

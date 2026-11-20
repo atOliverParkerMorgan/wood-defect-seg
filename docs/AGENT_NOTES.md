@@ -340,6 +340,11 @@ Cluster: everything in `~/rv4/` (scripts `run/`, backups `final_before/` and `go
 
 ## Review page: drawing along the log (2026-11-08)
 
+- **Round 4 page (2026-11-12): TsXbdczB7wn4g9aPSu5oJt**, the dthub account's page, now carries the drawing page
+  (version 7, three publishes of `data/annotation/review2`, release 2026-10-29). Its `pins` db holds all 730 earlier
+  pins (504 of round 1 + the 226 of 28 Oct, seeded from `human_review2/raw_2026-10-29/pins`); new pins have release
+  "2026-10-29". Read round 4 from there. Pins the user may have made on DmXbTGYaXBzQoBmNCddXWk after 29 Oct are not
+  in it: ask for that page's "Download JSON".
 - **Two claude.ai accounts.** The review page DmXbTGYaXBzQoBmNCddXWk (and its `pins` db) belongs to the user's gmail
   account; TsXbdczB7wn4g9aPSu5oJt (round 1, 504 pins) to oliver.morgan@dthub.cz. A session signed in to the other one
   gets "no such artifact" for both reading the db and publishing. Check `Artifact list` first; ask the user to share

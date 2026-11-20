@@ -31,7 +31,7 @@ queue and `apply`. It is described in `AGENTIC_ANNOTATION.md`.
    enclosed in rot is rot). Human component decisions and insect damage are never changed.
 3. The crack redraw (`crack/codes.nii.gz`, once `crack-apply` marked the log applied). Crack never overwrites
    Rot, Insect or label 7; transverse networks become Insect (the user's crack Q4).
-4. The knot step for logs whose knot review says "apply" (`annotation/knot.py`): thin knot bands under the bark
+4. The knot step for logs whose knot review says "apply" (`annotation/knot/`): thin knot bands under the bark
    become Healthy wood, and real stubs keep Knot inside the bark layer.
 5. The bark layer (`bark/layer.nii.gz`). Inside the layer, insect damage, cracks and rot keep their labels (the
    user's priority, 2026-10-11: insect > crack > rot > bark > knot > background > healthy wood). Knots and healthy
@@ -155,7 +155,7 @@ ring-porous with broad rays, which show as bright radial lines.
   the bright bark as Knot: 43 % of DUB_22's knot voxels, 36 % of DUB_40's and 26 % of DUB_18's lie
   inside the bark layer. On DUB_2/35/39 knot bands 0–3 mm under the bark hold 13–21 % of the final
   knot (gold: 6 %); on DUB_2 they chain dozens of knots into one 878 cm³ component. The knot step
-  (`annotation/knot.py`, spec `docs/superpowers/specs/2026-10-11-knot-near-bark-design.md`) removes
+  (`annotation/knot/`, spec `docs/superpowers/specs/2026-10-11-knot-near-bark-design.md`) removes
   them: a knot voxel near the bark is real when a 3-D path through knot leads from it 10 mm deep with
   at most 6 mm of sideways travel, and a removed band takes the ring rim below it down to 8 mm. A ray
   in one slice fails (knots near the surface run tilted along the log); a path without the sideways

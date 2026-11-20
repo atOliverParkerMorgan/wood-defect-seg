@@ -11,35 +11,28 @@ new object's wide volume: a small fragment's choice does not decide the much big
 """
 from __future__ import annotations
 
-import hashlib
 import json
 from pathlib import Path
 from typing import Dict, List, Optional
 
 import numpy as np
 
+from wood_seg.annotation.common import file_rev, read_exports
 from wood_seg.annotation.rot.levels import CHOICES, propose_object
+from wood_seg.data.splits import log_of  # noqa: F401  (rot.pipeline calls choose.log_of)
 
 HUMAN = Path("data/annotation/human_rot")
 LEVELS = ("core", "wide", "soft")
 COVER = 0.5
 
 
-def log_of(case: str) -> str:
-    return case.rsplit("_part", 1)[0] if "_part" in case else case
-
-
 def rev_of(rot_dir: Path) -> str:
-    return hashlib.sha1((Path(rot_dir) / "objects.json").read_bytes()).hexdigest()[:12]
+    return file_rev(Path(rot_dir) / "objects.json")
 
 
 def read_human_docs(human: Path = HUMAN) -> List[dict]:
-    docs = []
-    for p in sorted(Path(human).glob("*.json")) if Path(human).is_dir() else []:
-        d = json.loads(p.read_text())
-        if d.get("kind") == "rot":
-            docs.append(d)
-    return sorted(docs, key=lambda d: str(d.get("exported_at", "")))
+    """Rot review exports in *human*, oldest export first."""
+    return read_exports(human, "rot")
 
 
 def log_level(docs: List[dict], log: str, proposed: str) -> str:

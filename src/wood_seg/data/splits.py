@@ -14,8 +14,12 @@ from typing import Iterable, List, Optional, Union
 PathLike = Union[str, Path]
 
 
-def _source_log(case_id: str) -> str:
+def log_of(case_id: str) -> str:
+    """The log a case comes from: ``dub_1_part3`` -> ``dub_1``; a whole log is its own log."""
     return case_id.rsplit("_part", 1)[0] if "_part" in case_id else case_id
+
+
+_source_log = log_of   # the older name
 
 
 def build_splits(case_ids: Iterable[str]) -> List[dict]:

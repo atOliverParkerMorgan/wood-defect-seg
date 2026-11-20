@@ -1,16 +1,32 @@
 # wood-defect-seg
 
-A clean, production-focused **nnU-Net v2** pipeline for segmenting defects in CT scans of
-oak logs, built to **auto-label the remaining unannotated logs** and correct them in
-**3D Slicer**. It distils the best ideas from the Bachelor thesis (ResEnc-L nnU-Net,
-compound loss with skeleton recall, rare-class handling, rule-based cleanup) into one
-lean, config-driven package — no CVAT, no MONAI dual-stack, no research bloat.
+Segmentation of internal defects in X-ray CT scans of oak logs, with **nnU-Net v2**
+(ResEnc-L preset), and the pipeline that labelled the logs nobody annotated by hand.
 
-The labelling loop:
+The repository has two halves that share one package (`src/wood_seg`) and one CLI (`wood-seg`):
 
-```
-wood-seg predict  →  open CT + .seg.nrrd in 3D Slicer  →  correct  →  export labelmap  →  wood-seg prepare  →  wood-seg train
-```
+1. **Model training and prediction:** dataset build, planning, leave-one-log-out splits,
+   a config-driven nnU-Net trainer (compound loss, rare-class sampling, opt-in augmentation),
+   prediction with 3D Slicer export, rule-based postprocessing, evaluation and the benchmark.
+2. **Labelling the unannotated logs** (`wood-seg annotate …`): model votes, then per-class
+   steps that rebuild each class from the CT (bark layer, rot levels, crack redraw, knots near
+   the bark, background, air inside the log, the user's pins), with review pages for a human.
+
+The work grew out of a bachelor thesis (`docs/thesis/text.tex`) and a dataset paper
+(`docs/thesis/dataset_paper/`).
+
+---
+
+## Where things stand (2026-11)
+
+| | |
+|---|---|
+| Logs | 40 scanned at CZU. 5 annotated by hand (21 sub-volumes, the **gold**); 31 labelled by the `annotate` pipeline; DUB_32's archive is truncated; DUB_7/33/38 are not in the working copy. |
+| Labels | Release `data/release/final_labels_2026-10-29` (31 logs + gold `labels_final_v5`), on the cluster. Zero-labour score of the pipeline against the gold: mean Dice about 0.79. The gold went through the same bark, crack and background rules, so for those classes this is partly self-agreement; `scripts/benchmark/score.sh` also scores against the untouched hand labels. |
+| Models | Teacher `d2:e02_baseline` (5 gold logs) and student `d11:e02_baseline` (gold + pseudo-labels): the voters of the pipeline. |
+| Next | The benchmark (`scripts/benchmark/`, Dataset012, arms b01-b04) is built and smoke-tested, not trained. See `docs/BENCHMARK_MODELS.md`. |
+
+The details, and what earlier work learned, are in [docs/AGENT_NOTES.md](docs/AGENT_NOTES.md).
 
 ---
 
@@ -19,203 +35,150 @@ wood-seg predict  →  open CT + .seg.nrrd in 3D Slicer  →  correct  →  expo
 | idx | class | idx | class | idx | class |
 |----|-------|----|-------|----|-------|
 | 0 | Background | 3 | Rot | 6 | Insect damage |
-| 1 | Healthy wood | 4 | Bark | | |
+| 1 | Healthy wood | 4 | Bark | 7 | ignore (partially scanned log ends, the 31 logs only) |
 | 2 | Knot | 5 | Crack | | |
 
-Rot (~0.13 %) and insect damage (~0.007 %) are extremely rare — the whole pipeline is tuned around that.
+Rot (~0.12 % of voxels) and insect damage (~0.007 %) are extremely rare, and cracks and insect
+galleries are 1-3 voxels wide. Much of the training setup is about those two facts.
 
 ---
 
-## Setup (confirm once)
+## Setup
 
-Requires Python 3.10+, a CUDA 12.4 GPU for training (CPU works for the smoke test), and
-[Poetry](https://python-poetry.org/). Then one command:
-
-```powershell
-# Windows / PowerShell
-./setup.ps1
-```
-```bash
-# Linux / macOS
-./setup.sh
-```
-
-`setup` installs dependencies, registers the custom trainer into nnU-Net, runs the fast
-unit tests, and (unless you pass `-SkipSmoke` / `--skip-smoke`) runs the full synthetic
-end-to-end smoke test. Configuration lives in [`configs/`](configs/); data location is set
-by `WOODSEG_DATA_ROOT` (see [`.env.example`](.env.example), default `./data`).
-
-> PyTorch is pinned to `+cu124`. On a CPU-only machine, install the CPU wheels instead
-> (see [`requirements.txt`](requirements.txt)) before running `setup`.
-
----
-
-## Data layout (standalone)
-
-Put your source data here (nothing is shared with the old thesis repo):
-
-```
-data/raw/images/   # CT per log: <case>.nii.gz, or <case>_0000.nii.gz, or a DICOM dir / <case>.zip
-data/raw/labels/   # labels per log: <case>.nii.gz (or Slicer <case>.seg.nrrd)
-```
-
-The 6 already-annotated logs seed training — copy their image/label NIfTI pairs from your
-existing `Dataset001` (e.g. under `vscode/backup/.../nnUNet_raw/...`) into `data/raw/`.
-`nnUNet_raw`, `nnUNet_preprocessed`, and `nnUNet_results` are created under `data/`.
-
----
-
-## Workflow
+Python 3.10+, a CUDA 12.4 GPU for training (CPU works for the smoke test), and
+[Poetry](https://python-poetry.org/):
 
 ```bash
-# 1. Build the nnU-Net dataset from (image, label) pairs
-wood-seg prepare --images data/raw/images --labels data/raw/labels
-
-# 2. (optional) split each log into longitudinal sub-volumes to enlarge the tiny pool
-wood-seg split-volumes                 # -> Dataset002_WoodDefectsSplit
-
-# 3. Plan + preprocess (ResEnc-L)
-wood-seg plan                          # add: --dataset-id 2  if you split
-
-# 4. Train (leave-one-log-out splits are written automatically)
-wood-seg train --fold 0                # --device cpu to test without a GPU
-
-# 5. Auto-label a NEW log and get a 3D Slicer segmentation
-wood-seg predict --input data/raw/new/DUB_7.zip --output predictions --fold 0 --postprocess
-
-# 6. Correct in 3D Slicer, then feed the correction back in and retrain
-#    (see docs/LABELLING.md)
+./setup.sh                 # install, register the trainer, unit tests, synthetic smoke test
+./setup.sh --skip-smoke    # without the smoke test
 ```
 
-Other commands: `wood-seg postprocess`, `wood-seg evaluate --surface`, `wood-seg register-trainer`,
-`wood-seg smoke-test`. Run `wood-seg --help` for all options.
+Configuration lives in [`configs/`](configs/) (`dataset.yaml`, `training.yaml`, `loss.yaml`,
+plus `rulings/` for per-log decisions of the labelling pipeline). The data location is set by
+`WOODSEG_DATA_ROOT` (see [`.env.example`](.env.example), default `./data`).
 
-For the highest label quality, train all folds for an ensemble, or use the cascade
-(`wood-seg plan --configuration "3d_lowres 3d_fullres"` then train each stage). See
-[docs/CLUSTER.md](docs/CLUSTER.md) for running on ClusterFIT/Slurm.
+> PyTorch is pinned to `+cu124`. On a CPU-only machine, install the CPU wheels first
+> (see [`requirements.txt`](requirements.txt)).
+
+**Unit tests without Poetry or a GPU** (what the agents use):
+
+```bash
+python -m venv /tmp/venv && /tmp/venv/bin/pip install numpy scipy scikit-image scikit-learn \
+    matplotlib nibabel SimpleITK pynrrd pydicom PyYAML "typer>=0.16" pytest pillow joblib
+PYTHONPATH=src /tmp/venv/bin/python -m pytest tests -q \
+    --ignore=tests/test_smoke_pipeline.py --ignore=tests/test_losses.py
+```
+
+On ClusterFIT, read [docs/CLUSTER.md](docs/CLUSTER.md) and the partition table in
+[CLAUDE.md](CLAUDE.md) first: heavy work goes through `sbatch`, never the login node.
 
 ---
 
-## Labelling workflow (predict a new log → correct in Slicer → retrain)
+## Data layout
+
+```
+data/raw/images/             CT per case: <case>_0000.nii.gz (or <case>.nii.gz, a DICOM dir, <case>.zip)
+data/raw/labels/             hand labels per case (<case>.nii.gz or Slicer <case>.seg.nrrd); never written
+data/raw/labels_final_v*/    the gold, rebuilt by `annotate final-gold` (cluster)
+data/raw/unlabeled/          the unannotated logs (DUB_<n>.zip)
+data/annotation/cases/<log>/ per-log state of the labelling pipeline (see docs/AGENT_NOTES.md)
+data/release/                released label sets, with README, provenance and SHA256SUMS
+data/nnUNet_{raw,preprocessed,results}/   created by the commands below
+```
+
+---
+
+## Workflow: train and predict
 
 ```bash
-# Auto-label a new, unannotated log
-wood-seg predict --input data/raw/new/DUB_7.zip --output predictions/DUB_7 --fold 0 --postprocess
-
-# ...or with a specific experiment's trained model (see Experiments below)
-wood-seg predict --input data/raw/new/DUB_7.zip --output predictions/DUB_7 --experiment e03_no_skel
-
-# Best quality: predict with the full 5-fold ensemble
-wood-seg predict --input data/raw/new/DUB_7.zip --output predictions/DUB_7 --fold all
-
-# Sanity-check a correction against ground truth before folding it back in
+wood-seg prepare --images data/raw/images --labels data/raw/labels   # build the nnU-Net dataset
+wood-seg split-volumes          # optional: longitudinal sub-volumes of each log
+wood-seg plan                   # ResEnc-L plan + preprocess (add --dataset-id N)
+wood-seg gen-splits             # leave-one-log-out splits_final.json (--benchmark for Dataset012)
+wood-seg train --fold 0         # --experiment <name> for an experiment's configs
+wood-seg predict --input data/raw/unlabeled/DUB_7.zip --output predictions/DUB_7 --fold all --postprocess
 wood-seg evaluate --pred-dir predictions/DUB_7 --gt-dir data/raw/labels --surface
+wood-seg bench-eval --pred-dir <preds> --out results/bench/<model>.json   # benchmark scoring vs the gold
 ```
-Full step-by-step (opening in 3D Slicer, correcting, exporting, retraining) is in
-[docs/LABELLING.md](docs/LABELLING.md).
 
-**Batch auto-labelling + self-training** — the 34 unlabeled logs are the biggest
-accuracy lever. `wood-seg pseudo-label` predicts a whole directory of raw logs
-(resumable), staging `images/` + `labels/` for Slicer correction *and* for a
-noisy-student self-training round (train on gold+pseudo → fine-tune on gold with
-`--pretrained-weights`). Full recipe: [docs/SELF_TRAINING.md](docs/SELF_TRAINING.md).
+Other commands: `pseudo-label` (a whole directory of logs, resumable), `postprocess`,
+`bench-table`, `register-trainer`, `smoke-test`. `wood-seg --help` lists all of them.
+Correcting a prediction by hand in 3D Slicer is described in [docs/LABELLING.md](docs/LABELLING.md);
+self-training on pseudo-labels in [docs/SELF_TRAINING.md](docs/SELF_TRAINING.md).
 
-**Agent-reviewed annotation of the unannotated logs** — `wood-seg annotate` turns the
-teacher and student predictions into complete labels for every log, then sends only the
-doubtful rot and insect-damage components to a vision agent (Claude or GLM) and, after
-that, to a keyboard review page for a human. Everything is benchmarked on the annotated
-logs first. See [docs/AGENTIC_ANNOTATION.md](docs/AGENTIC_ANNOTATION.md).
----
-slicer.mrmlScene.Clear(0)
-exec(open(r"C:\Users\olive\vscode\wood-defect-seg\slicer\load_prediction.py").read())
-load_case(r"C:\Users\olive\Downloads\review\DUB_14", "DUB_14
+## Workflow: label the unannotated logs
+
+`wood-seg annotate --help` lists the steps. The order, the files each step writes, and the
+review pages are in [docs/AGENTIC_ANNOTATION.md](docs/AGENTIC_ANNOTATION.md); the package map
+is the docstring of [`annotation/__init__.py`](src/wood_seg/annotation/__init__.py). Before
+changing crack, rot or knot labels, read [docs/DEFECT_ANNOTATION_GUIDE.md](docs/DEFECT_ANNOTATION_GUIDE.md).
+
 ---
 
 ## Experiments (loss / augmentation ablation grid)
 
-[`experiments/`](experiments/) holds 8 config overrides, each isolating one change from the
-proven baseline (`e02_baseline`). Every experiment trains into its own results folder
-(`nnUNetTrainerWoodDefect_<name>`) via an aliased trainer, so nothing collides and they can
-run concurrently.
+[`experiments/`](experiments/) holds config overrides, each changing one thing against the
+reference `e02_baseline`. Each trains into its own results folder (`nnUNetTrainerWoodDefect_<name>`),
+so runs never collide. [`experiments/README.md`](experiments/README.md) has the full table and how
+to read the results; `experiments/experiments.txt` fixes the Slurm array order (append only).
 
 | dir | change |
 |---|---|
 | `e01_plain_dcce` | ablation floor: plain DC+CE, no class weighting, no extra loss terms |
-| `e02_baseline` | proven thesis loss: weighted CE + Dice + skeleton recall |
+| `e02_baseline` | the reference: weighted CE + Dice + skeleton recall |
+| `e02b_baseline_repeat` | a plain repeat of `e02`: the run-to-run noise floor |
 | `e03_no_skel` | baseline minus skeleton recall |
 | `e04_rare_w20` | rare-class CE weight doubled (10 → 20) |
 | `e05_boundary` | baseline + boundary loss, 50-epoch warmup |
 | `e06_blob` | baseline + blob loss on rot/crack/insect damage |
-| `e07_copy_paste` | baseline + copy-paste augmentation of rare defects |
+| `e07_copy_paste`, `e10_copy_paste_v2` | baseline + copy-paste of rare defects (v2: soft seams, radial placement) |
 | `e08_no_mirror` | baseline with trunk-axis mirroring disabled |
-| `e09_focal_tversky` | weighted CE + Dice + recall-biased focal Tversky on rot/crack/insect |
+| `e09_focal_tversky` | `e03` + recall-biased focal Tversky (diverged; see the paper) |
+| `b01`-`b04` | the benchmark arms: ResEnc-L wood recipe / vanilla, PrimusV2-M, Primus-M |
 
 ```bash
-# Run one locally (or point a single Slurm job at it, see docs/CLUSTER.md)
 wood-seg train --fold 0 --experiment e03_no_skel
-wood-seg predict --input data/raw/new/DUB_7.zip --output predictions --experiment e03_no_skel
-
-# Run all 8 on Slurm (array job, 4 concurrent by default — see scripts/submit_experiments.sh)
-sbatch scripts/submit_experiments.sh
-
-# Resubmit just one (array index = 0-based line number in experiments/experiments.txt)
-sbatch --array=4 scripts/submit_experiments.sh   # e05_boundary
-
-# Compare finished runs — table sorted by mean foreground Dice, best first
-poetry run python scripts/collect_results.py
-poetry run python scripts/collect_results.py --csv results_summary.csv
+sbatch scripts/submit_experiments.sh              # the single-fold grid (screen)
+sbatch scripts/submit_lolo_campaign.sh            # leave-one-log-out, see docs/NEXT_EXPERIMENTS.md
+poetry run python scripts/collect_results.py      # table of finished runs
 ```
 
 ---
 
-## What's implemented
+## What the training code implements
 
-**Unified compound loss** ([`training/losses.py`](src/wood_seg/training/losses.py)) — one clean
-module replacing the thesis' two divergent skeleton-recall variants. Configurable via
-[`configs/loss.yaml`](configs/loss.yaml):
-
-- **On by default** (reproduces the thesis' best 0.813 Dice): inverse-frequency **weighted CE**
-  + **soft Dice** + efficient **skeleton recall** (downsampled, threaded, every-N-steps, on the
-  full-res deep-supervision head).
-- **Off by default** (implemented + tested): **Boundary loss** (Kervadec — signed distance
-  transform with the plan's physical spacing, so the anisotropic 0.406/0.766 mm axes are
-  weighted correctly) and **Blob loss** (Kofler — per-connected-component Dice, instance-aware
-  for the rare classes).
-
-**Single trainer** ([`training/nnunet_trainer.py`](src/wood_seg/training/nnunet_trainer.py)) —
-`nnUNetTrainerWoodDefect` collapses the old four variants. Extreme-imbalance handling:
-foreground oversampling 0.67, rare-case duplication, and patch-centring on the rare label.
-
-**Wood augmentation** ([`training/augmentation.py`](src/wood_seg/training/augmentation.py)) —
-opt-in: longitudinal-mirror removal, synthetic rare-class **copy-paste** (real rot/insect/crack
-blobs pasted near their anatomical hosts), and **procedural cracks**. Off by default so the core
-reproduces the proven setup.
-
-**3D Slicer bridge** ([`inference/slicer.py`](src/wood_seg/inference/slicer.py)) — predictions
-export as named/coloured `.seg.nrrd` you open directly in Slicer's Segment Editor; corrected
-segmentations read back for retraining. Console helper: [`slicer/load_prediction.py`](slicer/load_prediction.py).
-
-**Rule-based postprocessing** ([`postprocessing/rules.py`](src/wood_seg/postprocessing/rules.py))
-and **evaluation** with Dice/IoU + optional HD95/ASSD ([`evaluation/metrics.py`](src/wood_seg/evaluation/metrics.py)).
+- **Compound loss** ([`training/losses.py`](src/wood_seg/training/losses.py), [`configs/loss.yaml`](configs/loss.yaml)):
+  inverse-frequency weighted CE + soft Dice + skeleton recall on by default; boundary, blob and
+  focal Tversky terms implemented, tested and off.
+- **Trainer** ([`training/nnunet_trainer.py`](src/wood_seg/training/nnunet_trainer.py)):
+  `nnUNetTrainerWoodDefect`, with foreground oversampling 0.67, rare-case duplication and
+  patch centring on the rarest label. [`nnunet_trainer_arch.py`](src/wood_seg/training/nnunet_trainer_arch.py)
+  gives Primus-M / PrimusV2-M the same recipe for the benchmark.
+- **Augmentation** ([`training/augmentation.py`](src/wood_seg/training/augmentation.py)), opt-in:
+  trunk-axis mirror removal, copy-paste of real rare-class instances (fold-filtered), procedural cracks.
+- **Prediction** ([`inference/`](src/wood_seg/inference/)): fold ensembles, chunked prediction for
+  logs that exhaust host RAM in nnU-Net's export, and `.seg.nrrd` export for 3D Slicer.
+- **Postprocessing** ([`postprocessing/rules.py`](src/wood_seg/postprocessing/rules.py)) and
+  **evaluation** ([`evaluation/`](src/wood_seg/evaluation/)): Dice/IoU, HD95/ASSD, and the benchmark's
+  surface Dice, clDice, insect detection F1 and bootstrap intervals over logs.
 
 ---
 
 ## Repository map
 
 ```
-configs/            dataset.yaml · loss.yaml · training.yaml   (edit these — single source of truth)
+configs/                dataset.yaml · training.yaml · loss.yaml · rulings/ (per-log decisions)
+experiments/            config overrides per experiment (+ experiments.txt, the array order)
 src/wood_seg/
-  config.py env.py                                             class map, spacing, nnU-Net env
-  data/       dicom · prepare · split_volumes · splits         raw -> nnU-Net dataset
-  training/   losses · augmentation · nnunet_trainer · register
-  inference/  predict · slicer                                 predict -> 3D Slicer
-  postprocessing/ rules · cli
-  evaluation/ metrics
-  smoke.py                                                     synthetic end-to-end test
-slicer/load_prediction.py                                      run in Slicer's Python console
-scripts/            make_smoke_dataset.py · submit_slurm.sh
-tests/              unit tests + slow end-to-end
-docs/               LABELLING.md · CLUSTER.md
+  cli.py config.py env.py smoke.py      CLI, class map and settings, nnU-Net paths, synthetic smoke test
+  data/           DICOM/NIfTI ingestion, dataset build, sub-volumes, leave-one-log-out splits
+  training/       loss, augmentation, trainers, trainer registration
+  inference/      predict, chunked predict, pseudo-label, 3D Slicer export
+  postprocessing/ rule-based cleanup
+  evaluation/     metrics, benchmark scoring
+  annotation/     the labelling pipeline (`wood-seg annotate`); map in its __init__.py
+slicer/                 helpers for 3D Slicer's Python console
+scripts/                Slurm submit scripts and one-off tools; index in scripts/README.md
+tests/                  unit tests (+ slow end-to-end smoke test)
+docs/                   guides, notes, specs/plans, thesis and paper; index in docs/README.md
 ```
-
-See [docs/LABELLING.md](docs/LABELLING.md) for the full annotate-with-Slicer standard operating procedure.

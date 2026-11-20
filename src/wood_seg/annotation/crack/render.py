@@ -7,19 +7,11 @@ from typing import List, Sequence, Tuple
 import numpy as np
 from scipy import ndimage as ndi
 
+from wood_seg.annotation.common import pyplot as _plt
 from wood_seg.annotation.crack.redraw import _sl
 
 R_FRACS = (0.3, 0.55, 0.8, 0.95)
 OLD, NEW, CAND = ("deepskyblue", "--"), ("red", "-"), ("yellow", "-")
-
-
-def _plt():
-    import matplotlib
-
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-
-    return plt
 
 
 def _outline(ax, mask, style, lw=0.7):

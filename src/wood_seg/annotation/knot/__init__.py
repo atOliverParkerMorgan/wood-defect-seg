@@ -32,6 +32,10 @@ Physics and decisions (2026-10-11, docs/superpowers/specs/2026-10-11-knot-near-b
   SMALL_MM go;
 - depth is measured below the bark (or the log's envelope where there is none). Air inside the log
   (cracks, cavities, coded OUTSIDE in the layer) does not count: the envelope closes and fills it.
+
+The step itself is in this module; the package also holds `commands` (`wood-seg annotate knot ...`), `render`
+(the review images) and `review` (the user's per-log apply/leave). The old module names `annotation.knot_commands`,
+`knot_render` and `knot_review` still import, as the same modules.
 """
 from __future__ import annotations
 
