@@ -1,6 +1,6 @@
 [
- {"case": "DUB_13", "x": 382, "y": 132, "z": 560, "target": "Knot", "source": "models", "cls": 2, "scope": "log",
-  "why": "Manual review (round 7): the cone of the knot the author drew as Knot on 27 Oct (#35, z 527). Along the log the CT shows the cone running out to the surface and both models' knot follows it; the label had only the drawing's box (an area reaches half the frame spacing unchanged). Grown along the log from the models' knot at z 560."},
+ {"case": "DUB_13", "x": 382, "y": 132, "z": 560, "target": "Knot", "source": "models", "cls": 2, "z_range": [480, 640, 16],
+  "why": "Manual review (round 7): the cone of the knot the author drew as Knot on 27 Oct (#35, z 527). Along the log the CT shows the cone running out to the surface and both models' knot follows it; the label had only the drawing's box (an area reaches half the frame spacing unchanged). The models' knot on every 16th slice from 480 to 640, followed from z 560 (grown along the log it leaked into the wood: a disc across intact rings at z 600-620)."},
  {"case": "DUB_4", "x": 298, "y": 452, "z": 78, "target": "Insect damage", "source": "click",
   "why": "Manual review (round 7): an oval cavity under the bark, 8 mm along the grain, with a bright speck inside (frass): a gallery or pupal chamber. The label had Crack; both models Insect."}
 ]
