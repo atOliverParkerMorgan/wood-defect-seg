@@ -13,6 +13,7 @@ cross-section and along the log, depth under the log's outline, the shell's labe
 components whether they reach the surface.
 """
 import json
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -28,7 +29,7 @@ from wood_seg.annotation.bark.surface import air_threshold
 
 S26 = np.ones((3, 3, 3), bool)
 NAMES = {v: k for k, v in P.NAMES.items()}
-NEW = "2026-11-14"
+NEW = os.environ.get("NEW_RELEASE", "2026-11-14")   # the release whose drawings are "new" (round 7: 2026-11-18)
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from round5_probe import comps_under, pin_voxels  # noqa: E402
 
@@ -160,17 +161,18 @@ def voids(case):
                       f"grey med {np.median(g):.0f}; shell {f}")
 
 
-def ramp(case):
+def ramp(case, layer_file=None):
     """Where between the bark's grey and the wood's the user ends the bark: per column they drew bark in, F = (grey
     at the drawn bottom - bark grey) / (wood grey - bark grey), bark grey the median 1-3 mm under the surface, wood grey
     the median 16-22 mm (grey smoothed over +-1 degree and 1 mm); the same at the layer's line; and for a line put
     where the grey first reaches F (and stays 1 mm), the error against the drawn bottom per F, with F chosen on the
-    other stretches of the log (held out by LEARN_GROUP slices)."""
+    other stretches of the log (held out by LEARN_GROUP slices). *layer_file*: a layer to measure instead of the case's
+    refined one (round 7: the layer of the release the user drew on, backed up before the drawings were applied)."""
     d = Path("data/annotation/cases") / case
     meta = json.loads((d / "meta.json").read_text())
     ax, zooms = int(meta["axis"]), [float(z) for z in meta["zooms"]]
     ct = volumes.load(meta["ct"]).data
-    layer = volumes.load(R.layer_path(d / "bark"), np.uint8).data
+    layer = volumes.load(layer_file or R.layer_path(d / "bark"), np.uint8).data
     sp = [z for k, z in enumerate(zooms) if k != ax]
     thr = float(air_threshold(ct))
     hints = P.layer_hints(case, P.reach(d, ct.shape[ax]), ct.shape[ax], root=_new_root(case), zooms=zooms)
@@ -428,7 +430,7 @@ def rampall(case, layer_file=None):
 if __name__ == "__main__":
     fn = {"bark": bark, "voids": voids, "galleries": galleries, "ramp": ramp, "knotcore": knotcore, "rampall": rampall}[sys.argv[1]]
     for case in sys.argv[2:]:
-        if fn is rampall and ":" in case:           # CASE:LAYER_FILE
+        if fn in (rampall, ramp) and ":" in case:           # CASE:LAYER_FILE
             fn(*case.split(":", 1))
         else:
             fn(case)
