@@ -47,3 +47,30 @@ def test_rulings_name_the_class_per_log(tmp_path):
     p.write_text(json.dumps({"logs": {"DUB_17": {"class": "Insect damage"}, "DUB_30": {"class": "Crack"}}}))
     assert seam.read_ruling("DUB_17", p) == 6 and seam.read_ruling("DUB_30", p) == 5
     assert seam.read_ruling("DUB_10", p) is None and seam.read_ruling("DUB_17", tmp_path / "none.json") is None
+
+
+def test_air_in_an_outer_bark_furrow_thin_over_the_wood_stays_air():
+    """Bark sits right on the wood (no seam); a furrow cuts in from the outside down to 0.8 mm above the wood."""
+    n, nz = 90, 4
+    yy, xx = np.mgrid[0:n, 0:n] - 45
+    r, t = np.hypot(yy, xx), np.arctan2(yy, xx)
+    L = np.zeros((n, n), np.uint8)
+    L[r < 30] = seam.WOOD
+    L[(r >= 30) & (r < 36)] = seam.BARK
+    furrow = (np.abs(t) < 0.2) & (r >= 31.0) & (r < 36)
+    L[furrow] = seam.BACKGROUND
+    lab = np.repeat(L[..., None], nz, axis=2)
+    out, st = seam.apply(lab, SP, 2, 6)
+    assert (out[..., 1][furrow] == seam.BACKGROUND).all() and st["seam_vox"] == 0
+
+
+def test_a_bark_speck_on_the_wood_surface_makes_no_seam():
+    n, nz = 90, 4
+    yy, xx = np.mgrid[0:n, 0:n] - 45
+    r = np.hypot(yy, xx)
+    L = np.zeros((n, n), np.uint8)
+    L[r < 30] = seam.WOOD
+    L[44:46, 76:78] = seam.BARK                                    # 4 px = 2.6 mm2, 1 px off the wood at x=75
+    lab = np.repeat(L[..., None], nz, axis=2)
+    _, st = seam.apply(lab, SP, 2, 5)
+    assert st["seam_vox"] == 0

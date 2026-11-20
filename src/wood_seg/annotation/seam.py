@@ -6,8 +6,11 @@ band under the bark: galleries along the cambium) or as Crack (DUB_21/30: a clea
 `configs/rulings/seam.json` names the class per log; on every other log the seam stays air.
 
 A seam voxel is Background within SEAM_WOOD_MM of wood (Healthy wood or Knot) and SEAM_BARK_MM of Bark in its
-cross-section, the two distances summing to at most SEAM_W_MM: air sandwiched between the bark and the wood. A wider
-gap is bark lifting away, and stays air; air open to the outside is farther from one of the two.
+cross-section, the two distances summing to at most SEAM_W_MM, with the nearest wood and the nearest bark on opposite
+sides of it (the angle between the two directions at least SEAM_ANGLE_DEG): air sandwiched between the bark and the
+wood. A wider gap is bark lifting away, and stays air. The air in an outer bark furrow whose bottom is thin over the
+wood is near both too, but the bark and the wood lie on the same side of it (the furrow's bottom, or its walls at right
+angles to the wood), so it stays air. Bark specks under SEAM_MIN_BARK_MM2 in the cross-section do not make a seam.
 """
 from __future__ import annotations
 
@@ -22,9 +25,12 @@ BACKGROUND, WOOD, KNOT, BARK = 0, 1, 2, 4
 SEAM_WOOD_MM = 2.0
 SEAM_BARK_MM = 2.0
 SEAM_W_MM = 3.0
+SEAM_ANGLE_DEG = 120.0
+SEAM_MIN_BARK_MM2 = 10.0
 RULINGS = Path(__file__).resolve().parents[3] / "configs" / "rulings" / "seam.json"
 CLASSES = {"Insect damage": 6, "Crack": 5}
-PARAMS = dict(SEAM_WOOD_MM=SEAM_WOOD_MM, SEAM_BARK_MM=SEAM_BARK_MM, SEAM_W_MM=SEAM_W_MM)
+PARAMS = dict(SEAM_WOOD_MM=SEAM_WOOD_MM, SEAM_BARK_MM=SEAM_BARK_MM, SEAM_W_MM=SEAM_W_MM,
+              SEAM_ANGLE_DEG=SEAM_ANGLE_DEG, SEAM_MIN_BARK_MM2=SEAM_MIN_BARK_MM2)
 
 
 def read_ruling(case: str, path: Path = RULINGS) -> Optional[int]:
@@ -39,7 +45,9 @@ def mask(labels: np.ndarray, zooms: Sequence[float], axis: int) -> np.ndarray:
     """The seam voxels (module doc), slice by slice across *axis*."""
     from wood_seg.annotation.bark.pipeline import slice_of
 
-    sp = [float(z) for k, z in enumerate(zooms) if k != axis]
+    sp = np.array([float(z) for k, z in enumerate(zooms) if k != axis])
+    min_px = SEAM_MIN_BARK_MM2 / float(np.prod(sp))
+    cos_max = float(np.cos(np.deg2rad(SEAM_ANGLE_DEG)))
     out = np.zeros(labels.shape, bool)
     for z in range(labels.shape[axis]):
         L = np.asarray(slice_of(labels, axis, z))
@@ -47,9 +55,22 @@ def mask(labels: np.ndarray, zooms: Sequence[float], axis: int) -> np.ndarray:
         bark = L == BARK
         if not (air.any() and bark.any()):
             continue
-        dw = ndi.distance_transform_edt(~np.isin(L, (WOOD, KNOT)), sampling=sp)
-        db = ndi.distance_transform_edt(~bark, sampling=sp)
+        cc, n = ndi.label(bark)
+        if n:
+            size = np.bincount(cc.ravel())
+            bark = (size >= min_px)[cc] & bark
+        wood = np.isin(L, (WOOD, KNOT))
+        if not (bark.any() and wood.any()):
+            continue
+        dw, iw = ndi.distance_transform_edt(~wood, sampling=sp, return_indices=True)
+        db, ib = ndi.distance_transform_edt(~bark, sampling=sp, return_indices=True)
         m = air & (dw <= SEAM_WOOD_MM) & (db <= SEAM_BARK_MM) & (dw + db <= SEAM_W_MM)
+        if m.any():
+            p = np.argwhere(m)
+            vw = (iw[:, m].T - p) * sp
+            vb = (ib[:, m].T - p) * sp
+            cos = (vw * vb).sum(1) / (np.linalg.norm(vw, axis=1) * np.linalg.norm(vb, axis=1))
+            m[tuple(p[cos > cos_max].T)] = False
         if m.any():
             idx = [slice(None)] * 3
             idx[axis] = z
