@@ -1,0 +1,49 @@
+import json
+
+import numpy as np
+
+from wood_seg.annotation import seam
+
+SP = (0.8, 0.8, 0.8)
+
+
+def _log(gap_wide_from=None):
+    """A log along axis 2: wood r < 30, a thin air seam 30 <= r < 31.5 (1.2 mm), bark 31.5 <= r < 36, air outside.
+    From angle *gap_wide_from* (radians) on, the bark has lifted: a 4 mm gap."""
+    n, nz = 90, 6
+    yy, xx = np.mgrid[0:n, 0:n] - 45
+    r = np.hypot(yy, xx)
+    t = np.arctan2(yy, xx)
+    L = np.zeros((n, n), np.uint8)
+    L[r < 30] = seam.WOOD
+    L[(r >= 31.5) & (r < 36)] = seam.BARK
+    if gap_wide_from is not None:
+        lift = t >= gap_wide_from
+        L[lift & (r >= 30) & (r < 35)] = seam.BACKGROUND
+        L[lift & (r >= 35) & (r < 39)] = seam.BARK
+    return np.repeat(L[..., None], nz, axis=2), r, t
+
+
+def test_the_thin_seam_between_bark_and_wood_takes_the_ruled_class():
+    lab, r, t = _log()
+    out, st = seam.apply(lab, SP, 2, 6)
+    ring = (r >= 30.2) & (r < 31.3)
+    assert (out[..., 3][ring] == 6).all() and st["seam_vox"] > 0
+    assert (out[..., 3][r >= 37] == seam.BACKGROUND).all()        # the air outside stays air
+    assert (out[..., 3][r < 29] == seam.WOOD).all()
+
+
+def test_a_wide_gap_under_lifting_bark_stays_air():
+    lab, r, t = _log(gap_wide_from=1.0)
+    out, _ = seam.apply(lab, SP, 2, 5)
+    mid = (t >= 1.3) & (r >= 31.5) & (r < 33.5)                   # the middle of the 4 mm gap
+    assert (out[..., 2][mid] == seam.BACKGROUND).all()
+    thin = (t <= -1.0) & (r >= 30.2) & (r < 31.3)
+    assert (out[..., 2][thin] == 5).all()
+
+
+def test_rulings_name_the_class_per_log(tmp_path):
+    p = tmp_path / "seam.json"
+    p.write_text(json.dumps({"logs": {"DUB_17": {"class": "Insect damage"}, "DUB_30": {"class": "Crack"}}}))
+    assert seam.read_ruling("DUB_17", p) == 6 and seam.read_ruling("DUB_30", p) == 5
+    assert seam.read_ruling("DUB_10", p) is None and seam.read_ruling("DUB_17", tmp_path / "none.json") is None

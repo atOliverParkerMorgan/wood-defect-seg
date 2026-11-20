@@ -1,0 +1,33 @@
+{
+ "about": "Per log, the class of the thin air seam between attached bark and the wood (annotation/seam.py). Logs not listed keep it as air (the author's round-5 answer).",
+ "logs": {
+  "DUB_16": {
+   "class": "Insect damage",
+   "why": "Round 7 (2026-11-20): the author drew the seam between attached bark and the wood as Insect damage on this log (release 2026-11-18 drawings: 19 insect lines); the dark-band logs' galleries along the cambium."
+  },
+  "DUB_17": {
+   "class": "Insect damage",
+   "why": "Round 7 (2026-11-20): the author drew the seam between attached bark and the wood as Insect damage on this log (release 2026-11-18 drawings: 22 insect lines, half of their length within 1.5 mm of the boundary, e.g. #39 #46 #50); the dark-band logs' galleries along the cambium."
+  },
+  "DUB_18": {
+   "class": "Insect damage",
+   "why": "Round 7 (2026-11-20): the author drew the seam between attached bark and the wood as Insect damage on this log (release 2026-11-18 drawings: 11 insect lines); the dark-band logs' galleries along the cambium."
+  },
+  "DUB_22": {
+   "class": "Insect damage",
+   "why": "Round 7 (2026-11-20): the author drew the seam between attached bark and the wood as Insect damage on this log (release 2026-11-18 drawings: 29 insect lines); the dark-band logs' galleries along the cambium."
+  },
+  "DUB_40": {
+   "class": "Insect damage",
+   "why": "Round 7 (2026-11-20): the author drew the seam between attached bark and the wood as Insect damage on this log (release 2026-11-18 drawings: 9 insect lines); the dark-band logs' galleries along the cambium."
+  },
+  "DUB_21": {
+   "class": "Crack",
+   "why": "Round 7 (2026-11-20): the author drew the thin clean gap between attached bark and the wood as Crack on this log (#10 #16 #18 #22-#26). Against the round-5 answer 'gaps under lifting bark stay air' (still the rule on other logs, and for gaps wider than SEAM_W_MM): asked the author."
+  },
+  "DUB_30": {
+   "class": "Crack",
+   "why": "Round 7 (2026-11-20): the author drew the thin clean gap between attached bark and the wood as Crack on this log (#31-#37). Against the round-5 answer 'gaps under lifting bark stay air' (still the rule on other logs, and for gaps wider than SEAM_W_MM): asked the author."
+  }
+ }
+}
