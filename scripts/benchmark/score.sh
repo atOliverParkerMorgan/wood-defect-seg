@@ -28,6 +28,7 @@ GOLD=${GOLD:-$(python -m wood_seg.versions gold-dir)}
 [ -d "$GOLD" ] || { echo "no gold folder '$GOLD' (GOLD, or current.gold in configs/versions.json)"; exit 1; }
 GOLD_TAG=${GOLD_TAG:-$(basename "$GOLD")}
 HAND=${HAND:-data/raw/labels}
+HAND_TAG=${HAND_TAG:-hand}   # results/bench/<HAND_TAG>/: set another to rescore with newer metrics
 W=${SCORE_WORKERS:-6}   # cases in parallel: a gold part peaks at ~5.6 GB, one model ~45 min serial
 export OMP_NUM_THREADS=1
 R=data/nnUNet_results
@@ -47,7 +48,7 @@ score() {  # out dir, gold dir, name, fold dirs...
 }
 both() {  # name, fold dirs...
   score "results/bench/$GOLD_TAG" "$GOLD" "$@"
-  score results/bench/hand "$HAND" "$@"
+  score "results/bench/$HAND_TAG" "$HAND" "$@"
 }
 for t in $R/Dataset012_WoodBench/nnUNetTrainerWoodDefect_b*__*; do
   [ -d "$t" ] || continue
@@ -72,4 +73,4 @@ both "d11_e02_baseline" "$t"/fold_3[1-5]
 echo "== against $GOLD (all classes; Bark, wood and crack width follow the labelling rules)"
 wood-seg bench-table results/bench/"$GOLD_TAG"/*.json
 echo "== against the hand labels $HAND (read Knot, Rot and Insect here)"
-wood-seg bench-table results/bench/hand/*.json
+wood-seg bench-table results/bench/"$HAND_TAG"/*.json

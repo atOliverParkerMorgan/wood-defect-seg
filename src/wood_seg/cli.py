@@ -151,14 +151,17 @@ def bench_eval(
     gold_dir: Optional[Path] = typer.Option(None, help="The gold parts (default: the current gold, configs/versions.json)."),
     out: Path = typer.Option(..., help="Where the result JSON goes (e.g. results/bench/<model>.json)."),
     workers: int = typer.Option(1, help="Cases scored in parallel processes (about 5.6 GB each at most)."),
+    ignore_dir: Optional[Path] = typer.Option(None, help="Masks <case>.nii.gz left out of every count (non-zero), e.g. "
+                                                       "the v1.0 release's convention masks. Label 7 is always left out."),
 ) -> None:
     """Score predictions against the gold parts: Dice, surface Dice and clDice per class and log, insect
-    detection, bootstrap intervals over logs (evaluation/benchmark.py)."""
+    detection, Bark surface Dice at the inner-bark tolerance, insect split at the cambium / in the wood, bootstrap
+    intervals over logs (evaluation/benchmark.py)."""
     from wood_seg.evaluation import benchmark
 
     from wood_seg import versions
 
-    r = benchmark.evaluate(pred_dir, gold_dir or versions.gold_dir(), workers=workers)
+    r = benchmark.evaluate(pred_dir, gold_dir or versions.gold_dir(), workers=workers, ignore_dir=ignore_dir)
     benchmark.save(r, out)
     typer.echo(benchmark.table({out.stem: r}))
 
