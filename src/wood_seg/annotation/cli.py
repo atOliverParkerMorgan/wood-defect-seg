@@ -635,8 +635,11 @@ def _background_step(case_dir: Path, meta: dict, labels, before, layer, spare_in
                                   rulings=rulings, gap=gap, mouths=mouths, pockets=pockets,
                                   gallery_crack=gallery_crack, spare_insect=spare_insect, spare_crack=spare_crack)
     del gap
-    from wood_seg.annotation import seam
+    from wood_seg.annotation import rot_zone, seam
 
+    if rot_zone.ruled(meta["case"]):
+        # round 7: fissure networks in decayed heartwood are rot on this log (the author's DUB_36 #125)
+        out, stats["rot_zone"] = rot_zone.apply(out, meta["zooms"], int(meta["axis"]))
     seam_cls = seam.read_ruling(meta["case"])
     if seam_cls is not None:
         # round 7: the thin seam between attached bark and the wood, as the author draws it on this log
