@@ -125,11 +125,36 @@ def table(out_csv: Path, stats_dir: Path = None, cases=None) -> list:
     return rows
 
 
+def notes(rows: list) -> dict:
+    """One line per log for the audit page: the conventions that differ from the default."""
+    out = {}
+    for r in rows:
+        bits = []
+        if float(r.get("inner_bark_offset_mm") or 0) > 0:
+            bits.append(f"inner bark included ({float(r['inner_bark_offset_mm']):g} mm deeper line)")
+        if r.get("seam_class") and not str(r["seam_class"]).startswith("Background"):
+            bits.append(f"bark/wood seam = {r['seam_class'].replace('Insect damage', 'Insect gallery')}")
+        if r.get("bark_rule", "").startswith("stripe"):
+            bits.append("bright stripe under the bark is wood")
+        if r.get("bark_rule", "").startswith("learned"):
+            bits.append("bark only on the loose plates (partly debarked)")
+        if r.get("rot_zone_ruling"):
+            bits.append("fissure networks in decayed heartwood are rot")
+        if r.get("family") and r["family"] != "ordinary" and not r["family"].startswith("bright stripe"):
+            bits.append(f"{r['family']} (the band is wood)")
+        out[r["log"]] = "; ".join(bits)
+    return out
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "mask":
         print(json.dumps(mask(sys.argv[2], Path(sys.argv[3]), Path(sys.argv[4]))), flush=True)
     elif sys.argv[1] == "table":
-        rows = table(Path(sys.argv[2]), Path(sys.argv[3]) if len(sys.argv) > 3 else None)
+        # python conventions.py table OUT.csv [STATS_DIR] [LOGS_DIR]: LOGS_DIR's <log>.nii.gz name the logs
+        logs_dir = Path(sys.argv[4]) if len(sys.argv) > 4 else None
+        cases = sorted((p.name[:-7] for p in logs_dir.glob("*.nii.gz")), key=lambda c: int(c.split("_")[1])) if logs_dir else None
+        rows = table(Path(sys.argv[2]), Path(sys.argv[3]) if len(sys.argv) > 3 and sys.argv[3] != "-" else None, cases)
+        Path(sys.argv[2]).with_suffix(".notes.json").write_text(json.dumps(notes(rows), indent=1))
         print(f"{len(rows)} logs -> {sys.argv[2]}")
     else:
         raise SystemExit(__doc__)

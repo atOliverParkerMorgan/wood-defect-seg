@@ -1,0 +1,277 @@
+<title>Oak CT Point Audit</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: a dark CT reading room. One point at a time: three CT panels across, the class buttons under them,
+   progress and the log's conventions above. Single dark look by choice (CT is read on dark). */
+:root {
+  --bg: #0f1214; --panel: #171b1e; --line: #2a3035; --fg: #e4e8ea; --muted: #8c979e; --accent: #f2c14e;
+  --ok: #5cc98a; --warn: #e8a33d;
+  --sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  color-scheme: dark;
+}
+body { background: var(--bg); color: var(--fg); font: 15px/1.5 var(--sans); }
+.wrap { padding-block: 18px 40px; padding-left: max(16px, env(safe-area-inset-left, 0px));
+        padding-right: max(16px, env(safe-area-inset-right, 0px)); max-width: 1180px; margin: 0 auto;
+        display: grid; gap: 16px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; }
+h1 { font-size: 20px; font-weight: 600; margin: 0; letter-spacing: 0.01em; text-wrap: balance; }
+.sub { color: var(--muted); font-size: 13px; }
+.progress { display: grid; gap: 6px; min-width: 240px; flex: 1 1 260px; max-width: 420px; }
+.bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+.bar > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+.count { font: 500 13px var(--mono); font-variant-numeric: tabular-nums; color: var(--muted); display: flex; justify-content: space-between; gap: 12px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; font-size: 14px; }
+.meta .pid { font: 500 14px var(--mono); color: var(--accent); }
+.meta .log { font-weight: 600; }
+.meta .conv { color: var(--muted); }
+.panels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+figure { margin: 0; display: grid; gap: 6px; min-width: 0; }
+canvas { width: 100%; aspect-ratio: 1; max-width: 100%; display: block; background: #000; border: 1px solid var(--line); border-radius: 4px; image-rendering: auto; }
+canvas.px { image-rendering: pixelated; }
+figcaption { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
+figcaption b { color: var(--fg); font-weight: 500; }
+.answers { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; }
+.answers button { font: 500 14px var(--sans); color: var(--fg); background: var(--panel); border: 1px solid var(--line);
+  border-radius: 6px; padding: 10px 6px; cursor: pointer; display: grid; gap: 4px; justify-items: center; min-width: 0; }
+.answers button:hover { border-color: var(--muted); }
+.answers button:focus-visible, .nav button:focus-visible, .tools button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.answers button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.answers .sw { width: 22px; height: 6px; border-radius: 2px; }
+.answers kbd, .tools kbd { font: 12px var(--mono); color: var(--muted); }
+.answers .name { font-size: 13px; text-align: center; overflow-wrap: anywhere; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+.nav, .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.nav button, .tools button { font: 500 13px var(--sans); color: var(--fg); background: var(--panel); border: 1px solid var(--line);
+  border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+.nav button:disabled { opacity: .45; cursor: default; }
+.r2 { font: 500 13px var(--sans); color: var(--bg); background: var(--accent); border: 0; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+[hidden] { display: none !important; }
+.tools label { font-size: 13px; color: var(--muted); display: flex; gap: 8px; align-items: center; }
+input[type=range] { width: 120px; accent-color: var(--accent); }
+#note { font: 14px var(--sans); color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+  padding: 8px 10px; flex: 1 1 260px; min-width: 0; }
+.status { font-size: 13px; color: var(--muted); min-height: 1.5em; }
+.status.warn { color: var(--warn); }
+.status.ok { color: var(--ok); }
+details { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 10px 14px; }
+details summary { cursor: pointer; font-weight: 500; }
+details p, details li { color: var(--muted); font-size: 14px; max-width: 75ch; }
+.round { font: 500 13px var(--mono); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; color: var(--muted); }
+.round.on { color: var(--accent); border-color: var(--accent); }
+.empty { padding: 40px 0; color: var(--muted); text-align: center; }
+@media (max-width: 760px) {
+  .panels { grid-template-columns: 1fr; }
+  .answers { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) { .bar > i { transition: none; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Oak CT Point Audit</h1>
+      <div class="sub">Name the class of the voxel under the crosshair. The labels are hidden; your answers measure how accurate they are.</div>
+    </div>
+    <div class="progress" aria-live="polite">
+      <div class="count"><span id="done">0 / 0 answered</span><span class="round" id="round">Round 1</span></div>
+      <div class="bar"><i id="bar"></i></div>
+    </div>
+  </header>
+
+  <div class="meta" id="meta"><span class="pid">Loading the points…</span></div>
+
+  <div class="panels" id="panels">
+    <figure><canvas id="c0" width="576" height="576" aria-label="Whole cross-section"></canvas>
+      <figcaption><b>Cross-section</b><span>whole log, box = zoom</span></figcaption></figure>
+    <figure><canvas id="c1" class="px" width="576" height="576" aria-label="Zoom around the point"></canvas>
+      <figcaption><b>Zoom</b><span id="zcap">around the point</span></figcaption></figure>
+    <figure><canvas id="c2" width="576" height="576" aria-label="Along the log through the point"></canvas>
+      <figcaption><b>Along the log</b><span id="acap">outward is up, along the log is across</span></figcaption></figure>
+  </div>
+
+  <div class="answers" id="answers" role="group" aria-label="Class of the voxel"></div>
+
+  <div class="row">
+    <input id="note" type="text" placeholder="Optional note for this point (saved with your answer)" autocomplete="off">
+    <div class="nav">
+      <button type="button" id="prev">← Previous</button>
+      <button type="button" id="next">Next →</button>
+      <button type="button" id="jump">Next unanswered</button>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="tools">
+      <button type="button" id="xh" aria-pressed="true">Crosshair <kbd>C</kbd></button>
+      <label for="contrast">Contrast <input id="contrast" type="range" min="60" max="220" value="100"></label>
+      <label for="bright">Brightness <input id="bright" type="range" min="50" max="160" value="100"></label>
+    </div>
+    <button type="button" id="r2" class="r2" hidden>Start the repeat round</button>
+    <div class="status" id="status"></div>
+  </div>
+
+  <details>
+    <summary>How to answer</summary>
+    <ul>
+      <li>Judge the single voxel at the centre of the crosshair, by the conventions you set for the labels (bark includes the inner bark on the logs where you drew it, the seam class per log, and so on). The line under the point id names the conventions of that log.</li>
+      <li>Keys: <b>1</b> Healthy wood, <b>2</b> Knot, <b>3</b> Rot, <b>4</b> Bark, <b>5</b> Crack, <b>6</b> Insect gallery, <b>0</b> Air (background), <b>U</b> Unsure. An answer moves on to the next point. <b>←</b> <b>→</b> move without answering, <b>C</b> hides the crosshair.</li>
+      <li>"Unsure" is a real answer: it counts the points where the class cannot be told from the CT.</li>
+      <li>About 720 points, in a fixed random order; your answers save as you go, so you can stop and come back. Some points come from the hand-labelled gold logs, mixed in.</li>
+      <li>100 of the points come back in a second round from 5 December, to measure how consistent the answers are over time.</li>
+    </ul>
+  </details>
+</div>
+
+<script>
+const CLASSES = [
+  {k: 1, name: "Healthy wood", rgb: "51,204,51"}, {k: 2, name: "Knot", rgb: "242,153,25"},
+  {k: 3, name: "Rot", rgb: "153,51,217"}, {k: 4, name: "Bark", rgb: "153,102,51"},
+  {k: 5, name: "Crack", rgb: "255,0,0"}, {k: 6, name: "Insect gallery", rgb: "0,128,255"},
+  {k: 0, name: "Air", rgb: "120,120,120"}, {k: "u", name: "Unsure", rgb: "232,163,61"}];
+const REPEAT_FROM = "2026-12-05";
+const S = { pts: [], conv: {}, panel: 288, i: 0, round: 1, answers: new Map(), db: null, imgs: new Map(),
+            shownAt: Date.now(), xh: true, writing: new Set() };
+const $ = id => document.getElementById(id);
+
+function status(msg, kind = "") { const s = $("status"); s.textContent = msg; s.className = "status " + kind; }
+const list = () => S.round === 1 ? S.pts : S.pts.filter(p => p.repeat);
+const key = (p, r = S.round) => `${p.id}-r${r}`;
+
+function buildAnswers() {
+  $("answers").innerHTML = CLASSES.map(c => `<button type="button" data-k="${c.k}" aria-pressed="false">
+    <span class="sw" style="background:rgb(${c.rgb})"></span><span class="name">${c.name}</span><kbd>${c.k === "u" ? "U" : c.k}</kbd></button>`).join("");
+  $("answers").addEventListener("click", e => { const b = e.target.closest("button"); if (b) answer(b.dataset.k); });
+}
+
+function sprite(src) {
+  if (!S.imgs.has(src)) {
+    const im = new Image();
+    S.imgs.set(src, new Promise((ok, bad) => { im.onload = () => ok(im); im.onerror = bad; im.src = src; }));
+  }
+  return S.imgs.get(src);
+}
+
+function crosshair(ctx, x, y, w) {
+  const g = w * 0.022, l = w * 0.06;
+  ctx.strokeStyle = "rgba(242,193,78,0.95)"; ctx.lineWidth = Math.max(1.5, w / 360);
+  ctx.beginPath();
+  ctx.moveTo(x - g - l, y); ctx.lineTo(x - g, y); ctx.moveTo(x + g, y); ctx.lineTo(x + g + l, y);
+  ctx.moveTo(x, y - g - l); ctx.lineTo(x, y - g); ctx.moveTo(x, y + g); ctx.lineTo(x, y + g + l);
+  ctx.stroke();
+}
+
+async function draw() {
+  const L = list(), p = L[S.i];
+  if (!p) return;
+  const conv = S.conv[p.case] || "";
+  $("meta").innerHTML = `<span class="pid">${p.id}</span><span class="log">${p.case}</span><span class="sub">point ${S.i + 1} of ${L.length}</span>` +
+    (conv ? `<span class="conv">${conv}</span>` : "");
+  $("zcap").textContent = `${p.zoom_mm} mm square`; $("acap").textContent = `${p.along_mm} mm, outward up, along the log across`;
+  let im;
+  try { im = await sprite(p.sprite); } catch { status("The image for this point did not load. Reload the page.", "warn"); return; }
+  if (list()[S.i] !== p) return;                        // moved on while loading
+  const P = S.panel, y0 = p.row * P;
+  for (let c = 0; c < 3; c++) {
+    const cv = $("c" + c), ctx = cv.getContext("2d"), w = cv.width;
+    ctx.imageSmoothingEnabled = c !== 1;
+    ctx.clearRect(0, 0, w, w);
+    ctx.drawImage(im, c * P, y0, P, P, 0, 0, w, w);
+    if (!S.xh) continue;
+    if (c === 0) {
+      const x = p.ctx[1] * w, y = p.ctx[0] * w, b = p.zoom_frac * w;
+      ctx.strokeStyle = "rgba(242,193,78,0.95)"; ctx.lineWidth = 2; ctx.strokeRect(x - b / 2, y - b / 2, b, b);
+    } else crosshair(ctx, w / 2, w / 2, w);
+  }
+  filters();
+  const a = S.answers.get(key(p));
+  $("answers").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(a && String(a.answer) === b.dataset.k)));
+  $("note").value = a?.note || "";
+  $("prev").disabled = S.i === 0; $("next").disabled = S.i >= L.length - 1;
+  S.shownAt = Date.now();
+}
+
+function filters() {
+  const f = `contrast(${$("contrast").value}%) brightness(${$("bright").value}%)`;
+  for (let c = 0; c < 3; c++) $("c" + c).style.filter = f;
+}
+
+function progress() {
+  const L = list(), n = L.filter(p => S.answers.has(key(p))).length;
+  $("done").textContent = `${n} / ${L.length} answered`;
+  $("bar").style.width = (L.length ? 100 * n / L.length : 0) + "%";
+  $("round").textContent = S.round === 1 ? "Round 1" : "Repeat round";
+  $("round").classList.toggle("on", S.round === 2);
+}
+
+async function answer(k) {
+  const p = list()[S.i];
+  if (!p) return;
+  if (!S.db) { status("Answers cannot be saved in this view, so nothing was recorded.", "warn"); return; }
+  const id = key(p);
+  if (S.writing.has(id)) return;
+  const doc = { point: p.id, round: S.round, answer: k === "u" ? "unsure" : Number(k), note: $("note").value.trim(),
+                ms: Date.now() - S.shownAt, at: new Date().toISOString() };
+  S.answers.set(id, doc); progress();
+  S.writing.add(id);
+  try { await S.db.collection("answers").doc(id).set(doc); status(`Saved ${p.id}.`, "ok"); }
+  catch (e) { S.answers.delete(id); progress(); status(`Not saved (${e.code || "error"}). Answer ${p.id} again.`, "warn"); S.writing.delete(id); return; }
+  S.writing.delete(id);
+  move(+1);
+}
+
+function move(d) {
+  const L = list();
+  S.i = Math.min(Math.max(S.i + d, 0), L.length - 1);
+  draw();
+}
+
+function jumpUnanswered() {
+  const L = list();
+  for (let t = 1; t <= L.length; t++) {
+    const j = (S.i + t) % L.length;
+    if (!S.answers.has(key(L[j]))) { S.i = j; draw(); return; }
+  }
+  status("Every point of this round is answered. Thank you.", "ok");
+}
+
+function keys(e) {
+  if (e.target.closest("input")) { if (e.key === "Enter") e.target.blur(); return; }
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (/^[0-6]$/.test(k) || k === "u") { e.preventDefault(); answer(k); }
+  else if (k === "arrowright") { e.preventDefault(); move(+1); }
+  else if (k === "arrowleft") { e.preventDefault(); move(-1); }
+  else if (k === "c") { S.xh = !S.xh; $("xh").setAttribute("aria-pressed", String(S.xh)); draw(); }
+}
+
+async function start() {
+  buildAnswers();
+  $("prev").onclick = () => move(-1); $("next").onclick = () => move(+1); $("jump").onclick = jumpUnanswered;
+  $("xh").onclick = () => { S.xh = !S.xh; $("xh").setAttribute("aria-pressed", String(S.xh)); draw(); };
+  $("contrast").oninput = filters; $("bright").oninput = filters;
+  document.addEventListener("keydown", keys);
+  try {
+    const [pts, conv] = await Promise.all([fetch("points.json").then(r => r.json()), fetch("conventions.json").then(r => r.json()).catch(() => ({}))]);
+    S.pts = pts.points; S.panel = pts.panel; S.conv = conv;
+  } catch { $("meta").innerHTML = `<span class="pid">The points did not load. Reload the page.</span>`; return; }
+  const repeatOpen = new Date().toISOString().slice(0, 10) >= REPEAT_FROM;
+  if (repeatOpen) {
+    $("r2").hidden = false;
+    $("r2").onclick = () => { S.round = S.round === 1 ? 2 : 1; $("r2").textContent = S.round === 1 ? "Start the repeat round" : "Back to round 1";
+                              S.i = 0; progress(); jumpUnanswered(); draw(); };
+  }
+  progress(); draw();
+  let timer = setTimeout(() => status("Saved answers have not loaded yet. You can keep going; answers save when the store answers.", "warn"), 10000);
+  S.db = window.claude?.use ? await window.claude.use("db") : null;
+  if (!S.db) { clearTimeout(timer); status("Answers cannot be saved in this view. Open the page signed in to save them.", "warn"); return; }
+  S.db.collection("answers").onSnapshot(snap => {
+    if (!snap.metadata.fromCache) clearTimeout(timer);
+    for (const d of snap.docs) S.answers.set(d.id, d.data());
+    progress();
+    if (!S.started) { S.started = true; if (S.answers.has(key(list()[S.i]))) jumpUnanswered(); else draw(); }
+  }, e => { clearTimeout(timer); status(`Saved answers could not be read (${e.code}).`, "warn"); });
+}
+start();
+</script>
