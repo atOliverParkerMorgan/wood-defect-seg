@@ -33,4 +33,4 @@ the bark/wood seam per log as drawn; both marked in convention masks.
    `package.py ... --docs-only --audit audit.md --baselines baselines.md`.
 6. Baselines: `python baselines.py results/bench/v9 results/bench/hand_v1 baselines.md` once the arms are scored
    (`scripts/benchmark/score.sh` with `GOLD=data/raw/labels_final_v9 GOLD_TAG=v9 HAND_TAG=hand_v1`).
-7. Publishing on Zenodo needs the scan provider's written permission first (`docs/release_v1/EMAIL_CZU_draft.md`).
+7. Publishing: ČZU has permitted publication (the author, 2026-11-21). The email draft in `docs/release_v1/` is only for the optional metadata (trees, missing scans).
