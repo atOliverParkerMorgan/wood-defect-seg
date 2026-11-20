@@ -550,3 +550,50 @@ def test_an_insect_line_over_open_air_takes_the_air_beside_the_line_only():
     out, recs = pm.apply(lab, ct, inside, [pin], SP, 2, 6, AIR, WOOD, -600.0)
     assert all(rc["ok"] for rc in recs) and out[12, 60, 20] == pm.INSECT
     assert out[8, 60, 20] == pm.BACKGROUND and out[12, 64, 20] == pm.BARK
+
+
+def test_an_insect_line_over_a_dim_gallery_inside_the_log_takes_its_air():
+    # round 7 regression (review of 2026-11-20: DUB_25 #3, DUB_14 #58, DUB_23 #149 held on 11-18, not after): a gallery
+    # whose air is dim (partial volume: below the air threshold, above the midpoint of air and threshold) labelled
+    # Background inside the log; an insect line's points take it as they did before the seam rule of round 7
+    ct, lab, inside, r = _log()
+    ct[58:61, 40:52, 18:23] = -700.0
+    lab[58:61, 40:52, 18:23] = pm.BACKGROUND
+    pin = dict(_pin(59, 46, 20, "Insect damage"), parts=[{"pts": [[59, 44], [59, 46], [59, 48]], "fill": False}])
+    out, recs = pm.apply(lab, ct, inside, [pin], SP, 2, 6, AIR, WOOD, -600.0)
+    assert all(rc["ok"] for rc in recs)
+    assert (out[58:61, 42:48, 20] == pm.INSECT).all()                 # within R_HOLE_MM of the line's first point
+
+
+def test_a_background_area_over_a_crack_mouth_stays_background():
+    # review of 2026-11-20 (DUB_23 #155): mouths are Background to the pins and Crack again after them where the pins
+    # left Background; where the author drew Background, it stays
+    ct, lab, inside, r = _log()
+    mouth = np.zeros(lab.shape, bool)
+    mouth[10:14, 58:63, 5:36] = True
+    ct[mouth], lab[mouth] = AIR, pm.CRACK
+    pin = dict(_pin(12, 60, 20, "Background"), parts=[{"pts": _square(12, 60, 4), "fill": True}])
+    out, recs = pm.apply(lab, ct, inside, [pin], SP, 2, 6, AIR, WOOD, -600.0, mouths=mouth)
+    assert (out[10:14, 58:63, 14:27] == pm.BACKGROUND).all() and all(rc["ok"] for rc in recs)
+    assert (out[10:14, 58:63, 10] == pm.CRACK).all() and (out[10:14, 58:63, 30] == pm.CRACK).all()  # beyond its reach
+
+
+def test_a_background_click_on_a_crack_mouth_stays_background_around_it():
+    ct, lab, inside, r = _log()
+    mouth = np.zeros(lab.shape, bool)
+    mouth[10:14, 58:63, 10:31] = True
+    ct[mouth], lab[mouth] = AIR, pm.CRACK
+    out, recs = pm.apply(lab, ct, inside, [_pin(12, 60, 20, "Background")], SP, 2, 6, AIR, WOOD, -600.0, mouths=mouth)
+    assert recs[0]["ok"] and out[12, 60, 20] == pm.BACKGROUND
+    assert out[12, 60, 10] == pm.CRACK and out[12, 60, 30] == pm.CRACK  # the rest of the mouth along the log
+
+
+def test_a_crack_area_over_a_gallery_crack_piece_keeps_it_crack():
+    # review of 2026-11-20: a Crack AREA over a piece `voids.galleries` made Insect kept it Crack only for point pins
+    ct, lab, inside, r = _log()
+    gc = np.zeros(lab.shape, bool)
+    gc[30:34, 58:63, 15:26] = True
+    ct[gc], lab[gc] = AIR, pm.INSECT
+    pin = dict(_pin(32, 60, 20, "Crack"), parts=[{"pts": _square(32, 60, 4), "fill": True}])
+    out, recs = pm.apply(lab, ct, inside, [pin], SP, 2, 6, AIR, WOOD, -600.0, gallery_crack=gc)
+    assert (out[30:34, 58:63, 20] == pm.CRACK).all() and all(rc["ok"] for rc in recs)
