@@ -102,3 +102,34 @@ def test_convention_notes():
                    "family": "ordinary"}])
     assert "inner bark included (3 mm" in n["DUB_23"] and "band is wood" in n["DUB_23"]
     assert n["DUB_16"] == "bark/wood seam = Insect gallery" and n["DUB_10"] == ""
+
+
+def test_convention_mask_inner_bark_band_and_seam(tmp_path):
+    import nibabel as nib
+
+    cv = _mod("conventions")
+    yy, xx = np.mgrid[:80, :80]
+    r = np.hypot(yy - 40, xx - 40)
+    zooms = (0.8, 0.8, 0.8)
+    aff = np.diag(list(zooms) + [1.0])
+    # DUB_23 (bark.json: deeper_mm 3.0): a bark ring 10 voxels thick over wood
+    L = np.zeros((80, 80, 6), np.uint8)
+    L[r <= 30] = 4
+    L[r <= 20] = 1
+    nib.save(nib.Nifti1Image(L, aff), str(tmp_path / "DUB_23.nii.gz"))
+    s = cv.mask("DUB_23", tmp_path / "DUB_23.nii.gz", tmp_path / "m")
+    m = np.asarray(nib.load(str(tmp_path / "m" / "DUB_23.nii.gz")).dataobj)
+    band = (m & cv.INNER) > 0
+    assert band.any() and not (band & (L != 4)).any()
+    assert r[band[:, :, 3]].max() <= 20 + 3.0 / 0.8 + 1 and s["inner_bark_band_cm3"] > 0 and s["seam_cm3"] == 0
+    # DUB_16 (seam.json: Insect damage): a one-voxel seam of insect between the wood and the bark on one side
+    L2 = np.zeros((80, 80, 6), np.uint8)
+    L2[r <= 30] = 4
+    L2[r <= 21] = 6
+    L2[r <= 20] = 1
+    L2[:, :40][(r[:, :40] > 20) & (r[:, :40] <= 21)] = 4     # the seam only on one half
+    nib.save(nib.Nifti1Image(L2, aff), str(tmp_path / "DUB_16.nii.gz"))
+    s2 = cv.mask("DUB_16", tmp_path / "DUB_16.nii.gz", tmp_path / "m")
+    m2 = np.asarray(nib.load(str(tmp_path / "m" / "DUB_16.nii.gz")).dataobj)
+    seam = (m2 & cv.SEAM) > 0
+    assert seam.any() and not (seam & (L2 != 6)).any() and s2["seam_cm3"] > 0 and s2["inner_bark_band_cm3"] == 0
