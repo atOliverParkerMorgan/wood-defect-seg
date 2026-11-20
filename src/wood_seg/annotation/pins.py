@@ -726,7 +726,9 @@ def _rule(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, zooms:
         rec["voxels"] = int(m.sum())
         return rec
     radius = {INSECT: R_HOLE_MM, CRACK: R_CRACK_MM, ROT: R(R_ROT_MM)}
-    if line and T == CRACK and C == BACKGROUND:
+    if line and T in (CRACK, INSECT) and C == BACKGROUND:
+        # round 7: an insect line over air takes the air beside it the same way (DUB_16/17/22/40: the author's lines
+        # along the bark/wood seam, which opens to the outside, so the log's closed outline never holds it)
         sl, m = _mouth_air(out, ct, inside, p, zooms, axis, half, air, thr)
         out[sl][m] = T
         rec.update(voxels=int(m.sum()), rule="the defect piece at the pin")

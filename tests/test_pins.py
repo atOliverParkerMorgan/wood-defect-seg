@@ -539,3 +539,14 @@ def test_claude_pins_apply_before_the_authors_whatever_their_time():
     assert out[p] == pm.BARK                                         # the author's pin wins
     assert [rc["id"] for rc in recs] == ["T-c1", "T-p2"]
     assert pm.order(mine) < pm.order(theirs)
+
+
+def test_an_insect_line_over_open_air_takes_the_air_beside_the_line_only():
+    # round 7 (DUB_16/17/22/40): the author's insect lines along the bark/wood seam, which opens to the outside
+    ct, lab, inside, r = _log()
+    notch = np.repeat(((np.abs(np.mgrid[0:N, 0:N][1] - 60) <= 2) & (np.mgrid[0:N, 0:N][0] < 14))[..., None], NZ, axis=2)
+    ct[notch], lab[notch], inside[notch] = AIR, pm.BACKGROUND, False
+    pin = dict(_pin(12, 60, 20, "Insect damage"), parts=[{"pts": [[13, 60], [12, 60], [11, 60]], "fill": False}])
+    out, recs = pm.apply(lab, ct, inside, [pin], SP, 2, 6, AIR, WOOD, -600.0)
+    assert all(rc["ok"] for rc in recs) and out[12, 60, 20] == pm.INSECT
+    assert out[8, 60, 20] == pm.BACKGROUND and out[12, 64, 20] == pm.BARK
