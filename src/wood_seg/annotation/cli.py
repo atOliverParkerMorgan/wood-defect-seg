@@ -631,9 +631,15 @@ def _background_step(case_dir: Path, meta: dict, labels, before, layer, spare_in
     mouths = np.zeros(labels.shape, bool)
     pockets = np.zeros(labels.shape, bool)
     gallery_crack = np.zeros(labels.shape, bool)
+    from wood_seg.annotation.bark import refine as bark_refine
+
+    # round 7: where a ruling moves the bark line deeper by the inner bark, the cambium galleries lie that much above
+    # the wood
+    gal_wood = voids.GAL_WOOD_MM + bark_refine.read_deeper(meta["case"])
     out, stats = background.apply(labels, ct, int(meta["axis"]), meta["zooms"], before=before, layer=layer,
                                   rulings=rulings, gap=gap, mouths=mouths, pockets=pockets,
-                                  gallery_crack=gallery_crack, spare_insect=spare_insect, spare_crack=spare_crack)
+                                  gallery_crack=gallery_crack, spare_insect=spare_insect, spare_crack=spare_crack,
+                                  gallery_wood_mm=gal_wood)
     del gap
     from wood_seg.annotation import rot_zone, seam
 

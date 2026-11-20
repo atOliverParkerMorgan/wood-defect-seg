@@ -145,13 +145,15 @@ def apply(labels: np.ndarray, ct: np.ndarray, axis: int, zooms: Sequence[float],
           rulings: Sequence[dict] = (), reconcile: bool = True, gap: Optional[np.ndarray] = None,
           mouths: Optional[np.ndarray] = None, pockets: Optional[np.ndarray] = None,
           gallery_crack: Optional[np.ndarray] = None, spare_insect: Optional[np.ndarray] = None,
-          spare_crack: Optional[np.ndarray] = None) -> Tuple[np.ndarray, Dict[str, int]]:
+          spare_crack: Optional[np.ndarray] = None, gallery_wood_mm: Optional[float] = None
+          ) -> Tuple[np.ndarray, Dict[str, int]]:
     """The labels with Background and Healthy wood set from the CT; and voxel counts per rule.
 
     *before*, *layer*: the labels before the bark layer and the layer, to undo the layer's Bark on split-off pieces.
     *voids*: then assign the air left inside the log (`annotation.voids`), with *rulings* on single voids.
     *reconcile*: then decide touching defects as one object (`annotation.reconcile`); *gap*: the redrawn crack.
-    *mouths*: a boolean volume that gets the voxels `crack_mouths` made Crack (the pins read the labels without them)."""
+    *mouths*: a boolean volume that gets the voxels `crack_mouths` made Crack (the pins read the labels without them).
+    *gallery_wood_mm*: the voids' gallery step's reach from the wood (`voids.galleries`; None: GAL_WOOD_MM)."""
     if labels.shape != ct.shape:
         raise ValueError(f"labels {labels.shape} and CT {ct.shape} differ")
     zooms = tuple(float(z) for z in zooms)
@@ -229,7 +231,8 @@ def apply(labels: np.ndarray, ct: np.ndarray, axis: int, zooms: Sequence[float],
         if pockets is None:                      # the voxels `voids` step 4 makes a defect (set in place when given)
             pockets = np.zeros(out.shape, bool)
         out, stats["voids"] = voids_mod.apply(out, ct, inside, zooms, thr, layer=layer, rulings=rulings, axis=axis,
-                                              pockets=pockets, gallery_crack=gallery_crack)
+                                              pockets=pockets, gallery_crack=gallery_crack,
+                                              **({} if gallery_wood_mm is None else {"gallery_wood_mm": gallery_wood_mm}))
     if voids and thr is not None:
         out, stats["crack_mouth"] = crack_mouths(out, ct, inside, axis, zooms, thr, mark=mouths)
     if reconcile and thr is not None:

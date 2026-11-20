@@ -355,3 +355,20 @@ def test_a_hole_found_on_one_or_two_cross_sections_only_is_not_a_gallery():
     assert (out[9:12, 46:50, 5:55] == vd.INSECT).all()
     assert (out[9:12, 56:60, 30:32] == vd.BACKGROUND).all()
     assert st["gallery_short"] == 3 * 4 * 2
+
+
+def test_with_the_inner_bark_in_the_layer_a_cambium_gallery_is_measured_from_the_old_line():
+    # round 7: a deeper_mm ruling (DUB_19 1.75, DUB_30 2.25) moves the wood down by the inner bark; the galleries at the
+    # cambium were then more than GAL_WOOD_MM from the wood and went back to air (DUB_19: 11 cm3 of insect lost)
+    ct, lab, inside = _barked_log()
+    lab[10:14, 4:-4] = vd.BARK                                          # the line 3.2 mm deeper
+    _void(ct, lab, (slice(10, 11), slice(20, 40), slice(0, NZ)))       # the gap under the bark, as before
+    _void(ct, lab, (slice(9, 12), slice(46, 50), slice(5, 55)))        # at the old line: 2.4 mm from the new wood
+    out = lab.copy()
+    vd.galleries(out, ct, inside, SP, (AIR + THR) / 2.0)
+    assert (out[9:12, 46:50, 5:55] == vd.BACKGROUND).all()
+    out = lab.copy()
+    vd.galleries(out, ct, inside, SP, (AIR + THR) / 2.0, wood_mm=vd.GAL_WOOD_MM + 3.2)
+    assert (out[9:12, 46:50, 5:55] == vd.INSECT).all()
+    out, _ = vd.apply(lab, ct, inside, SP, THR, gallery_wood_mm=vd.GAL_WOOD_MM + 3.2)
+    assert (out[9:12, 46:50, 5:55] == vd.INSECT).all()
