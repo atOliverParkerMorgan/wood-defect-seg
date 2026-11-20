@@ -528,3 +528,14 @@ def test_an_insect_line_along_a_faint_tunnel_takes_it():
     assert (out[44:56, 60, 20] == pm.INSECT).mean() > 0.8
     assert all(q["ok"] for q in recs if q["id"].startswith("T-p1"))
     assert (out[44:56, 28:33, 20] == pm.WOOD).all()                     # plain wood under a line stays wood
+
+
+def test_claude_pins_apply_before_the_authors_whatever_their_time():
+    ct, lab, inside, r = _log()
+    p = (60 + int(38 / 0.8), 60, 20)                                 # in the bark at the bottom
+    mine = dict(_pin(*p, "Healthy wood", 1), id="T-c1", author="claude", created_at="9")
+    theirs = dict(_pin(*p, "Bark", 2), created_at="1")
+    out, recs = pm.apply(lab, ct, inside, [mine, theirs], SP, 2, 6, AIR, WOOD, -600.0)
+    assert out[p] == pm.BARK                                         # the author's pin wins
+    assert [rc["id"] for rc in recs] == ["T-c1", "T-p2"]
+    assert pm.order(mine) < pm.order(theirs)

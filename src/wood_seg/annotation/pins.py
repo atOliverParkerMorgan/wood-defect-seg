@@ -125,6 +125,13 @@ KNOT_GROW_ALONG_MM = 40.0
 PARAMS ={k: v for k, v in globals().items() if k.isupper() and isinstance(v, float)}
 
 
+def order(pin: dict) -> Tuple[int, str]:
+    """The order pins apply in, the later winning where they overlap: Claude's own corrections (author "claude", the
+    manual review of logs the author did not draw on, round 7) first, then the author's in the order they made them,
+    so an author's pin always wins over Claude's."""
+    return (0 if pin.get("author") == "claude" else 1, str(pin.get("created_at", "")))
+
+
 def load(case: str, root: Path = PINS) -> List[dict]:
     """The pins of *case* with a target class, from every pins_*.json under *root* (later exports win by id)."""
     by_id: Dict[str, dict] = {}
@@ -156,7 +163,7 @@ def layer_hints(case: str, half: int, n_slices: int, root: Path = PINS, zooms: O
     also cover the sector between them (`_between_planes`, round 6)."""
     out: Dict[int, list] = {}
     wood_on_planes: Dict[int, list] = {}         # slice -> [(direction, r_min, r_max, cx, cy)] of radial wood areas
-    for pin in sorted(load(case, root), key=lambda q: q.get("created_at", "")):
+    for pin in sorted(load(case, root), key=order):
         if _radial(pin) and pin.get("parts"):
             w = _across(zooms)
             cx, cy, th = _radial(pin)
@@ -862,7 +869,7 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, pins: List[dic
     along = max(int(round(LINE_R_MM / zooms[axis])), 1)   # a point of a line drawn along the log reaches this far along it
     # the labels before any pin, kept only when a knot is to be grown along the log (`grow_knot` leaves what pins set)
     start = out.copy() if any(p.get("scope") == "log" and p.get("target") == "Knot" for p in pins) else None
-    for pin in sorted(pins, key=lambda q: q.get("created_at", "")):
+    for pin in sorted(pins, key=order):
         for q in points(pin):
             done.append((fix_pin(out, ct, inside, q, zooms, axis, along if q.get("radial") else half, air, wood, thr,
                                  start), q))
