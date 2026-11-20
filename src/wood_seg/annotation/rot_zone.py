@@ -60,13 +60,17 @@ def _disc(mm: float, sp: Sequence[float]) -> np.ndarray:
 
 
 def _shape(m: np.ndarray, sp: Sequence[float]) -> Tuple[float, float]:
-    """(elongation, extent in mm) of a 2-D piece cut to its bounding box."""
+    """(elongation, extent in mm) of a 2-D piece cut to its bounding box. The extent is the larger of the bounding box's
+    longer side and the piece's span along its principal axis, so a crack lying diagonally reads its length (the
+    bounding box alone gave an 80 mm diagonal crack about 57 mm: the review of 2026-11-20)."""
     ext = float(max(m.shape[0] * sp[0], m.shape[1] * sp[1]))
     p = np.argwhere(m) * np.asarray(sp, float)
     if len(p) < 5:
         return 1.0, ext
-    ev = np.clip(np.linalg.eigvalsh(np.cov(p.T)), 1e-9, None)
-    return float(np.sqrt(ev[-1] / ev[0])), ext
+    ev, vec = np.linalg.eigh(np.cov(p.T))
+    span = float(np.ptp((p - p.mean(axis=0)) @ vec[:, -1])) + float(min(sp))
+    ev = np.clip(ev, 1e-9, None)
+    return float(np.sqrt(ev[-1] / ev[0])), max(ext, span)
 
 
 def _long_cracks(L: np.ndarray, sp: Sequence[float]) -> np.ndarray:

@@ -588,7 +588,9 @@ def galleries(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequen
         vox = float(np.prod(zooms))
         sizes = np.bincount(cl3.ravel(), minlength=k3 + 1) * vox
         touch = np.zeros(k3 + 1, bool)
-        touch[np.unique(ndi.grey_dilation(cl3, footprint=S26)[had_insect])] = True
+        # every piece next to insect (a grey dilation keeps only the highest label beside each insect voxel, so a
+        # second piece touching the same voxel was dropped as a pore: the review of 2026-11-20)
+        touch[np.unique(cl3[ndi.binary_dilation(had_insect, S26) & (cl3 > 0)])] = True
         short = (sizes < GAL_MIN_MM3) & ~touch
         short[0] = False
         drop = short[cl3]

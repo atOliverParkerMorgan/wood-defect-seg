@@ -70,3 +70,15 @@ def test_only_ruled_logs(tmp_path):
     p.write_text(json.dumps({"logs": {"DUB_36": {"why": "x"}}}))
     assert rot_zone.ruled("DUB_36", p) and not rot_zone.ruled("DUB_28", p)
     assert not rot_zone.ruled("DUB_36", tmp_path / "none.json")
+
+
+def test_a_long_curved_shake_lying_diagonally_stays_crack():
+    # review of 2026-11-20: the extent was the bounding box's longer side, so a curved shake lying across the diagonal
+    # (an arc of 130 degrees, 77 mm end to end, not straight enough for the straightness test) read 58 mm
+    L, _ = _disc_log()
+    yy, xx = np.mgrid[0:N, 0:N]
+    t = np.degrees(np.arctan2(yy - 40, xx - 40))
+    arc = (np.abs(np.hypot(xx - 40, yy - 40) - 55) <= 3) & (t >= -20) & (t <= 110)
+    L[arc] = rot_zone.CRACK                                             # 5 mm wide
+    long_ = rot_zone._long_cracks(L, SP[:2])
+    assert long_[arc].mean() > 0.9

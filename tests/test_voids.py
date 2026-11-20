@@ -372,3 +372,16 @@ def test_with_the_inner_bark_in_the_layer_a_cambium_gallery_is_measured_from_the
     assert (out[9:12, 46:50, 5:55] == vd.INSECT).all()
     out, _ = vd.apply(lab, ct, inside, SP, THR, gallery_wood_mm=vd.GAL_WOOD_MM + 3.2)
     assert (out[9:12, 46:50, 5:55] == vd.INSECT).all()
+
+
+def test_two_short_holes_touching_the_same_insect_are_both_galleries():
+    # review of 2026-11-20: the touch test took the highest-labelled piece next to each insect voxel only
+    ct, lab, inside = _barked_log()
+    lab[9:12, 60, 30:32] = vd.INSECT                                    # a gallery's insect between two cut holes
+    ct[9:12, 60, 30:32] = AIR
+    _void(ct, lab, (slice(9, 12), slice(56, 60), slice(30, 32)))       # 6 mm3 each: pores unless they touch insect
+    _void(ct, lab, (slice(9, 12), slice(61, 65), slice(30, 32)))
+    out = lab.copy()
+    st = vd.galleries(out, ct, inside, SP, (AIR + THR) / 2.0)
+    assert (out[9:12, 56:60, 30:32] == vd.INSECT).all() and (out[9:12, 61:65, 30:32] == vd.INSECT).all()
+    assert st["gallery_short"] == 0
