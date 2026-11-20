@@ -9,6 +9,7 @@ from it (`wood_seg/versions.py`). The project's history in dates is in [TIMELINE
 | what | version | example | where |
 |---|---|---|---|
 | Label release (31 logs + 21 gold parts) | date `YYYY-MM-DD` | `2026-11-18` | `data/release/final_labels_<id>/` (cluster), git tag `labels/<id>`, the review page's `release` field |
+| Published dataset | `v<major>.<minor>` | `v1.0` | chosen at the freeze (`NEXT_PHASE.md`, phase 0): one dated release and its gold; git tag `dataset/v1.0` on the same commit as its `labels/<id>`; a later round that changes labels is v1.1 |
 | Gold parts (the 21 hand-labelled parts through the rules) | integer `vN` | `v8` | `data/raw/labels_final` (v1), `data/raw/labels_final_v<N>`; scores `data/annotation/final_gold[_v<N>]` |
 | Code | git commit | `labels/2026-11-18-36-g97b73b3` | `wood-seg --version` (`git describe` against the release tags) |
 | Python package | `0.<releases>.<fix>` | `0.9.0` | `pyproject.toml`; the minor version counts the label releases (0.9 is the code line of the ninth, 2026-11-20) |

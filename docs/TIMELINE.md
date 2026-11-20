@@ -172,13 +172,15 @@ Three sessions in parallel, each with the author's answers to a short list of co
    git push origin --tags`), after the 2026-11-20 release.
 2. After that release: merge `review-2` into master, then `cleanup-2026-11-20` (it already contains `tidy-2026-11`).
    From then on, one short branch per round off master, merged at its release.
-3. Declare a dataset freeze (e.g. release 2026-11-20 = dataset v1.0, gold v9) and run the benchmark arms against
-   it. Further rounds become v1.1 with their own gold version, rescored separately.
+3. Declare a dataset freeze (e.g. release 2026-11-20 = dataset v1.0, gold v9; tag `dataset/v1.0`) and run the
+   benchmark arms against it. Further rounds become v1.1 with their own gold version, rescored separately. The
+   research session's `docs/NEXT_PHASE.md` (2026-11-20) plans the freeze for about 1 December, with a stop rule for
+   label rounds and the per-log conventions to harmonise first.
 4. Add the "held before, not now" pin check to the release script as a gate, and the code version to each log's
    `provenance.json`.
 5. Delete the merged branches and worktrees once pushed (list below). This needs the author's go, though everything
    there is merged and on origin.
-6. Next phase (research): see the research session's plan. Benchmark questions open: b01 (wood recipe) vs b05
+6. Next phase: `docs/NEXT_PHASE.md` (dataset v1.0, benchmark, voxels to sawmill decisions). Benchmark questions open: b01 (wood recipe) vs b05
    (pretrained), b05 vs b05c (what pretraining buys), b02 (what the recipe buys).
 
 Merged and safe to delete after pushing: `agentic-annotation`, `scan-ends`, `bark-layer`, `bark-model`, `bark-polar`,
