@@ -8,6 +8,8 @@ it records a stage the project has moved past; it is kept because later document
 | document | for | status |
 |---|---|---|
 | [AGENT_NOTES.md](AGENT_NOTES.md) | environment, data layout, what each labelling step learned the hard way | current, read first |
+| [TIMELINE.md](TIMELINE.md) | the project in dates (2026-07 to now) and a review of where it stands | current (2026-11-20) |
+| [VERSIONS.md](VERSIONS.md) | label releases, gold versions, tags, models, benchmark; how to make a release (facts in `../configs/versions.json`) | current; regenerate its table with `wood-seg versions --markdown` |
 | [CLUSTER.md](CLUSTER.md) | running on ClusterFIT (with the partition table in `../CLAUDE.md`) | current |
 | [BENCHMARK_MODELS.md](BENCHMARK_MODELS.md) | which architectures to benchmark and why (2026-10-18) | current |
 | [NEXT_EXPERIMENTS.md](NEXT_EXPERIMENTS.md) | the experiment plan from the literature survey, by expected value per GPU-hour | current plan, written for the 5-log dataset |

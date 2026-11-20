@@ -56,7 +56,8 @@ variables it takes, and the partition table in `CLAUDE.md` before changing `--ti
 | `final_labels/` | the final-labels run of 2026-10-13 (`final_labels/README.md`) |
 | `final_review/` | the review page and report of 2026-10-19 |
 | `review_fixes/` | the fixes after that review, release 2026-10-19 (`review_fixes/README.md`) |
-| `review2/` | review 2: the pin page, pin targets and the releases of 2026-10-26/27/29 |
+| `review2/` | review 2: the pin page, pin targets, probes and README of each round (releases 2026-10-26 to 2026-11-20) |
+| `runs/` | verbatim copies of the cluster drivers of each run home (`~/final_run`, `~/review_fix`, `~/rv2`-`~/rv8`, `~/bench/run`), which existed only on the cluster (`runs/README.md`) |
 
-These scripts read the cluster's run folders (`~/final_run`, `~/rv2`, `~/rv3`, `~/rv4`) and
-are not meant to be rerun as they are; reuse their parts.
+These scripts read the cluster's run folders and are not meant to be rerun as they are; reuse their
+parts. Which run built which release: `docs/VERSIONS.md`.
