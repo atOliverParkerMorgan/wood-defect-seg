@@ -1,0 +1,281 @@
+{
+  "_doc": "The dataset's versions in one place (docs/VERSIONS.md). Label releases are dated (YYYY-MM-DD, the page's 'release' field and the folder data/release/final_labels_<id>), the gold parts carry an integer version (data/raw/labels_final for v1, labels_final_v<N> after), code is a git commit, tagged labels/<id> for each release. `current` is what scripts default to (wood_seg.versions). Add a release here, tag it and regenerate the table in docs/VERSIONS.md (`wood-seg versions --markdown`).",
+  "current": {
+    "release": "2026-11-18",
+    "gold": 8
+  },
+  "releases": [
+    {
+      "id": "2026-10-13",
+      "commit": "26c2bf6",
+      "branch": "master",
+      "gold": 1,
+      "input": "the per-step review pages (bark, rot, knot, crack): 1,004 human decisions",
+      "pins": null,
+      "new_drawings": null,
+      "page": "report 621j1QY4EZj8ijxqdMDppp",
+      "run_home": "~/final_run",
+      "readme": "scripts/final_labels/RELEASE_README.md",
+      "files": 453,
+      "note": "the final run: bark layer, rot levels, knot near the bark, crack redraw, background/wood step; built once from master"
+    },
+    {
+      "id": "2026-10-19",
+      "commit": "1d4a431",
+      "branch": "review-fixes",
+      "gold": 2,
+      "input": "Claude's review of the 2026-10-13 labels (blind audit of 120 items)",
+      "pins": null,
+      "new_drawings": null,
+      "page": "final review 3D6AP6A6XjQo9x74CNxaX7",
+      "run_home": "~/review_fix",
+      "readme": "scripts/final_labels/RELEASE_README_2026-10-19.md",
+      "files": 454,
+      "note": "void step (air inside the log takes its defect), rulings, crack transverse fix, speckle fix"
+    },
+    {
+      "id": "2026-10-26",
+      "commit": "d426d11",
+      "branch": "review-2",
+      "gold": 3,
+      "input": "review 2, round 1: the author's notes on 11 logs of the 2026-10-19 release",
+      "pins": null,
+      "new_drawings": null,
+      "page": "pin page TsXbdczB7wn4g9aPSu5oJt (dthub account)",
+      "run_home": "~/rv2",
+      "readme": "scripts/review2/RELEASE_README_2026-10-26.md",
+      "files": 459,
+      "note": "reconcile (insect/crack one object, rot vs crack by the tissue around the air), bark trim, knot stripe"
+    },
+    {
+      "id": "2026-10-27",
+      "commit": "013f571",
+      "branch": "review-2",
+      "gold": 4,
+      "input": "review 2, round 2: the author's pins on the 2026-10-26 page",
+      "pins": "data/annotation/human_review2/pins_2026-10-26.json",
+      "new_drawings": 504,
+      "page": "DmXbTGYaXBzQoBmNCddXWk v3 (gmail account)",
+      "run_home": "~/rv3",
+      "readme": "scripts/review2/RELEASE_README_2026-10-27.md",
+      "files": 518,
+      "note": "pins as local fixes (annotation/pins.py), bark refine replaces the ray trim, insect holes"
+    },
+    {
+      "id": "2026-10-29",
+      "commit": "7670ea0",
+      "branch": "review-2",
+      "gold": 5,
+      "input": "review 2, round 3: drawn lines and areas",
+      "pins": "data/annotation/human_review2/pins_2026-10-28.json",
+      "new_drawings": 226,
+      "page": "DmXbTGYaXBzQoBmNCddXWk v7",
+      "run_home": "~/rv4",
+      "readme": "scripts/review2/RELEASE_README_2026-10-29.md",
+      "files": 518,
+      "note": "areas read by class, bark hints and despike, dim tissue split, air bubbles in bark; pins 4,239/4,428 hold"
+    },
+    {
+      "id": "2026-11-12",
+      "commit": "47e82d4",
+      "branch": "review-2",
+      "gold": 6,
+      "input": "review 2, round 4: drawings on DUB_4 and DUB_2 (cross-sections and planes along the log)",
+      "pins": "data/annotation/human_review2/pins_2026-11-08.json",
+      "new_drawings": 117,
+      "page": "DmXbTGYaXBzQoBmNCddXWk v10",
+      "run_home": "~/rv6",
+      "readme": "scripts/review2/RELEASE_README_2026-11-12.md",
+      "files": 518,
+      "note": "bark presence learned from the drawings (DUB_4), crack mouths; the page takes 16 radial planes"
+    },
+    {
+      "id": "2026-11-14",
+      "commit": "74db461",
+      "branch": "review-2",
+      "gold": 7,
+      "input": "review 2, round 5: drawings on DUB_36, DUB_40, DUB_39",
+      "pins": "data/annotation/human_review2/pins_2026-11-14.json",
+      "new_drawings": 106,
+      "page": "DmXbTGYaXBzQoBmNCddXWk v13",
+      "run_home": "~/rv7",
+      "readme": "scripts/review2/RELEASE_README_2026-11-14.md",
+      "files": 518,
+      "note": "closed pockets are a defect, crack in rot, knot specks, stripe-log knot zone; pins 7,536/8,022 hold"
+    },
+    {
+      "id": "2026-11-18",
+      "commit": "62b6e9e",
+      "branch": "review-2",
+      "gold": 8,
+      "input": "review 2, round 6: drawings on 11 logs (DUB_23 110)",
+      "pins": "data/annotation/human_review2/pins_2026-11-17.json",
+      "new_drawings": 271,
+      "page": "DmXbTGYaXBzQoBmNCddXWk v20",
+      "run_home": "~/rv8",
+      "readme": "scripts/review2/RELEASE_README_2026-11-18.md",
+      "files": 520,
+      "note": "insect galleries cut across, inner bark per log (deeper_mm), pooled bare-side gate, tissue specks; Dataset012 is built from it"
+    },
+    {
+      "id": "2026-11-20",
+      "commit": "d67ba78",
+      "branch": "review-2",
+      "gold": 9,
+      "input": "review 2, round 7: drawings on 19 logs, plus Claude's pins on the logs the author did not draw on",
+      "pins": "data/annotation/human_review2/pins_2026-11-20.json",
+      "new_drawings": 227,
+      "page": "DmXbTGYaXBzQoBmNCddXWk (round 7)",
+      "run_home": "~/rv9",
+      "readme": "scripts/review2/RELEASE_README_2026-11-20.md",
+      "files": null,
+      "status": "in progress",
+      "note": "bark/wood seam, rot zone on DUB_36, galleries reach the inner-bark offset; gold v9 bark approved by the author. The release commit is a docs-only commit after d67ba78 (same code)"
+    }
+  ],
+  "gold": [
+    {
+      "version": 1,
+      "dir": "data/raw/labels_final",
+      "scores": "data/annotation/final_gold",
+      "date": "2026-10-13",
+      "change": "CVAT + bark layer + dub_37 rot fix (labels_bark_v2) + knot stubs + crack redraw + background/wood",
+      "mean": 0.797,
+      "insect": 0.359
+    },
+    {
+      "version": 2,
+      "dir": "data/raw/labels_final_v2",
+      "scores": "data/annotation/final_gold_v2",
+      "date": "2026-10-18",
+      "change": "void step, crack transverse fix (dub_37_part4 false insect), speckle fix",
+      "mean": 0.784,
+      "insect": 0.282
+    },
+    {
+      "version": 3,
+      "dir": "data/raw/labels_final_v3",
+      "scores": "data/annotation/final_gold_v3",
+      "date": "2026-10-26",
+      "change": "review 2 round 1 rules (reconcile, bark trim, knot stripe)",
+      "mean": 0.796,
+      "insect": 0.353
+    },
+    {
+      "version": 4,
+      "dir": "data/raw/labels_final_v4",
+      "scores": "data/annotation/final_gold_v4",
+      "date": "2026-10-27",
+      "change": "round 2 rules (bark refine, insect holes); dub_11 gains gold insect",
+      "mean": 0.792,
+      "insect": 0.327
+    },
+    {
+      "version": 5,
+      "dir": "data/raw/labels_final_v5",
+      "scores": "data/annotation/final_gold_v5",
+      "date": "2026-10-29",
+      "change": "round 3 rules (dim tissue split, air bubbles in bark)",
+      "mean": 0.791,
+      "insect": 0.327
+    },
+    {
+      "version": 6,
+      "dir": "data/raw/labels_final_v6",
+      "scores": "data/annotation/final_gold_v6",
+      "date": "2026-11-12",
+      "change": "round 4 rules (crack mouths)",
+      "mean": 0.791,
+      "insect": 0.328
+    },
+    {
+      "version": 7,
+      "dir": "data/raw/labels_final_v7",
+      "scores": "data/annotation/final_gold_v7",
+      "date": "2026-11-15",
+      "change": "round 5 rules (pockets, crack in rot, knot specks)",
+      "mean": 0.793,
+      "insect": 0.34
+    },
+    {
+      "version": 8,
+      "dir": "data/raw/labels_final_v8",
+      "scores": "data/annotation/final_gold_v8",
+      "date": "2026-11-18",
+      "change": "round 6 rules (galleries, tissue specks); insect now agrees with the rules, not with the hand labels (vs hand 0.215)",
+      "mean": 0.831,
+      "insect": 0.569
+    },
+    {
+      "version": 9,
+      "dir": "data/raw/labels_final_v9",
+      "scores": "data/annotation/final_gold_v9",
+      "date": "2026-11-20",
+      "change": "gold bark audit: bark over bare wood removed on dub_11/dub_37/dub_3 (bark-refine --gold --gold-gate, veto = hand bark); approved by the author",
+      "mean": null,
+      "insect": null,
+      "status": "in progress"
+    }
+  ],
+  "inputs": [
+    {
+      "dir": "data/raw/labels",
+      "what": "the CVAT hand labels of the 21 parts; never written"
+    },
+    {
+      "dir": "data/raw/labels_bark_v2",
+      "what": "CVAT + the bark layer + the dub_37 rot fix (2026-10-11/12)"
+    },
+    {
+      "dir": "data/raw/labels_crack_v2",
+      "what": "the crack study's one-voxel-margin cracks (2026-10-12)"
+    }
+  ],
+  "models": [
+    {
+      "id": "d2:e02_baseline",
+      "role": "teacher",
+      "dataset": "Dataset002 (21 gold parts, CVAT labels)",
+      "folds": "0-4 hold out dub_1, dub_11, dub_3, dub_37, dub_5"
+    },
+    {
+      "id": "d11:e02_baseline",
+      "role": "student",
+      "dataset": "Dataset011 (21 gold parts + 31 pseudo-labelled logs)",
+      "folds": "31-35 hold out the gold logs; fold 0 is circular, never report it"
+    }
+  ],
+  "benchmark": {
+    "dataset": "Dataset012_WoodBench",
+    "built_from": {
+      "release": "2026-11-18",
+      "gold": 8
+    },
+    "code": "8c7e55e",
+    "scoring_code": "50c4d09",
+    "results": "results/bench/<gold>/ on the cluster",
+    "arms": [
+      {
+        "id": "b01",
+        "what": "ResEnc-L + wood recipe, fold 5, 1000 epochs",
+        "job": 17826
+      },
+      {
+        "id": "b02",
+        "what": "ResEnc-L vanilla (DC+CE), 1000 epochs",
+        "job": 17830
+      },
+      {
+        "id": "b05",
+        "what": "nnFoundationCNN fine-tune (PretrainedTrainer_300ep)",
+        "job": 17863,
+        "mean_vs_gold8": 0.776
+      },
+      {
+        "id": "b05c",
+        "what": "the b05 network from scratch",
+        "job": 17864
+      }
+    ]
+  }
+}

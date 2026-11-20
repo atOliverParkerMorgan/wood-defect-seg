@@ -1,6 +1,7 @@
 #!/bin/bash
-# Dataset012_WoodBench: the 21 gold parts (GOLD, default data/raw/labels_final_v8) + the 31 logs of the
-# release (RELEASE, default data/release/final_labels_2026-11-18/logs; scan ends cropped by `prepare`),
+# Dataset012_WoodBench: the 21 gold parts (GOLD) + the 31 logs of the release (RELEASE; scan ends cropped by
+# `prepare`), both by default the current ones of configs/versions.json (built on 2026-11-18 from release
+# 2026-11-18 and gold v8, job 17825, code 8c7e55e),
 # the plans of Dataset011 (ResEnc-L, patch 224x128x224 at 0.65 x 0.40 x 0.65 mm), and the benchmark folds
 # (`gen-splits --benchmark`).
 #   sbatch scripts/benchmark/build_dataset.sh            (from the data repo; code via BENCH_CODE)
@@ -15,8 +16,9 @@ export PATH="$HOME/.local/bin:$PATH"
 cd "${SLURM_SUBMIT_DIR:-$PWD}"
 ENV=$(poetry env info -p)
 export PATH="$ENV/bin:$PATH" WOODSEG_DATA_ROOT=$PWD/data PYTHONPATH=${BENCH_CODE:-$PWD}/src
-RELEASE=${RELEASE:-data/release/final_labels_2026-11-18}
-GOLD=${GOLD:-data/raw/labels_final_v8}
+RELEASE=${RELEASE:-$(python -m wood_seg.versions release-dir)}
+GOLD=${GOLD:-$(python -m wood_seg.versions gold-dir)}
+[ -d "$RELEASE/logs" ] && [ -d "$GOLD" ] || { echo "missing '$RELEASE/logs' or '$GOLD'"; exit 1; }
 L=data/bench_labels
 rm -rf "$L" && mkdir -p "$L/gold" "$L/logs"
 for f in "$GOLD"/*.nii.gz; do ln -s "$PWD/$f" "$L/gold/"; done

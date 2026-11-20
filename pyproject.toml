@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "wood-defect-seg"
-version = "0.1.0"
+version = "0.9.0"
 description = "Clean nnU-Net v2 pipeline for segmenting and auto-labelling defects in CT scans of oak logs."
 authors = ["Oliver Morgan <oliver.morgan@dthub.cz>"]
 readme = "README.md"

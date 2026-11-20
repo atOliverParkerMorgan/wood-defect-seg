@@ -1,0 +1,2 @@
+# git archive stamps the commit into the code tarballs the cluster runs (wood_seg.versions.code_version)
+src/wood_seg/_commit.txt export-subst

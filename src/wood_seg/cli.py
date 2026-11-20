@@ -12,6 +12,8 @@
     wood-seg bench-eval / bench-table / bench-compare # benchmark scoring against the gold parts
     wood-seg register-trainer                          # install trainer into nnU-Net
     wood-seg smoke-test                                # tiny synthetic end-to-end check
+    wood-seg versions [--markdown|--json]             # label releases, gold versions, models (docs/VERSIONS.md)
+    wood-seg --version                                 # package version and the code's git describe
     wood-seg annotate ...                              # agent-reviewed annotation (docs/AGENTIC_ANNOTATION.md)
 """
 from __future__ import annotations
@@ -31,6 +33,22 @@ app = typer.Typer(add_completion=False, help="nnU-Net pipeline for wood-defect C
 from wood_seg.annotation.cli import app as _annotate_app  # noqa: E402
 
 app.add_typer(_annotate_app, name="annotate")
+
+
+def _version_callback(value: bool) -> None:
+    if value:
+        from wood_seg import versions
+
+        typer.echo(f"wood-defect-seg {versions.package_version()} (code {versions.code_version()})")
+        raise typer.Exit()
+
+
+@app.callback()
+def _main(
+    version: bool = typer.Option(False, "--version", callback=_version_callback, is_eager=True,
+                                 help="Print the package version and the code's git describe, then exit."),
+) -> None:
+    """nnU-Net pipeline for wood-defect CT segmentation."""
 
 
 # --------------------------------------------------------------------------------------
@@ -130,7 +148,7 @@ def gen_splits(
 @app.command("bench-eval")
 def bench_eval(
     pred_dir: Path = typer.Option(..., help="A model's predictions (<case>.nii.gz)."),
-    gold_dir: Path = typer.Option(Path("data/raw/labels_final_v2"), help="The gold parts."),
+    gold_dir: Optional[Path] = typer.Option(None, help="The gold parts (default: the current gold, configs/versions.json)."),
     out: Path = typer.Option(..., help="Where the result JSON goes (e.g. results/bench/<model>.json)."),
     workers: int = typer.Option(1, help="Cases scored in parallel processes (about 5.6 GB each at most)."),
 ) -> None:
@@ -138,7 +156,9 @@ def bench_eval(
     detection, bootstrap intervals over logs (evaluation/benchmark.py)."""
     from wood_seg.evaluation import benchmark
 
-    r = benchmark.evaluate(pred_dir, gold_dir, workers=workers)
+    from wood_seg import versions
+
+    r = benchmark.evaluate(pred_dir, gold_dir or versions.gold_dir(), workers=workers)
     benchmark.save(r, out)
     typer.echo(benchmark.table({out.stem: r}))
 
@@ -495,6 +515,24 @@ def evaluate(
     from wood_seg.evaluation.metrics import evaluate_folder
 
     evaluate_folder(pred_dir, gt_dir, output=output, surface=surface)
+
+
+@app.command("versions")
+def versions_cmd(
+    markdown: bool = typer.Option(False, "--markdown", help="The table of docs/VERSIONS.md."),
+    as_json: bool = typer.Option(False, "--json", help="The whole registry as JSON."),
+) -> None:
+    """Label releases, gold versions and models (configs/versions.json); the code that is running."""
+    import json as _json
+
+    from wood_seg import versions
+
+    if as_json:
+        typer.echo(_json.dumps(versions.registry(), indent=2, ensure_ascii=False))
+        return
+    typer.echo(versions.table())
+    if not markdown:
+        typer.echo(f"\ncode: {versions.code_version()}  package: {versions.package_version()}")
 
 
 @app.command("smoke-test")
