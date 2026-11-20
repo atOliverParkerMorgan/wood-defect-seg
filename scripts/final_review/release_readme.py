@@ -56,7 +56,7 @@ def main():
         row("same, insect over the 3 logs whose gold has insect", tn, "mean_present", "mean_of_classes_1_6_present"), "",
         "The 2026-10-13 insect score counted Dice 0 on dub_11 and dub_5, annotated without insect, and scored dub_37 at 0.386",
         "only because gold and procedure shared the false insect slabs; the procedure finds none of dub_37's insect damage",
-        f"(0.001). Bark, crack and void labels in `gold/` come from the same procedures as the prediction, so for those the",
+        "(0.001). Bark, crack and void labels in `gold/` come from the same procedures as the prediction, so for those the",
         "score partly measures consistency."])
     t = Path(__file__).resolve().parents[1] / "final_labels" / "RELEASE_README_2026-10-19.md"
     Path(a.out).write_text(t.read_text().replace("{CHANGELOG}", ch).replace("{SCORES}", sc))

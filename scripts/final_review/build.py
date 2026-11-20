@@ -88,7 +88,6 @@ def main():
                 hold = sum(v for k, v in h.get("tally", {}).items() if k.endswith(":ok"))
                 m["human"] = {"n": h.get("n", 0), "hold": hold}
             m["family"] = FAMILY.get(name)
-            v = diff.get("voids", {})
             parts = [f"{NAMES[k]} {abs(m['after'].get(k, 0) - m['before'].get(k, 0)):.1f} cm³ {'more' if m['after'].get(k, 0) > m['before'].get(k, 0) else 'less'}"
                      for k in (1, 2, 3, 4, 5, 6) if abs(m["after"].get(k, 0) - m["before"].get(k, 0)) >= 0.5]
             m["summary"] = ("Changed: " + "; ".join(parts) + ".") if parts else "Changes under 0.5 cm³ per class."

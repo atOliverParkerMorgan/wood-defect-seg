@@ -404,7 +404,7 @@ def test_misses_drops_bark_gaps_near_the_surface_and_pockets():
 
 
 def test_keep_crack_exempts_a_component_from_the_transverse_rule():
-    from wood_seg.annotation.crack.rules import CODE_CRACK, CODE_INSECT, crack_case
+    from wood_seg.annotation.crack.rules import CODE_INSECT, crack_case
 
     ct = _log()
     ct[50, 25:75, 38:42] = _dark(0.6)
