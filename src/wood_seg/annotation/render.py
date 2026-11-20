@@ -54,10 +54,9 @@ def render(ct: np.ndarray, consensus: np.ndarray, lab: np.ndarray, rec: dict, zo
 
     Nothing about model confidence is drawn, so a reviewer is not anchored by it.
     """
-    import matplotlib
+    from wood_seg.annotation.common import pyplot
 
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
+    plt = pyplot()
     from matplotlib.patches import Rectangle
 
     crop = crop_slices(rec, ct.shape, zooms)

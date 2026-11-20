@@ -49,10 +49,9 @@ def aspect(axis: int, zooms):
 
 
 def object_image(ct, levels, lab, cons, rec: dict, axis: int, zooms, path: Path, title: str = "") -> Path:
-    import matplotlib
+    from wood_seg.annotation.common import pyplot
 
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
+    plt = pyplot()
 
     views = {k: planes(v, rec, axis, zooms) for k, v in
              dict(ct=ct, lv=levels, lab=lab, cons=cons).items()}
