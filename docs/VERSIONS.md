@@ -39,7 +39,7 @@ insect damage), as written by `annotate final-gold`.
 | 2026-11-12 | `47e82d4` | review-2 | v6 | 0.791 (0.328) | 117 | `~/rv6` |
 | 2026-11-14 | `74db461` | review-2 | v7 | 0.793 (0.340) | 106 | `~/rv7` |
 | 2026-11-18 | `62b6e9e` | review-2 | v8 | 0.831 (0.569) | 271 | `~/rv8` |
-| 2026-11-20 (in progress) | `d67ba78` | review-2 | v9 | – | 227 | `~/rv9` |
+| 2026-11-20 (in progress) | `d4ac6a7` | review-2 | v9 | 0.822 (0.568) | 227 | `~/rv9` |
 
 | gold | folder | date | what changed |
 |---:|---|---|---|
@@ -53,7 +53,7 @@ insect damage), as written by `annotate final-gold`.
 | v8 | `data/raw/labels_final_v8` | 2026-11-18 | round 6 rules (galleries, tissue specks); insect now agrees with the rules, not with the hand labels (vs hand 0.215) |
 | v9 | `data/raw/labels_final_v9` | 2026-11-20 | gold bark audit: bark over bare wood removed on dub_11/dub_37/dub_3 (bark-refine --gold --gold-gate, veto = hand bark); approved by the author |
 
-Scripts default to release **2026-11-18** and gold **v8** (`current`).
+Scripts default to release **2026-11-20** and gold **v9** (`current`).
 <!-- versions:end -->
 
 Inputs that are never rebuilt: `data/raw/labels` (the CVAT hand labels, never written), `data/raw/labels_bark_v2`

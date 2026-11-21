@@ -1,8 +1,8 @@
 {
   "_doc": "The dataset's versions in one place (docs/VERSIONS.md). Label releases are dated (YYYY-MM-DD, the page's 'release' field and the folder data/release/final_labels_<id>), the gold parts carry an integer version (data/raw/labels_final for v1, labels_final_v<N> after), code is a git commit, tagged labels/<id> for each release. `current` is what scripts default to (wood_seg.versions). Add a release here, tag it and regenerate the table in docs/VERSIONS.md (`wood-seg versions --markdown`).",
   "current": {
-    "release": "2026-11-18",
-    "gold": 8
+    "release": "2026-11-20",
+    "gold": 9
   },
   "releases": [
     {
@@ -119,7 +119,7 @@
     },
     {
       "id": "2026-11-20",
-      "commit": "d67ba78",
+      "commit": "d4ac6a7",
       "branch": "review-2",
       "gold": 9,
       "input": "review 2, round 7: drawings on 19 logs, plus Claude's pins on the logs the author did not draw on",
@@ -129,8 +129,8 @@
       "run_home": "~/rv9",
       "readme": "scripts/review2/RELEASE_README_2026-11-20.md",
       "files": null,
-      "status": "in progress",
-      "note": "bark/wood seam, rot zone on DUB_36, galleries reach the inner-bark offset; gold v9 bark approved by the author. The release commit is a docs-only commit after d67ba78 (same code)"
+      "status": "built from a0d9c19 (the round-7 review fixes), README d4ac6a7",
+      "note": "bark/wood seam, rot zone on DUB_36, galleries reach the inner-bark offset, the five fixes of the review of 2026-11-20; gold v9 approved by the author; 2,895 cm3 changed over the logs; pins 15,581/16,398 hold; new drawings 5,312/5,566 points"
     }
   ],
   "gold": [
@@ -212,9 +212,8 @@
       "scores": "data/annotation/final_gold_v9",
       "date": "2026-11-20",
       "change": "gold bark audit: bark over bare wood removed on dub_11/dub_37/dub_3 (bark-refine --gold --gold-gate, veto = hand bark); approved by the author",
-      "mean": null,
-      "insect": null,
-      "status": "in progress"
+      "mean": 0.822,
+      "insect": 0.568
     }
   ],
   "inputs": [
@@ -276,6 +275,18 @@
         "what": "the b05 network from scratch",
         "job": 17864
       }
-    ]
+    ],
+    "scored_v9": {
+      "gold": 9,
+      "scoring_code": "dataset-v1 d761d07 (bench-eval with bark tolerance and insect split)",
+      "results": "results/bench/v9 and results/bench/hand_v1 on the cluster (jobs 18173, 18174)",
+      "mean_vs_gold9": {
+        "b02": 0.782,
+        "b05": 0.781,
+        "b05c": 0.785,
+        "d2_e02": 0.686
+      },
+      "finding": "b05 vs b05c and b05c vs b02 within 0.005 (no claimable effect); the 31 labelled logs vs the gold logs +0.096 on 5/5 logs"
+    }
   }
 }
