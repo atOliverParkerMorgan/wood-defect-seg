@@ -254,6 +254,9 @@ def main():
         for name, members in groups.items():
             if not members:
                 continue
+            if a.docs_only and (z / name).exists():     # the volumes did not change: keep the archive
+                listing.append(z / name)
+                continue
             with tarfile.open(z / name, "w") as t:
                 for p in members:
                     t.add(p, arcname=str(p.relative_to(out)))
