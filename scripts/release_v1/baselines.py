@@ -26,6 +26,7 @@ ARMS = {"d12_b05_pretrained_official": "b05 nnFoundationCNN fine-tune (300 ep)",
 QUESTIONS = [("d12_b05c_scratch_official", "d12_b05_pretrained_official", "pretraining (b05 - b05c)"),
              ("d12_b02_resenc_vanilla_official", "d12_b05c_scratch_official", "192³ patch + z-score vs 224×128×224 + CT norm (b05c - b02)"),
              ("d12_b02_resenc_vanilla_official", "d12_b01_resenc_wood_official", "the wood recipe (b01 - b02)"),
+             ("d2_e02_baseline", "d12_b02_resenc_vanilla_official", "training on the 31 labelled logs vs on the 4 other gold logs (b02 - teacher)"),
              ("d11_e02_baseline", "d12_b05_pretrained_official", "new labels + pretraining vs the earlier student (b05 - d11)")]
 CLAIM_MIN, CLAIM_LOGS = 0.01, 4
 
