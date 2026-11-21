@@ -21,6 +21,12 @@ checked against the source or not). Re-check every reference before citing it in
     workhorse for 1.4-1.6.
   - **b01 (the wood recipe):** +0.001 over b02 against gold v9, so no effect. Every architecture and training change sits inside 0.005.
   - **Against the hand labels:** the earlier student d11 scores higher overall (0.783 against about 0.745), because it was trained with the CVAT style (bark inner edge, crack width, no galleries at the cambium). On the classes where the hand labels are independent, the new arms win on knot (0.83 against 0.81) and rot (0.76 against 0.73) but lose on the detection of galleries in the wood (F1 about 0.77 against 0.86). That last point is worth a look in 1.8.
+  - **Diagnosed (2026-11-21):** the whole gap is dub_37, where the hand labels hold 29 wood galleries. In gold v9,
+    70 % of dub_37's hand insect voxels are Crack (52,880 of 75,781; 30 of 50 hand galleries are mostly Crack).
+    The cause is the insect/crack "one object" rule (Crack when the joined object runs at least 15 mm along the
+    log, the author's choice of 2026-10-25). The new models learned it; d11 never saw it. It is a convention
+    question for the author, not a model weakness: should the gold keep the hand annotators' insect as Insect,
+    as round 6 did for the author's own insect keeps on the logs?
 
 ## The path in one screen
 
