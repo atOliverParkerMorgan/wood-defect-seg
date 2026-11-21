@@ -19,7 +19,8 @@ checked against the source or not). Re-check every reference before citing it in
   gives +0.096, better on all 5 logs.
   - **Consequence:** the labels are the lever. Use the pretrained 300-epoch recipe (12 h, about 3× cheaper) as the
     workhorse for 1.4-1.6.
-  - **Still open:** b01's recipe, whose training is still running.
+  - **b01 (the wood recipe):** +0.001 over b02 against gold v9, so no effect. Every architecture and training change sits inside 0.005.
+  - **Against the hand labels:** the earlier student d11 scores higher overall (0.783 against about 0.745), because it was trained with the CVAT style (bark inner edge, crack width, no galleries at the cambium). On the classes where the hand labels are independent, the new arms win on knot (0.83 against 0.81) and rot (0.76 against 0.73) but lose on the detection of galleries in the wood (F1 about 0.77 against 0.86). That last point is worth a look in 1.8.
 
 ## The path in one screen
 
