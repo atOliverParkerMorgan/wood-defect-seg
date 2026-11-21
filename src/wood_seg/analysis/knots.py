@@ -1,0 +1,185 @@
+"""Knots as objects: split the Knot label into single knots and measure them (docs/NEXT_PHASE.md, 2.1).
+
+Plain connected components merge knots where they meet at the pith (DUB_10's largest "knot" ran 249 mm along the log
+from the pith). Here the knot voxels farther than CORE_MM from the pith line are split into connected components; each
+is one knot; the core voxels then go to the nearest knot within CORE_JOIN_MM. Each knot is measured in the log's own
+cylindrical frame (r from the pith, azimuth, z along the log), the quantities wood science and the grading standards
+use (EN 1316-1: the knot's short axis; Johansson et al. 2013; Longuetaud et al. 2012):
+
+  azimuth_deg, z_insert_mm (where the knot leaves the pith zone), inclination_deg (rise along the log per radial mm),
+  r_in_mm / r_out_mm / length_mm (radial extent), d_max_mm and d_out_mm (equivalent diameter of the knot's cross-
+  section across its axis, the largest and the outermost), minor_mm (short axis of the largest cross-section),
+  reaches_surface (within SURFACE_MM of the bark or the outside), rot_share (share of the knot's rim that is Rot: a
+  candidate dead or decayed knot), volume_cm3.
+
+`match` compares two knot tables (a model's and the labels'): detection by overlap, and the errors of the matched
+knots' measurements.
+"""
+from __future__ import annotations
+
+from typing import Dict, List, Optional, Sequence, Tuple
+
+import numpy as np
+from scipy import ndimage as ndi
+
+KNOT, ROT, BARK = 2, 3, 4
+CORE_MM = 20.0           # knots merge inside this radius round the pith
+CORE_JOIN_MM = 25.0      # a core voxel joins the knot it connects to within this path length
+MIN_MM3 = 50.0           # smaller pieces are not knots (specks)
+BIN_MM = 5.0             # radial bins for the diameter profile
+SURFACE_MM = 5.0
+S26 = np.ones((3, 3, 3), bool)
+
+
+def _frame(shape: Sequence[int], axis: int, pith: np.ndarray, zooms: Sequence[float], idx: np.ndarray
+           ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """r (mm from the pith), azimuth (rad), z (mm along the log) of voxel indices idx (n, 3)."""
+    other = [k for k in range(3) if k != axis]
+    z = idx[:, axis]
+    pa, pb = pith[z, 0], pith[z, 1]
+    da = (idx[:, other[0]] - pa) * zooms[other[0]]
+    db = (idx[:, other[1]] - pb) * zooms[other[1]]
+    return np.hypot(da, db), np.arctan2(da, db), z * float(zooms[axis])
+
+
+def instances(labels: np.ndarray, pith: np.ndarray, zooms: Sequence[float], axis: int
+              ) -> Tuple[np.ndarray, int]:
+    """An instance volume (int32, 0 = no knot) and the number of knots."""
+    knot = labels == KNOT
+    lab = np.zeros(labels.shape, np.int32)
+    if not knot.any():
+        return lab, 0
+    idx = np.argwhere(knot)
+    r, _, _ = _frame(labels.shape, axis, pith, zooms, idx)
+    r = np.nan_to_num(r, nan=1e9)
+    outer = np.zeros(labels.shape, bool)
+    outer[tuple(idx[r >= CORE_MM].T)] = True
+    cc, n = ndi.label(outer, S26)
+    vox = float(np.prod(zooms))
+    size = np.bincount(cc.ravel(), minlength=n + 1) * vox
+    keep = size >= MIN_MM3
+    keep[0] = False
+    remap = np.zeros(n + 1, np.int32)
+    remap[keep] = np.arange(1, keep.sum() + 1)
+    lab = remap[cc]
+    core = knot & (lab == 0) & ~outer
+    if core.any() and keep.any():
+        # the core voxels take the knot they connect to through knot voxels (a geodesic grow, one voxel per step), on
+        # the box round the core only
+        box = tuple(slice(max(int(v.min()) - 2, 0), int(v.max()) + 3) for v in np.nonzero(core))
+        L, C = lab[box], core[box]
+        steps = int(np.ceil(CORE_JOIN_MM / min(zooms))) + 1
+        for _ in range(steps):
+            free = C & (L == 0)
+            if not free.any():
+                break
+            grown = ndi.grey_dilation(L, footprint=S26)
+            new = free & (grown > 0)
+            if not new.any():
+                break
+            L[new] = grown[new]
+        lab[box] = L
+    return lab, int(keep.sum())
+
+
+def measure(labels: np.ndarray, inst: np.ndarray, n: int, pith: np.ndarray, zooms: Sequence[float], axis: int
+            ) -> List[dict]:
+    """One row per knot (module doc)."""
+    if n == 0:
+        return []
+    vox = float(np.prod(zooms))
+    outside = (labels == 0) | (labels == BARK)
+    d_out = ndi.distance_transform_edt(~outside, sampling=zooms)
+    rows = []
+    objs = ndi.find_objects(inst)
+    for i, sl in enumerate(objs, 1):
+        if sl is None:
+            continue
+        pad = [slice(max(s.start - 3, 0), min(s.stop + 3, labels.shape[k])) for k, s in enumerate(sl)]
+        m = inst[tuple(pad)] == i
+        off = np.array([p.start for p in pad])
+        idx = np.argwhere(m) + off
+        r, th, z = _frame(labels.shape, axis, pith, zooms, idx)
+        ok = np.isfinite(r)
+        if ok.sum() < 3:
+            continue
+        r, th, z, idx = r[ok], th[ok], z[ok], idx[ok]
+        r_in, r_out = float(r.min()), float(r.max())
+        low = r <= np.quantile(r, 0.05)
+        z_ins = float(np.median(z[low]))
+        n_all = len(r)
+        o = r >= CORE_MM                                 # the knot's own part: the core is shared with its neighbours
+        if o.sum() >= 4:
+            r, th, z = r[o], th[o], z[o]
+        az = float(np.degrees(np.arctan2(np.sin(th).mean(), np.cos(th).mean())) % 360)
+        A = np.vstack([r, np.ones_like(r)]).T
+        slope = float(np.linalg.lstsq(A, z, rcond=None)[0][0]) if np.ptp(r) > 1 else 0.0
+        r0 = float(r.min())
+        # cross-sections across the knot's axis: radial bins; the equivalent diameter and the short axis
+        dmax = dout = minor = 0.0
+        bins = np.floor((r - r0) / BIN_MM).astype(int)
+        nb = bins.max() + 1
+        for b in range(nb):
+            sel = bins == b
+            if sel.sum() < 4:
+                continue
+            area = sel.sum() * vox / BIN_MM                  # mm2 of the cross-section
+            d = 2.0 * np.sqrt(area / np.pi)
+            if d > dmax:
+                dmax = d
+                tang = r[sel] * np.unwrap(th[sel])          # mm along the circumference
+                pts = np.vstack([tang, z[sel]]).T
+                ev = np.linalg.eigvalsh(np.cov(pts.T)) if len(pts) > 2 else np.zeros(2)
+                minor = float(4.0 * np.sqrt(max(ev[0], 0.0)))
+            if b == nb - 1 or (b >= nb - 2 and sel.sum() >= 4):
+                dout = d
+        rim = ndi.binary_dilation(m, S26, iterations=2) & ~m
+        rimlab = labels[tuple(pad)][rim]
+        rows.append({"knot": i, "volume_cm3": round(n_all * vox / 1000, 3), "azimuth_deg": round(az, 1),
+                     "z_insert_mm": round(z_ins, 1), "inclination_deg": round(float(np.degrees(np.arctan(slope))), 1),
+                     "r_in_mm": round(r_in, 1), "r_out_mm": round(r_out, 1), "length_mm": round(r_out - r_in, 1),
+                     "d_max_mm": round(dmax, 1), "d_out_mm": round(dout, 1), "minor_mm": round(minor, 1),
+                     "reaches_surface": bool(d_out[tuple(idx.T)].min() <= SURFACE_MM),
+                     "rot_share": round(float((rimlab == ROT).mean()) if rimlab.size else 0.0, 3)})
+    return rows
+
+
+def knot_table(labels: np.ndarray, ct: np.ndarray, zooms: Sequence[float], axis: int,
+               pith: Optional[np.ndarray] = None) -> Tuple[List[dict], np.ndarray, np.ndarray]:
+    """The knots of one log: (rows, instance volume, pith line). *pith* from `pith.pith_line` unless given."""
+    from wood_seg.analysis.pith import pith_line
+
+    if pith is None:
+        pith = pith_line(ct, labels, zooms, axis)
+    inst, n = instances(labels, pith, zooms, axis)
+    return measure(labels, inst, n, pith, zooms, axis), inst, pith
+
+
+def match(ref_inst: np.ndarray, ref_rows: List[dict], pred_inst: np.ndarray, pred_rows: List[dict]) -> dict:
+    """Detection of the reference knots by the predicted ones (the predicted knot overlapping a reference knot most),
+    and the errors of the matched pairs' measurements (predicted - reference)."""
+    both = (ref_inst > 0) & (pred_inst > 0)
+    pairs: Dict[int, Dict[int, int]] = {}
+    for a, b in zip(ref_inst[both].tolist(), pred_inst[both].tolist()):
+        pairs.setdefault(a, {}).setdefault(b, 0)
+        pairs[a][b] += 1
+    R = {r["knot"]: r for r in ref_rows}
+    P = {r["knot"]: r for r in pred_rows}
+    matched, used = [], set()
+    for a in sorted(pairs, key=lambda k: -sum(pairs[k].values())):
+        b = max(pairs[a], key=pairs[a].get)
+        if a in R and b in P and b not in used:
+            used.add(b)
+            matched.append((R[a], P[b]))
+    err = {}
+    for key in ("d_max_mm", "d_out_mm", "minor_mm", "length_mm", "z_insert_mm", "inclination_deg"):
+        e = np.array([p[key] - r[key] for r, p in matched], float)
+        err[key] = {"bias": round(float(e.mean()), 2) if e.size else None,
+                    "sd": round(float(e.std(ddof=1)), 2) if e.size > 1 else None,
+                    "mae": round(float(np.abs(e).mean()), 2) if e.size else None}
+    daz = np.array([((p["azimuth_deg"] - r["azimuth_deg"] + 180) % 360) - 180 for r, p in matched], float)
+    err["azimuth_deg"] = {"mae": round(float(np.abs(daz).mean()), 2) if daz.size else None}
+    n_ref, n_pred = len(R), len(P)
+    rec = len(matched) / n_ref if n_ref else float("nan")
+    prec = len(used) / n_pred if n_pred else float("nan")
+    return {"ref": n_ref, "pred": n_pred, "matched": len(matched), "recall": rec, "precision": prec, "errors": err}
