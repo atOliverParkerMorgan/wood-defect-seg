@@ -35,5 +35,5 @@ cp "$OUT/conventions.notes.json" "$OUT/audit/conventions.json"
 echo "== package $(date)"
 "$PY" "$R/package.py" "$OUT/oak-ct-defects-v$VERSION" --release "$REL" --version "$VERSION" --masks "$OUT/masks" \
   --conventions "$OUT/conventions.csv" --acquisition "$OUT/acquisition.csv" --geometry "$OUT/geometry.csv" \
-  --code-commit "${SHA:-}" --zenodo || exit 1
+  ${GOLD_DIR:+--gold-dir "$GOLD_DIR"} --code-commit "${SHA:-}" --zenodo || exit 1
 echo "== done $(date)"

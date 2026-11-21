@@ -170,6 +170,7 @@ def main():
     ap.add_argument("--release", type=Path, required=True)
     ap.add_argument("--version", default="1.0.0-rc1")
     ap.add_argument("--hand-dir", type=Path, default=Path("data/raw/labels"))
+    ap.add_argument("--gold-dir", type=Path, help="the gold labels (default: the release's gold/)")
     ap.add_argument("--masks", type=Path)
     ap.add_argument("--conventions", type=Path)
     ap.add_argument("--acquisition", type=Path)
@@ -183,7 +184,8 @@ def main():
     out = a.out
     rel = a.release
     logs = sorted((p.name[:-7] for p in (rel / "logs").glob("*.nii.gz")), key=lambda c: int(c.split("_")[1]))
-    parts = sorted(p.name[:-7] for p in (rel / "gold").glob("*.nii.gz"))
+    gold_dir = a.gold_dir or (rel / "gold")
+    parts = sorted(p.name[:-7] for p in gold_dir.glob("*.nii.gz"))
     out.mkdir(parents=True, exist_ok=True)
     if not a.docs_only:
         for c in logs:
@@ -194,7 +196,7 @@ def main():
                 link_or_copy(a.masks / f"{c}.nii.gz", out / "logs" / c / "convention_mask.nii.gz")
         for p in parts:
             link_or_copy(Path("data/raw/images") / f"{p}_0000.nii.gz", out / "gold" / p / "ct.nii.gz")
-            link_or_copy(rel / "gold" / f"{p}.nii.gz", out / "gold" / p / "labels.nii.gz")
+            link_or_copy(gold_dir / f"{p}.nii.gz", out / "gold" / p / "labels.nii.gz")
             if (a.hand_dir / f"{p}.nii.gz").exists():
                 link_or_copy(a.hand_dir / f"{p}.nii.gz", out / "gold" / p / "labels_hand.nii.gz")
         if (rel / "provenance").exists():
@@ -222,6 +224,7 @@ def main():
                "convention_mask_bits": {"1": "inner-bark band (bark within the log's deeper offset of the wood)",
                                         "2": "the air seam between attached bark and the wood, labelled per log"},
                "logs": logs, "gold_parts": parts, "gold_logs": GOLD_LOGS, "source_release": rel.name,
+               "gold_labels": gold_dir.name if a.gold_dir else f"{rel.name}/gold",
                "code_commit": a.code_commit,
                "renamed": {"Insect damage": "Insect galleries (label 6; same voxels, the class holds galleries and holes)"}}
     (out / "dataset.json").write_text(json.dumps(dataset, indent=1))
