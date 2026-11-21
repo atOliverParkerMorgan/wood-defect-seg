@@ -128,8 +128,8 @@
       "page": "DmXbTGYaXBzQoBmNCddXWk (round 7)",
       "run_home": "~/rv9",
       "readme": "scripts/review2/RELEASE_README_2026-11-20.md",
-      "files": null,
-      "status": "built from a0d9c19 (the round-7 review fixes), README d4ac6a7",
+      "files": 520,
+      "status": "released 2026-11-21 (job 18197, checksums ok)",
       "note": "bark/wood seam, rot zone on DUB_36, galleries reach the inner-bark offset, the five fixes of the review of 2026-11-20; gold v9 approved by the author; 2,895 cm3 changed over the logs; pins 15,581/16,398 hold; new drawings 5,312/5,566 points"
     }
   ],
