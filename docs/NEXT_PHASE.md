@@ -6,6 +6,21 @@ unlabelled pool that no longer exists. It builds on [BENCHMARK_MODELS.md](BENCHM
 `tidy-2026-11`. The literature behind it was surveyed on 2026-11-20 (references at the end, each marked as
 checked against the source or not). Re-check every reference before citing it in a paper.
 
+## Status, 2026-11-21
+
+- **Decisions made by the author.** Inner bark stays per log, with a convention mask and a 4.5 mm Bark tolerance in
+  the evaluation. The bark/wood seam stays per log as drawn, with a mask. ČZU has permitted publication under
+  CC BY 4.0.
+- **Items 1-6 of phase 0 are implemented** on branch `dataset-v1` (`scripts/release_v1/README.md`): point audit,
+  conventions, insect split, metadata, package and Croissant, baselines.
+- **1.1 is answered (official split, gold v9, 5 test logs).** b05 (pretrained, 300 epochs), b05c (same network from
+  scratch, 1,000 epochs) and b02 (plain ResEnc-L) lie within 0.005 mean Dice of each other: no claimable effect of
+  pretraining, of the 192³ patch, or of the normalisation. Training on the 31 labelled logs instead of the gold logs
+  gives +0.096, better on all 5 logs.
+  - **Consequence:** the labels are the lever. Use the pretrained 300-epoch recipe (12 h, about 3× cheaper) as the
+    workhorse for 1.4-1.6.
+  - **Still open:** b01's recipe, whose training is still running.
+
 ## The path in one screen
 
 The next phase has three deliverables and one optional one:
