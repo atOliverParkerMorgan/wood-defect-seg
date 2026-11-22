@@ -21,6 +21,7 @@ from wood_seg.analysis.pith import pith_line
 from wood_seg.annotation import volumes
 
 REL = Path(os.environ.get("RELEASE", "data/release/final_labels_2026-11-20"))
+J = dict(indent=1, default=lambda o: o.item() if hasattr(o, "item") else str(o))
 
 
 def ct_path(case: str) -> Path:
@@ -36,7 +37,7 @@ def one_log(case: str, out: Path) -> dict:
     axis = volumes.infer_log_axis(lab.data.shape, zooms)
     rows, inst, p = knots.knot_table(lab.data, ct, zooms, axis)
     length_m = lab.data.shape[axis] * zooms[axis] / 1000
-    doc = {"case": case, "zooms": zooms, "axis": axis, "length_m": round(length_m, 3),
+    doc = {"case": case, "zooms": zooms, "axis": int(axis), "length_m": round(length_m, 3),
            "pith_every_50": [[int(z)] + [round(float(v), 1) for v in p[z]] for z in range(0, len(p), 50)],
            "knots": rows,
            "summary": {"n": len(rows), "per_m": round(len(rows) / length_m, 2),
@@ -45,7 +46,7 @@ def one_log(case: str, out: Path) -> dict:
                        "reach_surface": sum(r["reaches_surface"] for r in rows),
                        "rot_touching": sum(r["rot_share"] > 0.05 for r in rows)}}
     out.mkdir(parents=True, exist_ok=True)
-    (out / f"{case}.json").write_text(json.dumps(doc, indent=1))
+    (out / f"{case}.json").write_text(json.dumps(doc, **J))
     _picture(case, lab.data, ct, inst, p, rows, zooms, axis, out / f"{case}.png")
     return doc
 
@@ -104,7 +105,7 @@ def compare(out: Path, pred_dir: Path, ref_dir: Path, cases) -> dict:
         res[c] = knots.match(ri, rr, pi, pr)
         print(c, {k: res[c][k] for k in ("ref", "pred", "matched")}, res[c]["errors"]["d_max_mm"], flush=True)
     tot = {k: sum(r[k] for r in res.values()) for k in ("ref", "pred", "matched")}
-    out.write_text(json.dumps({"cases": res, "total": tot}, indent=1, default=str))
+    out.write_text(json.dumps({"cases": res, "total": tot}, **J))
     return res
 
 
