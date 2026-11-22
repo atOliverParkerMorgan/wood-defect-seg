@@ -1,6 +1,6 @@
 """Dataset v1.0, item 6: the baseline results for the README and the thesis (docs/NEXT_PHASE.md, 1.1).
 
-    python baselines.py RESULTS_GOLD_DIR RESULTS_HAND_DIR OUT.md     (results/bench/v9, results/bench/hand_v1)
+    python baselines.py RESULTS_GOLD_DIR RESULTS_HAND_DIR OUT.md     (results/bench/v10, results/bench/hand_v1)
 
 The official split's arms (Dataset012 fold 5: train on the 31 logs, test on the 21 gold parts): one table against
 gold v9 (the benchmark's number) and one against the CVAT hand labels (read Knot, Rot and wood galleries there), then
@@ -70,7 +70,8 @@ def main():
              f"that have it, mean over classes 1-6 with a bootstrap interval over the 5 logs. An effect needs at least "
              f"{CLAIM_MIN} mean Dice and the same sign on {CLAIM_LOGS} of 5 logs. The earlier models were trained on "
              f"older labels and gold logs (5-fold, held-out parts), so they are references, not arms.", ""]
-    lines += section("Against gold v9", g, "Bark, healthy wood and crack width partly follow the labelling rules here.")
+    tag = gold.name.replace("labels_final_", "")
+    lines += section(f"Against gold {tag}", g, "Bark, healthy wood and crack width partly follow the labelling rules here.")
     lines += section("Against the hand labels (CVAT)", h, "Knot, rot and the galleries in the wood are the independent "
                      "check here; bark (inner edge) and crack width follow other conventions in the hand labels.")
     out.write_text("\n".join(lines) + "\n")
