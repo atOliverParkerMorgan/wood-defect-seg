@@ -28,6 +28,18 @@ checked against the source or not). Re-check every reference before citing it in
     question for the author, not a model weakness: should the gold keep the hand annotators' insect as Insect,
     as round 6 did for the author's own insect keeps on the logs?
 
+- **Phase 1 started (2026-11-22, the author's go).**
+  - **Disk:** the cluster home has a 500 GB quota. Dataset011's preprocessed data and the Zenodo tars were deleted to
+    make room (both can be rebuilt).
+  - **Cross-validation and scaling** run on Dataset012 (the labels of release 2026-11-18, 0.25 % different from
+    2026-11-20) with folds 6-15 added; folds 0-5 are unchanged.
+  - **The label-quality ablation** uses Dataset014, the labels of 2026-10-13.
+  - **Gold v10** keeps the hand annotators' insect (`final-gold --spare-hand-insect`).
+- **2.1 started.** `analysis/pith.py` finds the pith line by gradient voting; `analysis/knots.py` splits knots
+  outside a 20 mm pith core and measures them across their own axis. `scripts/release_v1/knot_table.py` runs it.
+  - **On DUB_10/15/27:** 17/123/80 knots; most are 5-20 mm across; the largest are 48-105 mm.
+  - **Open:** the outermost diameter, and whether the many small pieces are pin knots or label fragments.
+
 ## The path in one screen
 
 The next phase has three deliverables and one optional one:
