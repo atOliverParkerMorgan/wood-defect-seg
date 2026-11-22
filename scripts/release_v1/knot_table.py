@@ -41,6 +41,10 @@ def one_log(case: str, out: Path) -> dict:
            "pith_every_50": [[int(z)] + [round(float(v), 1) for v in p[z]] for z in range(0, len(p), 50)],
            "knots": rows,
            "summary": {"n": len(rows), "per_m": round(len(rows) / length_m, 2),
+                       "by_diameter_per_m": {cls: round(sum(lo <= r["d_max_mm"] < hi for r in rows) / length_m, 2)
+                                             for cls, lo, hi in (("<5 mm (not graded)", 0, 5), ("5-20 mm", 5, 20),
+                                                                 ("20-40 mm", 20, 40), ("40-60 mm", 40, 60),
+                                                                 (">=60 mm", 60, 1e9))},
                        "d_max_ge_20": sum(r["d_max_mm"] >= 20 for r in rows),
                        "d_max_ge_40": sum(r["d_max_mm"] >= 40 for r in rows),
                        "reach_surface": sum(r["reaches_surface"] for r in rows),

@@ -68,3 +68,27 @@ def test_match_finds_the_same_knots_and_their_errors():
     m = knots.match(inst, rows, pinst, prows)
     assert m["ref"] == 3 and m["matched"] == 2 and m["precision"] == 1.0
     assert abs(m["errors"]["d_max_mm"]["bias"]) < 0.5
+
+
+def test_an_inclined_knot_keeps_its_true_diameter():
+    """A knot rising 45 degrees along the log: radial cross-sections would read it 1.4 times too wide."""
+    SPi = (0.8, 0.8, 0.8)
+    n, nz = 120, 90
+    lab = np.zeros((n, n, nz), np.uint8)
+    yy, xx = np.mgrid[:n, :n].astype(float)
+    rr = np.hypot((yy - 60) * 0.8, (xx - 60) * 0.8)
+    lab[rr < 45] = 1
+    zz = np.arange(nz) * 0.8
+    for k in range(nz):                                  # axis: from the pith at z=10 mm, outward along +x and up
+        t = (zz[k] - 10.0)                                # radial distance = rise (45 degrees)
+        if t < 0 or t > 40:
+            continue
+        cx = 60 + t / 0.8
+        d = np.hypot((yy - 60) * 0.8, (xx - cx) * 0.8 * 0.7071)   # circular across the axis: 8 mm diameter
+        lab[:, :, k][(d < 4.0) & (lab[:, :, k] == 1)] = 2
+    p = np.tile(np.array([60.0, 60.0]), (nz, 1))
+    inst, k = knots.instances(lab, p, SPi, 2)
+    rows = knots.measure(lab, inst, k, p, SPi, 2)
+    big = max(rows, key=lambda r: r["volume_cm3"])
+    assert 6.0 < big["d_max_mm"] < 11.0, big
+    assert 35 < big["inclination_deg"] < 55

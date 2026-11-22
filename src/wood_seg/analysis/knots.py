@@ -114,30 +114,42 @@ def measure(labels: np.ndarray, inst: np.ndarray, n: int, pith: np.ndarray, zoom
         az = float(np.degrees(np.arctan2(np.sin(th).mean(), np.cos(th).mean())) % 360)
         A = np.vstack([r, np.ones_like(r)]).T
         slope = float(np.linalg.lstsq(A, z, rcond=None)[0][0]) if np.ptp(r) > 1 else 0.0
-        r0 = float(r.min())
-        # cross-sections across the knot's axis: radial bins; the equivalent diameter and the short axis
+        # cross-sections across the knot's own axis (the first principal axis of its voxels in mm, oriented outward):
+        # bins along the axis; the equivalent diameter of each cross-section and the short axis of the largest. Radial
+        # bins would cut an inclined knot obliquely and overstate its diameter by 1/cos(inclination).
+        idx_o = idx[ok][o] if o.sum() >= 4 else idx[ok]
+        P = idx_o * np.asarray(zooms, float)
+        c0 = P.mean(axis=0)
+        ev, vec = np.linalg.eigh(np.cov((P - c0).T)) if len(P) > 3 else (np.zeros(3), np.eye(3))
+        ax_ = vec[:, -1]
+        t = (P - c0) @ ax_
+        if np.corrcoef(t, r)[0, 1] < 0 if np.ptp(t) > 0 and np.ptp(r) > 0 else False:
+            t = -t
+        perp = (P - c0) - np.outer(t, ax_)
         dmax = dout = minor = 0.0
-        bins = np.floor((r - r0) / BIN_MM).astype(int)
-        nb = bins.max() + 1
+        bins = np.floor((t - t.min()) / BIN_MM).astype(int)
+        nb = int(bins.max()) + 1
+        last = None
         for b in range(nb):
             sel = bins == b
             if sel.sum() < 4:
                 continue
-            area = sel.sum() * vox / BIN_MM                  # mm2 of the cross-section
+            area = sel.sum() * vox / BIN_MM                  # mm2 of the cross-section across the axis
             d = 2.0 * np.sqrt(area / np.pi)
+            last = d
             if d > dmax:
                 dmax = d
-                tang = r[sel] * np.unwrap(th[sel])          # mm along the circumference
-                pts = np.vstack([tang, z[sel]]).T
-                ev = np.linalg.eigvalsh(np.cov(pts.T)) if len(pts) > 2 else np.zeros(2)
-                minor = float(4.0 * np.sqrt(max(ev[0], 0.0)))
-            if b == nb - 1 or (b >= nb - 2 and sel.sum() >= 4):
-                dout = d
+                q = perp[sel]
+                ev2 = np.linalg.eigvalsh(np.cov(q.T)) if len(q) > 3 else np.zeros(3)
+                minor = float(4.0 * np.sqrt(max(np.sort(ev2)[-2], 0.0)))
+        dout = last or 0.0
+        axis_len = float(np.ptp(t)) if len(t) else 0.0
         rim = ndi.binary_dilation(m, S26, iterations=2) & ~m
         rimlab = labels[tuple(pad)][rim]
         rows.append({"knot": i, "volume_cm3": round(n_all * vox / 1000, 3), "azimuth_deg": round(az, 1),
                      "z_insert_mm": round(z_ins, 1), "inclination_deg": round(float(np.degrees(np.arctan(slope))), 1),
                      "r_in_mm": round(r_in, 1), "r_out_mm": round(r_out, 1), "length_mm": round(r_out - r_in, 1),
+                     "axis_length_mm": round(axis_len, 1),
                      "d_max_mm": round(dmax, 1), "d_out_mm": round(dout, 1), "minor_mm": round(minor, 1),
                      "reaches_surface": bool(d_out[tuple(idx.T)].min() <= SURFACE_MM),
                      "rot_share": round(float((rimlab == ROT).mean()) if rimlab.size else 0.0, 3)})
