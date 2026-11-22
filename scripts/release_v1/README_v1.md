@@ -14,7 +14,7 @@ facts as machine-readable metadata, including the Responsible-AI fields.
 | `logs/<log>/ct.nii.gz` | CT of a whole log section, int16 (scanner units, HU-like), NIfTI |
 | `logs/<log>/labels.nii.gz` | labels 0-7 (table below) on the CT's grid |
 | `logs/<log>/convention_mask.nii.gz` | voxels decided by a per-log convention (bit 1 inner bark, bit 2 bark/wood seam) |
-| `gold/<part>/ct.nii.gz`, `labels.nii.gz` | the 21 hand-labelled parts (gold v9: the hand labels passed through the same conventions) |
+| `gold/<part>/ct.nii.gz`, `labels.nii.gz` | the 21 hand-labelled parts (gold v10: the hand labels passed through the same conventions) |
 | `gold/<part>/labels_hand.nii.gz` | the original CVAT hand labels, untouched by any rule |
 | `splits.json` | the official split, leave-one-gold-log-out folds, 5-fold cross-validation over the logs |
 | `evaluate.py` | the official scoring (numpy, scipy, nibabel) |
@@ -69,9 +69,11 @@ of Information Technology, Czech Technical University in Prague, and the VýLeT 
 
 **Gold (test set).** Five logs (dub_1, dub_3, dub_5, dub_11, dub_37; 21 parts) were labelled voxel by voxel in CVAT
 by two annotators, each reviewing the other's work. `labels_hand.nii.gz` keeps their labels as drawn. `labels.nii.gz`
-is gold v9: the same labels passed through the conventions the logs follow (bark as a layer, crack width, air inside
-the log assigned to its defect, bark only where bark is). Bark, healthy wood and crack width in gold v9 therefore
-partly follow the pipeline's rules; knot, rot and insect galleries are the annotators' own.
+is gold v10: the same labels passed through the conventions the logs follow (bark as a layer, crack width, air inside
+the log assigned to its defect, bark only where bark is), except that the annotators' insect galleries keep their
+class where the "touching insect and crack are one object" rule would make them Crack (gold v9 had turned 70 % of
+dub_37's hand-labelled galleries into Crack). Bark, healthy wood and crack width in the gold therefore partly follow
+the pipeline's rules; knot, rot and insect galleries are the annotators' own.
 
 **Logs.** No voxel was painted by hand:
 
