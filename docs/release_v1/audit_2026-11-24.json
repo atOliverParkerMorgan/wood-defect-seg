@@ -1,0 +1,293 @@
+{
+ "answered_round1": 720,
+ "points": 720,
+ "median_seconds": 1.9,
+ "logs": {
+  "precision": {
+   "Healthy wood": {
+    "n": 100,
+    "unsure": 0,
+    "agree": 98,
+    "precision_sure": 0.98,
+    "ci95_sure": [
+     0.93,
+     0.9945
+    ],
+    "precision_all": 0.98,
+    "ci95_all": [
+     0.93,
+     0.9945
+    ]
+   },
+   "Knot": {
+    "n": 100,
+    "unsure": 0,
+    "agree": 88,
+    "precision_sure": 0.88,
+    "ci95_sure": [
+     0.8019,
+     0.93
+    ],
+    "precision_all": 0.88,
+    "ci95_all": [
+     0.8019,
+     0.93
+    ]
+   },
+   "Rot": {
+    "n": 100,
+    "unsure": 0,
+    "agree": 73,
+    "precision_sure": 0.73,
+    "ci95_sure": [
+     0.6357,
+     0.8073
+    ],
+    "precision_all": 0.73,
+    "ci95_all": [
+     0.6357,
+     0.8073
+    ]
+   },
+   "Bark": {
+    "n": 100,
+    "unsure": 0,
+    "agree": 92,
+    "precision_sure": 0.92,
+    "ci95_sure": [
+     0.85,
+     0.9589
+    ],
+    "precision_all": 0.92,
+    "ci95_all": [
+     0.85,
+     0.9589
+    ]
+   },
+   "Crack": {
+    "n": 100,
+    "unsure": 0,
+    "agree": 69,
+    "precision_sure": 0.69,
+    "ci95_sure": [
+     0.5937,
+     0.7722
+    ],
+    "precision_all": 0.69,
+    "ci95_all": [
+     0.5937,
+     0.7722
+    ]
+   },
+   "Insect galleries": {
+    "n": 100,
+    "unsure": 0,
+    "agree": 86,
+    "precision_sure": 0.86,
+    "ci95_sure": [
+     0.7786,
+     0.9147
+    ],
+    "precision_all": 0.86,
+    "ci95_all": [
+     0.7786,
+     0.9147
+    ]
+   }
+  },
+  "confusion": {
+   "Healthy wood": {
+    "Healthy wood": 98,
+    "Knot": 2
+   },
+   "Knot": {
+    "Knot": 88,
+    "Healthy wood": 11,
+    "Rot": 1
+   },
+   "Rot": {
+    "Rot": 73,
+    "Knot": 11,
+    "Healthy wood": 9,
+    "Insect galleries": 6,
+    "Crack": 1
+   },
+   "Bark": {
+    "Bark": 92,
+    "Healthy wood": 8
+   },
+   "Crack": {
+    "Crack": 69,
+    "Healthy wood": 16,
+    "Insect galleries": 12,
+    "Bark": 1,
+    "Air": 1,
+    "Rot": 1
+   },
+   "Insect galleries": {
+    "Insect galleries": 86,
+    "Healthy wood": 5,
+    "Bark": 4,
+    "Air": 4,
+    "Crack": 1
+   }
+  },
+  "weights": {
+   "Healthy wood": 0.863485,
+   "Knot": 0.021319,
+   "Rot": 0.002101,
+   "Bark": 0.106763,
+   "Crack": 0.005418,
+   "Insect galleries": 0.000913
+  },
+  "stratified_sure": {
+   "overall_accuracy": 0.9693,
+   "overall_ci95": [
+    0.9398,
+    0.9889
+   ],
+   "recall": {
+    "Healthy wood": {
+     "value": 0.986,
+     "ci95": [
+      0.979,
+      0.9924
+     ]
+    },
+    "Knot": {
+     "value": 0.5174,
+     "ci95": [
+      0.2902,
+      0.9903
+     ]
+    },
+    "Rot": {
+     "value": 0.8515,
+     "ci95": [
+      0.6656,
+      1.0
+     ]
+    },
+    "Bark": {
+     "value": 0.9991,
+     "ci95": [
+      0.9977,
+      0.9999
+     ]
+    },
+    "Crack": {
+     "value": 0.992,
+     "ci95": [
+      0.9797,
+      1.0
+     ]
+    },
+    "Insect galleries": {
+     "value": 0.5029,
+     "ci95": [
+      0.4028,
+      0.6427
+     ]
+    }
+   }
+  },
+  "stratified_unsure_as_wrong": {
+   "overall_accuracy": 0.9693,
+   "overall_ci95": [
+    0.9398,
+    0.9889
+   ],
+   "recall": {
+    "Healthy wood": {
+     "value": 0.986,
+     "ci95": [
+      0.979,
+      0.9924
+     ]
+    },
+    "Knot": {
+     "value": 0.5174,
+     "ci95": [
+      0.2902,
+      0.9903
+     ]
+    },
+    "Rot": {
+     "value": 0.8515,
+     "ci95": [
+      0.6656,
+      1.0
+     ]
+    },
+    "Bark": {
+     "value": 0.9991,
+     "ci95": [
+      0.9977,
+      0.9999
+     ]
+    },
+    "Crack": {
+     "value": 0.992,
+     "ci95": [
+      0.9797,
+      1.0
+     ]
+    },
+    "Insect galleries": {
+     "value": 0.5029,
+     "ci95": [
+      0.4028,
+      0.6427
+     ]
+    }
+   }
+  }
+ },
+ "gold": {
+  "n": 120,
+  "unsure": 0,
+  "agree_v9": 88,
+  "agree_hand": 87,
+  "kappa_v9": 0.68,
+  "kappa_hand": 0.6635,
+  "kappa_v9_vs_hand": 0.76,
+  "per_class_v9": {
+   "Healthy wood": {
+    "n": 20,
+    "agree": 18
+   },
+   "Knot": {
+    "n": 20,
+    "agree": 17
+   },
+   "Rot": {
+    "n": 20,
+    "agree": 11
+   },
+   "Bark": {
+    "n": 20,
+    "agree": 17
+   },
+   "Crack": {
+    "n": 20,
+    "agree": 12
+   },
+   "Insect galleries": {
+    "n": 20,
+    "agree": 13
+   }
+  },
+  "agree_v9_rate": 0.7333,
+  "agree_hand_rate": 0.725
+ },
+ "repeat": {
+  "n": 0,
+  "same": 0,
+  "same_rate": null,
+  "kappa": NaN,
+  "ci95": [
+   NaN,
+   NaN
+  ]
+ }
+}
