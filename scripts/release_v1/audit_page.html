@@ -266,6 +266,13 @@ async function start() {
   let timer = setTimeout(() => status("Saved answers have not loaded yet. You can keep going; answers save when the store answers.", "warn"), 10000);
   S.db = window.claude?.use ? await window.claude.use("db") : null;
   if (!S.db) { clearTimeout(timer); status("Answers cannot be saved in this view. Open the page signed in to save them.", "warn"); return; }
+  // round-1 answers carried over from the earlier page, kept as one document (meta/round1: {answers: {pid: class}})
+  try {
+    const r1 = await S.db.doc("meta/round1").get();
+    if (r1.exists) for (const [pid, a] of Object.entries(r1.data().answers || {}))
+      if (!S.answers.has(pid + "-r1")) S.answers.set(pid + "-r1", {point: pid, round: 1, answer: a});
+    progress();
+  } catch (e) { /* the per-point documents still load below */ }
   S.db.collection("answers").onSnapshot(snap => {
     if (!snap.metadata.fromCache) clearTimeout(timer);
     for (const d of snap.docs) S.answers.set(d.id, d.data());
