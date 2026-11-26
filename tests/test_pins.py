@@ -597,3 +597,54 @@ def test_a_crack_area_over_a_gallery_crack_piece_keeps_it_crack():
     pin = dict(_pin(32, 60, 20, "Crack"), parts=[{"pts": _square(32, 60, 4), "fill": True}])
     out, recs = pm.apply(lab, ct, inside, [pin], SP, 2, 6, AIR, WOOD, -600.0, gallery_crack=gc)
     assert (out[30:34, 58:63, 20] == pm.CRACK).all() and all(rc["ok"] for rc in recs)
+
+
+def test_knot_areas_on_neighbouring_frames_are_bridged_between_them():
+    # round 8 (DUB_24 #34-37, DUB_27 #20-22): the author outlined a knot frame after frame; the slices between the
+    # frames take the outline interpolated between the two, the knot rule's tissue inside it
+    ct, lab, inside, r = _log()
+    a = dict(_pin(50, 60, 8, "Knot", 1), parts=[{"pts": _square(50, 60, 4), "fill": True}])
+    b = dict(_pin(56, 60, 32, "Knot", 2), parts=[{"pts": _square(56, 60, 4), "fill": True}])
+    out, recs = pm.apply(lab, ct, inside, [a, b], SP, 2, 12, AIR, WOOD, -600.0)
+    assert out[53, 60, 20] == pm.KNOT                       # half way: the outline moved half way
+    assert out[46, 60, 20] == pm.WOOD and out[60, 60, 20] == pm.WOOD
+    assert out[50, 60, 8] == pm.KNOT and out[56, 60, 32] == pm.KNOT
+    assert any(rc.get("bridge") for rc in recs) and all(rc["ok"] for rc in recs)
+
+
+def test_knot_areas_far_apart_or_on_distant_frames_are_not_bridged():
+    ct, lab, inside, r = _log()
+    a = dict(_pin(30, 60, 8, "Knot", 1), parts=[{"pts": _square(30, 60, 3), "fill": True}])
+    b = dict(_pin(80, 60, 32, "Knot", 2), parts=[{"pts": _square(80, 60, 3), "fill": True}])
+    out, recs = pm.apply(lab, ct, inside, [a, b], SP, 2, 12, AIR, WOOD, -600.0)
+    assert (out[..., 20] != pm.KNOT).all() and not any(rc.get("bridge") for rc in recs)
+    c = dict(_pin(30, 60, 2, "Knot", 3), parts=[{"pts": _square(30, 60, 3), "fill": True}])
+    d = dict(_pin(30, 60, 38, "Knot", 4), parts=[{"pts": _square(30, 60, 3), "fill": True}])
+    out, recs = pm.apply(lab, ct, inside, [c, d], SP, 2, 6, AIR, WOOD, -600.0)    # 36 slices apart, frames 12
+    assert (out[..., 20] != pm.KNOT).all()
+
+
+def test_a_crack_line_on_wood_leaves_no_specks_beside_the_crack():
+    # round 8 (DUB_22 #49, DUB_36 #139): the dark voxels a crack line's points take are its crack, not the specks
+    # of dark rays and pores a few millimetres off it
+    ct, lab, inside, r = _log()
+    ct[40:80, 60, :] = WOOD - 500                           # a faint crack along x on every slice
+    for x in range(42, 80, 6):
+        ct[x, 64, 20:25] = WOOD - 600                       # dark pores 3 mm off it on the pin's slice, joined to
+        ct[x, 60:65, 24] = WOOD - 600                       # the crack four slices on (a ray): specks on slice 20
+    pin = dict(_pin(40, 60, 20, "Crack"), parts=[{"pts": [[x, 60] for x in range(40, 80)]}])
+    out, recs = pm.apply(lab, ct, inside, [pin], SP, 2, 6, AIR, WOOD, -600.0)
+    assert (out[42:78, 60, 20] == pm.CRACK).all()
+    assert all(out[x, 64, 20] == pm.WOOD for x in range(42, 80, 6))
+
+
+def test_a_crack_speck_wholly_inside_a_wood_area_is_wood():
+    # round 8 (DUB_40 #108-111): the author circled a dark speck labelled Crack as wood on four frames; a crack
+    # that runs out of the area keeps its dark voxels (the area is approximate)
+    ct, lab, inside, r = _log()
+    ct[60:62, 60:62, 15:26], lab[60:62, 60:62, 15:26] = AIR, pm.CRACK
+    ct[70:90, 75, :], lab[70:90, 75, :] = AIR, pm.CRACK
+    pin = dict(_pin(60, 60, 20, "Healthy wood"), parts=[{"pts": _square(62, 66, 10), "fill": True}])
+    out, recs = pm.apply(lab, ct, inside, [pin], SP, 2, 6, AIR, WOOD, -600.0)
+    assert (out[60:62, 60:62, 20] == pm.WOOD).all()
+    assert (out[70:90, 75, 20] == pm.CRACK).all()

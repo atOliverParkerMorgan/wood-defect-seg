@@ -73,6 +73,10 @@ every slice they cross (`layer_hints`).
 A pin marked `scope: "log"` ("the same problem elsewhere in this log") is applied here like any other; Claude reads the
 flag and looks for the rest by hand.
 
+Round 8 (2026-11-26): Knot areas drawn on neighbouring frames over one knot are joined by their interpolated outline
+(`knot_bridges`); a Crack line's points no longer leave specks off the crack (`_drop_specks`); a small Crack piece
+wholly inside a Healthy wood area is wood (`_enclosed_specks`).
+
 Along the log a correction reaches *half* slices each way: half the distance between the page's frames, so the pins of
 one frame stand for the stretch of log around it. Only the classes named above change. A pin whose voxel already has
 its class is left alone.
@@ -122,6 +126,9 @@ PLANE_GAP_DEG = 12.0      # round 6: neighbouring planes of the page (11.25 degr
 KNOT_GROW_MM = 15.0
 KNOT_GROW_WIDEN = 2.0
 KNOT_GROW_ALONG_MM = 40.0
+KNOT_BRIDGE_MM = 5.0        # knot areas on neighbouring frames are one knot when, widened this much, they overlap
+LINE_SPECK_VOX = 6          # a crack line's new voxels: in-slice pieces smaller than this, off the crack, are dropped
+WOOD_SPECK_VOX = 40         # a crack piece up to this size per slice wholly inside a Healthy wood area becomes wood
 PARAMS ={k: v for k, v in globals().items() if k.isupper() and isinstance(v, float)}
 
 
@@ -330,6 +337,29 @@ def points(pin: dict) -> List[dict]:
     return out
 
 
+def _enclosed_specks(out: np.ndarray, M: np.ndarray, b: Tuple[slice, ...]) -> np.ndarray:
+    """In the box *b* of *out*, the Crack pieces (8-connected per cross-section, the log along axis 2) of at most
+    WOOD_SPECK_VOX voxels that lie wholly inside the area *M* (round 8, DUB_40 #108-111: the author circled a dark
+    speck labelled Crack as wood on four frames; a crack that runs out of the area keeps its dark voxels)."""
+    s8 = np.ones((3, 3), bool)
+    pb = tuple(slice(max(q.start - 2, 0), min(q.stop + 2, n)) for q, n in zip(b[:2], out.shape[:2])) + (b[2],)
+    off = tuple(q.start - p.start for q, p in zip(b[:2], pb[:2]))
+    Lp = out[pb]
+    Mp = np.zeros(Lp.shape, bool)
+    Mp[off[0]:off[0] + M.shape[0], off[1]:off[1] + M.shape[1]] = M
+    res = np.zeros(Lp.shape, bool)
+    for z in range(Lp.shape[2]):
+        P = Lp[:, :, z] == CRACK
+        if not (P & Mp[:, :, z]).any():
+            continue
+        lab2, _ = ndi.label(P, s8)
+        ok = np.bincount(lab2.ravel()) <= WOOD_SPECK_VOX
+        ok[0] = False
+        ok[np.unique(lab2[P & ~Mp[:, :, z]])] = False
+        res[:, :, z] = ok[lab2]
+    return res[off[0]:off[0] + M.shape[0], off[1]:off[1] + M.shape[1]]
+
+
 def paint(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, k: int, half: int, air: float, wood: float,
           thr: float, layer: Optional[np.ndarray] = None, zooms: Optional[Sequence[float]] = None,
           cover: Optional[np.ndarray] = None, start: Optional[np.ndarray] = None,
@@ -369,6 +399,7 @@ def paint(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, k: int
         own = tissue & M
         I = I | ndi.binary_propagation(I & own, mask=own)
         m = I & ((tissue & np.isin(L, (KNOT, ROT, BACKGROUND))) | ((C > thr) & np.isin(L, (CRACK, INSECT))))
+        m |= _enclosed_specks(out, M, b)
     elif T == BARK:
         m = (C > thr) & np.isin(L, (KNOT, BACKGROUND))
         if layer is not None:
@@ -480,6 +511,54 @@ def grow_knot(out: np.ndarray, ct: np.ndarray, seed: Tuple[np.ndarray, ...], zoo
     return n
 
 
+def knot_bridges(pins: List[dict], half: int, shape, zooms: Sequence[float]) -> List[dict]:
+    """Knot areas drawn on the cross-sections of neighbouring frames that are one knot, and the slices between them
+    (round 8, 2026-11-26: on DUB_24 #34-37 and DUB_27 #20-22 the author outlined the end of a knot at the surface
+    frame after frame; each area reaches AREA_SLICES, which left 20-odd slices of wood between the outlines): two areas
+    at most 2 * *half* + 2 slices apart (the next frame) whose outlines, widened by KNOT_BRIDGE_MM, overlap. Per slice
+    between them, the outline interpolated (the signed distance to each outline in mm, weighted by the slice's place
+    between the two). A plain grow along the log flooded the sound wood in round 5 (`paint`); this stays inside what
+    was drawn. [{"a", "b": the areas' record ids, "vox": (x, y, z)}]."""
+    sp = (float(zooms[0]), float(zooms[1]))
+    areas = []
+    for pin in pins:
+        if pin.get("target") != "Knot" or _radial(pin):
+            continue
+        for k, part in enumerate(parts(pin)):
+            if part.get("fill") and (part.get("target") or pin["target"]) == "Knot":
+                x, y = area(part["pts"])
+                areas.append((int(pin["z"]), f"{pin['id']}#{k}", x, y))
+    areas.sort(key=lambda a: a[0])
+    out = []
+    for i, (z1, id1, x1, y1) in enumerate(areas):
+        for z2, id2, x2, y2 in areas[i + 1:]:
+            if z2 - z1 > 2 * half + 2:
+                break
+            if z2 - z1 < 2:
+                continue
+            pad = int(math.ceil(KNOT_BRIDGE_MM / min(sp))) + 2
+            x0, y0 = min(x1.min(), x2.min()) - pad, min(y1.min(), y2.min()) - pad
+            w, h = max(x1.max(), x2.max()) - x0 + pad + 1, max(y1.max(), y2.max()) - y0 + pad + 1
+            m1, m2 = np.zeros((w, h), bool), np.zeros((w, h), bool)
+            m1[x1 - x0, y1 - y0] = True
+            m2[x2 - x0, y2 - y0] = True
+            d1 = ndi.distance_transform_edt(~m1, sampling=sp) - ndi.distance_transform_edt(m1, sampling=sp)
+            d2 = ndi.distance_transform_edt(~m2, sampling=sp) - ndi.distance_transform_edt(m2, sampling=sp)
+            if not ((d1 <= KNOT_BRIDGE_MM) & (d2 <= KNOT_BRIDGE_MM)).any():
+                continue
+            vx, vy, vz = [], [], []
+            for z in range(z1 + 1, z2):
+                t = (z - z1) / (z2 - z1)
+                a, b = np.nonzero((1 - t) * d1 + t * d2 <= 0)
+                vx.append(a + x0)
+                vy.append(b + y0)
+                vz.append(np.full(a.size, z))
+            v = tuple(np.concatenate(q).astype(int) for q in (vx, vy, vz))
+            ok = (v[0] >= 0) & (v[1] >= 0) & (v[2] >= 0) & (v[0] < shape[0]) & (v[1] < shape[1]) & (v[2] < shape[2])
+            out.append({"a": id1, "b": id2, "vox": tuple(q[ok] for q in v)})
+    return out
+
+
 def _area_voxels(pin: dict, part: dict, T: int, half: int, shape, zooms: Optional[Sequence[float]]):
     """An area's voxels (x, y, z), and those it is judged on. On a cross-section: its outline's voxels over its slice and
     *half* slices each way (at most AREA_SLICES for the defect classes), judged on its slice. On a plane along the log:
@@ -556,6 +635,32 @@ def _hull(m: np.ndarray, axis: int) -> np.ndarray:
         ring = pts[ConvexHull(pts).vertices]
         out[i] = (Delaunay(ring).find_simplex(grid) >= 0).reshape(mv.shape[1:])
     return np.moveaxis(out, 0, axis)
+
+
+def _drop_specks(m: np.ndarray, crack: np.ndarray, loc: Tuple[int, ...], axis: int) -> np.ndarray:
+    """*m* without its in-slice pieces (8-connected, along *axis*) of fewer than LINE_SPECK_VOX voxels that neither touch
+    *crack* nor lie within 2 voxels of the point *loc* (round 8, DUB_22 #49 and DUB_36 #139: a crack line's points took
+    dark rays and pores a few millimetres off the crack, joined to it on other slices, as specks)."""
+    s8 = np.ones((3, 3), bool)
+    keep = m.copy()
+    inpl = [k for k in range(3) if k != axis]
+    for z in range(m.shape[axis]):
+        idx = [slice(None)] * 3
+        idx[axis] = z
+        ms = m[tuple(idx)]
+        if not ms.any():
+            continue
+        lab2, n = ndi.label(ms, s8)
+        size = np.bincount(lab2.ravel())
+        near = ndi.binary_dilation(crack[tuple(idx)], s8)
+        g = np.ogrid[0:ms.shape[0], 0:ms.shape[1]]
+        near |= (np.abs(g[0] - loc[inpl[0]]) <= 2) & (np.abs(g[1] - loc[inpl[1]]) <= 2)
+        touch = np.unique(lab2[near & ms])
+        drop = (size < LINE_SPECK_VOX)
+        drop[0] = False
+        drop[touch] = False
+        keep[tuple(idx)] &= ~drop[lab2]
+    return keep
 
 
 def _dark_path(c2: np.ndarray, start: Tuple[int, int], goal: np.ndarray, lo: float, ref: float):
@@ -778,6 +883,8 @@ def _rule(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, zooms:
         m = _connected(cand, loc_of(sl))
         if m.sum() > CAP_VOX:
             m &= dist <= R_CAP_MM
+        if line and T == CRACK and m.any():
+            m = _drop_specks(m, view == CRACK, loc_of(sl), axis)
         if T == INSECT:
             # a small crack speck beside the pin is the hole the user means (DUB_14)
             sp = _connected(near & (view == CRACK), loc_of(sl))
@@ -893,6 +1000,10 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, pins: List[dic
     along = max(int(round(LINE_R_MM / zooms[axis])), 1)   # a point of a line drawn along the log reaches this far along it
     # the labels before any pin, kept only when a knot is to be grown along the log (`grow_knot` leaves what pins set)
     start = out.copy() if any(p.get("scope") == "log" and p.get("target") == "Knot" for p in pins) else None
+    # knot areas on neighbouring frames (`knot_bridges`): the labels the pins found there, so a later pin wins
+    bridges = knot_bridges(pins, half, out.shape, zooms) if axis == 2 else []
+    for br in bridges:
+        br["base"] = out[br["vox"]].copy()
     for pin in sorted(pins, key=order):
         for q in points(pin):
             h = along if q.get("radial") else half
@@ -904,6 +1015,16 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, pins: List[dic
                 bg_cover[sl] |= (_inplane_dist(sl, p, zooms, axis) <= R_AIR_MM) & (out[sl] == BACKGROUND)
         done += [paint(out, ct, inside, pin, k, half, air, wood, thr, layer, zooms, cover, start, bg_cover)
                  for k, part in enumerate(parts(pin)) if part.get("fill")]
+    by_id = {r["id"]: r for r, _ in done if r["rule"] == "fill"}
+    for br in bridges:
+        v = br["vox"]
+        L = out[v]
+        m = (np.asarray(inside[v], bool) & (np.asarray(ct[v], np.float32) > (air + thr) / 2.0)
+             & np.isin(L, (WOOD, BARK, BACKGROUND, CRACK)) & (L == br["base"]))
+        out[tuple(q[m] for q in v)] = KNOT
+        r = by_id.get(br["b"])
+        if r is not None:
+            r.setdefault("bridge", []).append({"from": br["a"], "voxels": int(m.sum())})
     if held is not None:
         back = held & (out == BACKGROUND)
         if bg_cover is not None:
