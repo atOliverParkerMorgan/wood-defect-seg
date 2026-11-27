@@ -1,7 +1,7 @@
 {
   "_doc": "The dataset's versions in one place (docs/VERSIONS.md). Label releases are dated (YYYY-MM-DD, the page's 'release' field and the folder data/release/final_labels_<id>), the gold parts carry an integer version (data/raw/labels_final for v1, labels_final_v<N> after), code is a git commit, tagged labels/<id> for each release. `current` is what scripts default to (wood_seg.versions). Add a release here, tag it and regenerate the table in docs/VERSIONS.md (`wood-seg versions --markdown`).",
   "current": {
-    "release": "2026-11-20",
+    "release": "2026-11-26",
     "gold": 10
   },
   "releases": [
@@ -131,6 +131,21 @@
       "files": 520,
       "status": "released 2026-11-21 (job 18197, checksums ok)",
       "note": "bark/wood seam, rot zone on DUB_36, galleries reach the inner-bark offset, the five fixes of the review of 2026-11-20; gold v9 approved by the author; 2,895 cm3 changed over the logs; pins 15,581/16,398 hold; new drawings 5,312/5,566 points"
+    },
+    {
+      "id": "2026-11-26",
+      "commit": "b6c085c",
+      "branch": "review-2",
+      "gold": 10,
+      "input": "review 2, round 8: 22 drawings on DUB_22/24/27/36/40",
+      "pins": "data/annotation/human_review2/pins_2026-11-26.json",
+      "new_drawings": 22,
+      "page": "DmXbTGYaXBzQoBmNCddXWk v24 (round 8)",
+      "run_home": "~/rv10",
+      "readme": "scripts/review2/RELEASE_README_2026-11-26.md",
+      "files": 520,
+      "status": "released 2026-11-27 (job 19478, checksums ok)",
+      "note": "knot areas on neighbouring frames bridged, crack lines without specks, crack specks inside wood areas are wood; 150 cm3 changed over the logs; pins 15,752/16,569 hold; new drawings 22/22"
     }
   ],
   "gold": [
