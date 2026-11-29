@@ -62,7 +62,7 @@ code { font: .88em var(--mono); }
     <div class="v"><span class="chip ok">yes</span><b>Pith</b><span class="n">On the ring centres on 51 of 52 cases. It is in the anatomy layer as a 3 mm tube, and the report gives its eccentricity.</span></div>
     <div class="v"><span class="chip ok">built</span><b>Knot table v2</b><span class="n">Kinds from your 40 answers; merged knots split, fragments joined; sound / dead / partly dead per knot.</span></div>
     <div class="v"><span class="chip ok">built</span><b>Log report and sawing simulation</b><span class="n">What a mill decides a log by: shape, bark, pith, knots, cracks, rot, insects. Plus the best rotation for sawing: median gain {{SAW_MED}} % over a typical rotation.</span></div>
-    <div class="v"><span class="chip maybe">your call</span><b>Three decisions</b><span class="n">At the bottom: the phloem in the 8-class labels, the knot kinds, and a short click page for sound/dead knots.</span></div>
+    <div class="v"><span class="chip maybe">your call</span><b>Four decisions</b><span class="n">At the bottom: the phloem in the 8-class labels, the knot kinds, cracks labelled Insect, and an optional click page.</span></div>
   </div>
 </section>
 
@@ -121,14 +121,24 @@ code { font: .88em var(--mono); }
 
 <section id="insects">
   <div class="prose">
-    <div class="eyebrow">a side finding · insects</div>
-    <h2>The stored logs carry their insect damage in the outer wood</h2>
-    <p>The 8 stored logs (dry outer band) hold 85–125 cm³ of insect galleries each, and 72–98 % of it lies inside the dry band. The other logs hold 0.5–6 cm³, all within 1–5 mm of the bark: bark beetles at the cambium.</p>
-    <p>On the stored logs 10–20 % of the galleries go deeper than 20 mm; on DUB_14, 22, 36 and 40 the deepest reach 31–57 mm (90th percentile). Oak's sapwood borers, such as the powderpost beetles, eat sapwood only. So this hints that the sapwood reaches deeper than the visible band, as its 3–7 rings already suggested. It is no proof: ambrosia beetles also bore into heartwood, and some deep outlines may be mislabels. For a mill, a stored log's damage sits in the outer wood, which goes to slabs and board edges.</p>
+    <div class="eyebrow">a data check · insects</div>
+    <h2>A third of the Insect labels on the stored logs are drying cracks</h2>
+    <p>The 8 stored logs hold 80–125 cm³ of Insect labels each; the other logs hold 0.5–20 cm³, mostly bark beetle tunnels at the cambium. About 10–20 % of the stored logs' insect volume lies deeper than 20 mm. That first suggested sapwood borers working deep, so a sapwood deeper than the dry band.</p>
+    <p><b>That reading was wrong.</b> Looked at, the deep "galleries" are cracks: thin dark lines, straight or branched like a Y, running in from the surface, the radial drying checks of a stored log. A gallery is a round hole in a cross-section. Sorted by the shape of their sections (long and thin, or a long skeleton for their area), the Insect components fall into three groups:</p>
+    <ul>
+      <li><b>Round, gallery-shaped:</b> all within about 10 mm of the bark, in the dry band. These are the real galleries.</li>
+      <li><b>Crack-shaped, at least 3 mm under the bark:</b> <b>about 330 cm³</b> over DUB_4 and the 8 stored logs (23–54 % of each stored log's Insect volume). I checked 12 at random by eye: all 12 are cracks.</li>
+      <li><b>Crack-shaped at the cambium:</b> mostly the gap under lifting bark, a few real tunnels. Left alone.</li>
+    </ul>
+    <p>So the insect damage itself stays in the outer 10 mm, where a mill's slabs and board edges go. The report counts only the round galleries and lists the crack-shaped Insect volume beside them.</p>
   </div>
   <figure class="half">
     <img src="img/insects_DUB_40.jpg" alt="DUB_40 unwrapped 6 mm above to 70 mm below the bark edge: galleries (green) inside the dark band">
-    <figcaption><b>DUB_40, 240–300°, slice 700:</b> galleries (green) in the dark dry band, between the outer bark (magenta) and the band's foot (cyan line).</figcaption>
+    <figcaption><b>DUB_40, 240–300°, slice 700:</b> real galleries (green) in the dark dry band, between the outer bark (magenta) and the band's foot (cyan line).</figcaption>
+  </figure>
+  <figure>
+    <img src="img/insect_cracks.jpg" alt="Twelve Insect-labelled components on stored logs: each a thin crack, straight or branched">
+    <figcaption><b>12 random crack-shaped Insect components</b>, at least 3 mm under the bark (red = the component; left its largest cross-section, right the plane through the pith along it). All are drying cracks.</figcaption>
   </figure>
 </section>
 
@@ -167,8 +177,8 @@ code { font: .88em var(--mono); }
       <li>voids are found per cross-section and counted by size, since a 1–2 mm thread is just the branch's own pith;</li>
       <li>along the knot, the first radius where void or dark wood starts gives <code>dead_from_r_mm</code>, the sound/dead border.</li>
     </ul>
-    <p>The proposal matches my reading on 18 of 20 knots; the other 2 come out "unsure". On one more (DUB_26 #24) the proposal was right and I was wrong: a rot void 5° off the knot's azimuth.</p>
-    <p>On the 31 logs: <b>{{S_SOUND}} sound, {{S_DEAD}} dead, {{S_PARTLY}} partly dead</b> (sound inside, dead outside), {{S_UNSURE}} unsure.</p>
+    <p><b>Checked blind on 40 more knots</b> (10 per proposed state, 10 mm and more, drawn at random): I labelled each from its views before looking at the proposal. On sound against not sound the proposal agrees on 29 of the 30 it decided. All 10 it called "unsure" (small voids, some rot on the rim) I read as dead or partly dead, so the unsure tier is gone: a knot is sound only if it passes the sound test. With that, the agreement is 39 of 40. Partly dead against dead is softer: 5 of the 10 "partly" I would call fully dead. (On a first set of 20, one knot it got right and I did not: DUB_26 #24 has a rot void 5° off its azimuth.)</p>
+    <p>On the 31 logs, of the knots of 10 mm and more: <b>{{S_SOUND}} sound, {{S_DEAD}} dead, {{S_PARTLY}} partly dead</b> (sound inside, dead outside). Smaller knots are mostly sound. Many dead knots is what one expects on these stored, self-pruned oak sections.</p>
   </div>
   <figure>
     <img src="img/knots_dead.jpg" alt="Four dead knots: black voids inside the knot body in cross-section and along the knot">
@@ -183,7 +193,7 @@ code { font: .88em var(--mono); }
     <p>From the labels, the anatomy layer, the pith line and the knot table, measured every 2 mm along the log. Under bark = the wood under the inner bark. Cracks are typed by their shape round the pith: a <em>ring shake</em> runs along a ring, a <em>heart check</em> out from the pith. Full JSON per log in <code>data/derived/log_report/2026-11-26/</code>, with more fields: diameters at both ends, sweep per metre, volumes, crack volumes by type, rot position.</p>
   </div>
   <div class="tablewrap"><table>
-    <thead><tr><th>log</th><th>m</th><th>d ub mm</th><th>taper mm/m</th><th>ovality</th><th>sweep mm</th><th>pith ecc mm</th><th>bark out/in mm</th><th>knots ≥10 /m</th><th>largest knot mm</th><th>dead/all knots</th><th>traces</th><th>heart check share</th><th>ring shake share</th><th>rot %</th><th>insect galleries</th><th class="l">condition</th></tr></thead>
+    <thead><tr><th>log</th><th>m</th><th>d ub mm</th><th>taper mm/m</th><th>ovality</th><th>sweep mm</th><th>pith ecc mm</th><th>bark out/in mm</th><th>knots ≥10 /m</th><th>largest knot mm</th><th>dead/all knots</th><th>traces</th><th>heart check share</th><th>ring shake share</th><th>rot %</th><th>galleries / cracks labelled Insect cm³</th><th class="l">condition</th></tr></thead>
     <tbody>
 {{REPORT_ROWS}}
     </tbody></table></div>
@@ -231,7 +241,8 @@ code { font: .88em var(--mono); }
     <ol>
       <li><b>The phloem in the 8-class labels.</b> I would <em>not</em> relabel it to Bark. It shows on 4 logs only, so a Bark class that includes it on wet logs and not on dried ones would teach a model "bright band under the bark = bark" on fresh logs only. The anatomy layer carries it instead. What I would do in the next release: the knot labels lying on it (kind <code>edge</code>) become wood. Yes or no?</li>
       <li><b>Knot kinds.</b> Keep traces and shoots as their own kinds (oak grading counts them apart), with your K25/K36 as knots as I read them? Or tell me which you see differently.</li>
-      <li><b>A sound/dead click page</b> of about 40 knots near the proposal's boundary, 40 clicks, about 15 minutes. Shall I build it?</li>
+      <li><b>Cracks labelled Insect.</b> In the next release, relabel the crack-shaped Insect components at least 3 mm under the bark (about 330 cm³ on DUB_4 and the 8 stored logs) as Crack? I would. The round galleries and everything at the cambium stay Insect.</li>
+      <li><b>A sound/dead click page</b> of about 40 knots near the proposal's boundary, 40 clicks, about 15 minutes. My own blind check of 40 gives 39 of 40 already, so I'd only do it if you want your own number for the thesis.</li>
     </ol>
   </div>
 </section>

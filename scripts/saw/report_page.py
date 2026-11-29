@@ -59,7 +59,7 @@ def tables(d: Path) -> dict:
                         f"<td>{fmt(r['cracks']['heart_check_share_of_length'], 2)}</td>"
                         f"<td>{fmt(ct.get('ring_shake', {}).get('share_of_length', 0), 2)}</td>"
                         f"<td>{fmt(100 * r['rot']['share_of_volume'], 1)}</td>"
-                        f"<td>{r['insect'].get('galleries_20mm3', r['insect'].get('galleries'))}</td>"
+                        f"<td>{r['insect'].get('galleries', 0)} / {fmt(r['insect'].get('crack_shaped_deep_cm3', 0), 0)}</td>"
                         f"<td>{html.escape(r['condition'].split(' (')[0])}</td></tr>")
         out["report"] = "\n".join(rows)
         cond = Counter(r["condition"] for r in rep.values())
@@ -96,7 +96,7 @@ def tables(d: Path) -> dict:
         tot = Counter()
         for c, rows in st.items():
             if c.startswith("DUB"):
-                tot.update(x["state"] for x in rows)
+                tot.update(x["state"] for x in rows if float(x["d_max_mm"]) >= 10)
         out["states"] = tot
     return out
 

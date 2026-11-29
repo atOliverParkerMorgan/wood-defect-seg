@@ -20,6 +20,7 @@ import numpy as np
 from scipy import ndimage as ndi
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "value"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pith_check import pith_choice  # noqa: E402
 from sapwood_feasibility import _release, paths  # noqa: E402
 
@@ -140,6 +141,47 @@ def crack_types(L: np.ndarray, pith: np.ndarray, zooms, axis: int, radius_mm: fl
     return {"types": out}
 
 
+def insect_shapes_of(L: np.ndarray, zooms, axis: int) -> dict:
+    """Insect components of at least MIN_GALLERY_MM3 split by shape (scripts/saw/insect_shapes.py): galleries (round
+    sections), crack-shaped ones at least 3 mm under the bark (drying cracks labelled Insect: 12 of 12 checked by eye,
+    2026-11-29) and crack-shaped ones at the cambium (tunnels under the bark or the gap under lifting bark)."""
+    from insect_shapes import CRACK_ELONG, CRACK_LEN_MM, CRACK_SKEL_MM, CRACK_THICK_MM, section_shape, skeleton_shape
+
+    from wood_seg.analysis import knots as K
+
+    sp = [float(z) for k, z in enumerate(zooms) if k != axis]
+    vox = float(np.prod(zooms))
+    ins = L == INSECT
+    out = {"volume_cm3": round(float(ins.sum()) * vox / 1000, 1), "galleries": 0, "gallery_cm3": 0.0,
+           "crack_shaped_deep_cm3": 0.0, "crack_shaped_cambium_cm3": 0.0}
+    if not ins.any():
+        return out
+    comp, n = ndi.label(ins, np.ones((3, 3, 3), bool))
+    depth = K.depth_below_bark(L, zooms, axis)
+    for i, sl in enumerate(ndi.find_objects(comp), 1):
+        m = comp[sl] == i
+        v = float(m.sum()) * vox
+        if v < MIN_GALLERY_MM3:
+            continue
+        per = m.sum(axis=tuple(a for a in range(3) if a != axis))
+        idx = [slice(None)] * 3
+        idx[axis] = int(np.argmax(per))
+        length, width = section_shape(m[tuple(idx)], sp)
+        skel, thick = skeleton_shape(m[tuple(idx)], sp)
+        crack = (length >= CRACK_LEN_MM and length >= CRACK_ELONG * width) or (skel >= CRACK_SKEL_MM and
+                                                                               thick <= CRACK_THICK_MM)
+        if not crack:
+            out["galleries"] += 1
+            out["gallery_cm3"] += v / 1000
+        elif float(np.median(depth[sl][m])) >= 3.0:
+            out["crack_shaped_deep_cm3"] += v / 1000
+        else:
+            out["crack_shaped_cambium_cm3"] += v / 1000
+    for k in ("gallery_cm3", "crack_shaped_deep_cm3", "crack_shaped_cambium_cm3"):
+        out[k] = round(out[k], 1)
+    return out
+
+
 def one(case: str, out: Path) -> dict:
     lp, _ = paths(case)
     lab = volumes.load(lp, np.uint8)
@@ -227,13 +269,7 @@ def one(case: str, out: Path) -> dict:
                               "max_arc_mm": round(max([p["max_arc_mm"] for p in have], default=0.0), 1),
                               "max_radial_mm": round(max([p["max_radial_mm"] for p in have], default=0.0), 1)}
     # insects as 3D components
-    ins = L == INSECT
-    n_i = 0
-    if ins.any():
-        lab_i, n_all = ndi.label(ins, np.ones((3, 3, 3), bool))
-        sizes = np.bincount(lab_i.ravel())[1:] * float(np.prod(zooms))
-        n_i = int((sizes >= MIN_GALLERY_MM3).sum())
-        del lab_i
+    insect_doc = insect_shapes_of(L, zooms, axis)
     dry = json.loads((DRY / f"{case}.json").read_text()) if (DRY / f"{case}.json").exists() else None
     anat = json.loads((ANAT / f"{case}.json").read_text()) if (ANAT / f"{case}.json").exists() else {}
     ib_vis = (anat.get("inner_bark") or {}).get("visible_share", 0) or 0
@@ -271,7 +307,7 @@ def one(case: str, out: Path) -> dict:
                    "max_share_of_section": round(float(col("rot_share").max()), 3),
                    "position": None if not rot_r else ("central" if np.median(rot_r) < 0.4 else
                                                        "peripheral" if np.median(rot_r) > 0.7 else "mid")},
-           "insect": {"galleries_20mm3": int(n_i), "volume_cm3": round(float(ins.sum() * np.prod(zooms) / 1000), 1)},
+           "insect": insect_doc,
            "dry_band": None if not dry else {"width_median_mm": dry["width_median_mm"]},
            "condition": condition, "inner_bark_visible_share": ib_vis}
     out.mkdir(parents=True, exist_ok=True)
