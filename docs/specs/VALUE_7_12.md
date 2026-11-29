@@ -135,6 +135,20 @@ report "not visible in this CT" rather than guessing. Show the user the three st
 **Risk:** fresh logs may show no contrast at all. 9a decides; do not build 9b on the dark-band logs alone and call
 it general.
 
+**Outcome (2026-11-27, the user's decision).**
+- **9a:** the step is visible only on the dark-band logs. On DUB_10 and the gold part the grey rises smoothly with
+  depth, so the other 23 logs are reported as "not visible in this CT".
+- **9b found the band's foot,** 13–17 mm under the inner bark edge on all 8 dark-band logs, but it is not read as
+  the sapwood boundary:
+  - the band holds only 3–7 rings, against 10–30 for oak sapwood;
+  - it is nearly equally wide on all 8 logs;
+  - a search 25–95 mm deep finds no further step.
+- **Decision:** the layer is kept as a *dry outer band* (probably the dried outer part of the sapwood, a storage
+  effect), with no approval page. Code: `scripts/value/dry_band_layer.py`; output:
+  `data/derived/dry_band/<release>/<log>.nii.gz` (0 outside, 1 wood below the band, 2 the band) with `.json` and
+  `.png`.
+- **Not done:** the true heartwood/sapwood boundary (it does not show in this CT), and the ČZU comparison.
+
 ## 10. Coarse-resolution copies (industrial scanner) and the results table
 
 **Why:** answers "what survives at scanner resolution", the industrial partner's first question.

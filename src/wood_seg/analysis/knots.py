@@ -112,8 +112,15 @@ def measure(labels: np.ndarray, inst: np.ndarray, n: int, pith: np.ndarray, zoom
         if o.sum() >= 4:
             r, th, z = r[o], th[o], z[o]
         az = float(np.degrees(np.arctan2(np.sin(th).mean(), np.cos(th).mean())) % 360)
-        A = np.vstack([r, np.ones_like(r)]).T
-        slope = float(np.linalg.lstsq(A, z, rcond=None)[0][0]) if np.ptp(r) > 1 else 0.0
+        # inclination: the principal axis of the knot in the (r, z) plane, as the angle from the radial direction
+        # (0 = level, +-90 = along the log). A regression of z on r called a knot long along the log "level".
+        incl = _incl(r, z)
+        lo_r, hi_r = np.quantile(r, 0.1), np.quantile(r, 0.9)
+        ends = {}
+        for key, sel in (("in", r <= lo_r), ("out", r >= hi_r)):
+            ends[f"z_{key}_mm"] = round(float(np.median(z[sel])), 1)
+            ends[f"az_{key}_deg"] = round(float(np.degrees(np.arctan2(np.sin(th[sel]).mean(),
+                                                                       np.cos(th[sel]).mean())) % 360), 1)
         # cross-sections across the knot's own axis (the first principal axis of its voxels in mm, oriented outward):
         # bins along the axis; the equivalent diameter of each cross-section and the short axis of the largest. Radial
         # bins would cut an inclined knot obliquely and overstate its diameter by 1/cos(inclination).
@@ -147,13 +154,93 @@ def measure(labels: np.ndarray, inst: np.ndarray, n: int, pith: np.ndarray, zoom
         rim = ndi.binary_dilation(m, S26, iterations=2) & ~m
         rimlab = labels[tuple(pad)][rim]
         rows.append({"knot": i, "volume_cm3": round(n_all * vox / 1000, 3), "azimuth_deg": round(az, 1),
-                     "z_insert_mm": round(z_ins, 1), "inclination_deg": round(float(np.degrees(np.arctan(slope))), 1),
+                     "z_insert_mm": round(z_ins, 1), "inclination_deg": round(incl, 1),
                      "r_in_mm": round(r_in, 1), "r_out_mm": round(r_out, 1), "length_mm": round(r_out - r_in, 1),
                      "axis_length_mm": round(axis_len, 1),
                      "d_max_mm": round(dmax, 1), "d_out_mm": round(dout, 1), "minor_mm": round(minor, 1),
                      "reaches_surface": bool(d_out[tuple(idx.T)].min() <= SURFACE_MM),
-                     "rot_share": round(float((rimlab == ROT).mean()) if rimlab.size else 0.0, 3)})
+                     "rot_share": round(float((rimlab == ROT).mean()) if rimlab.size else 0.0, 3), **ends})
+        rows[-1]["kind"] = kind(rows[-1])
     return rows
+
+
+def _incl(r: np.ndarray, z: np.ndarray) -> float:
+    if len(r) < 4 or (np.ptp(r) < 1 and np.ptp(z) < 1):
+        return 0.0
+    ev, vec = np.linalg.eigh(np.cov(np.vstack([r, z])))
+    dr, dz = vec[:, -1]
+    if dr < 0:
+        dr, dz = -dr, -dz
+    return float(np.degrees(np.arctan2(dz, dr)))
+
+
+TRACE_D_MM = 8.0         # a thin radial line (bud/epicormic trace or a knot's thin inner part): thinner than this,
+TRACE_LEN_MM = 25.0      # longer than this radially,
+TRACE_INCL = 30.0        # and nearly level
+ALONG_INCL = 60.0        # a piece whose axis is within 30 degrees of the log axis is not branch-shaped
+SPECK_CM3 = 0.15
+
+
+def kind(row: dict) -> str:
+    """A descriptive class of a knot piece (docs/specs/VALUE_7_12.md, 7.2), from crops of DUB_15/27: trace (thin,
+    long, level), along_log (long along the log at nearly one radius: not branch-shaped), speck (tiny, not a trace),
+    knot (the rest)."""
+    radial = row["r_out_mm"] - row["r_in_mm"]
+    if row["d_max_mm"] < TRACE_D_MM and radial >= TRACE_LEN_MM and abs(row["inclination_deg"]) <= TRACE_INCL:
+        return "trace"
+    if abs(row["inclination_deg"]) >= ALONG_INCL and row["axis_length_mm"] >= 30:
+        return "along_log"
+    if row["volume_cm3"] < SPECK_CM3:
+        return "speck"
+    return "knot"
+
+
+MERGE_AZ_DEG = 10.0      # pieces of one knot: the outer end of the inner piece and the inner end of the outer one
+MERGE_GAP_MM = 10.0      # within this azimuth, radial gap (overlap down to -MERGE_OVERLAP_MM)
+MERGE_OVERLAP_MM = 5.0
+MERGE_DZ_MM = 10.0       # and this distance along the log
+
+
+def merge_candidates(rows: List[dict]) -> List[Tuple[int, int, dict]]:
+    """(inner knot, outer knot, geometry) for pairs that line up along one branch (the spec's rule 7.2)."""
+    out = []
+    for a in rows:
+        for b in rows:
+            if a is b or b["r_in_mm"] <= a["r_in_mm"] or b["r_out_mm"] <= a["r_out_mm"]:
+                continue
+            daz = abs((a["az_out_deg"] - b["az_in_deg"] + 180) % 360 - 180)
+            gap = b["r_in_mm"] - a["r_out_mm"]
+            dz = abs(a["z_out_mm"] - b["z_in_mm"])
+            if daz <= MERGE_AZ_DEG and -MERGE_OVERLAP_MM <= gap <= MERGE_GAP_MM and dz <= MERGE_DZ_MM:
+                out.append((a["knot"], b["knot"], {"daz": round(daz, 1), "gap_mm": round(gap, 1),
+                                                   "dz_mm": round(dz, 1)}))
+    return out
+
+
+def merge(inst: np.ndarray, pairs: List[Tuple[int, int, dict]]) -> Tuple[np.ndarray, int, Dict[int, List[int]]]:
+    """Relabel *inst* so that paired pieces share one id (ids renumbered 1..n in order of their smallest old id).
+    Returns the new volume, n, and new id -> old ids."""
+    n_old = int(inst.max())
+    parent = list(range(n_old + 1))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for a, b, _ in pairs:
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            parent[max(ra, rb)] = min(ra, rb)
+    roots = sorted({find(i) for i in range(1, n_old + 1)})
+    new_id = {r: k + 1 for k, r in enumerate(roots)}
+    lut = np.zeros(n_old + 1, np.int32)
+    groups: Dict[int, List[int]] = {}
+    for i in range(1, n_old + 1):
+        lut[i] = new_id[find(i)]
+        groups.setdefault(int(lut[i]), []).append(i)
+    return lut[inst], len(roots), groups
 
 
 def knot_table(labels: np.ndarray, ct: np.ndarray, zooms: Sequence[float], axis: int,

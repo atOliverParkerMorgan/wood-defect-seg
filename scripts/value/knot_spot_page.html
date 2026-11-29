@@ -1,0 +1,241 @@
+<title>Knot Spot Check</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: a dark CT reading room. One knot at a time: its cross-section and the plane along it side by side, the
+   answer buttons under them, progress above. Single dark look by choice (CT is read on dark). */
+:root {
+  --bg: #0f1214; --panel: #171b1e; --line: #2a3035; --fg: #e4e8ea; --muted: #8c979e; --accent: #f2c14e;
+  --ok: #5cc98a; --warn: #e8a33d;
+  --sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  color-scheme: dark;
+}
+body { background: var(--bg); color: var(--fg); font: 15px/1.5 var(--sans); }
+.wrap { padding-block: 18px 40px; padding-left: max(16px, env(safe-area-inset-left, 0px));
+        padding-right: max(16px, env(safe-area-inset-right, 0px)); max-width: 1180px; margin: 0 auto;
+        display: grid; gap: 16px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; }
+h1 { font-size: 20px; font-weight: 600; margin: 0; letter-spacing: 0.01em; text-wrap: balance; }
+.sub { color: var(--muted); font-size: 13px; }
+.progress { display: grid; gap: 6px; min-width: 240px; flex: 1 1 260px; max-width: 420px; }
+.bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+.bar > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+.count { font: 500 13px var(--mono); font-variant-numeric: tabular-nums; color: var(--muted); display: flex; justify-content: space-between; gap: 12px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; font-size: 14px; }
+.meta .pid { font: 500 14px var(--mono); color: var(--accent); }
+.meta .log { font-weight: 600; }
+.meta .conv { color: var(--muted); }
+.panels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+figure { margin: 0; display: grid; gap: 6px; min-width: 0; }
+canvas { width: 100%; aspect-ratio: 1; max-width: 100%; display: block; background: #000; border: 1px solid var(--line); border-radius: 4px; image-rendering: auto; }
+canvas.px { image-rendering: pixelated; }
+figcaption { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
+figcaption b { color: var(--fg); font-weight: 500; }
+.answers { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.answers button { font: 500 14px var(--sans); color: var(--fg); background: var(--panel); border: 1px solid var(--line);
+  border-radius: 6px; padding: 10px 6px; cursor: pointer; display: grid; gap: 4px; justify-items: center; min-width: 0; }
+.answers button:hover { border-color: var(--muted); }
+.answers button:focus-visible, .nav button:focus-visible, .tools button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.answers button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.answers kbd, .tools kbd { font: 12px var(--mono); color: var(--muted); }
+.answers .name { font-size: 13px; text-align: center; overflow-wrap: anywhere; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+.nav, .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.nav button, .tools button { font: 500 13px var(--sans); color: var(--fg); background: var(--panel); border: 1px solid var(--line);
+  border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+.nav button:disabled { opacity: .45; cursor: default; }
+.r2 { font: 500 13px var(--sans); color: var(--bg); background: var(--accent); border: 0; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+[hidden] { display: none !important; }
+.tools label { font-size: 13px; color: var(--muted); display: flex; gap: 8px; align-items: center; }
+input[type=range] { width: 120px; accent-color: var(--accent); }
+#note { font: 14px var(--sans); color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+  padding: 8px 10px; flex: 1 1 260px; min-width: 0; }
+.status { font-size: 13px; color: var(--muted); min-height: 1.5em; }
+.status.warn { color: var(--warn); }
+.status.ok { color: var(--ok); }
+details { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 10px 14px; }
+details summary { cursor: pointer; font-weight: 500; }
+details p, details li { color: var(--muted); font-size: 14px; max-width: 75ch; }
+.round { font: 500 13px var(--mono); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; color: var(--muted); }
+.round.on { color: var(--accent); border-color: var(--accent); }
+.empty { padding: 40px 0; color: var(--muted); text-align: center; }
+@media (max-width: 760px) {
+  .panels { grid-template-columns: 1fr; }
+  .answers { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) { .bar > i { transition: none; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Knot Spot Check</h1>
+      <div class="sub">Is the red outline one knot? 40 knots from the 31 logs, split by the new knot step.</div>
+    </div>
+    <div class="progress" aria-live="polite">
+      <div class="count"><span id="done">0 / 0 answered</span><span id="mins"></span></div>
+      <div class="bar"><i id="bar"></i></div>
+    </div>
+  </header>
+
+  <div class="meta" id="meta"><span class="pid">Loading the knots…</span></div>
+
+  <div class="panels">
+    <figure><canvas id="c0" width="640" height="640" aria-label="Cross-section through the knot"></canvas>
+      <figcaption><b>Cross-section</b><span id="scap">at the knot's largest section</span></figcaption></figure>
+    <figure><canvas id="c1" width="640" height="640" aria-label="Plane through the pith along the knot"></canvas>
+      <figcaption><b>Along the knot</b><span id="pcap">pith at the bottom, outward up, along the log across</span></figcaption></figure>
+  </div>
+
+  <div class="answers" id="answers" role="group" aria-label="What the red outline is"></div>
+
+  <div class="row">
+    <input id="note" type="text" placeholder="Optional note (saved with your answer)" autocomplete="off">
+    <div class="nav">
+      <button type="button" id="prev">← Previous</button>
+      <button type="button" id="next">Next →</button>
+      <button type="button" id="jump">Next unanswered</button>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="tools">
+      <button type="button" id="ol" aria-pressed="true">Outlines <kbd>O</kbd></button>
+      <label for="contrast">Contrast <input id="contrast" type="range" min="60" max="220" value="100"></label>
+      <label for="bright">Brightness <input id="bright" type="range" min="50" max="160" value="100"></label>
+    </div>
+    <div class="status" id="status"></div>
+  </div>
+
+  <details>
+    <summary>How to answer</summary>
+    <ul>
+      <li>Red is the knot the new step made; yellow are other knots. Left: the cross-section where the knot is widest. Right: the plane through the pith at the knot's direction, pith at the bottom edge, outward up, along the log across. A branch shows there as a cone rising from the pith.</li>
+      <li><b>1 One knot</b>: the red outline is one knot, more or less whole. <b>2 Pin knot or trace</b>: a thin bright line from the pith outward (a bud or epicormic trace), whether or not you would call it a knot. <b>3 Several knots</b>: two or more knots joined into one. <b>4 Part of a knot</b>: a piece cut off a knot that the rest of continues elsewhere (often yellow). <b>5 Not a knot</b>: something else labelled Knot. <b>U Unsure</b>.</li>
+      <li>Keys <b>1</b>–<b>5</b>, <b>U</b>; an answer moves on. <b>O</b> hides the outlines, <b>←</b> <b>→</b> move without answering. Answers save as you go.</li>
+      <li>What it measures: the share of "one knot" (a published method found 88–94 %). Answer 2 is apart because those lines are a convention question: some logs label them Knot, others wood.</li>
+    </ul>
+  </details>
+</div>
+
+<script>
+const ANS = [{k: "1", name: "One knot"}, {k: "2", name: "Pin knot or trace"}, {k: "3", name: "Several knots"},
+             {k: "4", name: "Part of a knot"}, {k: "5", name: "Not a knot"}, {k: "u", name: "Unsure"}];
+const VAL = {"1": "one", "2": "trace", "3": "merged", "4": "fragment", "5": "not_knot", "u": "unsure"};
+const S = { items: [], panel: 320, i: 0, answers: new Map(), db: null, imgs: new Map(), shownAt: Date.now(), ol: true,
+            writing: new Set() };
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+
+function status(msg, kind = "") { const s = $("status"); s.textContent = msg; s.className = "status " + kind; }
+
+function buildAnswers() {
+  $("answers").innerHTML = ANS.map(a => `<button type="button" data-k="${a.k}" aria-pressed="false">
+    <span class="name">${a.name}</span><kbd>${a.k === "u" ? "U" : a.k}</kbd></button>`).join("");
+  $("answers").addEventListener("click", e => { const b = e.target.closest("button"); if (b) answer(b.dataset.k); });
+}
+
+function sprite(src) {
+  if (!S.imgs.has(src)) {
+    const im = new Image();
+    S.imgs.set(src, new Promise((ok, bad) => { im.onload = () => ok(im); im.onerror = bad; im.src = src; }));
+  }
+  return S.imgs.get(src);
+}
+
+async function draw() {
+  const p = S.items[S.i];
+  if (!p) return;
+  $("meta").innerHTML = `<span class="pid">${esc(p.id)}</span><span class="log">${esc(p.case)}</span>` +
+    `<span class="sub">knot ${S.i + 1} of ${S.items.length}</span>`;
+  $("scap").textContent = `${p.section_mm} mm square, slice ${p.slice}`;
+  $("pcap").textContent = `${p.plane_r_mm} mm out × ${p.plane_z_mm} mm along the log`;
+  let im;
+  try { im = await sprite(p.sprite); } catch { status("The image for this knot did not load. Reload the page.", "warn"); return; }
+  if (S.items[S.i] !== p) return;
+  const P = S.panel, y0 = S.ol ? 0 : P;
+  for (let c = 0; c < 2; c++) {
+    const cv = $("c" + c), ctx = cv.getContext("2d"), w = cv.width;
+    ctx.clearRect(0, 0, w, w);
+    ctx.drawImage(im, c * P, y0, P, P, 0, 0, w, w);
+  }
+  filters();
+  const a = S.answers.get(p.id);
+  $("answers").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(!!a && a.answer === VAL[b.dataset.k])));
+  $("note").value = a?.note || "";
+  $("prev").disabled = S.i === 0; $("next").disabled = S.i >= S.items.length - 1;
+  S.shownAt = Date.now();
+}
+
+function filters() {
+  const f = `contrast(${$("contrast").value}%) brightness(${$("bright").value}%)`;
+  for (let c = 0; c < 2; c++) $("c" + c).style.filter = f;
+}
+
+function progress() {
+  const n = S.items.filter(p => S.answers.has(p.id)).length;
+  $("done").textContent = `${n} / ${S.items.length} answered`;
+  $("bar").style.width = (S.items.length ? 100 * n / S.items.length : 0) + "%";
+  const left = S.items.length - n;
+  $("mins").textContent = left ? `about ${Math.max(1, Math.round(left * 25 / 60))} min left` : "done";
+}
+
+async function answer(k) {
+  const p = S.items[S.i];
+  if (!p) return;
+  if (!S.db) { status("Answers cannot be saved in this view, so nothing was recorded.", "warn"); return; }
+  if (S.writing.has(p.id)) return;
+  const doc = { item: p.id, case: p.case, knot: p.knot, rev: p.rev, answer: VAL[k], note: $("note").value.trim(),
+                ms: Date.now() - S.shownAt, at: new Date().toISOString() };
+  S.answers.set(p.id, doc); progress();
+  S.writing.add(p.id);
+  try { await S.db.collection("answers").doc(p.id).set(doc); status(`Saved ${p.id}.`, "ok"); }
+  catch (e) { S.answers.delete(p.id); progress(); status(`Not saved (${e.code || "error"}). Answer ${p.id} again.`, "warn"); S.writing.delete(p.id); return; }
+  S.writing.delete(p.id);
+  move(+1);
+}
+
+function move(d) { S.i = Math.min(Math.max(S.i + d, 0), S.items.length - 1); draw(); }
+
+function jumpUnanswered() {
+  for (let t = 1; t <= S.items.length; t++) {
+    const j = (S.i + t) % S.items.length;
+    if (!S.answers.has(S.items[j].id)) { S.i = j; draw(); return; }
+  }
+  status("Every knot is answered. Thank you.", "ok");
+}
+
+function toggleOutlines() { S.ol = !S.ol; $("ol").setAttribute("aria-pressed", String(S.ol)); draw(); }
+
+function keys(e) {
+  if (e.target.closest("input")) { if (e.key === "Enter") e.target.blur(); return; }
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (/^[1-5]$/.test(k) || k === "u") { e.preventDefault(); answer(k); }
+  else if (k === "arrowright") { e.preventDefault(); move(+1); }
+  else if (k === "arrowleft") { e.preventDefault(); move(-1); }
+  else if (k === "o") { e.preventDefault(); toggleOutlines(); }
+}
+
+async function start() {
+  buildAnswers();
+  $("prev").onclick = () => move(-1); $("next").onclick = () => move(+1); $("jump").onclick = jumpUnanswered;
+  $("ol").onclick = toggleOutlines;
+  $("contrast").oninput = filters; $("bright").oninput = filters;
+  document.addEventListener("keydown", keys);
+  try { const d = await fetch("knots.json").then(r => r.json()); S.items = d.knots; S.panel = d.panel; }
+  catch { $("meta").innerHTML = `<span class="pid">The knots did not load. Reload the page.</span>`; return; }
+  progress(); draw();
+  let timer = setTimeout(() => status("Saved answers have not loaded yet. You can keep going; answers save when the store answers.", "warn"), 10000);
+  S.db = window.claude?.use ? await window.claude.use("db") : null;
+  if (!S.db) { clearTimeout(timer); status("Answers cannot be saved in this view. Open the page signed in to save them.", "warn"); return; }
+  S.db.collection("answers").onSnapshot(snap => {
+    clearTimeout(timer);
+    for (const d of snap.docs) S.answers.set(d.id, d.data());
+    progress();
+    if (!S.started) { S.started = true; if (S.answers.has(S.items[S.i].id)) jumpUnanswered(); else draw(); }
+  }, e => { clearTimeout(timer); status(`Saved answers could not be read (${e.code}).`, "warn"); });
+}
+start();
+</script>

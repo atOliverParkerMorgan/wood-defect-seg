@@ -92,3 +92,42 @@ def test_an_inclined_knot_keeps_its_true_diameter():
     big = max(rows, key=lambda r: r["volume_cm3"])
     assert 6.0 < big["d_max_mm"] < 11.0, big
     assert 35 < big["inclination_deg"] < 55
+
+
+def _blank(n=140, nz=120, radius=52.0):
+    lab = np.zeros((n, n, nz), np.uint8)
+    yy, xx = np.mgrid[:n, :n].astype(float)
+    lab[np.hypot((yy - n / 2) * 0.8, (xx - n / 2) * 0.8) < radius] = 1
+    return lab, yy, xx, np.tile(np.array([n / 2, n / 2]), (nz, 1))
+
+
+def test_a_piece_long_along_the_log_is_not_called_level():
+    lab, yy, xx, p = _blank()
+    d = np.hypot((yy - 70) * 0.8, (xx - (70 + 40 / 0.8)) * 0.8)      # 40 mm out, 5 mm across, 60 slices long
+    for z in range(30, 90):
+        lab[:, :, z][(d < 5.0) & (lab[:, :, z] == 1)] = 2
+    rows = knots.measure(lab, *knots.instances(lab, p, SP, 2), p, SP, 2)
+    assert len(rows) == 1 and abs(rows[0]["inclination_deg"]) > 60
+    assert rows[0]["kind"] == "along_log"
+
+
+def test_thin_level_line_is_a_trace_and_split_pieces_merge():
+    lab, yy, xx, p = _blank(n=220, radius=85.0)
+    c = 110
+    # one branch at azimuth 90 deg (along +rows), 3 mm thick from r=22 to 50 mm, a 6 mm label gap, then 10 mm wide to 75
+    for t in np.arange(22, 50, 0.4):
+        d = np.hypot((yy - (c + t / 0.8)) * 0.8, (xx - c) * 0.8)
+        for z in range(58, 62):
+            lab[:, :, z][(d < 2.0) & (lab[:, :, z] == 1)] = 2
+    r = np.hypot((yy - c) * 0.8, (xx - c) * 0.8)
+    for z in range(54, 66):
+        lab[:, :, z][(r > 56) & (r < 75) & (np.abs(xx - c) * 0.8 < 5) & (yy > c) & (lab[:, :, z] == 1)] = 2
+    inst, n = knots.instances(lab, p, SP, 2)
+    rows = knots.measure(lab, inst, n, p, SP, 2)
+    assert n == 2
+    inner = min(rows, key=lambda r: r["r_in_mm"])
+    assert inner["kind"] == "trace", inner
+    pairs = knots.merge_candidates(rows)
+    assert len(pairs) == 1 and pairs[0][0] == inner["knot"]
+    merged, m, groups = knots.merge(inst, pairs)
+    assert m == 1 and sorted(groups[1]) == [1, 2] and (merged[inst > 0] == 1).all()
