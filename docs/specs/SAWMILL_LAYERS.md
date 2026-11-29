@@ -59,10 +59,16 @@ down in `configs/sawmill_grade.yaml` and can be changed.
   (37-54 % of the circumference; the rest filled in as inferred); absent on the 8 dark-band logs and the other 19. Knot
   labels inside it: 1.6 % of the band on DUB_2 and DUB_39 (72 cm3 each), part of them real knots crossing it.
 - **Fresh or stored:** inner bark and the dry band never occur on one log: a condition per log in the report.
-- **Insect galleries:** 85-125 cm3 on each stored log, 72-98 % inside the dry band, 10-20 % deeper than 20 mm
-  (deepest galleries p90 31-57 mm on DUB_14/22/36/40); 0.5-6 cm3 within 1-5 mm of the bark on the other logs (bark
-  beetles). Sapwood borers stay in the sapwood, so this hints that the sapwood reaches deeper than the band, as its
-  3-7 rings already suggested; ambrosia beetles also bore into heartwood, so it is no proof.
+- **Insect galleries:** 80-125 cm3 on each stored log, 0.5-20 cm3 elsewhere (bark beetles at the cambium). On the
+  stored logs, round holes in the dry band and branched tunnels 30-60 mm deep, 88 % of them at most 10 mm along the log:
+  pinhole galleries (ambrosia beetles), insect by the convention of 2026-10-25. A first reading as drying cracks, and a
+  relabel the user approved on it, were withdrawn before anything changed; the galleries say nothing about the sapwood.
+- **Bark along a split (DUB_18):** near slice 1349 the bark layer follows the face of a split running from the surface
+  through the pith; 19 cm3 deeper than 20 mm. Against the conventions; a relabel is the user's call. Other logs < 0.5 cm3.
+- **7.5:** b01 on the 21 held-out gold parts: 93 % of the knots >= 10 mm found, diameter MAE 1.6 mm; inclination
+  unreliable on 0.12 m parts. The same on the 31 logs from Phase 1's 5-fold CV (b05).
+- **10a:** at 1 x 1 x 10 mm the labels keep knots (96 % of volume; knots >= 10 mm all), rot, bark and the long cracks;
+  insect galleries lose about half their volume.
 - **Sound / dead knots:** air voids inside the knot are the dead-knot sign at 0.8 mm; the proposal agrees with
   Claude's reading on 18 of 20 knots (2 unsure).
 - **Splitting merged knots:** 4/4 real merges split; of 13 flagged single knots, 1 still split (K20, a void).
