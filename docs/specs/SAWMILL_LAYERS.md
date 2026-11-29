@@ -48,3 +48,21 @@ down in `configs/sawmill_grade.yaml` and can be changed.
 4. Pith tube, anatomy layer.
 5. The log report and its page.
 6. Item 8 (sound vs dead knots) on the knot table v2.
+
+## Findings (2026-11-29)
+
+- **Spot check (40 answers):** "several knots merged" meant two errors: real merges (K05, K29, K31, K35: branches at
+  different heights joined by the labels) and fragments of a neighbouring knot (K11, K21, K26, K27). Traces are
+  strands long for their width (labels draw a 2-5 mm strand 8-12 mm wide); the user was right on K08. Kept as knots
+  against the user's "trace": K25, K36 (25-40 mm branch knots). Knot labels on the inner bark of DUB_2: kind `edge`.
+- **Inner bark:** a 5-6 mm band ~170 HU denser than the wood, without vessel rings (14 px/mm), visible on DUB_2/29/35/39
+  (37-54 % of the circumference; the rest filled in as inferred); absent on the 8 dark-band logs and the other 19. Knot
+  labels inside it: 1.6 % of the band on DUB_2 and DUB_39 (72 cm3 each), part of them real knots crossing it.
+- **Fresh or stored:** inner bark and the dry band never occur on one log: a condition per log in the report.
+- **Insect galleries:** 85-125 cm3 on each stored log, 72-98 % inside the dry band, 10-20 % deeper than 20 mm
+  (deepest galleries p90 31-57 mm on DUB_14/22/36/40); 0.5-6 cm3 within 1-5 mm of the bark on the other logs (bark
+  beetles). Sapwood borers stay in the sapwood, so this hints that the sapwood reaches deeper than the band, as its
+  3-7 rings already suggested; ambrosia beetles also bore into heartwood, so it is no proof.
+- **Sound / dead knots:** air voids inside the knot are the dead-knot sign at 0.8 mm; the proposal agrees with
+  Claude's reading on 18 of 20 knots (2 unsure).
+- **Splitting merged knots:** 4/4 real merges split; of 13 flagged single knots, 1 still split (K20, a void).
