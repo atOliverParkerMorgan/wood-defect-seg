@@ -107,14 +107,23 @@ def depth_below_bark(labels: np.ndarray, zooms: Sequence[float], axis: Optional[
     return ndi.distance_transform_edt(~exterior, sampling=zooms).astype(np.float32)
 
 
+def distance_to_bark(labels: np.ndarray, zooms: Sequence[float]) -> np.ndarray:
+    """mm from each voxel to the nearest Bark voxel: how deep under the bark layer a piece lies. Unlike the distance to
+    the outside, it ignores the scan's oblique end faces and open cracks, next to which real knots lie (DUB_18)."""
+    return ndi.distance_transform_edt(labels != BARK, sampling=zooms).astype(np.float32)
+
+
 def measure(labels: np.ndarray, inst: np.ndarray, n: int, pith: np.ndarray, zooms: Sequence[float], axis: int,
-            d_out: Optional[np.ndarray] = None) -> List[dict]:
-    """One row per knot (module doc). d_out: `depth_below_bark` of the labels, when already computed."""
+            d_out: Optional[np.ndarray] = None, d_bark: Optional[np.ndarray] = None) -> List[dict]:
+    """One row per knot (module doc). d_out, d_bark: `depth_below_bark` and `distance_to_bark` of the labels, when
+    already computed."""
     if n == 0:
         return []
     vox = float(np.prod(zooms))
     if d_out is None:
         d_out = depth_below_bark(labels, zooms, axis)
+    if d_bark is None:
+        d_bark = distance_to_bark(labels, zooms)
     rows = []
     objs = ndi.find_objects(inst)
     for i, sl in enumerate(objs, 1):
@@ -182,7 +191,7 @@ def measure(labels: np.ndarray, inst: np.ndarray, n: int, pith: np.ndarray, zoom
         axis_len = float(np.ptp(t)) if len(t) else 0.0
         rim = ndi.binary_dilation(m, S26, iterations=2) & ~m
         rimlab = labels[tuple(pad)][rim]
-        depth = d_out[tuple(idx.T)]                          # mm below the bark layer's inner edge (or the outside)
+        depth = d_bark[tuple(idx.T)]                         # mm under the bark layer (its nearest Bark voxel)
         w = np.asarray(widths) if widths else np.zeros(1)
         q = max(1, len(w) // 4)
         lob = np.asarray(lobes) if lobes else np.zeros(1, int)
@@ -219,7 +228,7 @@ TRACE_LEN_MM = 25.0
 TRACE_INCL = 45.0        # one whose outer quarter reaches SHOOT_W_MM and SHOOT_RATIO times its median carries a shoot
 SHOOT_W_MM = 10.0        # (an epicormic shoot, a pin-knot cluster: still a defect for grading)
 SHOOT_RATIO = 1.4
-EDGE_MM = 6.0            # a piece no deeper than this below the bark layer's inner edge: the inner bark, not a knot
+EDGE_MM = 6.0            # a piece no farther than this from the bark layer: the inner bark or the bark itself, not a knot
 STEEP_INCL = 60.0        # a knot within 30 degrees of the log axis (a branch turned up the stem); still a knot
 SPECK_CM3 = 0.15
 

@@ -1,4 +1,4 @@
-"""Recompute `depth_max_mm` of a knot table with the current `knots.depth_below_bark` (the log's closed outline) and
+"""Recompute `depth_max_mm` of a knot table with the current `knots.distance_to_bark` and
 re-kind it, without rebuilding the instances: python redepth.py KNOT_DIR CASE... Prints the kinds that changed."""
 import csv
 import json
@@ -23,7 +23,7 @@ if __name__ == "__main__":
         lab = volumes.load(paths(c)[0], np.uint8)
         axis = volumes.infer_log_axis(lab.data.shape, lab.zooms)
         inst = volumes.load(kdir / f"{c}.nii.gz").data
-        d = knots.depth_below_bark(lab.data, lab.zooms, axis)
+        d = knots.distance_to_bark(lab.data, lab.zooms)
         n = int(inst.max())
         deep = ndi.maximum(d, inst, index=np.arange(1, n + 1)) if n else []
         f = kdir / f"{c}.csv"

@@ -135,6 +135,8 @@ def test_thin_level_line_is_a_trace_and_split_pieces_merge():
 
 def test_a_piece_hugging_the_bark_edge_is_edge_not_knot():
     lab, yy, xx, p = _blank()
+    rr = np.hypot((yy - 70) * 0.8, (xx - 70) * 0.8)
+    lab[(rr >= 52) & (rr < 56)] = knots.BARK                           # the bark layer round the wood
     d = np.hypot((yy - 70) * 0.8, (xx - (70 + 49.5 / 0.8)) * 0.8)     # 49.5 mm out of 52: within 6 mm of the edge
     for z in range(40, 70):
         lab[:, :, z][(d < 2.5) & (lab[:, :, z] == 1)] = 2

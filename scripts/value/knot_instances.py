@@ -58,17 +58,18 @@ def one(case: str, out: Path, pdir: Path) -> dict:
     ok = ch["pith_ok"]
     inst0, n0 = knots.instances(L, p, zooms, axis)
     d_out = knots.depth_below_bark(L, zooms, axis)
-    rows0 = knots.measure(L, inst0, n0, p, zooms, axis, d_out)
+    d_bark = knots.distance_to_bark(L, zooms)
+    rows0 = knots.measure(L, inst0, n0, p, zooms, axis, d_out, d_bark)
     # several knots in one instance: split at narrow necks (before merging, which would join the halves again)
     inst1, n1, origin = knots.split_merged(inst0, rows0, zooms, axis)
     n_split = n1 - n0
     del inst0
-    rows1 = knots.measure(L, inst1, n1, p, zooms, axis, d_out) if n_split else rows0
+    rows1 = knots.measure(L, inst1, n1, p, zooms, axis, d_out, d_bark) if n_split else rows0
     pairs = knots.merge_candidates(rows1) + knots.touching_pairs(inst1, rows1, zooms)
     pairs = [(a, b, g) for a, b, g in pairs if n_split == 0 or origin.get(a) != origin.get(b)]
     inst, n, groups = knots.merge(inst1, pairs)
     del inst1
-    rows = knots.measure(L, inst, n, p, zooms, axis, d_out)
+    rows = knots.measure(L, inst, n, p, zooms, axis, d_out, d_bark)
     for r in rows:
         r["pieces"] = len(groups.get(r["knot"], [r["knot"]]))
         r["pith_ok"] = ok

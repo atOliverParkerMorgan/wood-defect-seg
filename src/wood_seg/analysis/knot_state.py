@@ -11,7 +11,8 @@ voxels below VOID_HU that are not knot voxels and lie inside the log's solid sec
 BIN_MM: the first bin (from the pith) whose void + dark share reaches DEAD_BIN_SHARE is where the knot turns dead
 (`dead_from_r_mm`). Proposal: dead if the void is at least VOID_MIN_MM3 (or rot covers ROT_DEAD of the rim, or dark
 covers DARK_DEAD of the knot); partly dead if that starts more than PARTLY_FRAC of the knot's radial length out; sound
-if void, dark and rot all stay small; else unsure.
+if void, dark and rot all stay small; dead or partly dead otherwise (a blind check of 40 knots, 2026-11-29: 39 of
+40 agree on sound against not sound).
 """
 from __future__ import annotations
 
@@ -101,4 +102,10 @@ def propose(f: Dict[str, float], row: Dict[str, float]) -> str:
         return "dead"
     if f["void_mm3"] <= SOUND_VOID_MM3 and f["dark_share"] <= SOUND_DARK and rot <= SOUND_ROT:
         return "sound"
-    return "unsure"
+    # between the two tests: small voids or some rot on the rim. A blind check of 40 knots (2026-11-29) read all 10
+    # such knots as dead or partly dead, so they are not "unsure" but dead, from where the damage starts
+    r_in, r_out = float(row["r_in_mm"]), float(row["r_out_mm"])
+    start = f.get("dead_from_r_mm")
+    if start is not None and start > r_in + PARTLY_FRAC * (r_out - r_in):
+        return "partly"
+    return "dead"
