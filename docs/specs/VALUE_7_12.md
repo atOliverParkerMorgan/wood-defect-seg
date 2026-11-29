@@ -19,6 +19,21 @@ and 2: this spec refines 2.1-2.3, 1.4-1.5 and the second annotator), `docs/DEFEC
   before any 31-log run.
 - **Tests:** each new module gets synthetic tests in `tests/` (scratch venv, CLAUDE.md command).
 
+## Status (2026-11-29, branches value-7-12 and sawmill-layers)
+
+| Item | State | Where |
+|---|---|---|
+| 7.1 pith | done: refined on ring centres, eye check of all 52 cases (`configs/rulings/pith.json`) | `pith.refine_line`, `scripts/value/pith_check.py` |
+| 7.2 pieces | done: kinds knot / trace (+ shoot) / speck / edge, steep flag | `knots.kind` |
+| 7.3 instances | done on release 2026-11-26: splits of merged knots, joins of fragments | `data/derived/knots/2026-11-26/` |
+| 7.4 spot check | done: the user's 40 answers (2026-11-29) drove the fixes; Claude's blind 40 on table v2: 37/40 | sawmill page |
+| 7.5 model vs gold | done for b01 (held-out fold 5 on the 21 gold parts) | `scripts/value/knot_match.py` |
+| 8 sound / dead | proposal per knot; Claude's blind check 39/40 sound vs not; click page optional | `knot_state`, `data/derived/knot_state/` |
+| 9 sapwood | 9a: not visible except a dry outer band on 8 logs; 9b: kept as a dry band (user's decision) | `data/derived/dry_band/` |
+| 10a coarse copies | done: CT Log and TreeTrace grids, what-survives table | `data/derived/coarse/2026-11-26/` |
+| 10b, 11 | not started: GPU training, ask first | |
+| 12 second annotator | not started: needs a person | |
+
 ## Order and dependencies
 
 ```

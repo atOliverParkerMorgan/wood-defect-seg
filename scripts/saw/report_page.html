@@ -187,6 +187,23 @@ code { font: .88em var(--mono); }
   </figure>
 </section>
 
+<section id="match">
+  <div class="prose">
+    <div class="eyebrow">7.5 · the model against the gold, knot by knot</div>
+    <h2>What a trained model gets right about each knot</h2>
+    <p>The benchmark's fold 5 held out all 21 gold parts, and the best model's (b01, ResEnc-L) predictions on them are saved. The same knot pipeline runs on the gold labels and on the prediction, on the same pith line, and each gold knot is matched by the predicted knot overlapping it most.</p>
+  </div>
+  <div class="tablewrap"><table>
+    <thead><tr><th class="l">gold knots</th><th>count</th><th>found</th><th>recall</th><th>diameter error (MAE)</th><th>diameter bias</th><th>short axis error</th><th>inclination error</th><th>azimuth error</th><th>insertion height error</th></tr></thead>
+    <tbody>
+      <tr><td class="l">all knots</td><td>{{M_ALL_REF}}</td><td>{{M_ALL_MAT}}</td><td>{{M_ALL_REC}} %</td><td>{{M_ALL_D}} mm</td><td>{{M_ALL_BIAS}} mm</td><td>{{M_ALL_MINOR}} mm</td><td>{{M_ALL_INC}}°</td><td>{{M_ALL_AZ}}°</td><td>{{M_ALL_Z}} mm</td></tr>
+      <tr><td class="l">knots ≥ 10 mm</td><td>{{M_G10_REF}}</td><td>{{M_G10_MAT}}</td><td>{{M_G10_REC}} %</td><td>{{M_G10_D}} mm</td><td>{{M_G10_BIAS}} mm</td><td>{{M_G10_MINOR}} mm</td><td>{{M_G10_INC}}°</td><td>{{M_G10_AZ}}°</td><td>{{M_G10_Z}} mm</td></tr>
+    </tbody></table></div>
+  <div class="prose">
+    <p>The published diameter errors for CT knot detection in softwood are 3.4–5.1 mm. These gold parts are short (about 0.12 m each), so knots cut by their ends are measured on both sides with the same truncation.</p>
+  </div>
+</section>
+
 <section id="report">
   <div class="prose">
     <div class="eyebrow">the log report</div>
@@ -218,6 +235,22 @@ code { font: .88em var(--mono); }
     </tbody></table></div>
 </section>
 
+<section id="coarse">
+  <div class="prose">
+    <div class="eyebrow">10a · what an industrial scanner would see</div>
+    <h2>The labels at scanner resolution</h2>
+    <p>Industrial log CT scanners see far coarser than this data: about 1 × 1 × 10 mm (the CT Log, along the log 10 mm) or 1.1 × 1.1 × 5 mm (TreeTrace), against 0.8 × 0.8 × 0.4 mm here. Each log's labels were averaged over those voxels; a coarse voxel takes the class with the largest share (ties go to the rarer defect). The table gives, as medians over the 31 logs, how much of each class's volume the coarse label keeps and how many of its objects keep at least one coarse voxel. The coarse copies, with their class fractions and averaged CT, are in <code>data/derived/coarse/2026-11-26/</code> for the 10b models.</p>
+  </div>
+  <div class="tablewrap"><table>
+    <thead><tr><th class="l">class</th><th>CT Log volume</th><th>CT Log objects</th><th>TreeTrace volume</th><th>TreeTrace objects</th></tr></thead>
+    <tbody>
+{{COARSE_ROWS}}
+    </tbody></table></div>
+  <div class="prose">
+    <p>For knots of 10 mm and more, "volume" is the median ratio of coarse to fine knot volume round each knot, and "objects" the share of those knots that keep any coarse knot voxel.</p>
+  </div>
+</section>
+
 <section id="kit">
   <div class="prose">
     <div class="eyebrow">the workspace</div>
@@ -244,9 +277,9 @@ code { font: .88em var(--mono); }
   <div class="ask">
     <h3>Your decisions</h3>
     <ol>
-      <li><b>The phloem in the 8-class labels.</b> I would <em>not</em> relabel it to Bark. It shows on 4 logs only, so a Bark class that includes it on wet logs and not on dried ones would teach a model "bright band under the bark = bark" on fresh logs only. The anatomy layer carries it instead. What I would do in the next release: the knot labels lying on it (kind <code>edge</code>) become wood. Yes or no?</li>
+      <li><b>The phloem in the 8-class labels.</b> I would <em>not</em> relabel it to Bark. It shows on 4 logs only, so a Bark class that includes it on wet logs and not on dried ones would teach a model "bright band under the bark = bark" on fresh logs only. The anatomy layer carries it instead. What I would do in the next release: the knot pieces lying on it or in the bark (kind <code>edge</code>, {{P_EW_N}} pieces) become wood ({{P_EW_CM3}} cm³) or bark ({{P_EB_CM3}} cm³). Yes or no?</li>
       <li><b>Knot kinds.</b> Keep traces and shoots as their own kinds (oak grading counts them apart), with your K25/K36 as knots as I read them? Or tell me which you see differently.</li>
-      <li><b>Cracks labelled Insect.</b> In the next release, relabel the crack-shaped Insect components at least 3 mm under the bark (about 330 cm³ on DUB_4 and the 8 stored logs) as Crack? I would. The round galleries and everything at the cambium stay Insect.</li>
+      <li><b>Cracks labelled Insect.</b> In the next release, relabel the crack-shaped Insect components at least 3 mm under the bark ({{P_IC_N}} components, {{P_IC_CM3}} cm³ over the 31 logs) as Crack? I would. The round galleries and everything at the cambium stay Insect. Both fixes are already built as proposed maps next to the release (<code>data/derived/label_proposals/2026-11-26/</code>, {{P_LOGS}} logs change); a release would take them with your yes.</li>
       <li><b>A sound/dead click page</b> of about 40 knots near the proposal's boundary, 40 clicks, about 15 minutes. My own blind check of 40 gives 39 of 40 already, so I'd only do it if you want your own number for the thesis.</li>
     </ol>
   </div>

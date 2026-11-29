@@ -102,6 +102,57 @@ def tables(d: Path) -> dict:
             if c.startswith("DUB"):
                 tot.update(x["state"] for x in rows if float(x["d_max_mm"]) >= 10)
         out["states"] = tot
+    # 10a: what survives at scanner grids (medians over the 31 logs)
+    co = _load(d, "coarse")
+    if co:
+        import statistics as stt
+        rows = []
+        for cname, label in (("knot", "Knot"), ("knot10", "Knot ≥ 10 mm"), ("rot", "Rot"), ("bark", "Bark"),
+                             ("crack", "Crack"), ("insect", "Insect")):
+            cells = []
+            for g in ("ctlog", "treetrace"):
+                vk, ok = [], []
+                for doc in co.values():
+                    c = doc["grids"].get(g, {}).get("classes", {})
+                    if cname == "knot10":
+                        k = c.get("knot")
+                        if k and k.get("knots_ge10"):
+                            ok.append(k["knots_ge10_kept"] / k["knots_ge10"])
+                            if k.get("knot_volume_ratio_median") is not None:
+                                vk.append(k["knot_volume_ratio_median"])
+                    elif cname in c:
+                        vk.append(c[cname]["volume_kept"])
+                        if c[cname]["objects"]:
+                            ok.append(c[cname]["objects_kept_share"])
+                cells.append(f"<td>{100 * stt.median(vk):.0f} %</td>" if vk else "<td>–</td>")
+                cells.append(f"<td>{100 * stt.median(ok):.0f} %</td>" if ok else "<td>–</td>")
+            rows.append(f"<tr><td class=\"l\">{label}</td>{''.join(cells)}</tr>")
+        out["coarse"] = "\n".join(rows)
+    # 7.5: the model against the gold, knot by knot
+    km = _load(d, "knot_match_b01", "dub_*.json")
+    if km:
+        res = {}
+        for key in ("knot_all", "knot_ge10"):
+            ref = sum(v[key]["ref"] for v in km.values())
+            mat = sum(v[key]["matched"] for v in km.values())
+            errs = {}
+            for e in ("d_max_mm", "minor_mm", "inclination_deg", "z_insert_mm", "azimuth_deg"):
+                num = sum((v[key]["errors"][e]["mae"] or 0) * v[key]["matched"] for v in km.values()
+                          if v[key]["errors"][e]["mae"] is not None)
+                errs[e] = num / max(mat, 1)
+            bias = sum((v[key]["errors"]["d_max_mm"]["bias"] or 0) * v[key]["matched"] for v in km.values()
+                       if v[key]["errors"]["d_max_mm"]["bias"] is not None) / max(mat, 1)
+            res[key] = (ref, mat, errs, bias)
+        out["match"] = res
+    # proposed label fixes
+    lp = _load(d, "label_proposals")
+    if lp:
+        out["prop"] = (sum(v["insect_to_crack"]["cm3"] for v in lp.values()),
+                       sum(v["insect_to_crack"]["components"] for v in lp.values()),
+                       sum(v["edge_knot_to_wood"]["cm3"] for v in lp.values()),
+                       sum(v["edge_knot_to_bark"]["cm3"] for v in lp.values()),
+                       sum(v["edge_knot_to_wood"]["pieces"] for v in lp.values()),
+                       sum(1 for v in lp.values() if v["voxels_changed"]))
     return out
 
 
@@ -132,6 +183,24 @@ if __name__ == "__main__":
         "{{C_NEITHER}}": str(sum(v for k, v in cond.items() if k.startswith("neither"))),
         "{{IB_SHARE}}": f"{sum(v[2] for v in fresh) / max(len(fresh), 1):.1f}",
     }
+    subs["{{COARSE_ROWS}}"] = T.get("coarse", "")
+    m = T.get("match")
+    if m:
+        for key, tag in (("knot_all", "ALL"), ("knot_ge10", "G10")):
+            ref, mat, errs, bias = m[key]
+            subs[f"{{{{M_{tag}_REF}}}}"] = str(ref)
+            subs[f"{{{{M_{tag}_MAT}}}}"] = str(mat)
+            subs[f"{{{{M_{tag}_REC}}}}"] = f"{100 * mat / max(ref, 1):.0f}"
+            subs[f"{{{{M_{tag}_D}}}}"] = f"{errs['d_max_mm']:.1f}"
+            subs[f"{{{{M_{tag}_MINOR}}}}"] = f"{errs['minor_mm']:.1f}"
+            subs[f"{{{{M_{tag}_INC}}}}"] = f"{errs['inclination_deg']:.0f}"
+            subs[f"{{{{M_{tag}_AZ}}}}"] = f"{errs['azimuth_deg']:.0f}"
+            subs[f"{{{{M_{tag}_Z}}}}"] = f"{errs['z_insert_mm']:.1f}"
+            subs[f"{{{{M_{tag}_BIAS}}}}"] = f"{bias:+.1f}"
+    pr = T.get("prop")
+    if pr:
+        subs.update({"{{P_IC_CM3}}": f"{pr[0]:.0f}", "{{P_IC_N}}": f"{pr[1]:,}", "{{P_EW_CM3}}": f"{pr[2]:.0f}",
+                     "{{P_EB_CM3}}": f"{pr[3]:.0f}", "{{P_EW_N}}": str(pr[4]), "{{P_LOGS}}": str(pr[5])})
     for k, v in subs.items():
         tpl = tpl.replace(k, v)
     out.write_text(tpl)
