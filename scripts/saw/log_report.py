@@ -55,7 +55,46 @@ def _eqd(area_px: float, sp) -> float:
 
 
 MIN_CRACK_MM3 = 20.0
+MIN_GALLERY_MM3 = 20.0
 RING_SHAKE_RATIO = 2.0
+
+
+MIN_CRACK_MM2 = 4.0
+
+
+def crack_types_slice(Lz: np.ndarray, pith_yx, sp, radius_mm: float) -> dict:
+    """Crack pieces of one cross-section (2D components of at least MIN_CRACK_MM2) by type: ring_shake (arc at least
+    RING_SHAKE_RATIO x its radial extent and 10 mm), heart_check (reaches within HEART_FRAC of the radius from the pith),
+    surface_check (reaches beyond SURFACE_FRAC), other. Per type: area, the longest arc, the longest radial extent.
+    Typed per section, so radial checks that join along the log into one network stay radial."""
+    m = Lz == CRACK
+    out = {}
+    if not m.any():
+        return out
+    lab, n = ndi.label(m)
+    ys, xs = np.nonzero(m)
+    ids = lab[ys, xs]
+    dy, dx = (ys - pith_yx[0]) * sp[0], (xs - pith_yx[1]) * sp[1]
+    r = np.hypot(dy, dx)
+    th = np.arctan2(dy, dx)
+    px = sp[0] * sp[1]
+    for i in range(1, n + 1):
+        sel = ids == i
+        if sel.sum() * px < MIN_CRACK_MM2:
+            continue
+        ri, ti = r[sel], th[sel]
+        radial = float(np.percentile(ri, 95) - np.percentile(ri, 5))
+        a = np.sort(np.mod(ti, 2 * np.pi))
+        span = 2 * np.pi - np.diff(np.concatenate([a, a[:1] + 2 * np.pi])).max()
+        arc = float(span * np.median(ri))
+        t = ("ring_shake" if arc >= max(RING_SHAKE_RATIO * radial, 10.0) else
+             "heart_check" if ri.min() <= HEART_FRAC * radius_mm else
+             "surface_check" if ri.max() >= SURFACE_FRAC * radius_mm else "other")
+        o = out.setdefault(t, {"area_mm2": 0.0, "max_arc_mm": 0.0, "max_radial_mm": 0.0})
+        o["area_mm2"] += float(sel.sum() * px)
+        o["max_arc_mm"] = max(o["max_arc_mm"], arc)
+        o["max_radial_mm"] = max(o["max_radial_mm"], radial)
+    return out
 
 
 def crack_types(L: np.ndarray, pith: np.ndarray, zooms, axis: int, radius_mm: float) -> dict:
@@ -133,7 +172,9 @@ def one(case: str, out: Path) -> dict:
         lz = Lz[yy, xx]
         crack_r = rr[lz == CRACK] / r_ub
         rot = lz == ROT
+        ct_slice = crack_types_slice(Lz, (py, px), sp, r_ub) if np.isfinite(py) else {}
         rows.append({"z": z, "d_ob": _eqd(ob.sum(), sp), "d_in": _eqd(inside.sum(), sp), "d_ub": 2 * r_ub,
+                     "crack_types": ct_slice,
                      "dmin": dmin, "dmax": dmax, "cy": cy * sp[0], "cx": cx * sp[1],
                      "ecc": float(np.hypot((py - cy) * sp[0], (px - cx) * sp[1])) if np.isfinite(py) else np.nan,
                      "rot_share": float(rot.mean()), "rot_r": float(np.median(rr[rot]) / r_ub) if rot.any() else None,
@@ -177,10 +218,22 @@ def one(case: str, out: Path) -> dict:
                  "rot_rim_knots": sum(fl(r, "rot_share") >= 0.2 for r in kn)}
     # cracks as 3D components, typed by their shape round the pith: a ring shake runs along a ring (its arc much
     # longer than its radial extent), a heart check runs out from the pith, a surface check in from the outside
-    cracks = crack_types(L, pith, zooms, axis, float(np.median(d_ub)) / 2)
+    cracks = {"types": {}}
+    for t in ("ring_shake", "heart_check", "surface_check", "other"):
+        per = [r["crack_types"].get(t) for r in rows]
+        have = [p for p in per if p]
+        cracks["types"][t] = {"share_of_length": round(len(have) / max(len(rows), 1), 3),
+                              "volume_cm3": round(sum(p["area_mm2"] for p in have) * STEP * za / 1000, 2),
+                              "max_arc_mm": round(max([p["max_arc_mm"] for p in have], default=0.0), 1),
+                              "max_radial_mm": round(max([p["max_radial_mm"] for p in have], default=0.0), 1)}
     # insects as 3D components
     ins = L == INSECT
-    lab_i, n_i = ndi.label(ins) if ins.any() else (None, 0)
+    n_i = 0
+    if ins.any():
+        lab_i, n_all = ndi.label(ins, np.ones((3, 3, 3), bool))
+        sizes = np.bincount(lab_i.ravel())[1:] * float(np.prod(zooms))
+        n_i = int((sizes >= MIN_GALLERY_MM3).sum())
+        del lab_i
     dry = json.loads((DRY / f"{case}.json").read_text()) if (DRY / f"{case}.json").exists() else None
     anat = json.loads((ANAT / f"{case}.json").read_text()) if (ANAT / f"{case}.json").exists() else {}
     ib_vis = (anat.get("inner_bark") or {}).get("visible_share", 0) or 0
@@ -218,7 +271,7 @@ def one(case: str, out: Path) -> dict:
                    "max_share_of_section": round(float(col("rot_share").max()), 3),
                    "position": None if not rot_r else ("central" if np.median(rot_r) < 0.4 else
                                                        "peripheral" if np.median(rot_r) > 0.7 else "mid")},
-           "insect": {"galleries": int(n_i), "volume_cm3": round(float(ins.sum() * np.prod(zooms) / 1000), 1)},
+           "insect": {"galleries_20mm3": int(n_i), "volume_cm3": round(float(ins.sum() * np.prod(zooms) / 1000), 1)},
            "dry_band": None if not dry else {"width_median_mm": dry["width_median_mm"]},
            "condition": condition, "inner_bark_visible_share": ib_vis}
     out.mkdir(parents=True, exist_ok=True)
