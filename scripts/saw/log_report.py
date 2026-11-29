@@ -61,11 +61,13 @@ RING_SHAKE_RATIO = 2.0
 
 
 MIN_CRACK_MM2 = 4.0
+RING_MIN_FRAC = 0.2      # a ring shake lies at least this share of the radius out (DUB_25: pith checks were typed so)
 
 
 def crack_types_slice(Lz: np.ndarray, pith_yx, sp, radius_mm: float) -> dict:
-    """Crack pieces of one cross-section (2D components of at least MIN_CRACK_MM2) by type: ring_shake (arc at least
-    RING_SHAKE_RATIO x its radial extent and 10 mm), heart_check (reaches within HEART_FRAC of the radius from the pith),
+    """Crack pieces of one cross-section (2D components of at least MIN_CRACK_MM2) by type: heart_check (reaches within
+    HEART_FRAC of the radius from the pith), ring_shake (arc at least RING_SHAKE_RATIO x its radial extent and 10 mm,
+    at least RING_MIN_FRAC of the radius out),
     surface_check (reaches beyond SURFACE_FRAC), other. Per type: area, the longest arc, the longest radial extent.
     Typed per section, so radial checks that join along the log into one network stay radial."""
     m = Lz == CRACK
@@ -88,9 +90,10 @@ def crack_types_slice(Lz: np.ndarray, pith_yx, sp, radius_mm: float) -> dict:
         a = np.sort(np.mod(ti, 2 * np.pi))
         span = 2 * np.pi - np.diff(np.concatenate([a, a[:1] + 2 * np.pi])).max()
         arc = float(span * np.median(ri))
-        t = ("ring_shake" if arc >= max(RING_SHAKE_RATIO * radial, 10.0) else
-             "heart_check" if ri.min() <= HEART_FRAC * radius_mm else
-             "surface_check" if ri.max() >= SURFACE_FRAC * radius_mm else "other")
+        # a crack through or near the pith spans a wide angle round it: it is a heart check, not a ring shake
+        t = ("heart_check" if ri.min() <= HEART_FRAC * radius_mm else
+             "ring_shake" if arc >= max(RING_SHAKE_RATIO * radial, 10.0) and np.median(ri) >= RING_MIN_FRAC * radius_mm
+             else "surface_check" if ri.max() >= SURFACE_FRAC * radius_mm else "other")
         o = out.setdefault(t, {"area_mm2": 0.0, "max_arc_mm": 0.0, "max_radial_mm": 0.0})
         o["area_mm2"] += float(sel.sum() * px)
         o["max_arc_mm"] = max(o["max_arc_mm"], arc)
