@@ -9,7 +9,8 @@ knots, rot and cracks fall into as few boards as possible (rotation optimisation
   - each board is edged to the width where it is full thickness over EDGE_LEN_SHARE of its length (no wane);
   - its face map (z along the log x width) marks a cell as defect where any voxel through the board's thickness is a
     defect; defects spoil SPOIL_MM round them (a cutting cannot run right up to a knot);
-  - the board's grade follows its number of defects and its clear share (GRADE_RULES), capped by hard defects (rot,
+  - the board's grade follows its number of defects (pin knots and bud traces do not count, nor specks under
+    MIN_DEFECT_CELLS; they still spoil the clear share) and its clear share (GRADE_RULES), capped by hard defects (rot,
     a dead knot, the pith, insect holes: HARD);
   - value = sum of edged board volume x the grade's price factor (PRICE). Prices and limits are placeholders, written
     down so that a mill's own numbers can replace them; the result to read is the spread between rotations.
@@ -36,6 +37,7 @@ KERF_MM = 4.0
 MIN_WIDTH_MM = 60.0
 EDGE_LEN_SHARE = 0.9
 SPOIL_MM = 10.0
+MIN_DEFECT_CELLS = 4     # a defect that counts against a grade covers at least this many cells of the face (~10 mm2)
 ORDER = "ABCD"
 
 
@@ -101,7 +103,11 @@ def grade(board: Dict, cell_mm: Tuple[float, float], spoil_mm: float = SPOIL_MM)
         k = (max(1, int(round(spoil_mm / cell_mm[0]))), max(1, int(round(spoil_mm / cell_mm[1]))))
         bad = ndi.binary_dilation(bad, np.ones((2 * k[0] + 1, 2 * k[1] + 1), bool))
     clear = 1.0 - float(bad.mean())
-    n_def = int(ndi.label(face > 0)[1]) if (face > 0).any() else 0
+    n_def = 0
+    hard = (face > 0) & (face != PIN)                       # pin knots and bud traces are allowed (character grades)
+    if hard.any():
+        lab, n = ndi.label(hard)
+        n_def = int((np.bincount(lab.ravel())[1:] >= MIN_DEFECT_CELLS).sum())
     g = next(name for name, nmax, lim in GRADE_RULES if n_def <= nmax and clear >= lim)
     for c, cap in HARD.items():
         if (face == c).any():
