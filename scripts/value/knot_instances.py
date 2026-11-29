@@ -47,20 +47,13 @@ def pith_for(case, pdir: Path, ct, L, zooms, axis):
                                                         "pith_ok_auto": None}
 
 
-def one(case: str, out: Path, pdir: Path) -> dict:
-    lp, cp = paths(case)
-    lab = volumes.load(lp, np.uint8)
-    L = lab.data
-    ct = volumes.load(cp).data
-    zooms = lab.zooms
-    axis = volumes.infer_log_axis(L.shape, zooms)
-    p, ch = pith_for(case, pdir, ct, L, zooms, axis)
-    ok = ch["pith_ok"]
+def instance_table(L: np.ndarray, p: np.ndarray, zooms, axis: int):
+    """The knot instance pipeline on any 8-class map (labels or a model's prediction): split at the pith core, split
+    merged knots, join fragments, measure, kind. Returns (instance volume int32, n, rows, pairs, n_pieces, n_split)."""
     inst0, n0 = knots.instances(L, p, zooms, axis)
     d_out = knots.depth_below_bark(L, zooms, axis)
     d_bark = knots.distance_to_bark(L, zooms)
     rows0 = knots.measure(L, inst0, n0, p, zooms, axis, d_out, d_bark)
-    # several knots in one instance: split at narrow necks (before merging, which would join the halves again)
     inst1, n1, origin = knots.split_merged(inst0, rows0, zooms, axis)
     n_split = n1 - n0
     del inst0
@@ -72,8 +65,22 @@ def one(case: str, out: Path, pdir: Path) -> dict:
     rows = knots.measure(L, inst, n, p, zooms, axis, d_out, d_bark)
     for r in rows:
         r["pieces"] = len(groups.get(r["knot"], [r["knot"]]))
-        r["pith_ok"] = ok
         r["shoot"] = knots.shoot(r)
+    return inst.astype(np.int32), n, rows, pairs, n0, n_split
+
+
+def one(case: str, out: Path, pdir: Path) -> dict:
+    lp, cp = paths(case)
+    lab = volumes.load(lp, np.uint8)
+    L = lab.data
+    ct = volumes.load(cp).data
+    zooms = lab.zooms
+    axis = volumes.infer_log_axis(L.shape, zooms)
+    p, ch = pith_for(case, pdir, ct, L, zooms, axis)
+    ok = ch["pith_ok"]
+    inst, n, rows, pairs, n0, n_split = instance_table(L, p, zooms, axis)
+    for r in rows:
+        r["pith_ok"] = ok
     out.mkdir(parents=True, exist_ok=True)
     inst = inst.astype(np.int32)
     rev = hashlib.sha1(np.ascontiguousarray(inst).tobytes()).hexdigest()[:12]
