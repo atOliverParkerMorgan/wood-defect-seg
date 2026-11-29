@@ -54,7 +54,8 @@ def _largest(mask: np.ndarray) -> np.ndarray:
     return lab == int(np.argmax(sizes))
 
 
-def edge_radius(labels: np.ndarray, sp: Sequence[float]) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+def edge_radius(labels: np.ndarray, sp: Sequence[float], n_harm: int = N_HARM, med_deg: float = EDGE_MED_DEG
+                ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Centre (mm), angles and the radius (mm) of the outline of what lies under the bark layer, per angle.
 
     The radius is the outermost inside voxel along each ray, median-filtered over EDGE_MED_DEG and low-passed to
@@ -71,17 +72,17 @@ def edge_radius(labels: np.ndarray, sp: Sequence[float]) -> Tuple[np.ndarray, np
     on = ndi.map_coordinates(inside.astype(np.uint8), [yy, xx], order=0, cval=0).astype(bool)
     last = np.where(on.any(0), on.shape[0] - 1 - np.argmax(on[::-1], axis=0), 0)
     rad = r[last]
-    k = max(1, int(round(EDGE_MED_DEG / (360.0 / N_COLS))))
+    k = max(1, int(round(med_deg / (360.0 / N_COLS))))
     rad = ndi.median_filter(rad, size=2 * k + 1, mode="wrap")
     F = np.fft.rfft(rad)
-    F[N_HARM + 1:] = 0
+    F[n_harm + 1:] = 0
     return c, theta, np.fft.irfft(F, n=N_COLS)
 
 
 def unwrap(ct_slab: np.ndarray, labels: np.ndarray, sp: Sequence[float], depth_mm: float = 90.0,
-           up_mm: float = 4.0) -> Strip:
+           up_mm: float = 4.0, n_harm: int = N_HARM) -> Strip:
     """The polar strip of one slab below the inner bark edge (rows from up_mm above it to depth_mm below)."""
-    c, theta, r_edge = edge_radius(labels, sp)
+    c, theta, r_edge = edge_radius(labels, sp, n_harm=n_harm)
     depth = np.arange(-up_mm, depth_mm, DR)
     R = np.clip(r_edge[None, :] - depth[:, None], 0, None)
     yy = (c[0] + R * np.sin(theta)[None, :]) / sp[0]
@@ -221,19 +222,21 @@ def step_map(s: Strip, smooth_deg: float = SMOOTH_DEG, half_mm: float = HALF_MM)
     return out / (rv if np.isfinite(rv) and rv > 0 else 1.0)
 
 
-def boundary(s: Strip, prior: Optional[np.ndarray] = None, mu: float = MU, search=SEARCH_MM
+def boundary(s: Strip, prior: Optional[np.ndarray] = None, mu: float = MU, search=SEARCH_MM, sign: int = -1,
+             half_mm: float = HALF_MM, smooth_deg: float = SMOOTH_DEG, max_jump_mm: float = MAX_JUMP_MM
              ) -> Tuple[np.ndarray, np.ndarray]:
-    """The step of one slab (sapwood over heartwood, or a dry band over wetter wood): one depth (mm below the inner bark edge) per column, the cheapest closed
-    path through the step map (`bark.solve.solve_closed`, at most MAX_JUMP_MM between columns, optionally pulled to
-    *prior* by mu per mm). Also the step (ring-variation units) at the path, per column."""
+    """The step of one slab (sign -1: darker above, as sapwood over heartwood or a dry band over wetter wood; sign +1:
+    lighter above, as wet inner bark over the wood): one depth (mm below the inner bark edge) per column, the cheapest
+    closed path through the step map (`bark.solve.solve_closed`, at most max_jump_mm between columns, optionally pulled
+    to *prior* by mu per mm). Also the step (ring-variation units, signed as the map) at the path, per column."""
     from wood_seg.annotation.bark.solve import solve_closed
 
-    Z = step_map(s)
+    Z = step_map(s, smooth_deg=smooth_deg, half_mm=half_mm)
     rows = np.nonzero((s.depth >= search[0]) & (s.depth <= search[1]))[0]
     Zs = Z[rows].T                                                     # (N_COLS, K)
-    C = np.where(np.isfinite(Zs), np.clip(1.0 + Zs / Z_FULL, 0.0, 1.0), NAN_COST)
+    C = np.where(np.isfinite(Zs), np.clip(1.0 - sign * Zs / Z_FULL, 0.0, 1.0), NAN_COST)
     pr = None if prior is None else (np.asarray(prior, float) - s.depth[rows[0]]) / DR
-    k = solve_closed(C, max(1, int(round(MAX_JUMP_MM / DR))), prior=pr, mu=mu, dt_mm=DR)
+    k = solve_closed(C, max(1, int(round(max_jump_mm / DR))), prior=pr, mu=mu, dt_mm=DR)
     return s.depth[rows[k]], Zs[np.arange(len(k)), k]
 
 

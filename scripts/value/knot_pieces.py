@@ -75,7 +75,7 @@ def one(case, out: Path, pdir: Path, mode: str = "sheet"):
         r["centre"] = [float(np.median(idx[:, other[0]])), float(np.median(idx[:, other[1]]))]
     pairs = knots.merge_candidates(rows)
     out.mkdir(parents=True, exist_ok=True)
-    kinds = {k: sum(r["kind"] == k for r in rows) for k in ("knot", "trace", "along_log", "speck")}
+    kinds = {k: sum(r["kind"] == k for r in rows) for k in ("knot", "trace", "speck", "edge")}
     (out / f"{case}.json").write_text(json.dumps({"case": case, "pith": src, "n": n, "kinds": kinds,
                                                   "merge_candidates": pairs, "knots": rows}, indent=1))
     if mode == "sheet":

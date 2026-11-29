@@ -31,8 +31,9 @@ from wood_seg.analysis import knots  # noqa: E402
 from wood_seg.analysis.pith import pith_line, refine_line  # noqa: E402
 from wood_seg.annotation import volumes  # noqa: E402
 
-COLS = ["knot", "kind", "pieces", "volume_cm3", "azimuth_deg", "z_insert_mm", "inclination_deg", "r_in_mm", "r_out_mm",
-        "length_mm", "axis_length_mm", "d_max_mm", "d_out_mm", "minor_mm", "reaches_surface", "rot_share",
+COLS = ["knot", "kind", "shoot", "steep", "pieces", "volume_cm3", "azimuth_deg", "z_insert_mm", "inclination_deg",
+        "r_in_mm", "r_out_mm", "length_mm", "axis_length_mm", "d_max_mm", "d_out_mm", "minor_mm", "w_med_mm",
+        "w_inner_mm", "w_outer_mm", "lobe_bins", "lobes_max", "depth_max_mm", "reaches_surface", "rot_share",
         "z_in_mm", "z_out_mm", "az_in_deg", "az_out_deg", "pith_ok"]
 
 
@@ -57,13 +58,14 @@ def one(case: str, out: Path, pdir: Path) -> dict:
     ok = ch["pith_ok"]
     inst0, n0 = knots.instances(L, p, zooms, axis)
     rows0 = knots.measure(L, inst0, n0, p, zooms, axis)
-    pairs = knots.merge_candidates(rows0)
+    pairs = knots.merge_candidates(rows0) + knots.touching_pairs(inst0, rows0, zooms)
     inst, n, groups = knots.merge(inst0, pairs)
     del inst0
     rows = knots.measure(L, inst, n, p, zooms, axis)
     for r in rows:
         r["pieces"] = len(groups.get(r["knot"], [r["knot"]]))
         r["pith_ok"] = ok
+        r["shoot"] = knots.shoot(r)
     out.mkdir(parents=True, exist_ok=True)
     inst = inst.astype(np.int32)
     rev = hashlib.sha1(np.ascontiguousarray(inst).tobytes()).hexdigest()[:12]
@@ -73,11 +75,12 @@ def one(case: str, out: Path, pdir: Path) -> dict:
         w.writeheader()
         w.writerows(rows)
     length_m = L.shape[axis] * zooms[axis] / 1000
-    kinds = {k: sum(r["kind"] == k for r in rows) for k in ("knot", "trace", "along_log", "speck")}
+    kinds = {k: sum(r["kind"] == k for r in rows) for k in ("knot", "trace", "speck", "edge")}
     doc = {"case": case, "labels": str(lp), "revision": rev, "pith": ch["line"], "pith_ok": ok,
            "pith_ok_from": ch["pith_ok_from"], "pith_ok_auto": ch["pith_ok_auto"], "n_pieces": n0, "n": n,
            "kinds": kinds, "length_m": round(length_m, 3),
            "merged": [[int(a), int(b), g] for a, b, g in pairs],
+           "traces_with_shoot": sum(bool(r["shoot"]) for r in rows),
            "per_m": {"all": round(n / length_m, 1),
                      "knot_d_ge_10": round(sum(r["kind"] == "knot" and r["d_max_mm"] >= 10 for r in rows)
                                            / length_m, 1)}}

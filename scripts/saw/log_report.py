@@ -1,0 +1,170 @@
+"""The log report for sawmills (docs/specs/SAWMILL_LAYERS.md): what a sawmill decides a log by, measured from the
+labels, the anatomy layer, the pith line and the knot table. Run from the data repo, in a job.
+
+    python log_report.py OUT_DIR CASE...
+
+Reads the release labels, ANATOMY_DIR/<case>.nii.gz (scripts/saw/anatomy_layer.py), the pith line (PITH_DIR,
+pith_check.pith_choice), KNOT_DIR/<case>.csv (knot table v2) and DRY_DIR/<case>.json. Writes OUT_DIR/<case>.json.
+Every STEP-th slice without label 7 is measured; "under bark" = the wood under the inner bark (anatomy 1, 2, 5),
+"over bark" = everything labelled but label 7.
+"""
+from __future__ import annotations
+
+import csv
+import json
+import os
+import sys
+from pathlib import Path
+
+import numpy as np
+from scipy import ndimage as ndi
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "value"))
+from pith_check import pith_choice  # noqa: E402
+from sapwood_feasibility import _release, paths  # noqa: E402
+
+from wood_seg.annotation import volumes  # noqa: E402
+from wood_seg.annotation.bark.pipeline import slice_of  # noqa: E402
+
+STEP = 5
+END_MM = 50.0              # the end diameters: median over this much of each end
+HEART_FRAC = 0.3           # a crack within this share of the radius from the pith: a heart check
+SURFACE_FRAC = 0.75        # beyond this share of the radius: a surface check
+KNOT, ROT, BARK, CRACK, INSECT = 2, 3, 4, 5, 6
+ANAT = Path(os.environ.get("ANATOMY_DIR", "data/derived/anatomy/2026-11-26"))
+KDIR = Path(os.environ.get("KNOT_DIR", "data/derived/knots/2026-11-26"))
+DRY = Path(os.environ.get("DRY_DIR", "data/derived/dry_band/2026-11-26"))
+PDIR = Path(os.environ.get("PITH_DIR", str(Path.home() / "val" / "pith2")))
+ANGLES = np.radians(np.arange(0, 180, 2.0))
+
+
+def _feret(mask: np.ndarray, sp) -> tuple:
+    """Smallest and largest caliper diameter (mm) of a slice mask."""
+    e = mask & ~ndi.binary_erosion(mask)
+    ys, xs = np.nonzero(e)
+    if len(ys) < 3:
+        return 0.0, 0.0
+    P = np.stack([ys * sp[0], xs * sp[1]], 1)
+    proj = P @ np.stack([np.sin(ANGLES), np.cos(ANGLES)])
+    w = proj.max(0) - proj.min(0)
+    return float(w.min()), float(w.max())
+
+
+def _eqd(area_px: float, sp) -> float:
+    return float(2 * np.sqrt(area_px * sp[0] * sp[1] / np.pi))
+
+
+def one(case: str, out: Path) -> dict:
+    lp, _ = paths(case)
+    lab = volumes.load(lp, np.uint8)
+    L = lab.data
+    zooms = lab.zooms
+    axis = volumes.infer_log_axis(L.shape, zooms)
+    sp = [float(z) for k, z in enumerate(zooms) if k != axis]
+    za = float(zooms[axis])
+    A = volumes.load(ANAT / f"{case}.nii.gz", np.uint8).data
+    ch = pith_choice(case, PDIR)
+    pith = np.load(ch["npz"])["line"].astype(float)
+    n = L.shape[axis]
+    rows = []
+    for z in range(0, n, STEP):
+        Lz = np.asarray(slice_of(L, axis, z))
+        if (Lz == 7).any() or not (Lz > 0).any():
+            continue
+        Az = np.asarray(slice_of(A, axis, z))
+        ob = Lz > 0
+        inside = np.isin(Az, (1, 2, 3, 5))
+        ub = np.isin(Az, (1, 2, 5))
+        if ub.sum() < 1000:
+            continue
+        cy, cx = ndi.center_of_mass(ub)
+        dmin, dmax = _feret(ub, sp)
+        r_ub = _eqd(ub.sum(), sp) / 2
+        yy, xx = np.nonzero(ub)
+        py, px = pith[z]
+        rr = np.hypot((yy - py) * sp[0], (xx - px) * sp[1])
+        lz = Lz[yy, xx]
+        crack_r = rr[lz == CRACK] / r_ub
+        rot = lz == ROT
+        rows.append({"z": z, "d_ob": _eqd(ob.sum(), sp), "d_in": _eqd(inside.sum(), sp), "d_ub": 2 * r_ub,
+                     "dmin": dmin, "dmax": dmax, "cy": cy * sp[0], "cx": cx * sp[1],
+                     "ecc": float(np.hypot((py - cy) * sp[0], (px - cx) * sp[1])) if np.isfinite(py) else np.nan,
+                     "rot_share": float(rot.mean()), "rot_r": float(np.median(rr[rot]) / r_ub) if rot.any() else None,
+                     "heart_check": bool((crack_r <= HEART_FRAC).sum() * sp[0] * sp[1] >= 5.0),
+                     "surface_check": bool((crack_r >= SURFACE_FRAC).sum() * sp[0] * sp[1] >= 5.0),
+                     "crack_r_span": float(crack_r.max() - crack_r.min()) if len(crack_r) > 3 else 0.0,
+                     "insect_mm2": float((lz == INSECT).sum() * sp[0] * sp[1]),
+                     "inner_bark_mm": _eqd(inside.sum(), sp) / 2 - r_ub,
+                     "outer_bark_mm": _eqd(ob.sum(), sp) / 2 - _eqd(inside.sum(), sp) / 2})
+    zmm = np.array([r["z"] for r in rows]) * za
+    length_m = (zmm[-1] - zmm[0]) / 1000 if len(zmm) > 1 else 0.0
+    end = int(END_MM / (STEP * za))
+
+    def col(k):
+        return np.array([r[k] for r in rows], float)
+
+    d_ub, d_ob = col("d_ub"), col("d_ob")
+    slope = np.polyfit(zmm / 1000, d_ub, 1)[0] if len(zmm) > 2 else 0.0       # mm per m along the scan axis
+    C = np.stack([col("cy"), col("cx")], 1)
+    chord = C[-1] - C[0]
+    u = chord / (np.linalg.norm(chord) + 1e-9)
+    rel = C - C[0]
+    dev = np.abs(rel[:, 0] * u[1] - rel[:, 1] * u[0]) if np.linalg.norm(chord) > 1e-6 else np.linalg.norm(rel, axis=1)
+    ecc = col("ecc")
+    ov = (col("dmax") - col("dmin")) / np.maximum(col("dmax"), 1e-6)
+    # knots
+    krows = list(csv.DictReader(open(KDIR / f"{case}.csv"))) if (KDIR / f"{case}.csv").exists() else []
+    kn = [r for r in krows if r["kind"] == "knot"]
+    fl = lambda r, k: float(r[k]) if r.get(k) not in (None, "") else 0.0  # noqa: E731
+    big = sorted(kn, key=lambda r: -fl(r, "d_max_mm"))
+    knots_doc = {"n": len(krows), "by_kind": {k: sum(r["kind"] == k for r in krows)
+                                              for k in ("knot", "trace", "speck", "edge")},
+                 "knot_per_m": round(len(kn) / length_m, 1) if length_m else None,
+                 "knot_d10_per_m": round(sum(fl(r, "d_max_mm") >= 10 for r in kn) / length_m, 1) if length_m else None,
+                 "knot_d_max_mm": round(fl(big[0], "d_max_mm"), 1) if big else None,
+                 "knot_minor_of_largest_mm": round(fl(big[0], "minor_mm"), 1) if big else None,
+                 "knots_reaching_surface": sum(r.get("reaches_surface") in ("True", "true", "1") for r in kn),
+                 "steep": sum(r.get("steep") in ("True", "true", "1") for r in kn),
+                 "traces": sum(r["kind"] == "trace" for r in krows),
+                 "traces_with_shoot": sum(r.get("shoot") in ("True", "true", "1") for r in krows),
+                 "rot_rim_knots": sum(fl(r, "rot_share") >= 0.2 for r in kn)}
+    # insects as 3D components
+    ins = L == INSECT
+    lab_i, n_i = ndi.label(ins) if ins.any() else (None, 0)
+    dry = json.loads((DRY / f"{case}.json").read_text()) if (DRY / f"{case}.json").exists() else None
+    rot_r = [r["rot_r"] for r in rows if r["rot_r"] is not None]
+    doc = {"case": case, "labels": str(lp), "release": str(_release()), "pith": ch["line"], "pith_ok": ch["pith_ok"],
+           "length_m": round(length_m, 3),
+           "diameter": {"under_bark_ends_mm": [round(float(np.median(d_ub[:end])), 1),
+                                               round(float(np.median(d_ub[-end:])), 1)],
+                        "under_bark_mid_mm": round(float(np.median(d_ub[len(d_ub) // 3: 2 * len(d_ub) // 3])), 1),
+                        "over_bark_mid_mm": round(float(np.median(d_ob[len(d_ob) // 3: 2 * len(d_ob) // 3])), 1),
+                        "taper_mm_per_m": round(float(slope), 1),
+                        "ovality_median": round(float(np.median(ov)), 3)},
+           "sweep_mm": round(float(dev.max()), 1), "sweep_mm_per_m": round(float(dev.max()) / length_m, 1)
+           if length_m else None,
+           "pith": {"eccentricity_median_mm": round(float(np.nanmedian(ecc)), 1),
+                    "eccentricity_max_mm": round(float(np.nanmax(ecc)), 1),
+                    "eccentricity_share_of_radius": round(float(np.nanmedian(ecc / (d_ub / 2))), 3)},
+           "bark": {"outer_mm": round(float(np.median(col("outer_bark_mm"))), 1),
+                    "inner_mm": round(float(np.median(col("inner_bark_mm"))), 2)},
+           "knots": knots_doc,
+           "cracks": {"heart_check_share_of_length": round(float(np.mean([r["heart_check"] for r in rows])), 3),
+                      "surface_check_share_of_length": round(float(np.mean([r["surface_check"] for r in rows])), 3),
+                      "crack_volume_cm3": round(float((L == CRACK).sum() * np.prod(zooms) / 1000), 1)},
+           "rot": {"share_of_volume": round(float(np.mean(col("rot_share"))), 4),
+                   "max_share_of_section": round(float(col("rot_share").max()), 3),
+                   "position": None if not rot_r else ("central" if np.median(rot_r) < 0.4 else
+                                                       "peripheral" if np.median(rot_r) > 0.7 else "mid")},
+           "insect": {"galleries": int(n_i), "volume_cm3": round(float(ins.sum() * np.prod(zooms) / 1000), 1)},
+           "dry_band": None if not dry else {"width_median_mm": dry["width_median_mm"]}}
+    out.mkdir(parents=True, exist_ok=True)
+    (out / f"{case}.json").write_text(json.dumps(doc, indent=1))
+    print(case, json.dumps({k: doc[k] for k in ("length_m", "diameter", "sweep_mm", "pith")}), flush=True)
+    return doc
+
+
+if __name__ == "__main__":
+    out = Path(sys.argv[1])
+    for c in sys.argv[2:]:
+        one(c, out)

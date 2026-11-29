@@ -137,12 +137,16 @@ def measure(labels: np.ndarray, inst: np.ndarray, n: int, pith: np.ndarray, zoom
         bins = np.floor((t - t.min()) / BIN_MM).astype(int)
         nb = int(bins.max()) + 1
         last = None
+        widths, lobes = [], []
+        u1, u2 = vec[:, 0], vec[:, 1]                     # the cross-section's own axes
         for b in range(nb):
             sel = bins == b
             if sel.sum() < 4:
                 continue
             area = sel.sum() * vox / BIN_MM                  # mm2 of the cross-section across the axis
             d = 2.0 * np.sqrt(area / np.pi)
+            widths.append(d)
+            lobes.append(_lobes(perp[sel] @ u1, perp[sel] @ u2))
             last = d
             if d > dmax:
                 dmax = d
@@ -153,13 +157,21 @@ def measure(labels: np.ndarray, inst: np.ndarray, n: int, pith: np.ndarray, zoom
         axis_len = float(np.ptp(t)) if len(t) else 0.0
         rim = ndi.binary_dilation(m, S26, iterations=2) & ~m
         rimlab = labels[tuple(pad)][rim]
+        depth = d_out[tuple(idx.T)]                          # mm below the bark layer's inner edge (or the outside)
+        w = np.asarray(widths) if widths else np.zeros(1)
+        q = max(1, len(w) // 4)
+        lob = np.asarray(lobes) if lobes else np.zeros(1, int)
         rows.append({"knot": i, "volume_cm3": round(n_all * vox / 1000, 3), "azimuth_deg": round(az, 1),
                      "z_insert_mm": round(z_ins, 1), "inclination_deg": round(incl, 1),
                      "r_in_mm": round(r_in, 1), "r_out_mm": round(r_out, 1), "length_mm": round(r_out - r_in, 1),
                      "axis_length_mm": round(axis_len, 1),
                      "d_max_mm": round(dmax, 1), "d_out_mm": round(dout, 1), "minor_mm": round(minor, 1),
                      "reaches_surface": bool(d_out[tuple(idx.T)].min() <= SURFACE_MM),
-                     "rot_share": round(float((rimlab == ROT).mean()) if rimlab.size else 0.0, 3), **ends})
+                     "rot_share": round(float((rimlab == ROT).mean()) if rimlab.size else 0.0, 3), **ends,
+                     "w_med_mm": round(float(np.median(w)), 1), "w_inner_mm": round(float(np.median(w[:2 * q])), 1),
+                     "w_outer_mm": round(float(np.max(w[-q:])), 1),
+                     "lobe_bins": int(np.sum(lob >= 2)), "lobes_max": int(lob.max()),
+                     "depth_max_mm": round(float(depth.max()), 1), "steep": bool(abs(incl) >= STEEP_INCL)})
         rows[-1]["kind"] = kind(rows[-1])
     return rows
 
@@ -174,25 +186,49 @@ def _incl(r: np.ndarray, z: np.ndarray) -> float:
     return float(np.degrees(np.arctan2(dz, dr)))
 
 
-TRACE_D_MM = 8.0         # a thin radial line (bud/epicormic trace or a knot's thin inner part): thinner than this,
-TRACE_LEN_MM = 25.0      # longer than this radially,
-TRACE_INCL = 30.0        # and nearly level
-ALONG_INCL = 60.0        # a piece whose axis is within 30 degrees of the log axis is not branch-shaped
+TRACE_W_MM = 6.0         # a bud (epicormic) trace: a strand thinner than this (median cross-section along its axis),
+TRACE_LEN_MM = 25.0      # longer than this,
+TRACE_INCL = 45.0        # and nearer level than this; one that ends in a cross-section of SHOOT_W_MM or more carries a
+SHOOT_W_MM = 10.0        # shoot (an epicormic shoot, a pin-knot cluster: still a defect for grading)
+EDGE_MM = 6.0            # a piece no deeper than this below the bark layer's inner edge: the inner bark, not a knot
+STEEP_INCL = 60.0        # a knot within 30 degrees of the log axis (a branch turned up the stem); still a knot
 SPECK_CM3 = 0.15
 
 
+def _lobes(a: np.ndarray, b: np.ndarray, cell_mm: float = 1.0, min_cells: int = 3) -> int:
+    """Separate blobs in a cross-section (points a, b in mm): connected cells of a cell_mm grid, each of min_cells or
+    more. One knot is one blob; two knots that touch elsewhere are two blobs here."""
+    if len(a) < 4:
+        return 1
+    ia = np.floor((a - a.min()) / cell_mm).astype(int)
+    ib = np.floor((b - b.min()) / cell_mm).astype(int)
+    g = np.zeros((ia.max() + 1, ib.max() + 1), bool)
+    g[ia, ib] = True
+    g = ndi.binary_closing(g, np.ones((2, 2), bool)) | g
+    lab, n = ndi.label(g)
+    if n <= 1:
+        return 1
+    return int(np.sum(np.bincount(lab.ravel())[1:] >= min_cells)) or 1
+
+
 def kind(row: dict) -> str:
-    """A descriptive class of a knot piece (docs/specs/VALUE_7_12.md, 7.2), from crops of DUB_15/27: trace (thin,
-    long, level), along_log (long along the log at nearly one radius: not branch-shaped), speck (tiny, not a trace),
-    knot (the rest)."""
-    radial = row["r_out_mm"] - row["r_in_mm"]
-    if row["d_max_mm"] < TRACE_D_MM and radial >= TRACE_LEN_MM and abs(row["inclination_deg"]) <= TRACE_INCL:
-        return "trace"
-    if abs(row["inclination_deg"]) >= ALONG_INCL and row["axis_length_mm"] >= 30:
-        return "along_log"
+    """A descriptive class of a knot piece, from the spot check of 2026-11-29 (40 knots, the user's answers and
+    Claude's reading): edge (a piece within EDGE_MM of the bark layer's inner edge: the wet inner bark the models call
+    knot), speck (tiny), trace (a thin strand from the pith side outward: a bud/epicormic trace, with or without a shoot
+    at its outer end, `shoot`), knot (the rest, steep ones included: `steep`)."""
+    if row.get("depth_max_mm", 1e9) <= EDGE_MM:
+        return "edge"
     if row["volume_cm3"] < SPECK_CM3:
         return "speck"
+    w = row.get("w_med_mm", row["d_max_mm"])
+    if w <= TRACE_W_MM and row["axis_length_mm"] >= TRACE_LEN_MM and abs(row["inclination_deg"]) <= TRACE_INCL:
+        return "trace"
     return "knot"
+
+
+def shoot(row: dict) -> bool:
+    """A trace that ends in a shoot (its outer quarter at least SHOOT_W_MM across)."""
+    return kind(row) == "trace" and row.get("w_outer_mm", 0) >= SHOOT_W_MM
 
 
 MERGE_AZ_DEG = 10.0      # pieces of one knot: the outer end of the inner piece and the inner end of the outer one
@@ -214,6 +250,44 @@ def merge_candidates(rows: List[dict]) -> List[Tuple[int, int, dict]]:
             if daz <= MERGE_AZ_DEG and -MERGE_OVERLAP_MM <= gap <= MERGE_GAP_MM and dz <= MERGE_DZ_MM:
                 out.append((a["knot"], b["knot"], {"daz": round(daz, 1), "gap_mm": round(gap, 1),
                                                    "dz_mm": round(dz, 1)}))
+    return out
+
+
+TOUCH_MM = 2.0           # fragments side by side: pieces this close,
+TOUCH_AZ_DEG = 20.0      # within this azimuth of each other,
+TOUCH_SMALL_CM3 = 1.0    # one of them small or thin (two big knots that touch are a whorl, not one knot)
+TOUCH_THIN_MM = 8.0
+
+
+def touching_pairs(inst: np.ndarray, rows: List[dict], zooms: Sequence[float], gap_mm: float = TOUCH_MM
+                   ) -> List[Tuple[int, int, dict]]:
+    """Pairs of knot pieces closer than gap_mm (fragments side by side, which `merge_candidates` misses because it asks
+    for one piece outside the other), within TOUCH_AZ_DEG and one of them small (TOUCH_SMALL_CM3) or thin
+    (w_med TOUCH_THIN_MM); `edge` pieces never join."""
+    R = {r["knot"]: r for r in rows}
+    pad = [int(np.ceil(gap_mm / z)) + 1 for z in zooms]
+    objs = ndi.find_objects(inst)
+    out, seen = [], set()
+    for i, sl in enumerate(objs, 1):
+        if sl is None or i not in R or R[i].get("kind") == "edge":
+            continue
+        box = tuple(slice(max(s.start - p, 0), min(s.stop + p, inst.shape[k])) for k, (s, p) in
+                    enumerate(zip(sl, pad)))
+        sub = inst[box]
+        d = ndi.distance_transform_edt(sub != i, sampling=zooms)
+        near = np.unique(sub[(d <= gap_mm) & (sub > 0) & (sub != i)])
+        for j in near:
+            j = int(j)
+            a, b = min(i, j), max(i, j)
+            if (a, b) in seen or j not in R or R[j].get("kind") == "edge":
+                continue
+            seen.add((a, b))
+            ra, rb = R[a], R[b]
+            daz = abs((ra["azimuth_deg"] - rb["azimuth_deg"] + 180) % 360 - 180)
+            small = min(ra["volume_cm3"], rb["volume_cm3"]) < TOUCH_SMALL_CM3 or \
+                min(ra.get("w_med_mm", 99), rb.get("w_med_mm", 99)) <= TOUCH_THIN_MM
+            if daz <= TOUCH_AZ_DEG and small:
+                out.append((a, b, {"daz": round(daz, 1), "touch_mm": gap_mm}))
     return out
 
 
