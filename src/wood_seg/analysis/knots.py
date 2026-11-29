@@ -231,7 +231,8 @@ def kind(row: dict) -> str:
         return "speck"
     w = max(row.get("w_med_mm", row["d_max_mm"]), 1e-6)
     el = row["axis_length_mm"] / w
-    if row["axis_length_mm"] >= TRACE_LEN_MM and abs(row["inclination_deg"]) <= TRACE_INCL and \
+    thin_inside = row.get("w_inner_mm", w) <= TRACE_W_LONG_MM       # a knot body at the pith with a thin tail is a knot
+    if row["axis_length_mm"] >= TRACE_LEN_MM and abs(row["inclination_deg"]) <= TRACE_INCL and thin_inside and \
             ((w <= TRACE_W_MM and el >= TRACE_ELONG) or (w <= TRACE_W_LONG_MM and el >= TRACE_ELONG_LONG)):
         return "trace"
     return "knot"

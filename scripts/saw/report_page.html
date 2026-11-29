@@ -1,0 +1,225 @@
+<title>Sawmill Layers</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Fraunces:opsz,wght@9..144,500;9..144,600&display=swap">
+<style>
+/* Layout: one reading column with full-width figures and tables; the lab notebook of the earlier pages, now for the mill */
+:root {
+  --bg: #f6f5f1; --fg: #1d1f1c; --muted: #5d625a; --rule: #d9d8cf; --panel: #ffffff;
+  --accent: #7a4a1d; --ok: #2f6b3a; --no: #8a3b2b; --maybe: #8a6a1d;
+  --display: "Fraunces", Georgia, serif; --body: "IBM Plex Sans", system-ui, sans-serif; --mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #161714; --fg: #e6e4dc; --muted: #a3a69c; --rule: #34362f; --panel: #1f201c;
+  --accent: #d39a62; --ok: #7fbf87; --no: #e08f7c; --maybe: #d8b866; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #161714; --fg: #e6e4dc; --muted: #a3a69c; --rule: #34362f; --panel: #1f201c;
+  --accent: #d39a62; --ok: #7fbf87; --no: #e08f7c; --maybe: #d8b866; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font: 15px/1.55 var(--body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 28px 64px; }
+main { max-width: 1180px; margin: 0 auto; display: grid; gap: 40px; }
+.prose { max-width: 70ch; min-width: 0; }
+h1 { font: 600 2rem/1.15 var(--display); margin: 0 0 6px; text-wrap: balance; }
+h2 { font: 600 1.4rem/1.2 var(--display); margin: 0 0 10px; text-wrap: balance; }
+h3 { font: 600 1rem/1.3 var(--body); margin: 0 0 6px; }
+p { margin: 0 0 10px; }
+.eyebrow { font: 500 .75rem/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin-bottom: 8px; }
+.meta { color: var(--muted); font-size: .9rem; }
+section { display: grid; gap: 18px; border-top: 1px solid var(--rule); padding-top: 26px; min-width: 0; }
+.verdicts { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }
+.v { background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 14px 16px; display: grid; gap: 4px; align-content: start; min-width: 0; }
+.chip { justify-self: start; font: 500 .72rem/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; padding: 4px 7px; border-radius: 3px; border: 1px solid currentColor; }
+.chip.ok { color: var(--ok); } .chip.no { color: var(--no); } .chip.maybe { color: var(--maybe); }
+.v b { font: 600 1.02rem/1.3 var(--body); }
+.v span.n { font: 400 .86rem/1.45 var(--body); color: var(--muted); }
+figure { margin: 0; display: grid; gap: 8px; min-width: 0; }
+figure img { width: 100%; height: auto; border: 1px solid var(--rule); border-radius: 4px; background: #fff; }
+figure.half { max-width: 760px; }
+figcaption { color: var(--muted); font-size: .9rem; max-width: 92ch; }
+.tablewrap { overflow-x: auto; min-width: 0; }
+table { border-collapse: collapse; font: 400 .82rem/1.4 var(--mono); font-variant-numeric: tabular-nums; min-width: 560px; }
+th, td { text-align: right; padding: 5px 9px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th:first-child, td:first-child { text-align: left; }
+td.l, th.l { text-align: left; font-family: var(--body); }
+th { font-weight: 500; color: var(--muted); }
+ul, ol { margin: 0; padding-left: 1.2em; } li { margin-bottom: 4px; }
+code { font: .88em var(--mono); }
+.ask { background: var(--panel); border: 1px solid var(--accent); border-radius: 6px; padding: 16px 18px; display: grid; gap: 8px; }
+.ask ol li { margin-bottom: 8px; }
+</style>
+
+<main>
+<header class="prose">
+  <div class="eyebrow">branch sawmill-layers · labels 2026-11-26 · 2026-11-29</div>
+  <h1>Sawmill layers for the oak logs</h1>
+  <p class="meta">Your spot check, the living phloem, what a sawmill needs from these scans, and the new layers built from it. Nothing here changes a released label. Every result sits next to the labels in <code>data/derived/…/2026-11-26/</code> on the cluster.</p>
+</header>
+
+<section id="summary">
+  <div class="verdicts">
+    <div class="v"><span class="chip ok">yes</span><b>Living phloem is a real layer</b><span class="n">A 5–6 mm band about 170 HU denser than the wood, without the vessel rings of wood. Clear on 4 logs (DUB_2/29/35/39), dried away on the 8 dark-band logs.</span></div>
+    <div class="v"><span class="chip no">not visible</span><b>Sapwood / heartwood</b><span class="n">The true boundary does not show in this CT (9b). The dark band on 8 logs is dried outer sapwood, now kept as a "dry outer band".</span></div>
+    <div class="v"><span class="chip ok">yes</span><b>Pith</b><span class="n">On the ring centres on 51 of 52 cases. It is in the anatomy layer as a 3 mm tube, and the report gives its eccentricity.</span></div>
+    <div class="v"><span class="chip ok">built</span><b>Knot table v2</b><span class="n">Kinds from your 40 answers; merged knots split, fragments joined; sound / dead / partly dead per knot.</span></div>
+    <div class="v"><span class="chip ok">built</span><b>Log report and sawing simulation</b><span class="n">What a mill decides a log by: shape, bark, pith, knots, cracks, rot, insects. Plus the best rotation for sawing: median gain {{SAW_MED}} % over a typical rotation.</span></div>
+    <div class="v"><span class="chip maybe">your call</span><b>Three decisions</b><span class="n">At the bottom: the phloem in the 8-class labels, the knot kinds, and a short click page for sound/dead knots.</span></div>
+  </div>
+</section>
+
+<section id="spot">
+  <div class="prose">
+    <div class="eyebrow">your 40 answers</div>
+    <h2>What the spot check changed, and where I disagree</h2>
+    <p>I read each of the 40 knots myself before scoring your answers. You were right more often than the rules were. Each finding below led to a fix:</p>
+    <ul>
+      <li><b>"Not a knot" (3):</b> two are knot labels lying on the bright band right under the bark of DUB_2 (your phloem), the third a blob in the bark. Knot pieces no deeper than 6 mm below the bark layer are now kind <code>edge</code>, not knots. That catches both DUB_2 pieces.</li>
+      <li><b>"Trace" (12):</b> right for the thin strands from the pith outward. My rule tested the largest diameter, but the labels draw a 2–5 mm strand 8–12 mm wide. Traces are now strands that are long for their width (length at least 5–7× the median cross-section). That agrees with you on 9 of 12, <b>including K08, where you were right and I was not.</b> Strands that end in a thick outer part get a <code>shoot</code> flag, since oak grading counts epicormic shoots separately.</li>
+      <li><b>"One knot" on my <code>along_log</code> pieces:</b> right. Those are branches turned up the stem. The kind is gone; <code>steep</code> is now a flag on an ordinary knot.</li>
+      <li><b>"Several knots merged" (13) meant two different things.</b> In 4 (K05, K29, K31, K35) the outline really covers two knots, branches at different heights joined by the labels; those are now split. In 4 others (K11, K21, K26, K27) the red piece is a <em>fragment</em> of the knot next to it: the opposite error. A side-by-side join now handles those. It joined K21; K11, K26 and K27 stay apart (gap over 2 mm). For K07, K13 and K16 I see one knot.</li>
+    </ul>
+    <p><b>Where I keep my reading:</b> K25 and K36 are branch knots 25–40 mm across, not traces. Your note on K25 ("I often see more knots") fits: the splitter cuts K25 in two. K30 is a short piece by the bark. The table keeps them as knots.</p>
+  </div>
+  <figure>
+    <img src="img/spot_merged.jpg" alt="Eight spot-check items answered 'several knots merged': some cover two knots, some are fragments of a neighbour">
+    <figcaption><b>Your "merged" answers.</b> Top row: K05 covers two bodies (a real merge); K07 is one knot; K11 and K13 are a fragment and one knot. Bottom: K21 is a fragment of the yellow knot beside it. Red = the instance asked about, yellow = other instances.</figcaption>
+  </figure>
+  <figure>
+    <img src="img/split_true.jpg" alt="The four real merges after splitting: each red part now one body, the other part yellow">
+    <figcaption><b>After the split</b> (K05, K29, K31, K35): the red part is one branch, the yellow its former partner. The rule cuts at a narrow neck, between parts at least 15 mm apart along the log and of comparable size. Its first version also cut five dead knots round their voids. It now fills voids first, and only K20 (a dead knot round a very large cavity) is still cut.</figcaption>
+  </figure>
+</section>
+
+<section id="phloem">
+  <div class="prose">
+    <div class="eyebrow">the living phloem</div>
+    <h2>Your inner bark: yes, a real tissue, and it matters for volume</h2>
+    <p>You were right that it is easy to see and looks like knot. Oak bark is the dead outer bark (fissured, dark here) over a few millimetres of living inner bark, the phloem, which sits on the cambium. Fresh phloem is wet, so CT shows it as a band <b>denser than the wood under it</b>, about as bright as knot wood, following the bark line all round. The released labels put the bark layer's inner edge at the outer/inner bark boundary, so the phloem is labelled wood, and the models sometimes call its band "knot".</p>
+    <p>At 14 px/mm the band is homogeneous: it has none of the dark dots of oak's ring-porous earlywood vessels that the wood under it shows. So it is not wet young wood.</p>
+  </div>
+  <figure>
+    <img src="img/phloem_close.jpg" alt="Close-up of DUB_2's bark edge: bright homogeneous band between the outer bark and the wood with vessel rings">
+    <figcaption><b>DUB_2 at 14 px/mm</b>, four 12° arcs, rows 8 mm above to 14 mm below the bark layer's inner edge. Outlines of the new anatomy layer: magenta outer bark, cyan inner bark, yellow wood. The cyan band is bright and has no ring structure; the wood under it shows the dots of earlywood vessels.</figcaption>
+  </figure>
+  <div class="prose">
+    <p><b>Where it shows.</b> A detector looks for the band's foot 2–9 mm under the bark edge (a lighter-above step), and calls the band visible where it is at least 60 HU denser than the wood below. Across the 31 logs:</p>
+    <ul>
+      <li><b>Clearly on 4 logs</b> (DUB_2, 29, 35, 39): visible on 37–54 % of the circumference, 5.8–6.3 mm thick, 163–178 HU denser than the wood. Where it does not pass the test there, the wood under it is just brighter (one side of the scan is brighter overall). Since the phloem is one continuous tissue, the layer fills those gaps under bark, marked "inferred" in the JSON.</li>
+      <li><b>Not at all on the 8 dark-band logs</b> (DUB_14/16/17/18/22/23/36/40): there the bark sits on the dried band, sometimes lifted with a gap. The phloem dried with it.</li>
+      <li><b>Not on the other 19.</b></li>
+    </ul>
+    <p>The two layers never meet on one log. Wet inner bark means a fresh log; a dry outer band means a stored one. The report gives each log's condition: {{C_FRESH}} fresh, {{C_STORED}} stored, {{C_NEITHER}} neither visible.</p>
+  </div>
+  <figure>
+    <img src="img/ib_survey_DUB_2.jpg" alt="Three slabs of DUB_2 unwrapped under the bark: green line where the inner bark's foot is found">
+    <figcaption><b>DUB_2, three slabs unwrapped</b> (angle across, depth down, 6 mm above to 24 mm below the bark edge). Green: the band's foot where visible; red dotted: the same path where the contrast test fails.</figcaption>
+  </figure>
+  <div class="prose">
+    <h3>Why it matters to a sawmill</h3>
+    <p>Oak logs are bought and measured <b>under bark</b>: the diameter or volume that sets the price ends at the cambium, under the phloem. Labelled as wood, a fresh log's phloem inflates the under-bark section by about {{IB_SHARE}} % on the 4 fresh logs. Debarking also strips it. So it belongs to the bark for every measure a mill takes.</p>
+  </div>
+</section>
+
+<section id="needs">
+  <div class="prose">
+    <div class="eyebrow">what the saw industry needs</div>
+    <h2>Sapwood, pith, heartwood, and the rest</h2>
+    <p>A mill decides per log how to saw it: how to turn it, where the first cut goes, which boards go to which grade. Industrial log CT scanners sell exactly this: knots in 3D with their sound/dead border, the pith, the heartwood, rot, cracks and the outline. The European grading standard for oak logs (EN 1316-1) grades by the same things: knots (sound or not, how big, how many), epicormic shoots, shakes, rot, insect holes, sweep and an eccentric pith.</p>
+  </div>
+  <div class="tablewrap"><table>
+    <thead><tr><th class="l">Feature</th><th class="l">Why a mill cares</th><th class="l">In this CT</th><th class="l">Now</th></tr></thead>
+    <tbody>
+      <tr><td class="l">Outer bark</td><td class="l">Debarking; over- vs under-bark volume</td><td class="l">yes</td><td class="l">released Bark; anatomy 4</td></tr>
+      <tr><td class="l">Inner bark (phloem)</td><td class="l">The under-bark diameter ends under it</td><td class="l">on fresh logs only</td><td class="l">anatomy 3</td></tr>
+      <tr><td class="l">Sapwood / heartwood</td><td class="l">Oak sapwood is not durable: cut off or downgraded</td><td class="l">no (only a dry band)</td><td class="l">anatomy 2 = dry outer band</td></tr>
+      <tr><td class="l">Pith</td><td class="l">Sawing pattern, boxed heart, heart checks, reaction wood</td><td class="l">yes</td><td class="l">anatomy 5; eccentricity</td></tr>
+      <tr><td class="l">Knots</td><td class="l">The main grading feature</td><td class="l">yes</td><td class="l">knot table v2</td></tr>
+      <tr><td class="l">Sound / dead knots</td><td class="l">Dead and rotten knots grade far worse</td><td class="l">yes, as voids</td><td class="l">knot state</td></tr>
+      <tr><td class="l">Bud traces, shoots</td><td class="l">Graded apart from knots in oak</td><td class="l">yes</td><td class="l">kind trace, flag shoot</td></tr>
+      <tr><td class="l">Cracks</td><td class="l">Heart checks, ring shakes ruin boards</td><td class="l">yes</td><td class="l">typed in the report</td></tr>
+      <tr><td class="l">Rot, insects</td><td class="l">Unsound wood, holes</td><td class="l">yes</td><td class="l">report</td></tr>
+      <tr><td class="l">Shape</td><td class="l">Sweep, taper, ovality set the pattern and yield</td><td class="l">yes</td><td class="l">report</td></tr>
+    </tbody></table></div>
+  <div class="prose">
+    <p><b>The anatomy layer</b> (<code>data/derived/anatomy/2026-11-26/&lt;log&gt;.nii.gz</code>): 0 outside, 1 wood, 2 dry outer band, 3 inner bark, 4 outer bark, 5 pith tube (3 mm round the pith line). Defects keep their 8-class labels; the layer says which tissue lies under them.</p>
+  </div>
+</section>
+
+<section id="knots">
+  <div class="prose">
+    <div class="eyebrow">knot table v2 · item 8</div>
+    <h2>Knots, traces, and which knots are dead</h2>
+    <p>On the 31 logs: <b>{{K_KNOT}} knots</b>, {{K_TRACE}} traces, {{K_SPECK}} specks and {{K_EDGE}} edge pieces on the bark line. {{K_SPLIT}} instances were split as merged knots and {{K_MERGE}} pairs of fragments joined.</p>
+    <p><b>Sound or dead.</b> I looked at 20 knots of 15 mm and more before choosing features. At 0.8 mm the dead-knot sign that shows is <b>air inside the knot</b>: a black void in its core or at its outer end, where the dead branch stub rotted or shrank. A dark bark ring round the knot rarely resolves. Per knot:</p>
+    <ul>
+      <li>voids are found per cross-section and counted by size, since a 1–2 mm thread is just the branch's own pith;</li>
+      <li>along the knot, the first radius where void or dark wood starts gives <code>dead_from_r_mm</code>, the sound/dead border.</li>
+    </ul>
+    <p>The proposal matches my reading on 18 of 20 knots; the other 2 come out "unsure". On one more (DUB_26 #24) the proposal was right and I was wrong: a rot void 5° off the knot's azimuth.</p>
+    <p>On the 31 logs: <b>{{S_SOUND}} sound, {{S_DEAD}} dead, {{S_PARTLY}} partly dead</b> (sound inside, dead outside), {{S_UNSURE}} unsure.</p>
+  </div>
+  <figure>
+    <img src="img/knots_dead.jpg" alt="Four dead knots: black voids inside the knot body in cross-section and along the knot">
+    <figcaption><b>Dead knots</b> (DUB_19 #18, DUB_22 #65 sound for comparison, DUB_23 #32 and #3): left the cross-section at the knot's largest section, right the plane through the pith along it. The voids are where the knot is dead.</figcaption>
+  </figure>
+</section>
+
+<section id="report">
+  <div class="prose">
+    <div class="eyebrow">the log report</div>
+    <h2>Each log as a mill would read it</h2>
+    <p>From the labels, the anatomy layer, the pith line and the knot table, measured every 2 mm along the log. Under bark = the wood under the inner bark. Cracks are typed by their shape round the pith: a <em>ring shake</em> runs along a ring, a <em>heart check</em> out from the pith. Full JSON per log in <code>data/derived/log_report/2026-11-26/</code>, with more fields: diameters at both ends, sweep per metre, volumes, crack volumes by type, rot position.</p>
+  </div>
+  <div class="tablewrap"><table>
+    <thead><tr><th>log</th><th>m</th><th>d ub mm</th><th>taper mm/m</th><th>ovality</th><th>sweep mm</th><th>pith ecc mm</th><th>bark out/in mm</th><th>knots ≥10 /m</th><th>largest knot mm</th><th>dead/all knots</th><th>traces</th><th>heart check share</th><th>ring shakes</th><th>rot %</th><th>insect galleries</th><th class="l">condition</th></tr></thead>
+    <tbody>
+{{REPORT_ROWS}}
+    </tbody></table></div>
+</section>
+
+<section id="sawing">
+  <div class="prose">
+    <div class="eyebrow">a sawing simulation</div>
+    <h2>Which way to turn the log</h2>
+    <p>What CT log scanning mainly earns a mill is this decision: before the first cut, turn the log so that knots, rot and cracks fall into as few boards as possible. The simulation saws each log straight through (27 mm boards, 4 mm kerf) at 18 rotations and 2 offsets. Each board is edged to its full-thickness width and gets a face map of the defects through it. It is graded by its number of defects and its clear share: A clear, B at most 2 defects and 75 % clear, C 40 % clear, D the rest. Rot, a dead knot, the pith or insect holes cap the grade.</p>
+    <p>Prices are placeholders (A 1.0, B 0.6, C 0.35, D 0.15 per cm³), written down so a mill's numbers can replace them. The result to read is the spread between rotations: <b>the best rotation is worth a median {{SAW_MED}} % more than a typical one</b> (range {{SAW_MIN}}–{{SAW_MAX}} % over {{SAW_N}} logs). These are 0.6 m sections, so the boards are short; on whole logs the same method applies.</p>
+  </div>
+  <div class="tablewrap"><table>
+    <thead><tr><th>log</th><th>best rotation</th><th>boards (best)</th><th>boards (worst)</th><th>best vs median</th><th>best vs worst</th></tr></thead>
+    <tbody>
+{{SAW_ROWS}}
+    </tbody></table></div>
+</section>
+
+<section id="kit">
+  <div class="prose">
+    <div class="eyebrow">the workspace</div>
+    <h2>Looking at real crops in seconds</h2>
+    <p>Every claim on this page was checked on CT crops. To make that cheap, a small job on the cluster now serves views on request: cross-sections, planes along a knot, unwrapped strips under the bark, with the labels, knot instances or any layer outlined. It keeps three logs in memory; a request on a loaded log comes back in seconds. Batch jobs stay off its node. (<code>docs/REVIEW_KIT.md</code>; 20 knots across 16 logs took 9 minutes, mostly loading.)</p>
+  </div>
+</section>
+
+<section id="ideas">
+  <div class="prose">
+    <div class="eyebrow">next</div>
+    <h2>Ideas, roughly by value</h2>
+    <ol>
+      <li><b>Rotation optimisation on whole logs:</b> the 0.6 m sections are parts of longer logs. Stacked in order, the simulation answers the real question for a mill. It would also try cant sawing and quarter sawing, the usual pattern for oak.</li>
+      <li><b>A grade per log</b> along EN 1316-1, once a mill or the standard's table supplies the limits. The report already has every quantity it needs.</li>
+      <li><b>Item 10, coarse copies:</b> industrial CT scanners see about 1–2 mm, not 0.8. The report and simulation on a coarsened copy show which features survive.</li>
+      <li><b>Sound/dead click page:</b> about 40 knots near the proposal's boundary, to turn 18/20 into a measured accuracy.</li>
+      <li><b>Knot whorls and clear length:</b> knots grouped by height give the branch-free stretches, which set the value of a log's clear boards.</li>
+    </ol>
+  </div>
+</section>
+
+<section id="decide">
+  <div class="ask">
+    <h3>Your decisions</h3>
+    <ol>
+      <li><b>The phloem in the 8-class labels.</b> I would <em>not</em> relabel it to Bark. It shows on 4 logs only, so a Bark class that includes it on wet logs and not on dried ones would teach a model "bright band under the bark = bark" on fresh logs only. The anatomy layer carries it instead. What I would do in the next release: the knot labels lying on it (kind <code>edge</code>) become wood. Yes or no?</li>
+      <li><b>Knot kinds.</b> Keep traces and shoots as their own kinds (oak grading counts them apart), with your K25/K36 as knots as I read them? Or tell me which you see differently.</li>
+      <li><b>A sound/dead click page</b> of about 40 knots near the proposal's boundary, 40 clicks, about 15 minutes. Shall I build it?</li>
+    </ol>
+  </div>
+</section>
+</main>
