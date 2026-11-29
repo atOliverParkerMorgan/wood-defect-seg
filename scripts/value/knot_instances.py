@@ -57,7 +57,7 @@ def one(case: str, out: Path, pdir: Path) -> dict:
     p, ch = pith_for(case, pdir, ct, L, zooms, axis)
     ok = ch["pith_ok"]
     inst0, n0 = knots.instances(L, p, zooms, axis)
-    d_out = knots.depth_below_bark(L, zooms)
+    d_out = knots.depth_below_bark(L, zooms, axis)
     rows0 = knots.measure(L, inst0, n0, p, zooms, axis, d_out)
     # several knots in one instance: split at narrow necks (before merging, which would join the halves again)
     inst1, n1, origin = knots.split_merged(inst0, rows0, zooms, axis)

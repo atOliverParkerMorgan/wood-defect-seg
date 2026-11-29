@@ -249,3 +249,17 @@ def test_a_dead_knot_round_its_void_is_not_split():
     rows[0]["lobe_bins"] = 5
     new, m, _ = knots.split_merged(inst, rows, SP, 2)
     assert m == 1
+
+
+def test_a_knot_beside_an_open_crack_is_not_an_edge_piece():
+    lab, yy, xx, p = _blank(n=220, radius=85.0)
+    c = 110
+    crack = (np.abs(xx - c) * 0.8 < 3) & (yy > c + 20 / 0.8)                # a 6 mm wide crack open to the outside
+    for z in range(lab.shape[2]):
+        lab[:, :, z][crack] = 0
+    r = np.hypot((yy - c) * 0.8, (xx - c) * 0.8)
+    piece = (r > 40) & (r < 55) & (xx > c + 3 / 0.8) & (xx < c + 8 / 0.8) & (yy > c)  # beside it, 40-55 mm out
+    for z in range(50, 70):
+        lab[:, :, z][piece & (lab[:, :, z] == 1)] = 2
+    rows = knots.measure(lab, *knots.instances(lab, p, SP, 2), p, SP, 2)
+    assert len(rows) == 1 and rows[0]["depth_max_mm"] > 25 and rows[0]["kind"] != "edge"

@@ -82,9 +82,29 @@ def instances(labels: np.ndarray, pith: np.ndarray, zooms: Sequence[float], axis
     return lab, int(keep.sum())
 
 
-def depth_below_bark(labels: np.ndarray, zooms: Sequence[float]) -> np.ndarray:
-    """mm from each voxel to the nearest Background or Bark voxel (the depth below the bark layer's inner edge)."""
-    return ndi.distance_transform_edt(~((labels == 0) | (labels == BARK)), sampling=zooms).astype(np.float32)
+OUTLINE_CLOSE_MM = 8.0   # open cracks narrower than about twice this stay inside the log's outline
+
+
+def depth_below_bark(labels: np.ndarray, zooms: Sequence[float], axis: Optional[int] = None) -> np.ndarray:
+    """mm from each voxel to the outside of the log: the bark, or background outside the log's outline. With *axis*,
+    the outline is each cross-section closed over OUTLINE_CLOSE_MM and filled, so a wide open crack running in from
+    the surface (labelled Background) is not "outside" (DUB_18, 2026-11-29: knot pieces beside one were called
+    edge pieces). Without it, every Background voxel counts as outside."""
+    if axis is None:
+        return ndi.distance_transform_edt(~((labels == 0) | (labels == BARK)), sampling=zooms).astype(np.float32)
+    sp = [float(z) for k, z in enumerate(zooms) if k != axis]
+    it = max(1, int(round(OUTLINE_CLOSE_MM / min(sp))))
+    st = ndi.generate_binary_structure(2, 1)
+    exterior = np.zeros(labels.shape, bool)
+    for z in range(labels.shape[axis]):
+        idx = [slice(None)] * 3
+        idx[axis] = z
+        sl = labels[tuple(idx)]
+        solid = sl > 0
+        if solid.any():
+            solid = ndi.binary_fill_holes(ndi.binary_closing(np.pad(solid, it), st, iterations=it)[it:-it, it:-it])
+        exterior[tuple(idx)] = ~solid | (sl == BARK)
+    return ndi.distance_transform_edt(~exterior, sampling=zooms).astype(np.float32)
 
 
 def measure(labels: np.ndarray, inst: np.ndarray, n: int, pith: np.ndarray, zooms: Sequence[float], axis: int,
@@ -94,7 +114,7 @@ def measure(labels: np.ndarray, inst: np.ndarray, n: int, pith: np.ndarray, zoom
         return []
     vox = float(np.prod(zooms))
     if d_out is None:
-        d_out = depth_below_bark(labels, zooms)
+        d_out = depth_below_bark(labels, zooms, axis)
     rows = []
     objs = ndi.find_objects(inst)
     for i, sl in enumerate(objs, 1):
