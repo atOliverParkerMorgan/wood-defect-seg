@@ -82,14 +82,19 @@ def instances(labels: np.ndarray, pith: np.ndarray, zooms: Sequence[float], axis
     return lab, int(keep.sum())
 
 
-def measure(labels: np.ndarray, inst: np.ndarray, n: int, pith: np.ndarray, zooms: Sequence[float], axis: int
-            ) -> List[dict]:
-    """One row per knot (module doc)."""
+def depth_below_bark(labels: np.ndarray, zooms: Sequence[float]) -> np.ndarray:
+    """mm from each voxel to the nearest Background or Bark voxel (the depth below the bark layer's inner edge)."""
+    return ndi.distance_transform_edt(~((labels == 0) | (labels == BARK)), sampling=zooms).astype(np.float32)
+
+
+def measure(labels: np.ndarray, inst: np.ndarray, n: int, pith: np.ndarray, zooms: Sequence[float], axis: int,
+            d_out: Optional[np.ndarray] = None) -> List[dict]:
+    """One row per knot (module doc). d_out: `depth_below_bark` of the labels, when already computed."""
     if n == 0:
         return []
     vox = float(np.prod(zooms))
-    outside = (labels == 0) | (labels == BARK)
-    d_out = ndi.distance_transform_edt(~outside, sampling=zooms)
+    if d_out is None:
+        d_out = depth_below_bark(labels, zooms)
     rows = []
     objs = ndi.find_objects(inst)
     for i, sl in enumerate(objs, 1):

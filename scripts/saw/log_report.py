@@ -54,6 +54,53 @@ def _eqd(area_px: float, sp) -> float:
     return float(2 * np.sqrt(area_px * sp[0] * sp[1] / np.pi))
 
 
+MIN_CRACK_MM3 = 20.0
+RING_SHAKE_RATIO = 2.0
+
+
+def crack_types(L: np.ndarray, pith: np.ndarray, zooms, axis: int, radius_mm: float) -> dict:
+    """Crack components (26-connected, at least MIN_CRACK_MM3) by type: ring_shake (arc >= RING_SHAKE_RATIO x radial
+    extent), heart_check (reaches within HEART_FRAC of the radius from the pith), surface_check (reaches beyond
+    SURFACE_FRAC), other. Per type: count, volume, the longest along the log; the longest ring shake's arc."""
+    from wood_seg.analysis.knots import _frame
+
+    m = L == CRACK
+    out = {t: {"n": 0, "volume_cm3": 0.0, "max_length_mm": 0.0} for t in ("ring_shake", "heart_check",
+                                                                           "surface_check", "other")}
+    out["ring_shake"]["max_arc_mm"] = 0.0
+    if not m.any():
+        return {"types": out}
+    lab, n = ndi.label(m, np.ones((3, 3, 3), bool))
+    vox = float(np.prod(zooms))
+    for i, sl in enumerate(ndi.find_objects(lab), 1):
+        idx = np.argwhere(lab[sl] == i) + np.array([s.start for s in sl])
+        if len(idx) * vox < MIN_CRACK_MM3:
+            continue
+        if len(idx) > 20000:
+            idx = idx[np.random.default_rng(0).choice(len(idx), 20000, replace=False)]
+        r, th, z = _frame(L.shape, axis, pith, zooms, idx)
+        ok = np.isfinite(r)
+        if ok.sum() < 5:
+            continue
+        r, th, z = r[ok], th[ok], z[ok]
+        radial = float(np.percentile(r, 95) - np.percentile(r, 5))
+        # the angular span: the smallest arc holding 90 % of the points
+        a = np.sort(np.mod(th, 2 * np.pi))
+        gaps = np.diff(np.concatenate([a, a[:1] + 2 * np.pi]))
+        span = 2 * np.pi - gaps.max()
+        arc = float(span * np.median(r))
+        t = ("ring_shake" if arc >= RING_SHAKE_RATIO * max(radial, 1.0) else
+             "heart_check" if r.min() <= HEART_FRAC * radius_mm else
+             "surface_check" if r.max() >= SURFACE_FRAC * radius_mm else "other")
+        o = out[t]
+        o["n"] += 1
+        o["volume_cm3"] = round(o["volume_cm3"] + int((lab[sl] == i).sum()) * vox / 1000, 2)
+        o["max_length_mm"] = round(max(o["max_length_mm"], float(np.ptp(z))), 1)
+        if t == "ring_shake":
+            o["max_arc_mm"] = round(max(o["max_arc_mm"], arc), 1)
+    return {"types": out}
+
+
 def one(case: str, out: Path) -> dict:
     lp, _ = paths(case)
     lab = volumes.load(lp, np.uint8)
@@ -128,6 +175,9 @@ def one(case: str, out: Path) -> dict:
                  "traces": sum(r["kind"] == "trace" for r in krows),
                  "traces_with_shoot": sum(r.get("shoot") in ("True", "true", "1") for r in krows),
                  "rot_rim_knots": sum(fl(r, "rot_share") >= 0.2 for r in kn)}
+    # cracks as 3D components, typed by their shape round the pith: a ring shake runs along a ring (its arc much
+    # longer than its radial extent), a heart check runs out from the pith, a surface check in from the outside
+    cracks = crack_types(L, pith, zooms, axis, float(np.median(d_ub)) / 2)
     # insects as 3D components
     ins = L == INSECT
     lab_i, n_i = ndi.label(ins) if ins.any() else (None, 0)
@@ -151,7 +201,8 @@ def one(case: str, out: Path) -> dict:
            "knots": knots_doc,
            "cracks": {"heart_check_share_of_length": round(float(np.mean([r["heart_check"] for r in rows])), 3),
                       "surface_check_share_of_length": round(float(np.mean([r["surface_check"] for r in rows])), 3),
-                      "crack_volume_cm3": round(float((L == CRACK).sum() * np.prod(zooms) / 1000), 1)},
+                      "crack_volume_cm3": round(float((L == CRACK).sum() * np.prod(zooms) / 1000), 1),
+                      **cracks},
            "rot": {"share_of_volume": round(float(np.mean(col("rot_share"))), 4),
                    "max_share_of_section": round(float(col("rot_share").max()), 3),
                    "position": None if not rot_r else ("central" if np.median(rot_r) < 0.4 else
