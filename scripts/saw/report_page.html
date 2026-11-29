@@ -107,7 +107,7 @@ code { font: .88em var(--mono); }
       <li><b>Not at all on the 8 dark-band logs</b> (DUB_14/16/17/18/22/23/36/40): there the bark sits on the dried band, sometimes lifted with a gap. The phloem dried with it.</li>
       <li><b>Not on the other 19.</b></li>
     </ul>
-    <p>The two layers never meet on one log. Wet inner bark means a fresh log; a dry outer band means a stored one. The report gives each log's condition: {{C_FRESH}} fresh, {{C_STORED}} stored, {{C_NEITHER}} neither visible.</p>
+    <p>The two layers never meet on one log. Wet inner bark means a fresh log; a dry outer band means a stored one. The cracks agree: surface checks (drying cracks in from the outside) run along 81–100 % of the stored logs' length and along 1–8 % of the fresh ones'. The report gives each log's condition: {{C_FRESH}} fresh, {{C_STORED}} stored, {{C_NEITHER}} neither visible. For a mill that is worth knowing before sawing: a stored log carries checks and insect damage in its outer wood.</p>
   </div>
   <figure>
     <img src="img/ib_survey_DUB_2.jpg" alt="Three slabs of DUB_2 unwrapped under the bark: green line where the inner bark's foot is found">
@@ -203,9 +203,13 @@ code { font: .88em var(--mono); }
   <div class="prose">
     <div class="eyebrow">a sawing simulation</div>
     <h2>Which way to turn the log</h2>
-    <p>What CT log scanning mainly earns a mill is this decision: before the first cut, turn the log so that knots, rot and cracks fall into as few boards as possible. The simulation saws each log straight through (27 mm boards, 4 mm kerf) at 18 rotations and 2 offsets. Each board is edged to its full-thickness width and gets a face map of the defects through it. It is graded by its number of defects and its clear share: A clear, B at most 2 defects and 75 % clear, C 40 % clear, D the rest. Rot, a dead knot, the pith or insect holes cap the grade.</p>
+    <p>What CT log scanning mainly earns a mill is this decision: before the first cut, turn the log so that knots, rot and cracks fall into as few boards as possible. The simulation saws each log straight through (27 mm boards, 4 mm kerf) at 18 rotations and 2 offsets. Each board is edged to its full-thickness width and gets a face map of the defects through it. It is graded by its number of defects and its clear share: A clear, B at most 2 defects and 75 % clear, C 40 % clear, D the rest. Pin knots and bud traces do not count against the grade (character oak allows them) but still spoil the clear share around them. Rot, a dead knot, the pith or insect holes cap the grade.</p>
     <p>Prices are placeholders (A 1.0, B 0.6, C 0.35, D 0.15 per cm³), written down so a mill's numbers can replace them. The result to read is the spread between rotations: <b>the best rotation is worth a median {{SAW_MED}} % more than a typical one</b> (range {{SAW_MIN}}–{{SAW_MAX}} % over {{SAW_N}} logs). These are 0.6 m sections, so the boards are short; on whole logs the same method applies.</p>
   </div>
+  <figure>
+    <img src="img/sawing_example.jpg" alt="Board value against rotation for one log, and the board faces of its best and worst rotation">
+    <figcaption><b>{{SAW_EX}}.</b> Top: board value against rotation for both offsets. Below: the boards of the best and the worst rotation, each face along the log (across) by its width (down), its grade and clear share above it. Brown dead knot, orange sound knot, red crack, blue pith, yellow pin knot or trace, magenta rot, green insect.</figcaption>
+  </figure>
   <div class="tablewrap"><table>
     <thead><tr><th>log</th><th>best rotation</th><th>boards (best)</th><th>boards (worst)</th><th>best vs median</th><th>best vs worst</th></tr></thead>
     <tbody>

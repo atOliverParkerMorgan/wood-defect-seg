@@ -81,6 +81,10 @@ def tables(d: Path) -> dict:
                         f"<td>{100 * (s['gain_best_vs_median'] or 0):.0f} %</td>"
                         f"<td>{100 * s['gain_best_vs_worst']:.0f} %</td></tr>")
         out["saw"] = "\n".join(rows)
+        ex = sorted(saw, key=lambda c: saw[c]["gain_best_vs_median"] or 0)[len(saw) * 3 // 4]
+        out["saw_ex"] = (f"{ex}, gain {100 * (saw[ex]['gain_best_vs_median'] or 0):.0f} % over the median rotation "
+                         f"(best {saw[ex]['best']['theta']:.0f}°, worst {saw[ex]['worst']['theta']:.0f}°)")
+        out["saw_ex_case"] = ex
         gains.sort()
         out["saw_gain"] = (gains[len(gains) // 2], gains[0], gains[-1], len(gains))
     if kn:
@@ -122,6 +126,7 @@ if __name__ == "__main__":
         "{{S_PARTLY}}": f"{states.get('partly', 0):,}", "{{S_UNSURE}}": f"{states.get('unsure', 0):,}",
         "{{SAW_MED}}": f"{100 * sg[0]:.0f}", "{{SAW_MIN}}": f"{100 * sg[1]:.0f}", "{{SAW_MAX}}": f"{100 * sg[2]:.0f}",
         "{{SAW_N}}": str(sg[3]),
+        "{{SAW_EX}}": T.get("saw_ex", ""),
         "{{C_FRESH}}": str(sum(v for k, v in cond.items() if k.startswith("fresh"))),
         "{{C_STORED}}": str(sum(v for k, v in cond.items() if k.startswith("stored"))),
         "{{C_NEITHER}}": str(sum(v for k, v in cond.items() if k.startswith("neither"))),
@@ -130,4 +135,9 @@ if __name__ == "__main__":
     for k, v in subs.items():
         tpl = tpl.replace(k, v)
     out.write_text(tpl)
+    if T.get("saw_ex_case"):
+        from PIL import Image
+        im = Image.open(d / "sawing" / f"{T['saw_ex_case']}.png").convert("RGB")
+        im = im.resize((1400, int(im.height * 1400 / im.width)))
+        im.save(out.parent / "img" / "sawing_example.jpg", quality=82)
     print("written", out, {k: v for k, v in subs.items() if "ROWS" not in k})
