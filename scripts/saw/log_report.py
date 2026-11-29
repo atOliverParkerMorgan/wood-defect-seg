@@ -145,9 +145,10 @@ def crack_types(L: np.ndarray, pith: np.ndarray, zooms, axis: int, radius_mm: fl
 
 
 def insect_shapes_of(L: np.ndarray, zooms, axis: int) -> dict:
-    """Insect components of at least MIN_GALLERY_MM3 split by shape (scripts/saw/insect_shapes.py): galleries (round
-    sections), crack-shaped ones at least 3 mm under the bark (drying cracks labelled Insect: 12 of 12 checked by eye,
-    2026-11-29) and crack-shaped ones at the cambium (tunnels under the bark or the gap under lifting bark)."""
+    """Insect components of at least MIN_GALLERY_MM3 by shape (scripts/saw/insect_shapes.py): round holes, and branched
+    tunnels (long thin sections) at least 3 mm under the bark or at the cambium. The deep branched tunnels lie in one
+    cross-section (88 % extend at most 10 mm along the log): pinhole galleries (ambrosia beetles) on the stored logs,
+    insect by the 2026-10-25 convention. (A first reading as drying cracks was wrong and is withdrawn.)"""
     from insect_shapes import CRACK_ELONG, CRACK_LEN_MM, CRACK_SKEL_MM, CRACK_THICK_MM, section_shape, skeleton_shape
 
     from wood_seg.analysis import knots as K
@@ -155,8 +156,8 @@ def insect_shapes_of(L: np.ndarray, zooms, axis: int) -> dict:
     sp = [float(z) for k, z in enumerate(zooms) if k != axis]
     vox = float(np.prod(zooms))
     ins = L == INSECT
-    out = {"volume_cm3": round(float(ins.sum()) * vox / 1000, 1), "galleries": 0, "gallery_cm3": 0.0,
-           "crack_shaped_deep_cm3": 0.0, "crack_shaped_cambium_cm3": 0.0}
+    out = {"volume_cm3": round(float(ins.sum()) * vox / 1000, 1), "galleries": 0, "round_cm3": 0.0,
+           "tunnels_deep_cm3": 0.0, "tunnels_cambium_cm3": 0.0, "deepest_mm": 0.0}
     if not ins.any():
         return out
     comp, n = ndi.label(ins, np.ones((3, 3, 3), bool))
@@ -173,14 +174,16 @@ def insect_shapes_of(L: np.ndarray, zooms, axis: int) -> dict:
         skel, thick = skeleton_shape(m[tuple(idx)], sp)
         crack = (length >= CRACK_LEN_MM and length >= CRACK_ELONG * width) or (skel >= CRACK_SKEL_MM and
                                                                                thick <= CRACK_THICK_MM)
+        out["galleries"] += 1
+        dm = depth[sl][m]
+        out["deepest_mm"] = max(out["deepest_mm"], float(dm.max()))
         if not crack:
-            out["galleries"] += 1
-            out["gallery_cm3"] += v / 1000
-        elif float(np.median(depth[sl][m])) >= 3.0:
-            out["crack_shaped_deep_cm3"] += v / 1000
+            out["round_cm3"] += v / 1000
+        elif float(np.median(dm)) >= 3.0:
+            out["tunnels_deep_cm3"] += v / 1000
         else:
-            out["crack_shaped_cambium_cm3"] += v / 1000
-    for k in ("gallery_cm3", "crack_shaped_deep_cm3", "crack_shaped_cambium_cm3"):
+            out["tunnels_cambium_cm3"] += v / 1000
+    for k in ("round_cm3", "tunnels_deep_cm3", "tunnels_cambium_cm3", "deepest_mm"):
         out[k] = round(out[k], 1)
     return out
 
