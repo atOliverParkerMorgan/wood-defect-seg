@@ -60,7 +60,7 @@ def one(case: str, out: Path, pdir: Path) -> dict:
     d_out = knots.depth_below_bark(L, zooms)
     rows0 = knots.measure(L, inst0, n0, p, zooms, axis, d_out)
     # several knots in one instance: split at narrow necks (before merging, which would join the halves again)
-    inst1, n1, origin = knots.split_merged(inst0, rows0, zooms)
+    inst1, n1, origin = knots.split_merged(inst0, rows0, zooms, axis)
     n_split = n1 - n0
     del inst0
     rows1 = knots.measure(L, inst1, n1, p, zooms, axis, d_out) if n_split else rows0

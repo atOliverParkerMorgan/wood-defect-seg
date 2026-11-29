@@ -309,10 +309,33 @@ SPLIT_NECK = 0.6         # where the neck is narrower than this share of the thi
 SPLIT_MIN_CM3 = 0.15     # into parts of at least this volume
 
 
-def split_merged(inst: np.ndarray, rows: List[dict], zooms: Sequence[float]) -> Tuple[np.ndarray, int, Dict[int, list]]:
+SPLIT_H_SHARE = 0.15     # and at least this share of the knot's thickest point (a big knot has shallow bumps);
+SPLIT_DZ_MM = 15.0       # two knots in one instance are branches at different heights: parts this far apart along the
+SPLIT_VOL_RATIO = 0.15   # log, the smaller at least this share of the larger (spot check: K05/29/31/35 apart 20-50 mm,
+                         # ratios 0.4-1.0; the over-splits were slivers off big knots or parts round one void)
+
+
+def _filled(m: np.ndarray, axis: int) -> np.ndarray:
+    """The knot with its voids filled in each cross-section (a dead knot's cavity must not make two ridges)."""
+    out = m.copy()
+    st = ndi.generate_binary_structure(2, 1)
+    for z in range(m.shape[axis]):
+        idx = [slice(None)] * 3
+        idx[axis] = z
+        sl = m[tuple(idx)]
+        if sl.any():
+            c = ndi.binary_closing(np.pad(sl, 2), st, iterations=2)[2:-2, 2:-2]
+            out[tuple(idx)] = ndi.binary_fill_holes(c | sl)
+    return out
+
+
+def split_merged(inst: np.ndarray, rows: List[dict], zooms: Sequence[float], axis: int = 2
+                 ) -> Tuple[np.ndarray, int, Dict[int, list]]:
     """Split instances that are several knots joined by a narrow neck (the spot check's "several knots merged": K05,
-    K29, K31, K35): watershed of the distance map from its h-maxima, a split kept only where the neck between two parts
-    is thinner than SPLIT_NECK of the thinner part. Only instances with lobe_bins >= SPLIT_LOBE_BINS are tried.
+    K29, K31, K35): watershed of the distance map of the knot with its voids filled (per cross-section, along `axis`)
+    from its h-maxima (h = SPLIT_H_MM or SPLIT_H_SHARE of the thickest point), a split kept only where the neck between
+    two parts is thinner than SPLIT_NECK of the thinner part. Only instances with lobe_bins >= SPLIT_LOBE_BINS are
+    tried. (First version, without the filling, cut five dead or big single knots round their voids: K06/09/10/20/40.)
     Returns the new volume (ids renumbered 1..n), n and new id -> the old id it came from (parts of one split
     instance share it)."""
     from skimage.morphology import h_maxima
@@ -329,11 +352,13 @@ def split_merged(inst: np.ndarray, rows: List[dict], zooms: Sequence[float]) -> 
             continue
         box = tuple(slice(max(s.start - 1, 0), s.stop + 1) for s in objs[k - 1])
         m = inst[box] == k
-        dt = ndi.distance_transform_edt(m, sampling=zooms)
-        mk, nm = ndi.label(h_maxima(dt, SPLIT_H_MM), S26)
+        body = _filled(m, axis)
+        dt = ndi.distance_transform_edt(body, sampling=zooms)
+        mk, nm = ndi.label(h_maxima(dt, max(SPLIT_H_MM, SPLIT_H_SHARE * float(dt.max()))), S26)
         if nm < 2:
             continue
-        ws = watershed(-dt, mk, mask=m)
+        ws = watershed(-dt, mk, mask=body)
+        ws[~m] = 0
         sizes = np.bincount(ws.ravel(), minlength=nm + 1) * vox / 1000
         parts = [i for i in range(1, nm + 1) if sizes[i] >= SPLIT_MIN_CM3]
         if len(parts) < 2:
@@ -349,6 +374,19 @@ def split_merged(inst: np.ndarray, rows: List[dict], zooms: Sequence[float]) -> 
                 if touch.any() and float(dt[touch].max()) >= SPLIT_NECK * min(thick[i], thick[j]):
                     keep.discard(j)                      # a broad joint: one knot
                     ws[ws == j] = i
+        # parts must be two branches: apart along the log and of comparable size
+        ax_mm = float(zooms[axis])
+        info = {}
+        for i in keep:
+            pts = np.nonzero(ws == i)
+            info[i] = (float(np.mean(pts[axis])) * ax_mm, len(pts[0]))
+        for i in sorted(keep, key=lambda i: -info[i][1]):
+            for j in sorted(keep, key=lambda j: -info[j][1]):
+                if j == i or i not in keep or j not in keep or info[j][1] > info[i][1]:
+                    continue
+                if abs(info[i][0] - info[j][0]) < SPLIT_DZ_MM or info[j][1] < SPLIT_VOL_RATIO * info[i][1]:
+                    ws[ws == j] = i
+                    keep.discard(j)
         if len(set(np.unique(ws[m])) & keep) < 2:
             continue
         # small leftovers join their neighbour part; the largest part keeps the old id

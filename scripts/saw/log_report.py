@@ -182,6 +182,11 @@ def one(case: str, out: Path) -> dict:
     ins = L == INSECT
     lab_i, n_i = ndi.label(ins) if ins.any() else (None, 0)
     dry = json.loads((DRY / f"{case}.json").read_text()) if (DRY / f"{case}.json").exists() else None
+    anat = json.loads((ANAT / f"{case}.json").read_text()) if (ANAT / f"{case}.json").exists() else {}
+    ib_vis = (anat.get("inner_bark") or {}).get("visible_share", 0) or 0
+    # fresh or stored: wet inner bark shows on fresh logs and is gone on stored ones, where the outer sapwood dried
+    # into the dark band; the two never appear on the same log (2026-11-29: 4 logs with inner bark, 8 with the band)
+    condition = "fresh (wet inner bark)" if ib_vis >= 0.2 else "stored (dry outer band)" if dry else "neither visible"
     rot_r = [r["rot_r"] for r in rows if r["rot_r"] is not None]
     doc = {"case": case, "labels": str(lp), "release": str(_release()), "pith": ch["line"], "pith_ok": ch["pith_ok"],
            "length_m": round(length_m, 3),
@@ -191,6 +196,12 @@ def one(case: str, out: Path) -> dict:
                         "over_bark_mid_mm": round(float(np.median(d_ob[len(d_ob) // 3: 2 * len(d_ob) // 3])), 1),
                         "taper_mm_per_m": round(float(slope), 1),
                         "ovality_median": round(float(np.median(ov)), 3)},
+           "volume": {"under_bark_cm3": round(float(np.sum(np.pi * (d_ub / 2) ** 2) * STEP * za / 1000), 1),
+                      "huber_cm3": round(float(np.pi * (np.median(d_ub[len(d_ub) // 3: 2 * len(d_ub) // 3]) / 2) ** 2
+                                               * length_m * 1000 / 1000), 1),
+                      "over_bark_cm3": round(float(np.sum(np.pi * (d_ob / 2) ** 2) * STEP * za / 1000), 1),
+                      "inner_bark_share_of_ub_pct": round(100 * float(np.median(
+                          (col("d_in") ** 2 - d_ub ** 2) / np.maximum(d_ub ** 2, 1e-6))), 2)},
            "sweep_mm": round(float(dev.max()), 1), "sweep_mm_per_m": round(float(dev.max()) / length_m, 1)
            if length_m else None,
            "pith": {"eccentricity_median_mm": round(float(np.nanmedian(ecc)), 1),
@@ -208,7 +219,8 @@ def one(case: str, out: Path) -> dict:
                    "position": None if not rot_r else ("central" if np.median(rot_r) < 0.4 else
                                                        "peripheral" if np.median(rot_r) > 0.7 else "mid")},
            "insect": {"galleries": int(n_i), "volume_cm3": round(float(ins.sum() * np.prod(zooms) / 1000), 1)},
-           "dry_band": None if not dry else {"width_median_mm": dry["width_median_mm"]}}
+           "dry_band": None if not dry else {"width_median_mm": dry["width_median_mm"]},
+           "condition": condition, "inner_bark_visible_share": ib_vis}
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{case}.json").write_text(json.dumps(doc, indent=1))
     print(case, json.dumps({k: doc[k] for k in ("length_m", "diameter", "sweep_mm", "pith")}), flush=True)

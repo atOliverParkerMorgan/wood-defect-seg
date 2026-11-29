@@ -195,22 +195,24 @@ def test_fragments_side_by_side_touch_and_big_neighbours_do_not():
 
 
 def test_two_knots_joined_by_a_neck_are_split():
+    """Two branches on one side of the stem 24 mm apart along the log, their labels joined by a thin bridge."""
     lab, yy, xx, p = _blank(n=220, radius=85.0)
     c = 110
-    for dx in (-6.0, 6.0):
+    for z0 in (35, 65):
         for t in np.arange(25, 65, 0.4):
-            d = np.hypot((yy - (c + t / 0.8)) * 0.8, (xx - (c + dx / 0.8)) * 0.8)
-            for z in range(55, 70):
-                lab[:, :, z][(d < 3.0) & (lab[:, :, z] == 1)] = 2
-    for z in range(58, 66):                                           # a thin neck at their outer ends
-        lab[:, :, z][(np.abs(yy - (c + 64 / 0.8)) < 1) & (np.abs(xx - c) * 0.8 < 7) & (lab[:, :, z] == 1)] = 2
+            d = np.hypot((yy - (c + t / 0.8)) * 0.8, (xx - c) * 0.8)
+            for z in range(z0, z0 + 15):
+                lab[:, :, z][(d < 3.5) & (lab[:, :, z] == 1)] = 2
+    for z in range(50, 65):                                           # the bridge along the log at their outer ends
+        lab[:, :, z][(np.abs(yy - (c + 62 / 0.8)) < 1) & (np.abs(xx - c) < 1) & (lab[:, :, z] == 1)] = 2
     inst, n = knots.instances(lab, p, SP, 2)
     rows = knots.measure(lab, inst, n, p, SP, 2)
     assert n == 1
-    new, m, origin = knots.split_merged(inst, rows, SP)
+    rows[0]["lobe_bins"] = max(rows[0]["lobe_bins"], 3)
+    new, m, origin = knots.split_merged(inst, rows, SP, 2)
     assert m == 2
-    a, b = [np.argwhere(new == i)[:, 1].mean() for i in (1, 2)]       # the two parts lie on the two strands
-    assert abs(abs(a - b) * 0.8 - 12) < 3
+    za, zb = [np.argwhere(new == i)[:, 2].mean() for i in (1, 2)]   # the two parts are the two branches
+    assert abs(za - zb) * 0.8 > 18
 
 
 def test_one_thick_knot_is_not_split():
@@ -224,4 +226,26 @@ def test_one_thick_knot_is_not_split():
     rows = knots.measure(lab, inst, n, p, SP, 2)
     rows[0]["lobe_bins"] = 5                                           # even when flagged
     new, m, _ = knots.split_merged(inst, rows, SP)
+    assert m == 1
+
+
+def test_a_dead_knot_round_its_void_is_not_split():
+    lab, yy, xx, p = _blank(n=220, radius=85.0)
+    c = 110
+    for t in np.arange(25, 70, 0.4):                                  # a 16 mm knot with a 9 mm void along its middle
+        d = np.hypot((yy - (c + t / 0.8)) * 0.8, (xx - c) * 0.8)
+        for z in range(50, 75):
+            dz = (z - 62) * 0.8
+            rr = np.hypot(np.hypot((yy - (c + t / 0.8)) * 0.8, 0) * 0, 0)
+            ring = (np.hypot(0, dz) ** 2 + ((xx - c) * 0.8) ** 2) ** 0.5
+            sl = lab[:, :, z]
+            body = (np.abs((yy - (c + t / 0.8)) * 0.8) < 0.5) & (ring < 8.0)
+            if 35 < t < 60:
+                body &= ring > 4.5
+            sl[body & (sl == 1)] = 2
+    inst, n = knots.instances(lab, p, SP, 2)
+    rows = knots.measure(lab, inst, n, p, SP, 2)
+    assert n == 1
+    rows[0]["lobe_bins"] = 5
+    new, m, _ = knots.split_merged(inst, rows, SP, 2)
     assert m == 1
