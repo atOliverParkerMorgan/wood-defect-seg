@@ -190,13 +190,12 @@ code { font: .88em var(--mono); }
   <div class="prose">
     <div class="eyebrow">7.5 · the model against the gold, knot by knot</div>
     <h2>What a trained model gets right about each knot</h2>
-    <p>The benchmark's fold 5 held out all 21 gold parts, and the best model's (b01, ResEnc-L) predictions on them are saved. The same knot pipeline runs on the gold labels and on the prediction, on the same pith line, and each gold knot is matched by the predicted knot overlapping it most.</p>
+    <p>Two sets of held-out predictions are already on the cluster, so no new training was needed. The benchmark's fold 5 held out all 21 gold parts (b01, ResEnc-L). Phase 1's 5-fold cross-validation over the 31 logs (b05, the pretrained model) predicted each log while training on the others. The same knot pipeline runs on the labels and on the prediction, on the same pith line, and each labelled knot is matched by the predicted knot overlapping it most.</p>
   </div>
   <div class="tablewrap"><table>
-    <thead><tr><th class="l">gold knots</th><th>count</th><th>found</th><th>recall</th><th>diameter error (MAE)</th><th>diameter bias</th><th>short axis error</th><th>inclination error</th><th>azimuth error</th><th>insertion height error</th></tr></thead>
+    <thead><tr><th class="l">model, cases</th><th class="l">knots</th><th>count</th><th>found</th><th>recall</th><th>diameter error (MAE)</th><th>diameter bias</th><th>short axis error</th><th>inclination error</th><th>azimuth error</th><th>insertion height error</th></tr></thead>
     <tbody>
-      <tr><td class="l">all knots</td><td>{{M_ALL_REF}}</td><td>{{M_ALL_MAT}}</td><td>{{M_ALL_REC}} %</td><td>{{M_ALL_D}} mm</td><td>{{M_ALL_BIAS}} mm</td><td>{{M_ALL_MINOR}} mm</td><td>{{M_ALL_INC}}°</td><td>{{M_ALL_AZ}}°</td><td>{{M_ALL_Z}} mm</td></tr>
-      <tr><td class="l">knots ≥ 10 mm</td><td>{{M_G10_REF}}</td><td>{{M_G10_MAT}}</td><td>{{M_G10_REC}} %</td><td>{{M_G10_D}} mm</td><td>{{M_G10_BIAS}} mm</td><td>{{M_G10_MINOR}} mm</td><td>{{M_G10_INC}}°</td><td>{{M_G10_AZ}}°</td><td>{{M_G10_Z}} mm</td></tr>
+{{MATCH_ROWS}}
     </tbody></table></div>
   <div class="prose">
     <p>Found and sized well: <b>{{M_G10_REC}} % of the gold knots of 10 mm and more are found, with a mean diameter error of {{M_G10_D}} mm</b>; the published errors for CT knot detection in softwood are 3.4–5.1 mm. The angle is the weak part: the gold parts are only about 0.12 m long, so most knots are cut by the part's ends, and a short stub's inclination flips easily (errors of 30–60° on some parts). The diameter is less affected because both sides see the same truncation.</p>
@@ -273,6 +272,18 @@ code { font: .88em var(--mono); }
   </div>
 </section>
 
+<section id="barksplit">
+  <div class="prose">
+    <div class="eyebrow">a data check · bark</div>
+    <h2>One labelling error found: bark along a split on DUB_18</h2>
+    <p>Bark labels lying more than 20 mm inside each log's outline: on 30 logs under 0.5 cm³ (deep furrows), on DUB_18 19 cm³. There, near the end of the scan (around slice 1349), the log is split by a wide crack from the surface through the pith. The bark layer was drawn along the split's upper face as if it were the outside. The split itself is correctly Crack. Your conventions say a split section is one log and its split is Crack, and bark covers the outside, so this sheet should be Wood. It is your call; nothing changed.</p>
+  </div>
+  <figure class="half">
+    <img src="img/bark_split_DUB_18.jpg" alt="DUB_18 at slice 1349: the bark outline runs along the split from the left surface to past the pith">
+    <figcaption><b>DUB_18, slice 1349.</b> Cyan = Bark, red = Crack. The cyan line crossing the log follows the split's upper face. At slices 1420 and 1460 the bark is only round the outside, as it should be.</figcaption>
+  </figure>
+</section>
+
 <section id="decide">
   <div class="ask">
     <h3>Your decisions of 2026-11-29</h3>
@@ -281,6 +292,11 @@ code { font: .88em var(--mono); }
       <li><b>Cracks labelled Insect:</b> you said yes, but the evidence was wrong (above). Nothing is relabelled; the labels follow your rule of 2026-10-25.</li>
       <li><b>Sound/dead click page:</b> not built.</li>
       <li><b>Knot kinds:</b> as I see fit. Kinds stay knot, trace (with the shoot flag), speck and edge; K25 and K36 are knots.</li>
+    </ol>
+    <h3>Open</h3>
+    <ol>
+      <li><b>DUB_18's bark along the split</b> (above): relabel that sheet as Wood in the next release? I checked it against your conventions first.</li>
+      <li><b>GPU work (spec 10b):</b> retrain the workhorse recipe on the coarse copies, one run per scanner grid, about 50 GPU-h in all. Shall I?</li>
     </ol>
   </div>
 </section>

@@ -128,22 +128,30 @@ def tables(d: Path) -> dict:
                 cells.append(f"<td>{100 * stt.median(ok):.0f} %</td>" if ok else "<td>–</td>")
             rows.append(f"<tr><td class=\"l\">{label}</td>{''.join(cells)}</tr>")
         out["coarse"] = "\n".join(rows)
-    # 7.5: the model against the gold, knot by knot
-    km = _load(d, "knot_match_b01", "dub_*.json")
-    if km:
-        res = {}
-        for key in ("knot_all", "knot_ge10"):
+    # 7.5: a model against the labels, knot by knot, per source
+    srcs = (("b01, gold parts held out (21)", "knot_match_b01", "dub_*.json"),
+            ("b05, 5-fold CV on the logs (31), against the release", "knot_match_oof015", "DUB_*.json"))
+    mrows = []
+    for label, sub, pat in srcs:
+        km = _load(d, sub, pat)
+        if not km:
+            continue
+        for key, size in (("knot_all", "all"), ("knot_ge10", "≥ 10 mm")):
             ref = sum(v[key]["ref"] for v in km.values())
             mat = sum(v[key]["matched"] for v in km.values())
-            errs = {}
-            for e in ("d_max_mm", "minor_mm", "inclination_deg", "z_insert_mm", "azimuth_deg"):
-                num = sum((v[key]["errors"][e]["mae"] or 0) * v[key]["matched"] for v in km.values()
-                          if v[key]["errors"][e]["mae"] is not None)
-                errs[e] = num / max(mat, 1)
-            bias = sum((v[key]["errors"]["d_max_mm"]["bias"] or 0) * v[key]["matched"] for v in km.values()
-                       if v[key]["errors"]["d_max_mm"]["bias"] is not None) / max(mat, 1)
-            res[key] = (ref, mat, errs, bias)
-        out["match"] = res
+
+            def pooled(e, what="mae"):
+                num = sum((v[key]["errors"][e][what] or 0) * v[key]["matched"] for v in km.values()
+                          if v[key]["errors"][e].get(what) is not None)
+                return num / max(mat, 1)
+            mrows.append(f"<tr><td class=\"l\">{label}</td><td class=\"l\">{size}</td><td>{ref}</td><td>{mat}</td>"
+                         f"<td>{100 * mat / max(ref, 1):.0f} %</td><td>{pooled('d_max_mm'):.1f} mm</td>"
+                         f"<td>{pooled('d_max_mm', 'bias'):+.1f} mm</td><td>{pooled('minor_mm'):.1f} mm</td>"
+                         f"<td>{pooled('inclination_deg'):.0f}°</td><td>{pooled('azimuth_deg'):.0f}°</td>"
+                         f"<td>{pooled('z_insert_mm'):.1f} mm</td></tr>")
+            if sub == "knot_match_b01" and key == "knot_ge10":
+                out["m_g10"] = (100 * mat / max(ref, 1), pooled("d_max_mm"))
+    out["match_rows"] = "\n".join(mrows)
     # proposed label fixes
     lp = _load(d, "label_proposals")
     if lp:
@@ -184,19 +192,10 @@ if __name__ == "__main__":
         "{{IB_SHARE}}": f"{sum(v[2] for v in fresh) / max(len(fresh), 1):.1f}",
     }
     subs["{{COARSE_ROWS}}"] = T.get("coarse", "")
-    m = T.get("match")
-    if m:
-        for key, tag in (("knot_all", "ALL"), ("knot_ge10", "G10")):
-            ref, mat, errs, bias = m[key]
-            subs[f"{{{{M_{tag}_REF}}}}"] = str(ref)
-            subs[f"{{{{M_{tag}_MAT}}}}"] = str(mat)
-            subs[f"{{{{M_{tag}_REC}}}}"] = f"{100 * mat / max(ref, 1):.0f}"
-            subs[f"{{{{M_{tag}_D}}}}"] = f"{errs['d_max_mm']:.1f}"
-            subs[f"{{{{M_{tag}_MINOR}}}}"] = f"{errs['minor_mm']:.1f}"
-            subs[f"{{{{M_{tag}_INC}}}}"] = f"{errs['inclination_deg']:.0f}"
-            subs[f"{{{{M_{tag}_AZ}}}}"] = f"{errs['azimuth_deg']:.0f}"
-            subs[f"{{{{M_{tag}_Z}}}}"] = f"{errs['z_insert_mm']:.1f}"
-            subs[f"{{{{M_{tag}_BIAS}}}}"] = f"{bias:+.1f}"
+    subs["{{MATCH_ROWS}}"] = T.get("match_rows", "")
+    if T.get("m_g10"):
+        subs["{{M_G10_REC}}"] = f"{T['m_g10'][0]:.0f}"
+        subs["{{M_G10_D}}"] = f"{T['m_g10'][1]:.1f}"
     pr = T.get("prop")
     if pr:
         subs.update({"{{P_IC_CM3}}": f"{pr[0]:.0f}", "{{P_IC_N}}": f"{pr[1]:,}", "{{P_EW_CM3}}": f"{pr[2]:.0f}",
