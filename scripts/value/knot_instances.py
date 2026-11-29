@@ -58,9 +58,15 @@ def one(case: str, out: Path, pdir: Path) -> dict:
     ok = ch["pith_ok"]
     inst0, n0 = knots.instances(L, p, zooms, axis)
     rows0 = knots.measure(L, inst0, n0, p, zooms, axis)
-    pairs = knots.merge_candidates(rows0) + knots.touching_pairs(inst0, rows0, zooms)
-    inst, n, groups = knots.merge(inst0, pairs)
+    # several knots in one instance: split at narrow necks (before merging, which would join the halves again)
+    inst1, n1, origin = knots.split_merged(inst0, rows0, zooms)
+    n_split = n1 - n0
     del inst0
+    rows1 = knots.measure(L, inst1, n1, p, zooms, axis) if n_split else rows0
+    pairs = knots.merge_candidates(rows1) + knots.touching_pairs(inst1, rows1, zooms)
+    pairs = [(a, b, g) for a, b, g in pairs if n_split == 0 or origin.get(a) != origin.get(b)]
+    inst, n, groups = knots.merge(inst1, pairs)
+    del inst1
     rows = knots.measure(L, inst, n, p, zooms, axis)
     for r in rows:
         r["pieces"] = len(groups.get(r["knot"], [r["knot"]]))
@@ -77,7 +83,7 @@ def one(case: str, out: Path, pdir: Path) -> dict:
     length_m = L.shape[axis] * zooms[axis] / 1000
     kinds = {k: sum(r["kind"] == k for r in rows) for k in ("knot", "trace", "speck", "edge")}
     doc = {"case": case, "labels": str(lp), "revision": rev, "pith": ch["line"], "pith_ok": ok,
-           "pith_ok_from": ch["pith_ok_from"], "pith_ok_auto": ch["pith_ok_auto"], "n_pieces": n0, "n": n,
+           "pith_ok_from": ch["pith_ok_from"], "pith_ok_auto": ch["pith_ok_auto"], "n_pieces": n0, "n_split": n_split, "n": n,
            "kinds": kinds, "length_m": round(length_m, 3),
            "merged": [[int(a), int(b), g] for a, b, g in pairs],
            "traces_with_shoot": sum(bool(r["shoot"]) for r in rows),

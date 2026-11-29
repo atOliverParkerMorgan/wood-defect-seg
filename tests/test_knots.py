@@ -192,3 +192,36 @@ def test_fragments_side_by_side_touch_and_big_neighbours_do_not():
     assert len(pairs) == 1
     big = max(rows, key=lambda r: r["volume_cm3"] if abs(r["azimuth_deg"] - 90) < 20 else 0)
     assert big["knot"] in pairs[0][:2]
+
+
+def test_two_knots_joined_by_a_neck_are_split():
+    lab, yy, xx, p = _blank(n=220, radius=85.0)
+    c = 110
+    for dx in (-6.0, 6.0):
+        for t in np.arange(25, 65, 0.4):
+            d = np.hypot((yy - (c + t / 0.8)) * 0.8, (xx - (c + dx / 0.8)) * 0.8)
+            for z in range(55, 70):
+                lab[:, :, z][(d < 3.0) & (lab[:, :, z] == 1)] = 2
+    for z in range(58, 66):                                           # a thin neck at their outer ends
+        lab[:, :, z][(np.abs(yy - (c + 64 / 0.8)) < 1) & (np.abs(xx - c) * 0.8 < 7) & (lab[:, :, z] == 1)] = 2
+    inst, n = knots.instances(lab, p, SP, 2)
+    rows = knots.measure(lab, inst, n, p, SP, 2)
+    assert n == 1
+    new, m, origin = knots.split_merged(inst, rows, SP)
+    assert m == 2
+    a, b = [np.argwhere(new == i)[:, 1].mean() for i in (1, 2)]       # the two parts lie on the two strands
+    assert abs(abs(a - b) * 0.8 - 12) < 3
+
+
+def test_one_thick_knot_is_not_split():
+    lab, yy, xx, p = _blank(n=220, radius=85.0)
+    c = 110
+    for t in np.arange(25, 65, 0.4):
+        d = np.hypot((yy - (c + t / 0.8)) * 0.8, (xx - c) * 0.8)
+        for z in range(52, 72):
+            lab[:, :, z][(d < 5.0 + 0.1 * (t - 25)) & (lab[:, :, z] == 1)] = 2
+    inst, n = knots.instances(lab, p, SP, 2)
+    rows = knots.measure(lab, inst, n, p, SP, 2)
+    rows[0]["lobe_bins"] = 5                                           # even when flagged
+    new, m, _ = knots.split_merged(inst, rows, SP)
+    assert m == 1

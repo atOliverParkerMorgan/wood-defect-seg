@@ -37,6 +37,7 @@ STEP = 10
 PRIOR_HALF = 4
 VIS_HALF = 3
 INFER_MIN_SHARE = 0.2     # a log whose inner bark shows on this share of its slab columns gets it filled in under bark
+MIN_LOG_SHARE = 0.05      # below this share the log has no inner bark in the layer
 PITH_R_MM = 3.0
 UP_MM, DEPTH_MM = 6.0, 24.0
 WOOD, DRY, INNER, OUTER, PITH = 1, 2, 3, 4, 5
@@ -68,7 +69,12 @@ def inner_bark_slabs(ct, L, axis, sp):
     foot = _running(np.stack([b["foot"] for b in bands]), 1, np.median)
     T = np.where(vis, foot, 0.0)                                     # (slabs, N_COLS) thickness, 0 where not visible
     inferred = np.zeros(T.shape, bool)
-    if vis.mean() >= INFER_MIN_SHARE:
+    if vis.mean() < MIN_LOG_SHARE:
+        # scattered bits on a log where the inner bark is not seen (dried on stored logs): a lifted bark's rim or the
+        # dry band's edge, not phloem (DUB_14/16/36, 2026-11-29)
+        T[:] = 0.0
+        vis[:] = False
+    elif vis.mean() >= INFER_MIN_SHARE:
         # the phloem is one continuous tissue under the bark: where it shows on much of the log, it lies under the bark
         # all round, visible or not (a bright side of the scan, strong rings under it). Fill the gaps under bark by
         # interpolating the thickness round the circumference (each slab; the log's median where a slab shows none).

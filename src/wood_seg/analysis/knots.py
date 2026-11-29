@@ -186,10 +186,14 @@ def _incl(r: np.ndarray, z: np.ndarray) -> float:
     return float(np.degrees(np.arctan2(dz, dr)))
 
 
-TRACE_W_MM = 6.0         # a bud (epicormic) trace: a strand thinner than this (median cross-section along its axis),
-TRACE_LEN_MM = 25.0      # longer than this,
-TRACE_INCL = 45.0        # and nearer level than this; one that ends in a cross-section of SHOOT_W_MM or more carries a
-SHOOT_W_MM = 10.0        # shoot (an epicormic shoot, a pin-knot cluster: still a defect for grading)
+TRACE_W_MM = 10.0        # a bud (epicormic) trace: a strand (the labels draw it 4-12 mm wide round a 2-5 mm line) of
+TRACE_ELONG = 5.0        # median cross-section up to TRACE_W_MM at least TRACE_ELONG times as long as wide, or up to
+TRACE_W_LONG_MM = 13.0   # TRACE_W_LONG_MM when at least TRACE_ELONG_LONG times; longer than TRACE_LEN_MM and nearer
+TRACE_ELONG_LONG = 7.0   # level than TRACE_INCL (spot check 2026-11-29: K04, K12, K14, K24, K33, K38 and K08)
+TRACE_LEN_MM = 25.0
+TRACE_INCL = 45.0        # one whose outer quarter reaches SHOOT_W_MM and SHOOT_RATIO times its median carries a shoot
+SHOOT_W_MM = 10.0        # (an epicormic shoot, a pin-knot cluster: still a defect for grading)
+SHOOT_RATIO = 1.4
 EDGE_MM = 6.0            # a piece no deeper than this below the bark layer's inner edge: the inner bark, not a knot
 STEEP_INCL = 60.0        # a knot within 30 degrees of the log axis (a branch turned up the stem); still a knot
 SPECK_CM3 = 0.15
@@ -220,15 +224,18 @@ def kind(row: dict) -> str:
         return "edge"
     if row["volume_cm3"] < SPECK_CM3:
         return "speck"
-    w = row.get("w_med_mm", row["d_max_mm"])
-    if w <= TRACE_W_MM and row["axis_length_mm"] >= TRACE_LEN_MM and abs(row["inclination_deg"]) <= TRACE_INCL:
+    w = max(row.get("w_med_mm", row["d_max_mm"]), 1e-6)
+    el = row["axis_length_mm"] / w
+    if row["axis_length_mm"] >= TRACE_LEN_MM and abs(row["inclination_deg"]) <= TRACE_INCL and \
+            ((w <= TRACE_W_MM and el >= TRACE_ELONG) or (w <= TRACE_W_LONG_MM and el >= TRACE_ELONG_LONG)):
         return "trace"
     return "knot"
 
 
 def shoot(row: dict) -> bool:
     """A trace that ends in a shoot (its outer quarter at least SHOOT_W_MM across)."""
-    return kind(row) == "trace" and row.get("w_outer_mm", 0) >= SHOOT_W_MM
+    wo = row.get("w_outer_mm", 0)
+    return kind(row) == "trace" and wo >= SHOOT_W_MM and wo >= SHOOT_RATIO * row.get("w_med_mm", wo)
 
 
 MERGE_AZ_DEG = 10.0      # pieces of one knot: the outer end of the inner piece and the inner end of the outer one
@@ -289,6 +296,73 @@ def touching_pairs(inst: np.ndarray, rows: List[dict], zooms: Sequence[float], g
             if daz <= TOUCH_AZ_DEG and small:
                 out.append((a, b, {"daz": round(daz, 1), "touch_mm": gap_mm}))
     return out
+
+
+SPLIT_LOBE_BINS = 2      # an instance with two blobs in at least this many cross-sections may be several knots;
+SPLIT_H_MM = 1.0         # it is split at the saddles of its distance map (peaks at least this much above the saddle),
+SPLIT_NECK = 0.6         # where the neck is narrower than this share of the thinner part's thickness,
+SPLIT_MIN_CM3 = 0.15     # into parts of at least this volume
+
+
+def split_merged(inst: np.ndarray, rows: List[dict], zooms: Sequence[float]) -> Tuple[np.ndarray, int, Dict[int, list]]:
+    """Split instances that are several knots joined by a narrow neck (the spot check's "several knots merged": K05,
+    K29, K31, K35): watershed of the distance map from its h-maxima, a split kept only where the neck between two parts
+    is thinner than SPLIT_NECK of the thinner part. Only instances with lobe_bins >= SPLIT_LOBE_BINS are tried.
+    Returns the new volume (ids renumbered 1..n), n and new id -> the old id it came from (parts of one split
+    instance share it)."""
+    from skimage.morphology import h_maxima
+    from skimage.segmentation import watershed
+
+    out = inst.copy()
+    nxt = int(inst.max()) + 1
+    src = {}
+    vox = float(np.prod(zooms))
+    objs = ndi.find_objects(inst)
+    for r in rows:
+        k = r["knot"]
+        if r.get("lobe_bins", 0) < SPLIT_LOBE_BINS or r.get("kind") == "edge" or objs[k - 1] is None:
+            continue
+        box = tuple(slice(max(s.start - 1, 0), s.stop + 1) for s in objs[k - 1])
+        m = inst[box] == k
+        dt = ndi.distance_transform_edt(m, sampling=zooms)
+        mk, nm = ndi.label(h_maxima(dt, SPLIT_H_MM), S26)
+        if nm < 2:
+            continue
+        ws = watershed(-dt, mk, mask=m)
+        sizes = np.bincount(ws.ravel(), minlength=nm + 1) * vox / 1000
+        parts = [i for i in range(1, nm + 1) if sizes[i] >= SPLIT_MIN_CM3]
+        if len(parts) < 2:
+            continue
+        # the neck between two parts: the largest distance value on their common boundary
+        keep = set(parts)
+        thick = {i: float(dt[ws == i].max()) for i in parts}
+        for i in parts:
+            for j in parts:
+                if j <= i:
+                    continue
+                touch = (ws == i) & ndi.binary_dilation(ws == j, S26)
+                if touch.any() and float(dt[touch].max()) >= SPLIT_NECK * min(thick[i], thick[j]):
+                    keep.discard(j)                      # a broad joint: one knot
+                    ws[ws == j] = i
+        if len(set(np.unique(ws[m])) & keep) < 2:
+            continue
+        # small leftovers join their neighbour part; the largest part keeps the old id
+        for i in range(1, nm + 1):
+            if i not in keep and (ws == i).any():
+                grown = ndi.grey_dilation(np.where(np.isin(ws, list(keep)), ws, 0), footprint=S26)
+                ws[(ws == i)] = grown[ws == i]
+        order = sorted({int(v) for v in np.unique(ws[m]) if v in keep}, key=lambda i: -(ws == i).sum())
+        sub = out[box]
+        for i in order[1:]:
+            sub[(ws == i) & m] = nxt
+            src[nxt] = k
+            nxt += 1
+    ids = np.unique(out)
+    ids = ids[ids > 0]
+    lut = np.zeros(int(out.max()) + 1, np.int32)
+    lut[ids] = np.arange(1, len(ids) + 1)
+    origin = {int(lut[i]): int(src.get(int(i), int(i))) for i in ids}
+    return lut[out], len(ids), origin
 
 
 def merge(inst: np.ndarray, pairs: List[Tuple[int, int, dict]]) -> Tuple[np.ndarray, int, Dict[int, List[int]]]:
