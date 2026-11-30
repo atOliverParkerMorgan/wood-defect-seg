@@ -132,10 +132,40 @@ def tables(d: Path) -> dict:
     srcs = (("b01, gold parts held out (21)", "knot_match_b01", "dub_*.json"),
             ("b05, 5-fold CV on the logs (31), against the release", "knot_match_oof015", "DUB_*.json"))
     mrows = []
+    # stems (configs/stems.json) and the CV folds: a log whose stem-mate was in another fold was predicted by a model
+    # that trained on part of the same stem
+    stems_p = Path(__file__).resolve().parents[2] / "configs" / "stems.json"
+    folds_p = d / "oof015_folds.json"
+    mate = {}
+    if stems_p.exists() and folds_p.exists():
+        fo = json.loads(folds_p.read_text())["folds"]
+        for cs in json.loads(stems_p.read_text())["stems"].values():
+            for c in cs:
+                if c in fo:
+                    mate[c] = any(o in fo and fo[o] != fo[c] for o in cs if o != c)
+        out["leak_n"] = sum(mate.values())
+        out["leak_of"] = len(fo)
+    sets = []
     for label, sub, pat in srcs:
         km = _load(d, sub, pat)
         if not km:
             continue
+        sets.append((label, sub, km))
+        if sub == "knot_match_b01" and stems_p.exists():
+            # fold 5 trained on all 31 logs: a gold log in a stem with any of them shares that stem with training
+            gold_mates = {c for cs in json.loads(stems_p.read_text())["stems"].values()
+                          if any(x.startswith("DUB_") for x in cs) for c in cs if c.startswith("dub_")}
+            inn = {c: v for c, v in km.items() if c.split("_part")[0] in gold_mates}
+            if inn:
+                sets.append(("  … stem-mate in training", sub, inn))
+                sets.append(("  … no stem-mate in training", sub, {c: v for c, v in km.items() if c not in inn}))
+        if sub == "knot_match_oof015" and mate:
+            sets.append(("  … stem-mate in training", sub, {c: v for c, v in km.items() if mate.get(c)}))
+            sets.append(("  … no stem-mate in training", sub, {c: v for c, v in km.items() if not mate.get(c)}))
+    for label, sub, km in sets:
+        if not km:
+            continue
+        label = f"{label} ({len(km)})" if label.startswith("  …") else label
         for key, size in (("knot_all", "all"), ("knot_ge10", "≥ 10 mm")):
             ref = sum(v[key]["ref"] for v in km.values())
             mat = sum(v[key]["matched"] for v in km.values())
@@ -149,7 +179,7 @@ def tables(d: Path) -> dict:
                          f"<td>{pooled('d_max_mm', 'bias'):+.1f} mm</td><td>{pooled('minor_mm'):.1f} mm</td>"
                          f"<td>{pooled('inclination_deg'):.0f}°</td><td>{pooled('azimuth_deg'):.0f}°</td>"
                          f"<td>{pooled('z_insert_mm'):.1f} mm</td></tr>")
-            if sub == "knot_match_b01" and key == "knot_ge10":
+            if sub == "knot_match_b01" and key == "knot_ge10" and not label.startswith("  …"):
                 out["m_g10"] = (100 * mat / max(ref, 1), pooled("d_max_mm"))
     out["match_rows"] = "\n".join(mrows)
     # indicative log grades (scripts/saw/log_grade.py): per log and group of features, the class it allows seen from
@@ -222,6 +252,8 @@ if __name__ == "__main__":
     }
     subs["{{COARSE_ROWS}}"] = T.get("coarse", "")
     subs["{{GRADE_ROWS}}"] = T.get("grade_rows", "")
+    subs["{{LEAK_N}}"] = str(T.get("leak_n", "–"))
+    subs["{{LEAK_OF}}"] = str(T.get("leak_of", "–"))
     gw, go = T.get("grade_worse", Counter()), T.get("grade_overall", Counter())
     for k in ("knots", "cracks", "rot", "insect", "shape"):
         subs["{{GW_" + k.upper() + "}}"] = str(gw.get(k, 0))

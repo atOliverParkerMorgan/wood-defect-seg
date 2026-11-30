@@ -1,0 +1,222 @@
+{
+ "about": "Sections (logs) cut from one stem, found from their end faces (scripts/saw/end_faces.py, stem_match.py, stem_sheet.py; branch sawmill-layers, 2026-11-30). Every link was checked by eye on the aligned CT faces. Splits must hold out whole stems (docs/NEXT_PHASE.md decision 8). Faces: a = low slice index end, b = high.",
+ "release": "2026-11-26",
+ "stems": {
+  "S1": [
+   "DUB_18",
+   "DUB_22",
+   "DUB_40",
+   "DUB_36"
+  ],
+  "S2": [
+   "DUB_14",
+   "DUB_17"
+  ],
+  "S3": [
+   "DUB_35",
+   "DUB_2",
+   "DUB_39"
+  ],
+  "S4": [
+   "DUB_24",
+   "DUB_30"
+  ],
+  "S5": [
+   "DUB_6",
+   "DUB_26"
+  ],
+  "S6": [
+   "DUB_10",
+   "DUB_19",
+   "dub_1"
+  ],
+  "S7": [
+   "DUB_21",
+   "DUB_27",
+   "DUB_34"
+  ]
+ },
+ "order_note": "Within S1, S3 and S7 the list is the order along the stem (which end is the butt is unknown). dub_1 (gold) resembles DUB_19's b face at both its ends (a heart check runs the stem's length), so it is in S6 but its place is not fixed.",
+ "single": [
+  "DUB_4",
+  "DUB_8",
+  "DUB_9",
+  "DUB_12",
+  "DUB_13",
+  "DUB_15",
+  "DUB_16",
+  "DUB_20",
+  "DUB_23",
+  "DUB_25",
+  "DUB_28",
+  "DUB_29",
+  "DUB_31",
+  "dub_3",
+  "dub_5",
+  "dub_11",
+  "dub_37"
+ ],
+ "single_note": "No match found, which does not prove another stem: a section whose neighbour was not scanned has no partner. DUB_8 and DUB_12 are a possible pair (outline and rings) that fails the scan-direction check.",
+ "evidence": [
+  {
+   "faces": [
+    "DUB_18:b",
+    "DUB_22:a"
+   ],
+   "outline_rms_mm": 2.48,
+   "outline_corr": 0.914,
+   "pith_mm": 15.3,
+   "knot_corr": -0.007,
+   "crack_corr": 0.222,
+   "mirror": false,
+   "shift_deg": 283.0
+  },
+  {
+   "faces": [
+    "DUB_22:b",
+    "DUB_40:a"
+   ],
+   "outline_rms_mm": 2.54,
+   "outline_corr": 0.901,
+   "pith_mm": 6.4,
+   "knot_corr": 0.05,
+   "crack_corr": 0.352,
+   "mirror": false,
+   "shift_deg": 46.0
+  },
+  {
+   "faces": [
+    "DUB_40:b",
+    "DUB_36:a"
+   ],
+   "outline_rms_mm": 3.49,
+   "outline_corr": 0.848,
+   "pith_mm": 8.1,
+   "knot_corr": -0.01,
+   "crack_corr": 0.137,
+   "mirror": false,
+   "shift_deg": 211.0
+  },
+  {
+   "faces": [
+    "DUB_14:b",
+    "DUB_17:a"
+   ],
+   "outline_rms_mm": 2.59,
+   "outline_corr": 0.858,
+   "pith_mm": 3.7,
+   "knot_corr": -0.006,
+   "crack_corr": 0.131,
+   "mirror": false,
+   "shift_deg": 111.0
+  },
+  {
+   "faces": [
+    "DUB_35:b",
+    "DUB_2:b"
+   ],
+   "outline_rms_mm": 2.65,
+   "outline_corr": 0.932,
+   "pith_mm": 1.8,
+   "knot_corr": 0.397,
+   "crack_corr": 0.232,
+   "mirror": true,
+   "shift_deg": 306.0
+  },
+  {
+   "faces": [
+    "DUB_2:a",
+    "DUB_39:a"
+   ],
+   "outline_rms_mm": 4.15,
+   "outline_corr": 0.815,
+   "pith_mm": 5.5,
+   "knot_corr": 0.4,
+   "crack_corr": 0.256,
+   "mirror": true,
+   "shift_deg": 104.0
+  },
+  {
+   "faces": [
+    "DUB_24:a",
+    "DUB_30:a"
+   ],
+   "outline_rms_mm": 2.97,
+   "outline_corr": 0.99,
+   "pith_mm": 2.6,
+   "knot_corr": -0.012,
+   "crack_corr": 0.681,
+   "mirror": true,
+   "shift_deg": 254.0
+  },
+  {
+   "faces": [
+    "DUB_6:b",
+    "DUB_26:b"
+   ],
+   "outline_rms_mm": 3.19,
+   "outline_corr": 0.84,
+   "pith_mm": 4.6,
+   "knot_corr": 0.099,
+   "crack_corr": 0.628,
+   "mirror": true,
+   "shift_deg": 55.0
+  },
+  {
+   "faces": [
+    "DUB_10:b",
+    "DUB_19:a"
+   ],
+   "outline_rms_mm": 3.23,
+   "outline_corr": 0.796,
+   "pith_mm": 5.5,
+   "knot_corr": 0.485,
+   "crack_corr": 0.16,
+   "mirror": false,
+   "shift_deg": 276.0
+  },
+  {
+   "faces": [
+    "DUB_21:b",
+    "DUB_27:b"
+   ],
+   "outline_rms_mm": 3.83,
+   "outline_corr": 0.662,
+   "pith_mm": 5.6,
+   "knot_corr": 0.435,
+   "crack_corr": 0.708,
+   "mirror": true,
+   "shift_deg": 170.0
+  },
+  {
+   "faces": [
+    "DUB_27:a",
+    "DUB_34:b"
+   ],
+   "outline_rms_mm": 3.49,
+   "outline_corr": 0.814,
+   "pith_mm": 2.1,
+   "knot_corr": -0.005,
+   "crack_corr": 0.517,
+   "mirror": false,
+   "shift_deg": 271.0
+  },
+  {
+   "faces": [
+    "DUB_19:b",
+    "dub_1_part4:b"
+   ],
+   "outline_rms_mm": 2.77,
+   "outline_corr": 0.929,
+   "pith_mm": 5.6,
+   "knot_corr": null,
+   "crack_corr": 0.514,
+   "mirror": true,
+   "shift_deg": 162.0
+  }
+ ],
+ "checks": {
+  "scan_direction": "faces of one cut pair as (a, b) unmirrored or (a, a)/(b, b) mirrored; all 11 links between the 31 logs pass (chance 1/2 each)",
+  "condition": "every stem is all stored, all fresh or all neither (measured separately: inner bark, dry band)"
+ }
+}

@@ -63,7 +63,36 @@ code { font: .88em var(--mono); }
     <div class="v"><span class="chip ok">yes</span><b>Pith</b><span class="n">On the ring centres on 51 of 52 cases. It is in the anatomy layer as a 3 mm tube, and the report gives its eccentricity.</span></div>
     <div class="v"><span class="chip ok">built</span><b>Knot table v2</b><span class="n">Kinds from your 40 answers; merged knots split, fragments joined; sound / dead / partly dead per knot.</span></div>
     <div class="v"><span class="chip ok">built</span><b>Log report and sawing simulation</b><span class="n">What a mill decides a log by: shape, bark, pith, knots, cracks, rot, insects. Plus the best rotation for sawing: median gain {{SAW_MED}} % over a typical rotation.</span></div>
+    <div class="v"><span class="chip no">found</span><b>Many "logs" share a stem</b><span class="n">18 of the 31 sections come from 7 stems, matched cut face to cut face. One gold log is in one of them too. {{LEAK_N}} of {{LEAK_OF}} logs in the 5-fold CV were predicted by a model trained on part of their own stem.</span></div>
     <div class="v"><span class="chip maybe">your call</span><b>Decisions</b><span class="n">At the bottom: your answers of 2026-11-29 and what I did with them. One proposal of mine turned out wrong and was withdrawn before anything changed.</span></div>
+  </div>
+</section>
+
+<section id="stems">
+  <div class="prose">
+    <div class="eyebrow">a data check · which sections share a stem</div>
+    <h2>18 of the 31 sections come from 7 stems</h2>
+    <p>Your plan left this open (decision 8): if several sections come from one tree, every split must hold out whole trees. Two sections sawn apart carry the two sides of one cut. Up to a turn, and a mirror when one was scanned the other way round, the two faces share the outline, the pith's offset, and every knot and crack crossing the cut. I took the first clean cross-section at each end of every section and matched each face against all the others: first the outline over all turns and both mirrors, then the pith and the knots and cracks at the best alignment. Each pair below was then checked by eye.</p>
+    <p>Two checks are independent of the matching. First, the direction: faces of one cut pair as first-with-last unmirrored, or first-with-first and last-with-last mirrored. All 11 links pass, where chance would give half. Second, the log's condition, measured separately from its inner bark and dry band: every stem is all stored, all fresh or all neither.</p>
+  </div>
+  <figure>
+    <img src="img/stems_examples.jpg" alt="Four pairs of matched end faces: CT of both faces after alignment and a red/cyan overlay">
+    <figcaption><b>Four of the twelve links.</b> Left and middle: the two faces after the turn (and mirror) the matcher found; knots orange, cracks red. Right: the two CT faces overlaid, red and cyan. Where they agree the overlay is grey; growth rings, cracks and knots continue across the cut. All twelve, with a control pair that does not match, are in <a href="img/stems_all.jpg">the full sheet</a>.</figcaption>
+  </figure>
+  <div class="tablewrap"><table>
+    <thead><tr><th class="l">stem</th><th class="l">sections, in order along the stem</th><th class="l">condition</th><th class="l">CV folds of Dataset015</th></tr></thead>
+    <tbody>
+      <tr><td class="l">S1</td><td class="l">DUB_18 – DUB_22 – DUB_40 – DUB_36</td><td class="l">stored</td><td class="l">0, 4, 0, 4</td></tr>
+      <tr><td class="l">S2</td><td class="l">DUB_14 – DUB_17</td><td class="l">stored</td><td class="l">2, 1</td></tr>
+      <tr><td class="l">S3</td><td class="l">DUB_35 – DUB_2 – DUB_39</td><td class="l">fresh</td><td class="l">2, 0, 4</td></tr>
+      <tr><td class="l">S4</td><td class="l">DUB_24 – DUB_30</td><td class="l">neither</td><td class="l">0, 3</td></tr>
+      <tr><td class="l">S5</td><td class="l">DUB_6 – DUB_26</td><td class="l">neither</td><td class="l">3, 0</td></tr>
+      <tr><td class="l">S6</td><td class="l">DUB_10 – DUB_19, and gold log dub_1</td><td class="l">neither</td><td class="l">3, 3; dub_1 is a test log of fold 5</td></tr>
+      <tr><td class="l">S7</td><td class="l">DUB_21 – DUB_27 – DUB_34</td><td class="l">neither</td><td class="l">2, 4, 2</td></tr>
+    </tbody></table></div>
+  <div class="prose">
+    <p>The other 13 sections and four gold logs matched nothing. That does not prove they come from other trees: a section whose neighbour was never scanned has no face to match. DUB_8 and DUB_12 may be a pair (outline and rings), but they fail the direction check, so they are not counted. dub_1 resembles DUB_19 at both of its ends (a heart check runs along the stem), so it belongs to that stem, but its place in it is not fixed.</p>
+    <p><b>What it changes.</b> In Phase 1's 5-fold cross-validation, <b>{{LEAK_N}} of {{LEAK_OF}} logs were predicted by a model that had trained on another section of the same stem</b>. Often that was the neighbouring section, with the same branches running through the cut. The CV scores are therefore optimistic for those logs. In the benchmark's fold 5 (train on the 31 logs, test on gold), dub_1's five parts share a stem with DUB_10 and DUB_19. Future splits should hold out whole stems; <code>configs/stems.json</code> lists them with the evidence. The fresh/stored finding also shrinks: the 8 stored logs are at most 4 stems, the 4 fresh logs at most 2.</p>
   </div>
 </section>
 
@@ -200,6 +229,7 @@ code { font: .88em var(--mono); }
     </tbody></table></div>
   <div class="prose">
     <p>Found and sized well: <b>{{M_G10_REC}} % of the gold knots of 10 mm and more are found, with a mean diameter error of {{M_G10_D}} mm</b>; the published errors for CT knot detection in softwood are 3.4–5.1 mm. The angle is the weak part: the gold parts are only about 0.12 m long, so most knots are cut by the part's ends, and a short stub's inclination flips easily (errors of 30–60° on some parts). The diameter is less affected because both sides see the same truncation.</p>
+    <p>The CV rows on the 31 logs compare the model with labels that earlier models helped to make. They also include {{LEAK_N}} logs whose stem-mates were in training (above). Split by that, the two groups barely differ, so for knots the leak does not change the result. The fold-5 split rests on dub_1's 8 knots, too few to say anything.</p>
   </div>
 </section>
 
@@ -313,6 +343,7 @@ code { font: .88em var(--mono); }
     <h3>Open</h3>
     <ol>
       <li><b>DUB_18's bark along the split</b> (above): relabel that sheet as Wood in the next release? I checked it against your conventions first.</li>
+      <li><b>Splits by stem:</b> for the next training or benchmark run, and for the dataset's documented splits, hold out whole stems (<code>configs/stems.json</code>). Shall I add the stem list to the dataset package and its README? It changes no label.</li>
       <li><b>GPU work (spec 10b):</b> retrain the workhorse recipe on the coarse copies, one run per scanner grid, about 50 GPU-h in all. Shall I?</li>
     </ol>
   </div>
