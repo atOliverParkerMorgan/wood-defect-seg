@@ -158,7 +158,7 @@ def measure(labels: np.ndarray, inst: np.ndarray, n: int, pith: np.ndarray, zoom
         # cross-sections across the knot's own axis (the first principal axis of its voxels in mm, oriented outward):
         # bins along the axis; the equivalent diameter of each cross-section and the short axis of the largest. Radial
         # bins would cut an inclined knot obliquely and overstate its diameter by 1/cos(inclination).
-        idx_o = idx[ok][o] if o.sum() >= 4 else idx[ok]
+        idx_o = idx[o] if o.sum() >= 4 else idx            # idx is already the finite-r part
         P = idx_o * np.asarray(zooms, float)
         c0 = P.mean(axis=0)
         ev, vec = np.linalg.eigh(np.cov((P - c0).T)) if len(P) > 3 else (np.zeros(3), np.eye(3))

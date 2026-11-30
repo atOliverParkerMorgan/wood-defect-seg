@@ -1,0 +1,70 @@
+# Indicative log grade (src/wood_seg/analysis/log_grade.py, docs/specs/SAWMILL_LAYERS.md).
+#
+# PLACEHOLDER LIMITS. The classes A-D and the features follow the structure of EN 1316-1:2012 (oak and beech round
+# timber), but the numbers below are NOT the standard's: its tables are not public (DIN/BSI/UNI sell it; the Czech
+# "Doporucena pravidla pro mereni a trideni drivi" were not found online either). Replace them with the standard's
+# table or a buyer's purchase conditions before quoting a grade. Every limit is a maximum unless named min_; null = no
+# limit for that class. A log gets the best class whose limits it all meets; one that misses D is "reject".
+#
+# Two views of one log:
+#   visible - what a grader sees: both end faces (cracks, rot, pith offset) and the mantle (knots reaching the
+#             surface, pinholes, sweep)
+#   ct      - everything inside the log as well
+# Knots count from min_knot_mm (the knot table's d_max_mm, kind knot); sound / unsound from the knot state table
+# (dead and partly are unsound; knots without a state count as unsound).
+
+min_knot_mm: 10
+# Our sections are 0.5-0.6 m long; per-metre counts are extrapolated from that.
+classes:
+  A:
+    min_mid_diameter_mm: 400
+    sound_knot_max_mm: 0
+    sound_knots_per_m: 0
+    unsound_knot_max_mm: 0
+    unsound_knots_per_m: 0
+    sweep_mm_per_m: 10
+    pith_offset_share_of_d: 0.10
+    heart_check_share_of_d: 0.10
+    ring_shake_share_of_circumference: 0
+    surface_check_mm: 10
+    rot_share_of_section: 0
+    insect_cm3: 0
+  B:
+    min_mid_diameter_mm: 350
+    sound_knot_max_mm: 40
+    sound_knots_per_m: 4
+    unsound_knot_max_mm: 0
+    unsound_knots_per_m: 0
+    sweep_mm_per_m: 20
+    pith_offset_share_of_d: 0.15
+    heart_check_share_of_d: 0.20
+    ring_shake_share_of_circumference: 0
+    surface_check_mm: 20
+    rot_share_of_section: 0
+    insect_cm3: 0
+  C:
+    min_mid_diameter_mm: 250
+    sound_knot_max_mm: 80
+    sound_knots_per_m: null
+    unsound_knot_max_mm: 40
+    unsound_knots_per_m: 4
+    sweep_mm_per_m: 40
+    pith_offset_share_of_d: 0.20
+    heart_check_share_of_d: 0.33
+    ring_shake_share_of_circumference: 0.25
+    surface_check_mm: 40
+    rot_share_of_section: 0.05
+    insect_cm3: 1.0
+  D:
+    min_mid_diameter_mm: 150
+    sound_knot_max_mm: null
+    sound_knots_per_m: null
+    unsound_knot_max_mm: null
+    unsound_knots_per_m: null
+    sweep_mm_per_m: null
+    pith_offset_share_of_d: null
+    heart_check_share_of_d: null
+    ring_shake_share_of_circumference: null
+    surface_check_mm: null
+    rot_share_of_section: 0.30
+    insect_cm3: null

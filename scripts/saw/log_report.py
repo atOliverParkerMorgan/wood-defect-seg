@@ -29,6 +29,7 @@ from wood_seg.annotation.bark.pipeline import slice_of  # noqa: E402
 
 STEP = 5
 END_MM = 50.0              # the end diameters: median over this much of each end
+END_FACE_MM = 10.0         # what a grader sees on an end face: the measured sections this close to each end
 HEART_FRAC = 0.3           # a crack within this share of the radius from the pith: a heart check
 SURFACE_FRAC = 0.75        # beyond this share of the radius: a surface check
 KNOT, ROT, BARK, CRACK, INSECT = 2, 3, 4, 5, 6
@@ -188,6 +189,20 @@ def insect_shapes_of(L: np.ndarray, zooms, axis: int) -> dict:
     return out
 
 
+def end_face(rows: list, d_ub) -> dict:
+    """What a grader sees on one end face (the sections within END_FACE_MM of it): the largest crack of each type,
+    rot, the pith's offset from the centre."""
+    def mx(t, k):
+        return round(max([(r["crack_types"].get(t) or {}).get(k, 0.0) for r in rows], default=0.0), 1)
+    ecc = [r["ecc"] for r in rows if np.isfinite(r["ecc"])]
+    return {"d_ub_mm": round(float(np.median(d_ub)), 1),
+            "heart_check_radial_mm": mx("heart_check", "max_radial_mm"),
+            "ring_shake_arc_mm": mx("ring_shake", "max_arc_mm"),
+            "surface_check_radial_mm": mx("surface_check", "max_radial_mm"),
+            "rot_share": round(max([r["rot_share"] for r in rows], default=0.0), 4),
+            "pith_ecc_mm": round(float(np.median(ecc)), 1) if ecc else None}
+
+
 def one(case: str, out: Path) -> dict:
     lp, _ = paths(case)
     lab = volumes.load(lp, np.uint8)
@@ -235,6 +250,7 @@ def one(case: str, out: Path) -> dict:
     zmm = np.array([r["z"] for r in rows]) * za
     length_m = (zmm[-1] - zmm[0]) / 1000 if len(zmm) > 1 else 0.0
     end = int(END_MM / (STEP * za))
+    face = max(1, int(round(END_FACE_MM / (STEP * za))))
 
     def col(k):
         return np.array([r[k] for r in rows], float)
@@ -315,7 +331,15 @@ def one(case: str, out: Path) -> dict:
                                                        "peripheral" if np.median(rot_r) > 0.7 else "mid")},
            "insect": insect_doc,
            "dry_band": None if not dry else {"width_median_mm": dry["width_median_mm"]},
-           "condition": condition, "inner_bark_visible_share": ib_vis}
+           "condition": condition, "inner_bark_visible_share": ib_vis,
+           "ends": [end_face(rows[:face], d_ub[:face]), end_face(rows[-face:], d_ub[-face:])],
+           "series": {"z": [int(r["z"]) for r in rows], "d_ub_mm": [round(float(v), 1) for v in d_ub],
+                      "rot_share": [round(r["rot_share"], 4) for r in rows],
+                      "heart_radial_mm": [round((r["crack_types"].get("heart_check") or {}).get("max_radial_mm", 0.0), 1)
+                                          for r in rows],
+                      "ring_arc_mm": [round((r["crack_types"].get("ring_shake") or {}).get("max_arc_mm", 0.0), 1)
+                                      for r in rows],
+                      "insect_mm2": [round(r["insect_mm2"], 1) for r in rows]}}
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{case}.json").write_text(json.dumps(doc, indent=1))
     print(case, json.dumps({k: doc[k] for k in ("length_m", "diameter", "sweep_mm", "pith")}), flush=True)

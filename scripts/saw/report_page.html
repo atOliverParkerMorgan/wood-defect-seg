@@ -233,6 +233,21 @@ code { font: .88em var(--mono); }
     </tbody></table></div>
 </section>
 
+<section id="grade">
+  <div class="prose">
+    <div class="eyebrow">an indicative log grade</div>
+    <h2>The grade a grader would give, and the one the scan gives</h2>
+    <p>A grader classes an oak log by what can be seen from outside: the two end faces (heart checks, ring shakes, rot, the pith's offset) and the mantle (knots reaching the surface, insect holes, sweep). The scan also sees what lies inside. Each log is graded twice, on the classes and features of EN 1316-1 (A best to D): <em>visible</em> uses only what a grader sees, <em>CT</em> all of it.</p>
+    <p><b>The limits are placeholders.</b> The standard's tables are not public, and I did not find the Czech rules for oak either. The numbers in <code>configs/sawmill_grade.yaml</code> are mine, written down so the standard's table or a buyer's terms can replace them. Read the gap between the two views and the features that set each grade, not the letters themselves. Our sections are 0.25–0.35 m thick, below the usual minimum diameter for A and B, so the bold columns grade the defects alone.</p>
+    <p>Defects alone: visible {{G_VIS}}; CT {{G_CT}}. <b>On {{G_DROP}} of {{G_N}} logs the scan lowers the grade.</b> Dead knots hidden under the surface are the main reason, then heart checks that do not reach the end faces.</p>
+  </div>
+  <div class="tablewrap"><table>
+    <thead><tr><th>log</th><th>d ub mm</th><th>visible</th><th>CT</th><th>visible, defects</th><th>CT, defects</th><th class="l">visible: held back by</th><th class="l">CT: held back by</th></tr></thead>
+    <tbody>
+{{GRADE_ROWS}}
+    </tbody></table></div>
+</section>
+
 <section id="coarse">
   <div class="prose">
     <div class="eyebrow">10a · what an industrial scanner would see</div>
@@ -264,10 +279,10 @@ code { font: .88em var(--mono); }
     <h2>Ideas, roughly by value</h2>
     <ol>
       <li><b>Rotation optimisation on whole logs:</b> the 0.6 m sections are parts of longer logs. Stacked in order, the simulation answers the real question for a mill. It would also try cant sawing and quarter sawing, the usual pattern for oak.</li>
-      <li><b>A grade per log</b> along EN 1316-1, once a mill or the standard's table supplies the limits. The report already has every quantity it needs.</li>
-      <li><b>Item 10, coarse copies:</b> industrial CT scanners see about 1–2 mm, not 0.8. The report and simulation on a coarsened copy show which features survive.</li>
-      <li><b>Sound/dead click page:</b> about 40 knots near the proposal's boundary, to turn 18/20 into a measured accuracy.</li>
+      <li><b>The grade with real limits:</b> the log grade above runs on placeholder limits. With EN 1316-1's table (or a buyer's terms) in <code>configs/sawmill_grade.yaml</code> it becomes a real grade, with nothing else to change.</li>
       <li><b>Knot whorls and clear length:</b> knots grouped by height give the branch-free stretches, which set the value of a log's clear boards.</li>
+      <li><b>Item 10b, models at scanner resolution:</b> 10a shows what the labels keep at 1 × 1 × 10 mm; whether a model trained on coarse CT finds the same needs GPU training (your call, below).</li>
+    </ol>
     </ol>
   </div>
 </section>

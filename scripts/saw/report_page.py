@@ -152,6 +152,33 @@ def tables(d: Path) -> dict:
             if sub == "knot_match_b01" and key == "knot_ge10":
                 out["m_g10"] = (100 * mat / max(ref, 1), pooled("d_max_mm"))
     out["match_rows"] = "\n".join(mrows)
+    # indicative log grades (scripts/saw/log_grade.py)
+    gp = d / "log_grade" / "summary.csv"
+    if gp.exists():
+        g = {}
+        for r in csv.DictReader(open(gp)):
+            g.setdefault(r["case"], {})[r["view"]] = r
+        nice = {"min_mid_diameter_mm": "diameter", "sound_knot_max_mm": "sound knot size",
+                "sound_knots_per_m": "sound knots /m", "unsound_knot_max_mm": "dead knot size",
+                "unsound_knots_per_m": "dead knots /m", "sweep_mm_per_m": "sweep",
+                "pith_offset_share_of_d": "pith offset", "heart_check_share_of_d": "heart check",
+                "ring_shake_share_of_circumference": "ring shake", "surface_check_mm": "surface check",
+                "rot_share_of_section": "rot", "insect_cm3": "insect"}
+        rows, cross = [], Counter()
+        for c in sorted(g, key=_num):
+            v, t = g[c].get("visible"), g[c].get("ct")
+            if not v or not t:
+                continue
+            cross[(v["grade_defects_only"], t["grade_defects_only"])] += 1
+            why = [x.split(" ")[0] for x in t["held_back_by"].split("; ") if x]
+            why_v = [x.split(" ")[0] for x in v["held_back_by"].split("; ") if x]
+            rows.append(f"<tr><td>{c}</td><td>{float(v['min_mid_diameter_mm']):.0f}</td>"
+                        f"<td>{v['grade']}</td><td>{t['grade']}</td>"
+                        f"<td><b>{v['grade_defects_only']}</b></td><td><b>{t['grade_defects_only']}</b></td>"
+                        f"<td class=\"l\">{html.escape(', '.join(nice.get(w, w) for w in why_v)) or '–'}</td>"
+                        f"<td class=\"l\">{html.escape(', '.join(nice.get(w, w) for w in why)) or '–'}</td></tr>")
+        out["grade_rows"] = "\n".join(rows)
+        out["grade_cross"] = cross
     # proposed label fixes
     lp = _load(d, "label_proposals")
     if lp:
@@ -192,6 +219,16 @@ if __name__ == "__main__":
         "{{IB_SHARE}}": f"{sum(v[2] for v in fresh) / max(len(fresh), 1):.1f}",
     }
     subs["{{COARSE_ROWS}}"] = T.get("coarse", "")
+    subs["{{GRADE_ROWS}}"] = T.get("grade_rows", "")
+    gx = T.get("grade_cross", Counter())
+    gv = Counter(v for (v, _), n in gx.items() for _ in range(n))
+    gt = Counter(t for (_, t), n in gx.items() for _ in range(n))
+    subs["{{G_VIS}}"] = ", ".join(f"{k} {gv[k]}" for k in "ABCD" if gv.get(k)) or "–"
+    subs["{{G_CT}}"] = ", ".join(f"{k} {gt[k]}" for k in ("A", "B", "C", "D", "reject") if gt.get(k)) or "–"
+    order = "ABCD"
+    subs["{{G_DROP}}"] = str(sum(n for (v, t), n in gx.items() if t == "reject" or
+                                 (v in order and t in order and order.index(t) > order.index(v))))
+    subs["{{G_N}}"] = str(sum(gx.values()))
     subs["{{MATCH_ROWS}}"] = T.get("match_rows", "")
     if T.get("m_g10"):
         subs["{{M_G10_REC}}"] = f"{T['m_g10'][0]:.0f}"
