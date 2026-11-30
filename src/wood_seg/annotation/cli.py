@@ -650,6 +650,15 @@ def _background_step(case_dir: Path, meta: dict, labels, before, layer, spare_in
     if seam_cls is not None:
         # round 7: the thin seam between attached bark and the wood, as the author draws it on this log
         out, stats["seam"] = seam.apply(out, meta["zooms"], int(meta["axis"]), seam_cls)
+    from wood_seg.annotation import bark_split
+
+    if bark_split.ruled(meta["case"]):
+        # 2026-11-30: Bark along an internal split is not the bark layer (DUB_18); before the pins, so they still win
+        from wood_seg.annotation import scan_range as _sr
+
+        _rng = _sr.load_doc(case_dir)
+        _s, _e = _sr.effective_range(_rng, meta["case"]) if _rng is not None else (0, out.shape[int(meta["axis"])])
+        out, stats["bark_split"] = bark_split.apply(out, ct, meta["zooms"], int(meta["axis"]), _s, _e)
     from wood_seg.annotation import pins as pins_mod
 
     pins = pins_mod.load(meta["case"])

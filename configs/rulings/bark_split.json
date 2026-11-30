@@ -1,0 +1,8 @@
+{
+ "about": "Logs on which Bark labelled along an internal split, deeper than the bark layer, is relabelled Healthy wood (its crack margin Crack) (annotation/bark_split.py). Other logs keep their bark as the layer step left it.",
+ "logs": {
+  "DUB_18": {
+   "why": "2026-11-30, the author's 'apply' on the proposal page: near the end of DUB_18 the bark layer follows a wide split from the surface through the pith on some cross-sections (66 slices, 1278-1523, and two crack mouths at 501-503 and 1171-1172), a 5-8 mm band along the split's face where the CT shows wood with its rings running up to the split, and none on the slices between. README: Bark is a layer covering the log; a split is Crack. The same split in DUB_22 (the next section of the stem) has no bark. Proposal: 15.9 cm3 Bark -> Healthy wood, 3.1 cm3 Bark -> Crack."
+  }
+ }
+}
