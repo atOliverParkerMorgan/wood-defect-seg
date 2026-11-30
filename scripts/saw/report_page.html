@@ -269,7 +269,7 @@ code { font: .88em var(--mono); }
     <div class="eyebrow">an indicative log grade</div>
     <h2>The grade a grader would give, and what the scan changes</h2>
     <p>A grader classes an oak log by what shows from outside: the two end faces (heart checks, ring shakes, rot, the pith's offset) and the mantle (knots reaching the surface, insect holes, sweep). The scan also sees inside. Each log is graded twice on the classes and features of EN 1316-1 (A best to D): <em>visible</em> uses only what a grader sees, <em>CT</em> all of it.</p>
-    <p><b>The limits are placeholders.</b> The standard's tables are not public, and I did not find the Czech rules for oak either. The numbers in <code>configs/sawmill_grade.yaml</code> are mine, written down so that the standard's table or a buyer's terms can replace them. So read the gap between the two views and the defect that sets each grade, not the letters. Our sections are 0.25–0.35 m thick, below the usual minimum for A and B, so the bold grades are for the defects alone. Covered knots (the bark bumps a grader also counts) are not in the visible view, so it errs on the lenient side.</p>
+    <p><b>The limits are placeholders.</b> The standard's tables are not public, and I did not find the Czech rules for oak either. The numbers in <code>configs/sawmill_grade.yaml</code> are mine, written down so that the standard's table or a buyer's terms can replace them. So read the gap between the two views and the defect that sets each grade, not the letters. Our sections are 0.22–0.33 m across, below my placeholder minimums for A and B, so the bold grades are for the defects alone. EN 1316-1 grades logs of 2–3 m and these are 0.6 m sections, so this is the class each section's defects would give, not a log grade. Covered knots (the bark bumps a grader also counts) are not in the visible view, so it errs on the lenient side.</p>
     <p>Defects alone, visible: {{G_VIS}}; with the scan: {{G_CT}}. Under these limits the end faces alone already put most logs in D: wide heart checks, deep drying checks and pinholes on the stored logs, dead knots at the surface on the fresh ones. Per group of defects, <b>the scan lowers the class for knots on {{GW_KNOTS}} of {{G_N}} logs, rot on {{GW_ROT}}, shape on {{GW_SHAPE}}, cracks on {{GW_CRACKS}} and insects on {{GW_INSECT}}</b>. Knots: dead knots that do not reach the surface. Rot: rot inside that never reaches an end face. Shape: the pith wandering further off centre between the ends than at them. Cracks mostly show on the end faces already.</p>
   </div>
   <div class="tablewrap"><table>
@@ -314,7 +314,6 @@ code { font: .88em var(--mono); }
       <li><b>The grade with real limits:</b> the log grade above runs on placeholder limits. With EN 1316-1's table (or a buyer's terms) in <code>configs/sawmill_grade.yaml</code> it becomes a real grade, with nothing else to change.</li>
       <li><b>Knot whorls and clear length:</b> knots grouped by height give the branch-free stretches, which set the value of a log's clear boards.</li>
       <li><b>Item 10b, models at scanner resolution:</b> 10a shows what the labels keep at 1 × 1 × 10 mm; whether a model trained on coarse CT finds the same needs GPU training (your call, below).</li>
-    </ol>
     </ol>
   </div>
 </section>
