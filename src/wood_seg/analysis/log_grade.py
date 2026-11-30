@@ -98,11 +98,32 @@ def grade(feat: Mapping, config: Mapping) -> dict:
     return {"grade": "reject", "held_back_by": held}
 
 
+GROUPS = {"knots": ("sound_knot_max_mm", "sound_knots_per_m", "unsound_knot_max_mm", "unsound_knots_per_m"),
+          "cracks": ("heart_check_share_of_d", "ring_shake_share_of_circumference", "surface_check_mm"),
+          "rot": ("rot_share_of_section",), "insect": ("insect_cm3",),
+          "shape": ("sweep_mm_per_m", "pith_offset_share_of_d"), "diameter": ("min_mid_diameter_mm",)}
+
+
+def per_group(feat: Mapping, config: Mapping) -> dict:
+    """The best class each group of features (GROUPS) allows on its own; with the grade, it shows which defect sets it
+    and, across views, which ones the scan changes."""
+    out = {}
+    for g, keys in GROUPS.items():
+        out[g] = "reject"
+        for c in CLASSES:
+            lim = {k: v for k, v in config["classes"][c].items() if k in keys}
+            if not misses(feat, lim):
+                out[g] = c
+                break
+    return out
+
+
 def grade_log(report: Mapping, knots: Iterable[Mapping], states: Mapping[str, str], config: Mapping,
               ignore: Iterable[str] = ()) -> dict:
     """Both views of one log; `ignore` drops features (e.g. the diameter, to see the defects alone)."""
     feats = features(report, list(knots), states, float(config.get("min_knot_mm", 10)))
     cfg = {"classes": {c: {k: v for k, v in lim.items() if k not in set(ignore)}
                        for c, lim in config["classes"].items()}}
-    return {v: {"features": {k: round(float(x), 3) for k, x in f.items()}, **grade(f, cfg)}
+    return {v: {"features": {k: round(float(x), 3) for k, x in f.items()}, **grade(f, cfg),
+                "by_group": per_group(f, cfg)}
             for v, f in feats.items()}

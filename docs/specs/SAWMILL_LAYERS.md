@@ -37,7 +37,11 @@ Per log, a JSON and a page row: diameters over and under bark (each end, middle)
 line and of the outline), pith eccentricity, bark thickness (outer, inner), knots per metre and the largest knot
 (sound/dead once item 8 is done), traces and shoots, cracks by type, rot share and position, insect galleries, the dry
 band. An indicative grade follows the structure of EN 1316-1. It is not the standard's grade: the limits are written
-down in `configs/sawmill_grade.yaml` and can be changed.
+down in `configs/sawmill_grade.yaml` and can be changed. Built 2026-11-30 (`src/wood_seg/analysis/log_grade.py`,
+`scripts/saw/log_grade.py`): every log is graded twice, `visible` (the two end faces from the report's `ends`, the
+mantle: knots reaching the surface, pinholes, sweep) and `ct` (all of it), with and without the diameter limit. The
+standard's tables are not public and the Czech rules for oak were not found online, so the limits are placeholders;
+covered knots (bark bumps a grader counts) are not in the visible view, which errs lenient.
 
 ## Order
 

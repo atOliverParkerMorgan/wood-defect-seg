@@ -59,3 +59,10 @@ def test_end_face_crack_is_visible():
     g = log_grade.grade_log(_report(ends=ends), [], {}, CFG)
     assert abs(g["visible"]["features"]["heart_check_share_of_d"] - 120 / 450) < 1e-3
     assert g["visible"]["grade"] == "C"                  # 0.27 of d: B allows 0.20, C 0.33
+
+
+def test_by_group_names_the_defect_that_sets_the_grade():
+    knots = [_knot(1, 30.0, surface=False)]
+    g = log_grade.grade_log(_report(), knots, {"1": "dead"}, CFG)
+    assert g["visible"]["by_group"]["knots"] == "A" and g["ct"]["by_group"]["knots"] == "C"
+    assert g["ct"]["by_group"]["cracks"] == "A" and g["ct"]["by_group"]["diameter"] == "A"

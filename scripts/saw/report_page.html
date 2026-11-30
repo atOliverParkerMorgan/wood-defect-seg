@@ -43,6 +43,7 @@ th:first-child, td:first-child { text-align: left; }
 td.l, th.l { text-align: left; font-family: var(--body); }
 th { font-weight: 500; color: var(--muted); }
 ul, ol { margin: 0; padding-left: 1.2em; } li { margin-bottom: 4px; }
+td.drop { color: var(--no); font-weight: 500; }
 code { font: .88em var(--mono); }
 .ask { background: var(--panel); border: 1px solid var(--accent); border-radius: 6px; padding: 16px 18px; display: grid; gap: 8px; }
 .ask ol li { margin-bottom: 8px; }
@@ -236,16 +237,17 @@ code { font: .88em var(--mono); }
 <section id="grade">
   <div class="prose">
     <div class="eyebrow">an indicative log grade</div>
-    <h2>The grade a grader would give, and the one the scan gives</h2>
-    <p>A grader classes an oak log by what can be seen from outside: the two end faces (heart checks, ring shakes, rot, the pith's offset) and the mantle (knots reaching the surface, insect holes, sweep). The scan also sees what lies inside. Each log is graded twice, on the classes and features of EN 1316-1 (A best to D): <em>visible</em> uses only what a grader sees, <em>CT</em> all of it.</p>
-    <p><b>The limits are placeholders.</b> The standard's tables are not public, and I did not find the Czech rules for oak either. The numbers in <code>configs/sawmill_grade.yaml</code> are mine, written down so the standard's table or a buyer's terms can replace them. Read the gap between the two views and the features that set each grade, not the letters themselves. Our sections are 0.25–0.35 m thick, below the usual minimum diameter for A and B, so the bold columns grade the defects alone.</p>
-    <p>Defects alone: visible {{G_VIS}}; CT {{G_CT}}. <b>On {{G_DROP}} of {{G_N}} logs the scan lowers the grade.</b> Dead knots hidden under the surface are the main reason, then heart checks that do not reach the end faces.</p>
+    <h2>The grade a grader would give, and what the scan changes</h2>
+    <p>A grader classes an oak log by what shows from outside: the two end faces (heart checks, ring shakes, rot, the pith's offset) and the mantle (knots reaching the surface, insect holes, sweep). The scan also sees inside. Each log is graded twice on the classes and features of EN 1316-1 (A best to D): <em>visible</em> uses only what a grader sees, <em>CT</em> all of it.</p>
+    <p><b>The limits are placeholders.</b> The standard's tables are not public, and I did not find the Czech rules for oak either. The numbers in <code>configs/sawmill_grade.yaml</code> are mine, written down so that the standard's table or a buyer's terms can replace them. So read the gap between the two views and the defect that sets each grade, not the letters. Our sections are 0.25–0.35 m thick, below the usual minimum for A and B, so the bold grades are for the defects alone. Covered knots (the bark bumps a grader also counts) are not in the visible view, so it errs on the lenient side.</p>
+    <p>Defects alone, visible: {{G_VIS}}; with the scan: {{G_CT}}. Under these limits the end faces alone already put most logs in D: wide heart checks, deep drying checks and pinholes on the stored logs, dead knots at the surface on the fresh ones. Per group of defects, <b>the scan lowers the class for knots on {{GW_KNOTS}} of {{G_N}} logs, rot on {{GW_ROT}}, shape on {{GW_SHAPE}}, cracks on {{GW_CRACKS}} and insects on {{GW_INSECT}}</b>. Knots: dead knots that do not reach the surface. Rot: rot inside that never reaches an end face. Shape: the pith wandering further off centre between the ends than at them. Cracks mostly show on the end faces already.</p>
   </div>
   <div class="tablewrap"><table>
-    <thead><tr><th>log</th><th>d ub mm</th><th>visible</th><th>CT</th><th>visible, defects</th><th>CT, defects</th><th class="l">visible: held back by</th><th class="l">CT: held back by</th></tr></thead>
+    <thead><tr><th>log</th><th>d ub mm</th><th>diameter</th><th>visible</th><th>CT</th><th>knots</th><th>cracks</th><th>rot</th><th>insect</th><th>shape</th></tr></thead>
     <tbody>
 {{GRADE_ROWS}}
     </tbody></table></div>
+  <p class="meta">Per group, the class that group alone allows; "C → D" where the scan finds worse than the outside shows. Visible and CT are the grades from all groups but the diameter.</p>
 </section>
 
 <section id="coarse">

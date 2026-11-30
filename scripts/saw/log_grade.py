@@ -45,7 +45,7 @@ def main(res: Path, cfg_path: Path) -> list:
             rows.append({"case": case, "view": view, "grade": g["grade"], "grade_defects_only": g0["grade"],
                          "held_back_by": "; ".join(f"{k} {v} > {lim}" if not k.startswith("min_") else
                                                    f"{k} {v} < {lim}" for k, v, lim in nxt),
-                         **g["features"]})
+                         **{f"class_{k}": c for k, c in g["by_group"].items()}, **g["features"]})
     with open(out / "summary.csv", "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=list(rows[0]))
         w.writeheader()

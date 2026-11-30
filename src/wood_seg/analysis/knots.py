@@ -8,7 +8,9 @@ use (EN 1316-1: the knot's short axis; Johansson et al. 2013; Longuetaud et al. 
 
   azimuth_deg, z_insert_mm (where the knot leaves the pith zone), inclination_deg (rise along the log per radial mm),
   r_in_mm / r_out_mm / length_mm (radial extent), d_max_mm and d_out_mm (equivalent diameter of the knot's cross-
-  section across its axis, the largest and the outermost), minor_mm (short axis of the largest cross-section),
+  section across its axis, the largest and the outermost), minor_mm (short axis of the largest cross-section;
+  below 10 mm the axis of a short knot is ill-defined against BIN_MM and minor_mm exceeds d_max_mm on 38 % of
+  knots, against 5 % from 10 mm: read it only for knots of 10 mm and more),
   reaches_surface (within SURFACE_MM of the bark or the outside), rot_share (share of the knot's rim that is Rot: a
   candidate dead or decayed knot), volume_cm3.
 

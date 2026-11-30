@@ -14,6 +14,8 @@
 # (dead and partly are unsound; knots without a state count as unsound).
 
 min_knot_mm: 10
+# Rot from 0.2 % of a cross-section (about 1.2 cm2 on a 280 mm log): smaller Rot labels are specks round knots and
+# cracks, not rot a grader would call.
 # Our sections are 0.5-0.6 m long; per-metre counts are extrapolated from that.
 classes:
   A:
@@ -27,7 +29,7 @@ classes:
     heart_check_share_of_d: 0.10
     ring_shake_share_of_circumference: 0
     surface_check_mm: 10
-    rot_share_of_section: 0
+    rot_share_of_section: 0.002
     insect_cm3: 0
   B:
     min_mid_diameter_mm: 350
@@ -40,7 +42,7 @@ classes:
     heart_check_share_of_d: 0.20
     ring_shake_share_of_circumference: 0
     surface_check_mm: 20
-    rot_share_of_section: 0
+    rot_share_of_section: 0.002
     insect_cm3: 0
   C:
     min_mid_diameter_mm: 250
