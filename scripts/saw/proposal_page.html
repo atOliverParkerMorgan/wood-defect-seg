@@ -1,0 +1,332 @@
+<title>DUB_18 Split Bark</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Fraunces:opsz,wght@9..144,600&display=swap">
+<style>
+/* Layout: a CT viewer bench (scan left, controls right) over a reading column; same family as the sawmill page */
+:root {
+  --bg: #f6f5f1; --fg: #1d1f1c; --muted: #5d625a; --rule: #d9d8cf; --panel: #ffffff;
+  --accent: #7a4a1d; --scan: #0d0f0e; --scan-fg: #d8dbd3;
+  --wood: #ffeb00; --crack: #ff1ea0; --ok: #2f6b3a;
+  --display: "Fraunces", Georgia, serif; --body: "IBM Plex Sans", system-ui, sans-serif; --mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #161714; --fg: #e6e4dc; --muted: #a3a69c; --rule: #34362f; --panel: #1f201c;
+  --accent: #d39a62; --scan: #050606; --scan-fg: #d8dbd3; --ok: #7fbf87; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #161714; --fg: #e6e4dc; --muted: #a3a69c; --rule: #34362f; --panel: #1f201c;
+  --accent: #d39a62; --scan: #050606; --scan-fg: #d8dbd3; --ok: #7fbf87; color-scheme: dark }
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font: 15px/1.55 var(--body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 28px 64px; }
+main { max-width: 1120px; margin: 0 auto; display: grid; gap: 36px; }
+.prose { max-width: 70ch; min-width: 0; }
+h1 { font: 600 1.9rem/1.15 var(--display); margin: 0 0 8px; text-wrap: balance; }
+h2 { font: 600 1.3rem/1.2 var(--display); margin: 0 0 10px; text-wrap: balance; }
+p { margin: 0 0 10px; }
+.eyebrow { font: 500 .75rem/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin-bottom: 8px; }
+.meta { color: var(--muted); font-size: .9rem; }
+section { display: grid; gap: 16px; border-top: 1px solid var(--rule); padding-top: 24px; min-width: 0; }
+code { font: .88em var(--mono); }
+.verdict { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.fig { background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 12px 14px; display: grid; gap: 2px; min-width: 0; }
+.fig b { font: 600 1.35rem/1.2 var(--mono); font-variant-numeric: tabular-nums; }
+.fig span { color: var(--muted); font-size: .86rem; }
+.sw { display: inline-block; width: .8em; height: .8em; border-radius: 2px; vertical-align: -0.05em; margin-right: 4px; border: 1px solid rgba(0,0,0,.25); }
+
+/* the bench */
+.bench { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
+@media (max-width: 820px) { .bench { grid-template-columns: minmax(0, 1fr); } }
+.scan { background: var(--scan); border-radius: 6px; padding: 10px; display: grid; gap: 8px; min-width: 0; }
+.scan canvas { width: 100%; max-width: 720px; aspect-ratio: 1; display: block; margin: 0 auto; image-rendering: auto; }
+.readout { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 14px; color: var(--scan-fg); font: 500 .82rem/1.3 var(--mono); font-variant-numeric: tabular-nums; }
+.readout .state { color: var(--wood); }
+.strip { width: 100%; height: 34px; display: block; cursor: pointer; }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+.controls { display: grid; gap: 14px; min-width: 0; }
+.group { display: grid; gap: 6px; }
+.group > label, .group > .lab { font: 500 .72rem/1 var(--mono); letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+.seg { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+button { font: 500 .86rem/1 var(--body); color: var(--fg); background: var(--panel); border: 1px solid var(--rule); border-radius: 5px; padding: 9px 10px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+button:focus-visible, input:focus-visible, canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.row { display: flex; gap: 6px; }
+.row button { flex: 1; }
+.legend { display: grid; gap: 4px; font-size: .86rem; }
+.keys { color: var(--muted); font-size: .82rem; }
+
+/* plane along the log */
+.longs { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; }
+.long { position: relative; width: 250px; max-width: 100%; aspect-ratio: var(--ar); background: var(--scan); border-radius: 4px; overflow: hidden; }
+.long img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.long img.lab { image-rendering: pixelated; }
+.long .mark { position: absolute; left: 0; right: 0; height: 2px; background: var(--accent); box-shadow: 0 0 0 1px rgba(0,0,0,.4); }
+.longcap { font: 500 .78rem/1.3 var(--mono); color: var(--muted); margin-top: 6px; }
+figure { margin: 0; }
+
+.cmd { background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 12px 14px; display: grid; gap: 8px; min-width: 0; }
+.cmd pre { margin: 0; font: .84rem/1.5 var(--mono); overflow-x: auto; white-space: pre; }
+.cmd .head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.cmd .head span { font-size: .9rem; }
+.ask { background: var(--panel); border: 1px solid var(--accent); border-radius: 6px; padding: 16px 18px; display: grid; gap: 8px; }
+ul, ol { margin: 0; padding-left: 1.2em; } li { margin-bottom: 5px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<main>
+<header class="prose">
+  <div class="eyebrow">release 2026-11-26 · proposed fix · not applied</div>
+  <h1>Bark along the split in DUB_18</h1>
+  <p class="meta">On some cross-sections near the end of DUB_18, the bark layer runs into a wide split from the surface to the pith, as if the split's face were the outside of the log. This page shows the release and a proposed fix, slice by slice. Nothing in the release has changed.</p>
+</header>
+
+<section aria-label="Summary">
+  <div class="verdict">
+    <div class="fig"><b><span class="sw" style="background:var(--wood)"></span>15.9 cm³</b><span>Bark becomes Wood: the split's face</span></div>
+    <div class="fig"><b><span class="sw" style="background:var(--crack)"></span>3.1 cm³</b><span>Bark becomes Crack: the split's one-voxel margin</span></div>
+    <div class="fig"><b>66 slices</b><span>9 runs between 1278 and 1523, and two small crack mouths (501–503, 1171–1172)</span></div>
+    <div class="fig"><b>0 cm³</b><span>DUB_22, the next section of the same stem: its part of the split carries no bark</span></div>
+  </div>
+  <div class="prose">
+    <p><b>My recommendation: apply it.</b> The CT shows wood right up to the split, with growth rings running into its face, and nothing that looks like a bark layer. The bark comes and goes from one slice to the next (1337 has it, 1401 has none) where the split itself is unchanged. That is a labelling error that repeats per slice, not a tissue. Your rules say the same: "Bark is a layer covering the log" and "a section split by a wide crack is one log, and the split is Crack."</p>
+  </div>
+</section>
+
+<section aria-labelledby="bench-h">
+  <div class="prose">
+    <h2 id="bench-h">Slice by slice</h2>
+    <p class="meta">Every cross-section from 1270 to 1531, and around the two small pieces. Crop 276 mm square at 0.77 mm per pixel, in voxel orientation (Slicer shows it turned). Colours are the release's Slicer colours.</p>
+  </div>
+  <div class="bench">
+    <div class="scan">
+      <canvas id="cv" width="720" height="720" tabindex="0" aria-label="CT cross-section with labels"></canvas>
+      <div class="readout"><span id="where">slice –</span><span id="state" class="state">proposed</span><span id="count">–</span></div>
+      <canvas id="strip" class="strip" width="1000" height="34" aria-label="Changed voxels per slice; click to jump"></canvas>
+      <input id="slider" type="range" min="0" max="0" value="0" aria-label="Slice">
+    </div>
+    <div class="controls">
+      <div class="group" role="group" aria-labelledby="view-l">
+        <span class="lab" id="view-l">Show</span>
+        <div class="seg">
+          <button id="v-rel" data-view="rel">Release</button>
+          <button id="v-prop" data-view="prop">Proposed</button>
+          <button id="v-chg" data-view="chg">Changes only</button>
+          <button id="v-ct" data-view="ct">CT only</button>
+        </div>
+        <button id="flick" aria-pressed="false">Flicker release ↔ proposed</button>
+      </div>
+      <div class="group">
+        <label for="alpha">Label opacity</label>
+        <input id="alpha" type="range" min="0.15" max="1" step="0.05" value="0.75">
+      </div>
+      <div class="group">
+        <span class="lab">Go to</span>
+        <div class="row"><button id="prevc">◀ previous change</button><button id="nextc">next change ▶</button></div>
+        <div class="row"><button id="prev">◀ slice</button><button id="next">slice ▶</button></div>
+      </div>
+      <div class="group">
+        <span class="lab">Colours</span>
+        <div class="legend">
+          <span><span class="sw" style="background:rgb(38,114,129)"></span>Bark</span>
+          <span><span class="sw" style="background:rgb(222,137,84)"></span>Crack</span>
+          <span><span class="sw" style="background:rgb(174,60,29)"></span>Knot</span>
+          <span><span class="sw" style="background:rgb(153,242,107)"></span>Rot</span>
+          <span><span class="sw" style="background:rgb(63,19,205)"></span>Insect damage</span>
+          <span><span class="sw" style="background:var(--wood)"></span>Changes only: becomes Wood</span>
+          <span><span class="sw" style="background:var(--crack)"></span>Changes only: becomes Crack</span>
+        </div>
+      </div>
+      <p class="keys">Click the scan, then ← → for slices and ↑ ↓ for changes. 1–4 switch views, F flickers.</p>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="long-h">
+  <div class="prose">
+    <h2 id="long-h">Along the log, through the split</h2>
+    <p class="meta">A plane along the log through the changed voxels, slices 493 (top) to 1531 (bottom), true to scale. The bark shows up as thin horizontal stripes on single slices: the bark layer follows the split on some slices and misses it on the neighbouring ones. The bar marks the slice shown above.</p>
+  </div>
+  <div class="longs">
+    <figure><div class="long" id="L-rel"><img src="f/long_ct.jpg" alt="CT along the log"><img class="lab" src="f/long_rel.png" alt="release labels along the log"><div class="mark"></div></div><figcaption class="longcap">release</figcaption></figure>
+    <figure><div class="long" id="L-prop"><img src="f/long_ct.jpg" alt="CT along the log"><img class="lab" src="f/long_prop.png" alt="proposed labels along the log"><div class="mark"></div></div><figcaption class="longcap">proposed</figcaption></figure>
+    <figure><div class="long" id="L-chg"><img src="f/long_ct.jpg" alt="CT along the log"><img class="lab" src="f/long_chg.png" alt="changes along the log"><div class="mark"></div></div><figcaption class="longcap">changes</figcaption></figure>
+  </div>
+</section>
+
+<section aria-labelledby="ev-h">
+  <div class="prose">
+    <h2 id="ev-h">What the fix does, and why</h2>
+    <ul>
+      <li><b>Which voxels.</b> Bark lying more than 15 mm under the log's outline, where each cross-section's outline is closed across open cracks, so the split's faces count as inside. The real bark layer on this log is at most 11.4 mm deep (99.5th percentile), so it is untouched. Cross-sections with the scan-end label are left alone.</li>
+      <li><b>What they become.</b> Crack where they touch the split's Crack label (the one-voxel margin your crack labels have), or are air connected to it. Wood everywhere else. Air-dark voxels that are not connected to the split stay Wood: those are oak's earlywood vessels, and turning them into Crack would bring back the specks that round 8 removed.</li>
+      <li><b>Density does not decide it.</b> The voxels have a median of −300, against −316 for this log's bark and −257 for its wood: dry outer wood and bark are equally dense in this scan. What decides it is the shape. Rings run up to the split, and the "layer" exists on some slices and not on their neighbours.</li>
+      <li><b>The same split one section on.</b> The stem match puts DUB_22 directly after DUB_18: the split crosses the cut at the same angle. In DUB_22 it is labelled Crack with no bark along it, and the same rule finds nothing to change there.</li>
+      <li><b>What stays.</b> Within 15 mm of the surface, the bark at the split's mouth stays bark. That is where the bark layer meets the split.</li>
+    </ul>
+  </div>
+</section>
+
+<section aria-labelledby="sl-h">
+  <div class="prose">
+    <h2 id="sl-h">Check it in 3D Slicer</h2>
+    <p>One command opens the CT with the release window, the release's labels, and the proposal as a second segmentation, "proposed changes", in yellow (becomes Wood) and pink (becomes Crack). The views open in the middle of the change, and Slicer's Python console lists the slices that change. Toggle the two segmentations in the Data module to compare. Everything it needs is already on your machine (I pulled the labels and the change map while testing it). For another case it pulls them from the cluster first, with the VPN on.</p>
+  </div>
+  <div class="cmd">
+    <div class="head"><span>Release plus proposed changes</span><button class="copy" data-for="c1">Copy</button></div>
+    <pre id="c1">cd ~/wood-defect-seg-saw &amp;&amp; scripts/slicer_proposal.sh DUB_18</pre>
+  </div>
+  <div class="cmd">
+    <div class="head"><span>The release alone (your usual review script)</span><button class="copy" data-for="c2">Copy</button></div>
+    <pre id="c2">cd ~/wood-defect-seg &amp;&amp; WOODSEG_RELEASE=data/release/final_labels_2026-11-26 scripts/slicer_review.sh DUB_18</pre>
+  </div>
+  <p class="meta">In Slicer, the change sits on axial slices 1278–1523, plus 501–503 and 1171–1172 (the K index in the Data probe). Slicer shows the cross-section turned relative to this page.</p>
+</section>
+
+<section aria-labelledby="ask-h">
+  <div class="ask">
+    <h2 id="ask-h">Your call</h2>
+    <p>Reply <b>apply</b> and I add this rule to the next release build, so the change lands in the next release with the usual pins check. The 2026-11-26 release stays as it is. Reply <b>no</b> to leave it, or tell me which slices look wrong.</p>
+  </div>
+</section>
+</main>
+
+<script>
+const F = /*FRAMES*/null;
+const N = F.z.length, per = F.per, cols = F.cols, size = F.size;
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const strip = document.getElementById("strip"), sctx = strip.getContext("2d");
+const slider = document.getElementById("slider");
+const alphaIn = document.getElementById("alpha");
+slider.max = N - 1;
+let i = F.changed.indexOf(Math.max(...F.changed));
+let view = "prop", flick = null, flickShow = "rel";
+const cache = {};
+const NAME = { rel: "release", prop: "proposed", chg: "changes only", ct: "CT only" };
+
+function img(kind, s) {
+  const key = kind + s;
+  if (!cache[key]) {
+    const im = new Image();
+    im.onload = () => { if (Math.floor(i / per) === s) draw(); };
+    im.src = "f/" + kind + "_" + s + (kind === "ct" ? ".jpg" : ".png");
+    cache[key] = im;
+  }
+  return cache[key];
+}
+function shown() { return flick ? flickShow : view; }
+function draw() {
+  const s = Math.floor(i / per), k = i % per;
+  const sx = (k % cols) * size, sy = Math.floor(k / cols) * size, W = cv.width;
+  const ct = img("ct", s);
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, W);
+  if (ct.complete && ct.naturalWidth) {
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(ct, sx, sy, size, size, 0, 0, W, W);
+    const v = shown();
+    if (v !== "ct") {
+      const lab = img(v, s);
+      if (lab.complete && lab.naturalWidth) {
+        ctx.imageSmoothingEnabled = false;
+        ctx.globalAlpha = +alphaIn.value;
+        ctx.drawImage(lab, sx, sy, size, size, 0, 0, W, W);
+        ctx.globalAlpha = 1;
+      }
+    }
+  } else {
+    ctx.fillStyle = "#888"; ctx.font = "16px sans-serif"; ctx.fillText("loading…", 20, 30);
+  }
+  document.getElementById("where").textContent = "slice " + F.z[i] + "  (" + (i + 1) + " of " + N + ")";
+  document.getElementById("state").textContent = NAME[shown()];
+  const n = F.changed[i];
+  document.getElementById("count").textContent = n ? n.toLocaleString() + " voxels change" : "no change here";
+  slider.value = i;
+  drawStrip();
+  for (const id of ["L-rel", "L-prop", "L-chg"]) {
+    const m = document.querySelector("#" + id + " .mark");
+    m.style.top = (100 * (F.z[i] - F.long.z0) / (F.long.z1 - F.long.z0)) + "%";
+  }
+  // warm the neighbouring sprites
+  for (const t of [s - 1, s + 1]) if (t >= 0 && t * per < N) { img("ct", t); img(view === "ct" ? "prop" : view, t); }
+}
+function drawStrip() {
+  const W = strip.width, H = strip.height, bw = W / N;
+  sctx.clearRect(0, 0, W, H);
+  const mx = Math.max(...F.changed);
+  const cs = getComputedStyle(document.documentElement);
+  for (let k = 0; k < N; k++) {
+    if (k > 0 && F.z[k] !== F.z[k - 1] + 1) { sctx.fillStyle = "#555"; sctx.fillRect(k * bw - 1, 0, 2, H); }
+    const n = F.changed[k];
+    if (n) {
+      const h = Math.max(3, Math.sqrt(n / mx) * (H - 6));
+      sctx.fillStyle = cs.getPropertyValue("--wood").trim() || "#ffeb00";
+      sctx.fillRect(k * bw, H - h, Math.max(bw - 0.5, 1), h);
+    }
+  }
+  sctx.fillStyle = "#fff";
+  sctx.fillRect(i * bw + bw / 2 - 1, 0, 2, H);
+}
+function go(k) { i = Math.max(0, Math.min(N - 1, k)); draw(); }
+function nextChange(dir) {
+  let k = i + dir;
+  while (k >= 0 && k < N && F.changed[k] && F.changed[k - dir]) k += dir;   // leave the current run
+  while (k >= 0 && k < N && !F.changed[k]) k += dir;
+  if (k >= 0 && k < N) {
+    if (dir < 0) while (k > 0 && F.changed[k - 1]) k--;                  // start of that run
+    go(k);
+  }
+}
+function setView(v) {
+  view = v;
+  stopFlick();
+  for (const b of document.querySelectorAll("[data-view]")) b.setAttribute("aria-pressed", b.dataset.view === v);
+  draw();
+}
+function stopFlick() {
+  if (flick) { clearInterval(flick); flick = null; }
+  document.getElementById("flick").setAttribute("aria-pressed", "false");
+}
+document.getElementById("flick").addEventListener("click", () => {
+  if (flick) { stopFlick(); draw(); return; }
+  document.getElementById("flick").setAttribute("aria-pressed", "true");
+  flick = setInterval(() => { flickShow = flickShow === "rel" ? "prop" : "rel"; draw(); }, 700);
+  draw();
+});
+for (const b of document.querySelectorAll("[data-view]")) b.addEventListener("click", () => setView(b.dataset.view));
+slider.addEventListener("input", () => go(+slider.value));
+alphaIn.addEventListener("input", draw);
+document.getElementById("prev").addEventListener("click", () => go(i - 1));
+document.getElementById("next").addEventListener("click", () => go(i + 1));
+document.getElementById("prevc").addEventListener("click", () => nextChange(-1));
+document.getElementById("nextc").addEventListener("click", () => nextChange(1));
+cv.addEventListener("click", () => cv.focus());
+strip.addEventListener("click", (e) => {
+  const r = strip.getBoundingClientRect();
+  go(Math.floor((e.clientX - r.left) / r.width * N));
+});
+document.addEventListener("keydown", (e) => {
+  const map = { "1": "rel", "2": "prop", "3": "chg", "4": "ct" };
+  const onScan = document.activeElement === cv;
+  if (onScan && e.key === "ArrowLeft") { go(i - 1); e.preventDefault(); }
+  else if (onScan && e.key === "ArrowRight") { go(i + 1); e.preventDefault(); }
+  else if (onScan && e.key === "ArrowUp") { nextChange(1); e.preventDefault(); }
+  else if (onScan && e.key === "ArrowDown") { nextChange(-1); e.preventDefault(); }
+  else if (map[e.key]) setView(map[e.key]);
+  else if (e.key === "f" || e.key === "F") document.getElementById("flick").click();
+});
+for (const b of document.querySelectorAll(".copy")) {
+  b.addEventListener("click", async () => {
+    const pre = document.getElementById(b.dataset.for);
+    try { await navigator.clipboard.writeText(pre.textContent); b.textContent = "Copied"; }
+    catch (err) {
+      const r = document.createRange(); r.selectNodeContents(pre);
+      const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+      b.textContent = "Selected: press Ctrl+C";
+    }
+    setTimeout(() => { b.textContent = "Copy"; }, 2000);
+  });
+}
+const ar = (F.long.cols * F.px_mm) / (F.long.rows * F.slice_mm);
+for (const el of document.querySelectorAll(".long")) el.style.setProperty("--ar", ar);
+setView("prop");
+</script>
