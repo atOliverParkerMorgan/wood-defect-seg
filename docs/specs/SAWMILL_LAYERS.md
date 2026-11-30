@@ -76,3 +76,17 @@ covered knots (bark bumps a grader counts) are not in the visible view, which er
 - **Sound / dead knots:** air voids inside the knot are the dead-knot sign at 0.8 mm; the proposal agrees with
   Claude's reading on 18 of 20 knots (2 unsure).
 - **Splitting merged knots:** 4/4 real merges split; of 13 flagged single knots, 1 still split (K20, a void).
+
+## Findings (2026-11-30)
+
+- **Sections share stems (`configs/stems.json`):** two sections sawn apart carry the two sides of one cut. End faces
+  matched by outline over all turns and both mirrors, then pith, knots and cracks at that alignment, and every link
+  checked by eye on the aligned CT (`scripts/saw/stem_sheet.py`). 7 stems hold 18 of the 31 logs: S1 DUB_18-22-40-36,
+  S2 14-17, S3 35-2-39, S4 24-30, S5 6-26, S6 10-19 with gold dub_1, S7 21-27-34. Independent checks: all 11 links
+  between logs pass the scan-direction parity (chance 1/2 each), and every stem is all stored, all fresh or all neither.
+  16 of 31 logs in Dataset015's 5-fold CV had a stem-mate in training; fold 5's test log dub_1 shares S6 with training
+  logs. Splits should hold out stems (NEXT_PHASE decision 8).
+- **Log grade:** with the placeholder limits every log is D both from outside and with the scan (heart checks, drying
+  checks and pinholes on the stored logs, dead knots at the surface on the fresh ones). Per defect group the scan
+  lowers knots on 10 logs (dead knots that do not reach the surface), rot on 13 (rot that misses the end faces), shape
+  on 4 (the pith wanders between the ends), insects on 2, cracks on 1 (cracks show on the end faces).
