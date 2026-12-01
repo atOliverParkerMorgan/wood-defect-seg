@@ -2,8 +2,9 @@
 
 The author's pins are read by their class because a hand drawing is approximate (`pins.paint`). These edits are not
 drawn by hand: each says exactly which voxels change, from which classes to which, and why, and nothing else moves.
-They live in configs/edits.json ({"edits": [edit, ...]}) and run after every rule and before the author's pins
-(`cli._background_step`), so an author's drawing always wins over them.
+They live in configs/edits.json ({"edits": [edit, ...]}) and run after every rule and after the author's pins
+(`cli._background_step`), never on a voxel a pin set (*keep*), so an author's drawing always wins over them and a dry
+run on the released labels (scripts/review2/r9/edits_dry.py) is what the rebuild does.
 
 Coordinates are the volume's axes 0, 1, 2 with the log along axis 2, as on the pin page (x, y, z). Every edit has an
 "id", a "case", an "op", "to" (a class name or id), "from" (the classes it may change; default all tissue classes:
@@ -122,8 +123,9 @@ def _window(e: dict, ct: Optional[np.ndarray], b) -> Optional[np.ndarray]:
     return (C >= float(lo)) & (C <= float(hi))
 
 
-def apply_one(labels: np.ndarray, ct: Optional[np.ndarray], e: dict, zooms: Sequence[float]) -> dict:
-    """Apply edit *e* to *labels* in place; its record."""
+def apply_one(labels: np.ndarray, ct: Optional[np.ndarray], e: dict, zooms: Sequence[float],
+              keep: Optional[np.ndarray] = None) -> dict:
+    """Apply edit *e* to *labels* in place, never on *keep*; its record."""
     to = _cls(e["to"])
     frm = tuple(_cls(c) for c in e.get("from", TISSUE))
     rec = {"id": e.get("id"), "op": e["op"], "to": to, "voxels": 0, "from": {}, "skipped": None}
@@ -166,6 +168,8 @@ def apply_one(labels: np.ndarray, ct: Optional[np.ndarray], e: dict, zooms: Sequ
             rec["skipped"] = f"component {cand.sum() * vox_cm3:.2f} cm3 > max_cm3 {cap}"
             return rec
     ch = cand & (L != to)
+    if keep is not None:
+        ch &= ~np.asarray(keep[b], bool)
     if ch.any():
         cl, n = np.unique(L[ch], return_counts=True)
         rec["from"] = {int(c): int(k) for c, k in zip(cl, n)}
@@ -175,9 +179,10 @@ def apply_one(labels: np.ndarray, ct: Optional[np.ndarray], e: dict, zooms: Sequ
     return rec
 
 
-def apply(labels: np.ndarray, ct: Optional[np.ndarray], edits: List[dict], zooms: Sequence[float]
-          ) -> Tuple[np.ndarray, List[dict]]:
-    """The labels with *edits* applied in order (module doc), and a record per edit."""
+def apply(labels: np.ndarray, ct: Optional[np.ndarray], edits: List[dict], zooms: Sequence[float],
+          keep: Optional[np.ndarray] = None) -> Tuple[np.ndarray, List[dict]]:
+    """The labels with *edits* applied in order (module doc), never on *keep* (the voxels the pins set), and a record
+    per edit."""
     out = labels.copy()
-    recs = [apply_one(out, ct, e, zooms) for e in edits]
+    recs = [apply_one(out, ct, e, zooms, keep) for e in edits]
     return out, recs

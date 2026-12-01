@@ -91,3 +91,13 @@ def test_undone_edits_are_not_loaded_and_areas_off_the_volume_are_skipped(tmp_pa
     out, recs = edits.apply(lab, None, [{"id": "x", "case": "X", "op": "area", "to": 3,
                                          "frames": [{"z": 500, "pts": [[1, 1], [1, 5], [5, 5]]}]}], Z)
     assert (out == lab).all() and recs[0]["skipped"]
+
+
+def test_edits_never_change_a_voxel_a_pin_set():
+    lab = _vol()
+    lab[5:8, 5:8, 10:14] = 2
+    keep = np.zeros(lab.shape, bool)
+    keep[5, 5, 10:14] = True
+    out, recs = edits.apply(lab, None, [{"id": "a", "case": "X", "op": "component", "point": [6, 6, 11],
+                                         "from": ["Knot"], "to": "Healthy wood"}], Z, keep=keep)
+    assert (out[5, 5, 10:14] == 2).all() and (out[6:8, 6:8, 10:14] == 1).all() and recs[0]["voxels"] == 36 - 4
