@@ -112,11 +112,14 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     for case in sys.argv[3:]:
         root = Path("data/annotation/cases") / case
-        meta = json.loads((root / "meta.json").read_text())
-        axis = int(meta["axis"])
-        vr = json.loads((root / "valid_range.json").read_text())
         vol = volumes.load(labels_dir / f"{case}.nii.gz", np.uint8)
-        z0, z1 = int(vr["start"]), int(vr["end"])
+        if (root / "meta.json").exists():
+            axis = int(json.loads((root / "meta.json").read_text())["axis"])
+            vr = json.loads((root / "valid_range.json").read_text())
+            z0, z1 = int(vr["start"]), int(vr["end"])
+        else:                                   # a gold part: the whole crop
+            axis = volumes.infer_log_axis(vol.data.shape, vol.zooms)
+            z0, z1 = 0, vol.data.shape[axis]
         cov = coverage(vol.data, axis, vol.zooms, z0, z1)
         slice_mm = float(vol.zooms[axis])
         h = holes(cov, slice_mm)
