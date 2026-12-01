@@ -111,10 +111,10 @@ gold v10, unchanged (none of these steps runs on the gold).
   layer now built from the whole section, that band is no longer made: the ruling now changes 0.02 cm³, at two crack mouths; 26.5 cm³ bark → wood on the split's faces in all).
 - **Seam specks** (DUB_16/17/18/21/22/30/40): the seam rule of round 7 left about 6,500 pieces under 5 mm³ per log
   (DUB_21: 2,600 as Crack): single voxels of air where bark and wood touch. Seam pieces under 5 mm³ stay background
-  (insect → background 21.1 cm³ on DUB_16/17/18/22/40, 3.5-5.2 cm³ each; crack → background 2.7 cm³ on DUB_21/30; the seam itself and the author's seam drawings are unchanged).
+  (insect → background 21.1 cm³ on DUB_16/17/18/22/40, 3.5-5.2 cm³ each; crack → background 2.7 cm³ on DUB_21/30; the seam itself and the author's seam drawings are unchanged). Insect pieces under 5 mm³ per log: DUB_16 6,720 → 630, DUB_17 7,117 → 175, DUB_18 6,560 → 131.
 - **After the pins** (all logs): an insect pin acts within its reach along the log, so on part of a crack piece it left
   the rest Crack beside the new Insect (DUB_14: 133 pieces under 5 mm³); such remnants are Insect, and knot or rot
-  fragments the pins left are the tissue around them. A voxel a pin set never changes. 0.64 cm³ crack → insect over 12 logs (DUB_14 0.23 cm³).
+  fragments the pins left are the tissue around them. A voxel a pin set never changes. 0.64 cm³ crack → insect over 12 logs (DUB_14 0.23 cm³: crack pieces under 5 mm³ 133 → 4; DUB_17 115 → 9).
 - **Claude's manual edits** (`configs/edits.json`, each with its reason, applied after the pins and never on a voxel a
   pin set; the review page lists them per log with a crop before and after, to keep or undo):
   - DUB_40: a 4.6 cm³ box of Knot in the dried band (z613-670) where the CT shows straight rings and rays: wood.
