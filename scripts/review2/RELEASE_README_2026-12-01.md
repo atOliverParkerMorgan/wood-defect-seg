@@ -110,8 +110,8 @@ gold v10, unchanged (none of these steps runs on the gold).
 - **After the pins** (all logs): an insect pin acts within its reach along the log, so on part of a crack piece it left
   the rest Crack beside the new Insect (DUB_14: 133 pieces under 5 mm³); such remnants are Insect, and knot or rot
   fragments the pins left are the tissue around them. A voxel a pin set never changes. «after» cm³.
-- **Claude's manual edits** (`configs/edits.json`, each with its reason; the review page lists them per log with a crop
-  before and after, to keep or undo):
+- **Claude's manual edits** (`configs/edits.json`, each with its reason, applied after the pins and never on a voxel a
+  pin set; the review page lists them per log with a crop before and after, to keep or undo):
   - DUB_40: a 4.6 cm³ box of Knot in the dried band (z613-670) where the CT shows straight rings and rays: wood.
   - DUB_35: the decayed pocket beside the large knot at the left edge (z700-890), wood with crack specks, is Rot, as the
     same pocket already was from z860 on («rot» cm³).
@@ -136,10 +136,11 @@ branch bulges reaching the surface, a sawn branch face, a bare patch).
   → air to its defect (small round holes are Insect; dim walls are tissue; closed pockets are a defect; galleries cut
   across are Insect) → crack mouths → small wood pieces in the bark are bark → touching defects decided as one object → galleries and rotten knots take their dark tissue → fissure networks in decayed heartwood are rot
   (DUB_36) → the seam between attached bark and the wood (DUB_16/17/18/21/22/30/40) → bark along an internal split is
-  wood (DUB_18) → Claude's edits (configs/edits.json) → Claude's pins, then the author's pins, with knot
+  wood (DUB_18) → Claude's pins, then the author's pins, with knot
   areas on neighbouring frames bridged (read without the crack mouths and the
-  pockets; both stay where the pins leave air, the pockets not inside the author's wood areas) → what the pins left
-  (crack remnants beside pinned galleries, knot fragments; never a pinned voxel) → label 7. The provenance of each log is in `provenance/<log>/`.
+  pockets; both stay where the pins leave air, the pockets not inside the author's wood areas) → Claude's edits
+  (`configs/edits.json`, never on a voxel a pin set) → what the pins left (crack remnants beside pinned galleries, knot
+  fragments; never a pinned voxel) → label 7. The provenance of each log is in `provenance/<log>/`.
 - `gold/`: CVAT annotation → bark layer (refined the same way, without drawings) → rot fix on dub_37 → knot stubs through the bark → crack redraw →
   background and healthy wood → air to its defect → crack mouths → touching defects decided as one object → galleries
   and rotten knots take their dark tissue (no pins: the author pinned only `logs/`). The original CVAT labels are not changed.
