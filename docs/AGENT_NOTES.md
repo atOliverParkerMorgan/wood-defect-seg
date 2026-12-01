@@ -484,3 +484,39 @@ DUB_27 8, DUB_31 6, DUB_34 4, DUB_29 2), raw dump `data/annotation/human_review2
 - Seen, not changed: thin bright radial lines (pin knots or broad rays) are Knot on some logs (DUB_8) and wood on
   others (DUB_12/21/22); a conical knot at the surface of DUB_13 (381,133,560) the knot step removed; a small knot at
   DUB_21's pith (233,250,938). Listed for the user.
+
+## Round 9 (2026-12-01): Claude's own review of every log
+
+No new drawings; the author asked for a review of all logs, fixes, missing labels added by hand, a better labelling
+interface, and noted that DUB_18 was "missing half of the bark somewhere in the middle". Cluster run home `~/rv12/`
+(code dirs `code`, `code_b`, `code_c`; scripts in the repo under `scripts/review2/r9/`).
+
+- **Per-slice "largest piece" struck again, in the bark layer itself.** `bark/surface.slice_geometry` builds each
+  slice's layer from the largest piece of material; where a crack through the pith splits the section (DUB_18 z1278-1521,
+  58 slices that come and go along the log) the other half was OUTSIDE, its bark became wood, and the bark ran down
+  the split's face. The background step had long joined such pieces for the log mask (`log_slice`), the layer never
+  did. `bark.refine` now joins split-off parts (>= 5,000 mm2 and >= 10 mm thick: a bark plate is never that thick)
+  before refining and fills their missing line from unsplit neighbours (`split_pieces`, `fill_split`). Rebuilding the
+  approved layer (`annotate bark`) was not an option: it would void the author's line choices.
+- **Find a reported problem by measuring it on every log.** `scripts/review2/bark_coverage.py` (bark within 6 mm of the
+  outline, per slice and degree) found DUB_18 only after its hole test allowed holes that come and go (bark on >= 80 %
+  of one side's 20 mm window and >= 50 % of the other's) and per-slice drops below 80 % of the local median. The
+  `valid_range.json` per-slice areas show split sections too (area halves).
+- **Specks are the noise left by rules that run after the speck rules.** The seam rule (round 7) left ~6,500 air specks
+  per seam log; insect pins, acting within their reach, left crack remnants touching the new insect (DUB_14 133). Both
+  are now cleaned after their step (`seam.SEAM_MIN_MM3`, `reconcile.after_pins`, never a pinned voxel). Check specks
+  per class after any new step (`scripts/review2/r9/specks.py`, audit_logs.py speckle).
+- **Claude's manual labels are exact edits, not pins** (`annotation/edits.py`, `configs/edits.json`): component, box
+  and area (frames interpolated by signed distance) ops, restricted by class and CT window, each with a reason, before
+  the author's pins; "undone" ids (the author's Undo on the page, db collection `claude`) are skipped. Dry-run each on
+  the release with `r9/edits_dry.py`, render before/after with the review service (`labels_dir`), then add it.
+- **Review workflow that worked:** one sheet per log (6 sections + 2 planes, `r9/ov_sheet.py`) for gross errors; zoom
+  crops with a voxel grid (`r9/grid.py`) and `r9/locate.py` (pieces on a slice, a 3-D component's extent, the pins
+  near) for coordinates; detectors for what the eye misses (`r9/dark_wood.py`: decayed tissue left as wood; it found
+  DUB_35's pocket again on its own). Most "boxes" in planes along the log are radial cracks lying in the plane, and
+  most model-agree disagreements are conventions or the author's pins: check before calling them errors.
+- The render service (sawmill-layers `scripts/review_kit/serve.py`) stops after 2 days; restart it with
+  `sbatch ~/val/code_saw/scripts/review_kit/serve.sbatch`. Its stock client hangs when the VPN drops; use
+  `scripts/review2/r9/rq.sh`, which reconnects while waiting.
+- `srun` for a quick look must exclude the render service's node (when any of your jobs ends on a node, your other
+  processes there die): `--exclude=<service node>,cf-prod-node-038`.
