@@ -22,6 +22,19 @@ def rule_text(case, a, b):
                 "Where a crack through the pith splits the cross-section (z 1278-1521), the bark layer knew only the "
                 "larger half; the other half's bark was Healthy wood. The layer now joins the split-off half and takes "
                 "the bark line of the unsplit slices next to it (your note: missing half of the bark).")
+    if case == "DUB_18" and (a, b) == (2, 1):
+        return ("Knot band below the new bark is wood",
+                "The models' knot band along the split-off half's surface: inside the new bark layer it is Bark, the "
+                "part below the bark line is Healthy wood (README: bright bands under the bark are wood).")
+    if case == "DUB_18" and (a, b) == (2, 4):
+        return ("Knot band under the new bark is bark",
+                "On the split-off half the models had called the bright bark Knot; inside the bark layer knots are "
+                "Bark (README: knots inside the layer are Bark, except stubs that continue below it).")
+    if case == "DUB_13" and (a, b) == (1, 4):
+        return ("Bark ring on the split section kept",
+                "DUB_13 is split by a crack on a few slices; the background step used to give the split half's layer "
+                "bark back to wood. It now keeps a ring of bark (only a piece the layer made mostly bark is undone), "
+                "under your bark drawing #16.")
     if case == "DUB_18" and (a, b) == (4, 1):
         return ("No bark down the split's face",
                 "The bark layer had run down the face of the split as if it were the log's outside; with the whole "

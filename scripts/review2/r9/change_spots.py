@@ -34,7 +34,8 @@ def main(out, cases):
                 z = int(per.argmax())
                 lab, k = ndi.label(m[:, :, z], np.ones((3, 3), bool))
                 big = np.bincount(lab.ravel())[1:].argmax() + 1 if k else 0
-                c = np.argwhere(lab == big).mean(0) if k else np.argwhere(m[:, :, z]).mean(0)
+                pts = np.argwhere(lab == big) if k else np.argwhere(m[:, :, z])
+                c = pts[np.argmin(((pts - pts.mean(0)) ** 2).sum(1))]      # on the piece (an arc's centroid is not)
                 zs = np.flatnonzero(per)
                 kinds.append({"from": int(x), "to": int(y), "cm3": round(n * vox, 3), "z": z,
                               "xy": [int(round(v)) for v in c], "z_range": [int(zs.min()), int(zs.max())],
