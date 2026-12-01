@@ -11,9 +11,10 @@ Coordinates are the volume's axes 0, 1, 2 with the log along axis 2, as on the p
 wood, knot, rot, bark, crack, insect), an optional CT window "ct": [lo, hi] (only voxels inside it change) and "why".
 
 - "component": the connected piece of "from" voxels (6- or 26-connected, "conn") that holds "point" [x, y, z],
-  within "box" if given ([[x0, x1], [y0, y1], [z0, z1]], ends inclusive). Skipped when larger than "max_cm3"
-  (default 5), so a wrong point cannot flood a log. "fill_holes": true also takes the "from" voxels the piece
-  encloses on each slice (single voxels outside the CT window inside a decayed pocket).
+  within "box" if given ([[x0, x1], [y0, y1], [z0, z1]], ends inclusive). Skipped when it would change more than
+  "max_cm3" (default 5; voxels already of the class "to" do not count), so a wrong point cannot flood a log. "fill_holes": true also takes the "from" voxels the piece
+  encloses on each slice in holes of at most "hole_mm2" (default HOLE_MM2: single voxels outside the CT window inside
+  a decayed pocket, not the sound core a crescent-shaped pocket wraps around: DUB_35, 10.6 -> 35 cm3 unbounded).
 - "box": every "from" voxel in "box".
 - "area": a closed outline per frame, "frames": [{"z": z, "pts": [[x, y], ...]}, ...]: on a frame its even-odd
   inside (`pins.area`, as the page fills a drawing); between two frames at most "bridge" slices apart (default 40)
@@ -38,6 +39,7 @@ NAMES = {"Background": 0, "Healthy wood": 1, "Knot": 2, "Rot": 3, "Bark": 4, "Cr
 TISSUE = (1, 2, 3, 4, 5, 6)
 MAX_CM3 = 5.0
 BRIDGE = 40
+HOLE_MM2 = 20.0
 EDITS = Path(__file__).resolve().parents[3] / "configs" / "edits.json"
 
 
@@ -161,11 +163,19 @@ def apply_one(labels: np.ndarray, ct: Optional[np.ndarray], e: dict, zooms: Sequ
         cand = lab == lab[tuple(p)]
         if e.get("fill_holes"):
             ok = np.isin(L, frm) & (L != 7)
+            max_px = float(e.get("hole_mm2", HOLE_MM2)) / float(zooms[0] * zooms[1])
             for k in np.nonzero(cand.any(axis=(0, 1)))[0]:
-                cand[:, :, k] |= ndi.binary_fill_holes(cand[:, :, k]) & ok[:, :, k]
+                c2 = cand[:, :, k]
+                holes = ndi.binary_fill_holes(c2) & ~c2
+                hl, nh = ndi.label(holes)
+                if nh:
+                    small = np.bincount(hl.ravel(), minlength=nh + 1) <= max_px
+                    small[0] = False
+                    cand[:, :, k] |= small[hl] & ok[:, :, k]
         cap = float(e.get("max_cm3", MAX_CM3))
-        if cand.sum() * vox_cm3 > cap:
-            rec["skipped"] = f"component {cand.sum() * vox_cm3:.2f} cm3 > max_cm3 {cap}"
+        would = float((cand & (L != to)).sum()) * vox_cm3
+        if would > cap:
+            rec["skipped"] = f"component would change {would:.2f} cm3 > max_cm3 {cap}"
             return rec
     ch = cand & (L != to)
     if keep is not None:

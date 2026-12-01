@@ -101,3 +101,28 @@ def test_edits_never_change_a_voxel_a_pin_set():
     out, recs = edits.apply(lab, None, [{"id": "a", "case": "X", "op": "component", "point": [6, 6, 11],
                                          "from": ["Knot"], "to": "Healthy wood"}], Z, keep=keep)
     assert (out[5, 5, 10:14] == 2).all() and (out[6:8, 6:8, 10:14] == 1).all() and recs[0]["voxels"] == 36 - 4
+
+
+def test_fill_holes_takes_specks_not_the_core_a_crescent_wraps():
+    lab = _vol()
+    ct = np.zeros(lab.shape, np.float32)
+    yy, xx = np.mgrid[:40, :40]
+    r = np.hypot(yy - 20, xx - 20)
+    ring = (r >= 6) & (r < 12)
+    for k in range(10, 15):
+        ct[..., k][ring] = -600.0
+    ct[20 + 9, 20, 12] = -100.0                         # a speck inside the ring's tissue
+    e = {"id": "a", "case": "X", "op": "component", "point": [20 + 8, 20, 11], "from": [1], "to": 3, "ct": [-900, -450],
+         "fill_holes": True, "max_cm3": 50}
+    out, _ = edits.apply(lab, ct, [e], Z)
+    assert out[20 + 9, 20, 12] == 3                     # the speck: a small hole
+    assert (out[20, 20, 10:15] == 1).all()              # the sound core (about 113 voxels = 72 mm2): kept
+
+
+def test_the_cap_counts_only_the_voxels_that_change():
+    lab = np.zeros((40, 40, 30), np.uint8)
+    lab[:, :, 5:25] = 3                       # a large existing rot body
+    lab[5:8, 5:8, 4] = 1                      # a little wood joined to it
+    out, recs = edits.apply(lab, None, [{"id": "a", "case": "X", "op": "component", "point": [6, 6, 4],
+                                         "from": ["Healthy wood", "Rot"], "to": "Rot", "conn": 6, "max_cm3": 0.01}], Z)
+    assert recs[0]["skipped"] is None and (out[5:8, 5:8, 4] == 3).all()
