@@ -518,5 +518,14 @@ interface, and noted that DUB_18 was "missing half of the bark somewhere in the 
 - The render service (sawmill-layers `scripts/review_kit/serve.py`) stops after 2 days; restart it with
   `sbatch ~/val/code_saw/scripts/review_kit/serve.sbatch`. Its stock client hangs when the VPN drops; use
   `scripts/review2/r9/rq.sh`, which reconnects while waiting.
+- The render service caches volumes by path (case, release, labels_dir), not by file time: after a rebuild, a crop
+  with the same `labels_dir` can show the earlier build (rendered in under a second). Change the path string
+  (`./data/...`) to force a reload.
+- Never name a script after a standard-library module: `scripts/review2/r9/numbers.py` shadowed `numbers` for every
+  script in that folder (numpy failed to import; six log rebuilds died in 3 s, and the "FAILED" was easy to miss among
+  the finished logs). Grep the logs for `Traceback` after every array.
+- Order-dependent edits: an exact edit dry-run on the release must run at the same point of the build as the release's
+  labels, i.e. after the pins (round 9: before the pins DUB_35's pocket joined 35 cm3 and its cap skipped it). The
+  background step's split-piece undo was written for whole-piece fragments; a real bark ring on a split half is not one.
 - `srun` for a quick look must exclude the render service's node (when any of your jobs ends on a node, your other
   processes there die): `--exclude=<service node>,cf-prod-node-038`.
