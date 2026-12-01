@@ -1,7 +1,7 @@
 {
   "_doc": "The dataset's versions in one place (docs/VERSIONS.md). Label releases are dated (YYYY-MM-DD, the page's 'release' field and the folder data/release/final_labels_<id>), the gold parts carry an integer version (data/raw/labels_final for v1, labels_final_v<N> after), code is a git commit, tagged labels/<id> for each release. `current` is what scripts default to (wood_seg.versions). Add a release here, tag it and regenerate the table in docs/VERSIONS.md (`wood-seg versions --markdown`).",
   "current": {
-    "release": "2026-11-26",
+    "release": "2026-12-01",
     "gold": 10
   },
   "releases": [
@@ -146,6 +146,21 @@
       "files": 520,
       "status": "released 2026-11-27 (job 19478, checksums ok)",
       "note": "knot areas on neighbouring frames bridged, crack lines without specks, crack specks inside wood areas are wood; 150 cm3 changed over the logs; pins 15,752/16,569 hold; new drawings 22/22"
+    },
+    {
+      "id": "2026-12-01",
+      "commit": "2d043d9",
+      "branch": "review-2",
+      "gold": 10,
+      "input": "review 2, round 9: no new drawings; Claude's review of every log and the author's note on DUB_18's missing bark",
+      "pins": "data/annotation/human_review2/pins_2026-11-26.json",
+      "new_drawings": 0,
+      "page": "DmXbTGYaXBzQoBmNCddXWk (round 9 page built, publish pending: needs the gmail account)",
+      "run_home": "~/rv12",
+      "readme": "scripts/review2/RELEASE_README_2026-12-01.md",
+      "files": 520,
+      "status": "released 2026-12-01 (job 19725, checksums ok)",
+      "note": "split cross-sections keep their bark on both halves (DUB_18 78 cm3 wood -> bark, DUB_13 0.5), seam specks under 5 mm3 stay air, crack remnants beside pinned galleries are insect, Claude's exact edits (configs/edits.json: DUB_40 false knot box, DUB_35 decayed pocket); 150.5 cm3 changed over the logs; pins 15,754/16,569 hold; gold v10 unchanged"
     }
   ],
   "gold": [

@@ -112,7 +112,7 @@ def table(path: Path = REGISTRY) -> str:
     for r in reg["releases"]:
         g = gold.get(r["gold"], {})
         score = f"{g['mean']:.3f} ({g['insect']:.3f})" if g.get("mean") is not None else "–"
-        rid = r["id"] + (" (in progress)" if r.get("status") else "")
+        rid = r["id"] + (" (in progress)" if r.get("status") and not str(r["status"]).startswith("released") else "")
         drawn = "–" if r.get("new_drawings") is None else f"{r['new_drawings']:,}"
         rows.append(f"| {rid} | `{r['commit']}` | {r['branch']} | v{r['gold']} | {score} | {drawn} | `{r['run_home']}` |")
     rows += ["", "| gold | folder | date | what changed |", "|---:|---|---|---|"]
