@@ -11,6 +11,12 @@ sides of it (the angle between the two directions at least SEAM_ANGLE_DEG): air 
 wood. A wider gap is bark lifting away, and stays air. The air in an outer bark furrow whose bottom is thin over the
 wood is near both too, but the bark and the wood lie on the same side of it (the furrow's bottom, or its walls at right
 angles to the wood), so it stays air. Bark specks under SEAM_MIN_BARK_MM2 in the cross-section do not make a seam.
+
+Round 9 (2026-12-01): a seam is a sheet along the boundary. The rule alone left about 6,500 pieces under 5 mm3 per seam
+log (DUB_16/17/18/22 as Insect, DUB_21 2,600 as Crack): single voxels of partial-volume air where bark and wood touch,
+about 5 % of the seam's volume and nearly all of its pieces. Seam voxels in a 3-D piece (26-connected, together with
+the labels of the seam's class they touch) under SEAM_MIN_MM3 stay air; the author's drawn lines still take the dark
+voxels along them (the pins run after this rule).
 """
 from __future__ import annotations
 
@@ -27,10 +33,11 @@ SEAM_BARK_MM = 2.0
 SEAM_W_MM = 3.0
 SEAM_ANGLE_DEG = 120.0
 SEAM_MIN_BARK_MM2 = 10.0
+SEAM_MIN_MM3 = 5.0
 RULINGS = Path(__file__).resolve().parents[3] / "configs" / "rulings" / "seam.json"
 CLASSES = {"Insect damage": 6, "Crack": 5}
 PARAMS = dict(SEAM_WOOD_MM=SEAM_WOOD_MM, SEAM_BARK_MM=SEAM_BARK_MM, SEAM_W_MM=SEAM_W_MM,
-              SEAM_ANGLE_DEG=SEAM_ANGLE_DEG, SEAM_MIN_BARK_MM2=SEAM_MIN_BARK_MM2)
+              SEAM_ANGLE_DEG=SEAM_ANGLE_DEG, SEAM_MIN_BARK_MM2=SEAM_MIN_BARK_MM2, SEAM_MIN_MM3=SEAM_MIN_MM3)
 
 
 def read_ruling(case: str, path: Path = RULINGS) -> Optional[int]:
@@ -79,8 +86,16 @@ def mask(labels: np.ndarray, zooms: Sequence[float], axis: int) -> np.ndarray:
 
 
 def apply(labels: np.ndarray, zooms: Sequence[float], axis: int, cls: int) -> Tuple[np.ndarray, Dict[str, int]]:
-    """The labels with the seam as *cls*, and the voxel count."""
+    """The labels with the seam as *cls* (its pieces under SEAM_MIN_MM3 left air), and the voxel counts."""
     m = mask(labels, zooms, axis)
     out = np.array(labels, np.uint8, copy=True)
+    n_all = int(m.sum())
+    if m.any():
+        lab, k = ndi.label(m | (labels == cls), np.ones((3, 3, 3), bool))
+        vol = np.bincount(lab.ravel(), minlength=k + 1) * float(np.prod(zooms))
+        small = vol < SEAM_MIN_MM3
+        small[0] = False
+        m &= ~small[lab]
+        del lab
     out[m] = cls
-    return out, {"seam_vox": int(m.sum()), "seam_class": int(cls)}
+    return out, {"seam_vox": int(m.sum()), "seam_class": int(cls), "speck_vox": n_all - int(m.sum())}

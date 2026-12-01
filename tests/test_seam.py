@@ -74,3 +74,22 @@ def test_a_bark_speck_on_the_wood_surface_makes_no_seam():
     lab = np.repeat(L[..., None], nz, axis=2)
     _, st = seam.apply(lab, SP, 2, 5)
     assert st["seam_vox"] == 0
+
+
+def test_single_specks_of_seam_air_stay_air_a_continuous_seam_is_labelled():
+    # round 9 (2026-12-01): on the seam logs the rule left about 6,500 pieces under 5 mm3 per log (DUB_16/17/18/22;
+    # DUB_21 2,600 as Crack): partial-volume specks of air along the boundary, not a seam
+    n, nz = 90, 12
+    yy, xx = np.mgrid[0:n, 0:n] - 45
+    r = np.hypot(yy, xx)
+    L = np.zeros((n, n), np.uint8)
+    L[r < 30.2] = seam.WOOD
+    L[(r >= 30.2) & (r < 36)] = seam.BARK
+    lab = np.repeat(L[..., None], nz, axis=2)
+    lab[(r >= 30) & (r < 31.3) & (yy < -20)] = seam.BACKGROUND          # a real seam on one side, every slice
+    speck = (r >= 30) & (r < 31.3) & (np.abs(xx) <= 1) & (yy > 0)            # a short arc on one slice, other side
+    lab[..., 5][speck] = seam.BACKGROUND
+    out, st = seam.apply(lab, SP, 2, 6)
+    assert (out[..., 3][(r >= 30.4) & (r < 31.1) & (yy < -22) & (np.abs(xx) < 15)] == 6).mean() > 0.85
+    assert (out[..., 5][speck] == seam.BACKGROUND).all()
+    assert st["speck_vox"] >= 1
