@@ -314,3 +314,52 @@ def test_where_the_models_see_bark_the_pooled_model_alone_does_not_remove_it():
     assert (new[..., z][mid(40, 80) & outer] == WOOD).mean() > 0.95        # neither: cleared
     assert (new[..., z][mid(104, 116) & outer] == BARK).mean() > 0.9       # gap half the models see: filled
     assert (new[..., z][mid(126, 136) & outer] == WOOD).mean() > 0.95      # the other half: left
+
+
+def test_a_section_split_by_a_wide_crack_keeps_its_bark_on_both_halves():
+    # DUB_18 z 1278-1521 (2026-12-01, the author: "missing half of the bark"): a crack through the pith splits some
+    # cross-sections in two; the approved layer, built from the largest piece only, left the other half OUTSIDE (its
+    # bark became wood) and ran the bark down the split's face on the half it kept
+    nz = 40
+    r, th = _grid()
+    yy = (np.mgrid[0:N, 0:N][0] - N / 2) * SP[0]
+    img = np.full((N, N), AIR, np.float32)
+    img[r < R_LOG] = WOOD_HU
+    img[(r >= R_LOG - 5) & (r < R_LOG)] = BARK_HU
+    ct = np.repeat(img[..., None], nz, axis=2)
+    gap = np.abs(yy) < 2.5
+    split = range(15, 26)
+    for z in split:
+        ct[..., z][gap & (r < R_LOG + 2)] = AIR
+    full = np.where(r < R_LOG, WOOD, OUTSIDE).astype(np.uint8)
+    full[(r >= R_LOG - 5) & (r < R_LOG)] = BARK
+    lay = np.repeat(full[..., None], nz, axis=2)
+    half = np.where((r < R_LOG) & (yy <= -2.5), WOOD, OUTSIDE).astype(np.uint8)
+    half[(yy <= -2.5) & (r < R_LOG) & ((r >= R_LOG - 5) | (yy > -7.5))] = BARK      # bark down the split's face
+    for z in split:
+        lay[..., z] = half
+    new, st = refine.refine_layer(ct, lay, 2, SP, -700.0, case="DUB_9")
+    assert st["split"]["slices"] == len(split)
+    for z in (15, 20, 25):
+        sl = new[..., z]
+        lower_ring = (yy > 8) & (r >= R_LOG - 4.0) & (r < R_LOG - 1.0)
+        assert (sl[lower_ring] == BARK).mean() > 0.9                  # the other half has its bark
+        assert (sl[(yy > 3) & (r < R_LOG - 10)] == WOOD).mean() > 0.99  # and is wood inside
+        face = (np.abs(yy) >= 3) & (np.abs(yy) < 7) & (r < R_LOG - 12)
+        assert (sl[face] == WOOD).mean() > 0.99                       # no bark down the split's face
+        assert (sl[gap & (r < R_LOG - 12)] == OUTSIDE).all()           # the split itself stays air
+    assert (new[..., 5] == lay[..., 5]).mean() > 0.999                # unsplit slices as before
+
+
+def test_a_loose_bark_slab_beside_the_log_is_not_joined_as_a_split_part():
+    # code review of round 9: only a split-off part of the section (big and thick) joins the layer, not a lifted slab
+    r, th = _grid()
+    yy = (np.mgrid[0:N, 0:N][0] - N / 2) * SP[0]
+    xx = (np.mgrid[0:N, 0:N][1] - N / 2) * SP[0]
+    img = np.full((N, N), AIR, np.float32)
+    img[r < R_LOG] = WOOD_HU
+    slab = (r >= R_LOG + 3) & (r < R_LOG + 9) & (np.abs(xx) < 60) & (yy > 0)        # 6 mm thick, about 700 mm2
+    img[slab] = BARK_HU
+    lay = _layer(r, 5.0)
+    got = refine.split_pieces(_vol(img), lay, 2, SP[:2], -700.0)
+    assert got == {}

@@ -76,6 +76,17 @@ DUB_10 for bare wood). The user's own drawings still move the line last.
 And a ruling `deeper_mm` per log (DUB_23/24/27/28/31/34) moves the line that far down where there is bark: the user's
 bark areas there end 2.3-4.5 mm under it, steadily along each log (the inner bark).
 
+After the author's note of 2026-12-01 ("Log 18 is missing half of the bark somewhere in the middle"): where a crack
+through the pith splits a cross-section in two (DUB_18 z 1278-1521, 58 slices; DUB_13 11, DUB_36 3, DUB_8 1), the
+approved layer, built from the largest piece of material only (`surface.slice_geometry`), left the other half OUTSIDE,
+so its bark became Healthy wood, and ran the bark down the split's face of the half it kept (the band the bark_split
+ruling of 2026-11-30 removes on DUB_18). Here the pieces `background.log_slice` joins to the log (at least PIECE_MM2,
+within PIECE_GAP_MM: the same rule that makes them log material later) join the layer as wood before any step, so each
+step sees the whole section (the split's face is deep inside it, not a surface); after the smoothing along the log, a
+column of such a piece that has no line takes it from the nearest slices without a split, at most SPLIT_REACH_MM along
+the log each way, interpolated between the two sides (bark changes slowly along the log; a crack opening does not
+change it).
+
 The approved layer (`bark/layer.nii.gz`, the user's line choices of 2026-10-11) is not changed; the refined layer is
 written next to it (`layer_refined.nii.gz`), and `layer_path` returns it when it exists.
 """
@@ -139,6 +150,10 @@ BARE_P = 0.2              # and bark is cleared where it says bark less likely t
 BARE_THIN_MM = 6.0        # ... the layer's bark is at most this thick (DUB_25/26: the drawn-away band 4-5 mm, p90 6-7) ...
 BARE_RUN_DEG = 10.0       # ... over at least this much of the circumference
 MODELS_MM = 10.0          # and only where the nnU-Net models' consensus has no bark this deep under the surface
+SPLIT_REACH_MM = 40.0     # a split cross-section's missing line comes from unsplit slices this far along the log
+SPLIT_TOP_MM = 3.0        # a column belongs to a split-off piece when the piece lies this close under the outline
+SPLIT_MIN_MM2 = 5000.0    # a split-off part of the section is at least this big (background.SPLIT_MM2) ...
+SPLIT_CORE_MM = 10.0      # ... and this thick inside (a bark plate, at most 15 mm thick, is never more than 7.5 mm)
 PARAMS = dict(N_THETA=N_THETA, DR=DR, SLAB=SLAB, DARK_BAND=sorted(DARK_BAND), BARK_REF_MM=BARK_REF_MM, DROP=DROP,
               STAY_MM=STAY_MM, BAND_SEARCH_MM=BAND_SEARCH_MM, GAP_DEG=GAP_DEG, SIDE_COLS=SIDE_COLS, FLAT_MM=FLAT_MM, FLAT_FRAC=FLAT_FRAC,
               BULGE_DEG=BULGE_DEG, BULGE_MM=BULGE_MM, SMOOTH_SLICES=SMOOTH_SLICES, MIN_BARK_MM=MIN_BARK_MM,
@@ -147,7 +162,8 @@ PARAMS = dict(N_THETA=N_THETA, DR=DR, SLAB=SLAB, DARK_BAND=sorted(DARK_BAND), BA
               HINT_MARGIN_MM=HINT_MARGIN_MM, LEARN_DEG=LEARN_DEG, LEARN_TOP_MM=LEARN_TOP_MM, LEARN_MIN_COLS=LEARN_MIN_COLS,
               LEARN_MIN_ACC=LEARN_MIN_ACC, LEARN_GROUP=LEARN_GROUP, LEARN_EVERY=LEARN_EVERY, SEAM_MM=SEAM_MM,
               SEAM_FRAC=SEAM_FRAC, GAP_PRES_P=GAP_PRES_P, BARE_P=BARE_P, BARE_THIN_MM=BARE_THIN_MM,
-              BARE_RUN_DEG=BARE_RUN_DEG, MODELS_MM=MODELS_MM)
+              BARE_RUN_DEG=BARE_RUN_DEG, MODELS_MM=MODELS_MM, SPLIT_REACH_MM=SPLIT_REACH_MM,
+              SPLIT_TOP_MM=SPLIT_TOP_MM, SPLIT_MIN_MM2=SPLIT_MIN_MM2, SPLIT_CORE_MM=SPLIT_CORE_MM)
 REFINED = "layer_refined.nii.gz"
 
 
@@ -637,6 +653,83 @@ def learn_presence(ct: np.ndarray, layer: np.ndarray, axis: int, sp, air_thr: fl
     return fit_presence(np.concatenate(X), np.concatenate(y), np.concatenate(g))
 
 
+def split_pieces(ct: np.ndarray, layer: np.ndarray, axis: int, sp, air_thr: float) -> Dict[int, np.ndarray]:
+    """{slice: 2-D mask} of the material the layer leaves OUTSIDE in pieces that `background.log_slice` joins to the
+    log and that are a part of the section split off by a wide crack (module doc, 2026-12-01): at least SPLIT_MIN_MM2
+    and SPLIT_CORE_MM thick inside. Loose bark plates and slabs (thin), small bits and the scanner support (20-35 mm
+    off the log) are not joined."""
+    from wood_seg.annotation.background import log_slice
+    from wood_seg.annotation.bark.surface import STRUCT8
+
+    px = float(np.prod(sp))
+    out: Dict[int, np.ndarray] = {}
+    for z in range(layer.shape[axis]):
+        L = np.asarray(slice_of(layer, axis, z))
+        if (L == UNTOUCHED).all() or not (L != OUTSIDE).any():
+            continue
+        mat = np.asarray(slice_of(ct, axis, z)) > air_thr
+        lab, k = ndi.label(mat & (L == OUTSIDE), structure=STRUCT8)
+        if not k:
+            continue
+        sizes = np.bincount(lab.ravel()) * px
+        sizes[0] = 0
+        big = np.flatnonzero(sizes >= SPLIT_MIN_MM2)
+        if not big.size:
+            continue
+        got = log_slice(mat, np.asarray(sp, float))
+        if got is None:
+            continue
+        inside = np.bincount(lab[got[0]], minlength=k + 1)
+        core = ndi.maximum(ndi.distance_transform_edt(lab > 0, sampling=sp), lab, big)
+        keep = [int(i) for i, c in zip(big, np.atleast_1d(core))
+                if inside[i] >= 0.9 * np.count_nonzero(lab == i) and c >= SPLIT_CORE_MM]
+        if keep:
+            out[z] = np.isin(lab, keep)
+    return out
+
+
+def _piece_columns(piece: np.ndarray, r: dict, sp) -> np.ndarray:
+    """Per column of a slice's polar frame: whether a split-off piece lies within SPLIT_TOP_MM under the outline."""
+    dep, A = unwrap(piece.astype(np.uint8), r["c"], r["th"], r["rs"], sp, order=0)
+    top = (dep >= -UP_MM) & (dep <= SPLIT_TOP_MM)
+    return (A[top] > 0.5).any(axis=0)
+
+
+def fill_split(Lm: np.ndarray, keys: Sequence[int], cols: Dict[int, np.ndarray], reach: int) -> int:
+    """Fill, in place, the lines (slices x angles, NaN = no bark) of the split slices' piece columns *cols* that have
+    none, from the nearest unsplit slices at most *reach* slices away along the log, interpolated between the two
+    sides (one side where only one has a line). Returns the number of columns filled."""
+    zs = np.asarray(keys)
+    unsplit = np.array([z not in cols for z in keys])
+    n = 0
+    for i, z in enumerate(keys):
+        if z not in cols:
+            continue
+        need = cols[z] & ~np.isfinite(Lm[i])
+        if not need.any():
+            continue
+        side = []
+        for sel in (np.flatnonzero(unsplit & (zs < z) & (zs >= z - reach))[::-1],
+                    np.flatnonzero(unsplit & (zs > z) & (zs <= z + reach))):
+            if not sel.size:
+                side.append((np.full(Lm.shape[1], np.nan), np.full(Lm.shape[1], np.inf)))
+                continue
+            B = Lm[sel]                                       # nearest slice first
+            ok = np.isfinite(B)
+            first = np.argmax(ok, axis=0)
+            got = ok.any(axis=0)
+            val = np.where(got, B[first, np.arange(B.shape[1])], np.nan)
+            dist = np.where(got, np.abs(zs[sel][first] - z), np.inf)
+            side.append((val, dist))
+        (va, da), (vb, db) = side
+        both = np.isfinite(va) & np.isfinite(vb)
+        val = np.where(both, (va * db + vb * da) / np.where(both, da + db, 1), np.where(np.isfinite(va), va, vb))
+        put = need & np.isfinite(val)
+        Lm[i, put] = val[put]
+        n += int(put.sum())
+    return n
+
+
 def refine_layer(ct: np.ndarray, layer: np.ndarray, axis: int, zooms: Sequence[float], air_thr: float,
                  case: str = "", max_bark_mm: Optional[float] = None, stripe: bool = False,
                  hints: Optional[Dict[int, list]] = None, learn: bool = False, deeper_mm: float = 0.0,
@@ -650,6 +743,12 @@ def refine_layer(ct: np.ndarray, layer: np.ndarray, axis: int, zooms: Sequence[f
     sp = [float(z) for k, z in enumerate(zooms) if k != axis]
     n = ct.shape[axis]
     hints = hints or {}
+    # a section split by a wide crack is one log (module doc, 2026-12-01): its other half joins the layer as wood
+    pieces = split_pieces(ct, layer, axis, sp, air_thr)
+    if pieces:
+        layer = np.array(layer, np.uint8, copy=True)
+        for z, m in pieces.items():
+            slice_of(layer, axis, z)[m] = WOOD
     model = learn_presence(ct, layer, axis, sp, air_thr, hints) if learn else None
     learned = model if model and model["used"] else None
     per: Dict[int, dict] = {}
@@ -661,6 +760,8 @@ def refine_layer(ct: np.ndarray, layer: np.ndarray, axis: int, zooms: Sequence[f
                          hints=_hint_masks(hints, z, L.shape), learned=learned, deeper_mm=deeper_mm, pooled=pooled,
                          models_bark=None if models_bark is None else np.asarray(slice_of(models_bark, axis, z)))
         if r is not None:
+            if z in pieces:
+                r["piece_cols"] = _piece_columns(pieces[z], r, sp)
             per[z] = r
     out = np.array(layer, np.uint8, copy=True)
     stats: Dict[str, object] = {"slices": len(per), "to_bark": 0, "to_wood": 0,
@@ -668,6 +769,9 @@ def refine_layer(ct: np.ndarray, layer: np.ndarray, axis: int, zooms: Sequence[f
                                           for k in ("band", "gap", "flat", "bulge", "ruling", "despike", "stripe",
                                                     "hint", "learned_bark", "learned_bare", "deeper", "gap_bare",
                                                     "bare")}}
+    vox2 = float(np.prod(sp))
+    stats["split"] = {"slices": len(pieces), "piece_mm2": round(sum(float(m.sum()) for m in pieces.values()) * vox2, 1),
+                      "z": [min(pieces), max(pieces)] if pieces else None, "filled_cols": 0}
     if model is not None:
         stats["learn"] = {k: v for k, v in model.items() if k not in ("mu", "sd")}
         stats["learn"]["features"] = list(LEARN_FEATURES)
@@ -683,6 +787,10 @@ def refine_layer(ct: np.ndarray, layer: np.ndarray, axis: int, zooms: Sequence[f
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", RuntimeWarning)
             Lm = np.where(has, np.nanmedian(win, axis=-1), np.nan)
+    piece_cols = {z: per[z]["piece_cols"] for z in keys if "piece_cols" in per[z]}
+    if piece_cols:
+        reach = int(round(SPLIT_REACH_MM / float(zooms[axis])))
+        stats["split"]["filled_cols"] = fill_split(Lm, keys, piece_cols, reach)
     for i, z in enumerate(keys):
         r = per[z]
         line = Lm[i]
@@ -696,7 +804,14 @@ def refine_layer(ct: np.ndarray, layer: np.ndarray, axis: int, zooms: Sequence[f
         was = L[rows, cols]
         # loose bark beyond the smoothed outline stays bark where the column has none
         bark = (np.isfinite(line[j]) & (depth <= line[j])) | ((depth < 0) & (was == BARK) & ~r["cleared"][j])
-        stats["to_bark"] += int((bark & (was == WOOD)).sum())
+        if z in pieces:
+            # the joined pieces were OUTSIDE in the approved layer: their bark is not a move of the line
+            on_piece = pieces[z][rows, cols]
+            stats["split"]["piece_bark_vox"] = stats["split"].get("piece_bark_vox", 0) + int((bark & on_piece).sum())
+            bark_cnt = bark & ~on_piece
+        else:
+            bark_cnt = bark
+        stats["to_bark"] += int((bark_cnt & (was == WOOD)).sum())
         stats["to_wood"] += int((~bark & (was == BARK)).sum())
         L[rows, cols] = np.where(bark, BARK, WOOD)
     return out, stats
