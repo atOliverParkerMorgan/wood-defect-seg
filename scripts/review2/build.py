@@ -66,6 +66,9 @@ def main():
     ap.add_argument("--before-release", default="19 Oct")
     ap.add_argument("--out", default=str(REPO / "data/annotation/review2"))
     ap.add_argument("--pins-dir", help="the cases' pins.json (<case>.json): whether each earlier pin holds")
+    ap.add_argument("--changes", help="round 9: Claude's changes for the author to keep or undo, {\"changes\": [{case, id, "
+                                      "title, why, x, y, z, cm3, img}]}; img is relative to --page and copied as is")
+    ap.add_argument("--intro", help="a file with the page's introduction (replaces the built-in round-8 text)")
     args = ap.parse_args()
     page, out = Path(args.page), Path(args.out)
     (out / "img").mkdir(parents=True, exist_ok=True)
@@ -102,6 +105,17 @@ def main():
             if src.exists():
                 shutil.copyfile(src, out / "img" / src.name)
     cases.sort(key=order)
+    if args.changes:
+        by = {c["case"]: c for c in cases}
+        for ch in load(args.changes)["changes"]:
+            if ch["case"] not in by:
+                print(f"WARNING: change {ch.get('id')} names {ch['case']}, which is not on the page")
+            else:
+                by[ch["case"]].setdefault("changes", []).append({k: ch.get(k) for k in ("id", "title", "why", "x", "y",
+                                                                                         "z", "cm3", "img")})
+                if ch.get("img"):
+                    (out / ch["img"]).parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(page / ch["img"], out / ch["img"])
     known = {c["case"] for c in cases}
     note_list = [{"case": c, "note": n["note"], "frames": n.get("frames", []), "examples": n.get("examples", []),
                   "fixes": fixes.get(c, [])} for c, n in notes.items() if c in known]
@@ -126,7 +140,9 @@ def main():
                 targets[p["id"]] = {"target": p["target"], "from": p.get("target_from") or ""}
     data = {"release": args.release, "before_release": args.before_release,
             "subtitle": f"31 logs and 21 gold parts, new labels against {args.before_release}",
-            "intro": INTRO.format(before=args.before_release), "cases": cases, "notes": note_list, "scores": scores,
+            "intro": (Path(args.intro).read_text().strip().replace("{before}", args.before_release) if args.intro
+                      else INTRO.format(before=args.before_release)),
+            "cases": cases, "notes": note_list, "scores": scores,
             "volumes": [{"cls": k, "before": round(tot_b[k], 1), "after": round(tot_a[k], 1)} for k in range(1, 8)]
             if have_vol else [], "targets": targets, "pin_ok": pin_ok(args.pins_dir)}
     (out / "review_index.js").write_text("window.REVIEW = " + json.dumps(data) + ";\n")

@@ -109,6 +109,16 @@ span.muted { color: var(--muted); font-size: 12px; }
 .pin[aria-current="true"] { box-shadow: 0 0 0 2px var(--pin-ring); }
 .look-ring { position: absolute; transform: translate(-50%, -50%); width: 34px; height: 34px; border-radius: 50%; border: 2px dashed #ffd400; pointer-events: none; box-shadow: 0 0 0 2px #0008; }
 .looks { display: flex; flex-wrap: wrap; gap: 6px; }
+/* round 9: Claude's own changes, each with a before/after crop and the author's OK or Undo */
+.changes { display: grid; gap: 10px; }
+.change { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 10px 12px; display: grid; gap: 6px; }
+.change img { width: 100%; max-width: 640px; height: auto; border-radius: 4px; background: #000; image-rendering: auto; }
+.change .why { color: var(--muted); font-size: 13px; max-width: 90ch; }
+.change .acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.change[data-choice="ok"] { border-color: #3a9a5b; }
+.change[data-choice="undo"] { border-color: #c4473a; }
+.btn[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.tag-claude { font: 600 10px/14px var(--mono); border: 1px solid var(--line); border-radius: 7px; padding: 0 4px; color: var(--muted); }
 .pin.ghost { opacity: .55; pointer-events: none; height: 14px; min-width: 14px; font-size: 9px; line-height: 11px; padding: 0 3px; }
 .pin.cls-set { border-width: 3px; line-height: 14px; }
 /* pins of an earlier release: green where the label is now what the pin asked for, red where it is still wrong */
@@ -192,6 +202,7 @@ kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--viewer-
       <button type="button" data-f="pins" aria-pressed="false">Has pins</button>
       <button type="button" data-f="todo" aria-pressed="false">Not reviewed</button>
       <button type="button" data-f="issue" aria-pressed="false">Flagged</button>
+      <button type="button" data-f="claude" aria-pressed="false" title="Logs with changes Claude made in this round">Claude's changes</button>
     </div>
     <div class="case-list" id="case-list"></div>
   </nav>
@@ -255,11 +266,25 @@ if (!SHOULD.includes(tool)) tool = "";
 let decisions = {}, pins = {};
 try { decisions = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { decisions = {}; }
 try { pins = JSON.parse(localStorage.getItem(KEY + "-pins") || "{}"); } catch (e) { pins = {}; }
+let claudeChoice = {};          // round 9: change id -> {choice: "ok" | "undo", case}
+try { claudeChoice = JSON.parse(localStorage.getItem(KEY + "-claude") || "{}"); } catch (e) { claudeChoice = {}; }
 let db = null, saveNote = "Saved in this browser only";
 const pendingDec = {}, pendingPin = {}, deleted = new Set(), known = new Set();   // known: pin ids the shared store has held
 function dec(c) { return decisions[c] || (decisions[c] = {verdict: null, note: ""}); }
 function keepLocal() {
-  try { localStorage.setItem(KEY, JSON.stringify(decisions)); localStorage.setItem(KEY + "-pins", JSON.stringify(pins)); } catch (e) {}
+  try { localStorage.setItem(KEY, JSON.stringify(decisions)); localStorage.setItem(KEY + "-pins", JSON.stringify(pins));
+        localStorage.setItem(KEY + "-claude", JSON.stringify(claudeChoice)); } catch (e) {}
+}
+async function saveChoice(id) {
+  keepLocal();
+  if (!db) { renderStatus(); return; }
+  try {
+    const v = claudeChoice[id];
+    if (v) await db.doc("claude/" + docId(id)).set(Object.assign({id, release: R.release, updated_at: new Date().toISOString()}, v));
+    else await db.doc("claude/" + docId(id)).delete();
+    saveNote = "Saved for Claude to read";
+  } catch (e) { saveNote = "Could not save to the shared store (" + (e && e.code || "error") + "); kept in this browser"; }
+  renderStatus();
 }
 const docId = s => String(s).replace(/[^A-Za-z0-9_\-.~:@+]/g, "_");
 function persist(c) {
@@ -299,6 +324,14 @@ function savePin(id) {
     keepLocal(); renderList(); renderStatus();
     if (current) refreshVerdict();
   }, () => {});
+  db.collection("claude").onSnapshot(snap => {
+    // the store is the truth once it answers: a choice cleared on another device is gone here too
+    const next = {};
+    for (const d of snap.docs) { const v = d.data(); if (v && v.id && v.release === R.release && v.choice) next[v.id] = {choice: v.choice, case: v.case}; }
+    claudeChoice = next;
+    keepLocal(); renderList(); renderStatus();
+    if (current && C) refreshChanges();
+  }, () => {});
   db.collection("pins").onSnapshot(snap => {
     const next = {};
     // the store hands out read-only objects: keep a copy, or editing the pin's comment or class throws
@@ -329,13 +362,14 @@ function renderList() {
   const groups = [["Logs", R.cases.filter(c => c.kind === "log")], ["Gold parts", R.cases.filter(c => c.kind === "gold")]];
   list.innerHTML = groups.map(([title, cs]) => {
     const rows = cs.filter(c => filter === "all" || (filter === "noted" && c.note) || (filter === "pins" && pinsOf(c.case).length)
-      || (filter === "todo" && !verdictOf(c.case)) || (filter === "issue" && ["issue", "unsure"].includes(verdictOf(c.case))));
+      || (filter === "todo" && !verdictOf(c.case)) || (filter === "issue" && ["issue", "unsure"].includes(verdictOf(c.case)))
+      || (filter === "claude" && (c.changes || []).length));
     if (!rows.length) return "";
     return `<h3>${title} (${rows.length})</h3>` + rows.map(c => {
       const v = verdictOf(c.case), n = pinsOf(c.case).length;
       return `<button type="button" class="case-row" data-case="${esc(c.case)}" aria-current="${c.case === current}">
         <span class="dot ${v || ""}" title="${v ? esc(v) : "not reviewed"}"></span>
-        <span class="name">${esc(c.case)}${c.note ? ' <span class="tag-note" title="you left a note on 25 Oct">●</span>' : ""}</span>
+        <span class="name">${esc(c.case)}${c.note ? ' <span class="tag-note" title="you left a note on 25 Oct">●</span>' : ""}${(c.changes || []).length ? ` <span class="tag-claude" title="changes Claude made in this round; open to check them">C${c.changes.length}</span>` : ""}</span>
         <span class="meta num">${n ? `<span class="pin-count" title="pins">${n}</span>` : (c.changed_cm3 >= 0.05 ? fmt(c.changed_cm3, c.changed_cm3 < 10 ? 1 : 0) + " cm³" : "")}</span></button>`;
     }).join("");
   }).join("");
@@ -346,7 +380,8 @@ document.querySelectorAll(".filters button").forEach(b => b.addEventListener("cl
 }));
 function renderStatus() {
   const n = R.cases.length, done = R.cases.filter(c => verdictOf(c.case)).length, np = Object.keys(pins).length;
-  $("#prog-text").textContent = `${done} / ${n} reviewed · ${np} pin${np === 1 ? "" : "s"}`;
+  const nch = R.cases.reduce((a, c) => a + (c.changes || []).length, 0), dch = Object.values(claudeChoice).filter(v => v && v.choice).length;
+  $("#prog-text").textContent = `${done} / ${n} reviewed · ${np} pin${np === 1 ? "" : "s"}` + (nch ? ` · Claude's changes ${dch} / ${nch} checked` : "");
   $("#prog-bar").style.width = (100 * done / n) + "%";
   document.querySelectorAll(".save-state").forEach(s => { s.textContent = saveNote; });
 }
@@ -357,7 +392,8 @@ function exportObj() {
   for (const [c, v] of Object.entries(decisions)) if (v.verdict || v.note) cases[c] = {verdict: v.verdict || null, note: v.note || ""};
   const ps = Object.values(pins).slice()
     .sort((a, b) => a.case < b.case ? -1 : a.case > b.case ? 1 : a.n - b.n);
-  return {kind: "review2", release: R.release, before_release: R.before_release, exported_at: new Date().toISOString(), cases, pins: ps};
+  return {kind: "review2", release: R.release, before_release: R.before_release, exported_at: new Date().toISOString(), cases, pins: ps,
+          claude_changes: claudeChoice};
 }
 const exportJSON = () => JSON.stringify(exportObj(), null, 1);
 $("#btn-copy").addEventListener("click", async () => {
@@ -560,6 +596,7 @@ function renderCase() {
     </div>
   </section>
   ${lookList(d)}
+  ${changesList(m)}
   <section class="block"><h2 id="pins-h">Pins</h2><div id="pin-list"></div></section>
   ${volRows(m)}
   <section class="verdict" aria-label="Verdict"><h2 style="font-size:17px">Your verdict on ${esc(current)}</h2>
@@ -581,6 +618,36 @@ function lookList(d) {
   return `<section class="block"><h2>Where to look</h2><p class="lede" style="margin:0 0 8px">The places where the two models disagree most in this log, largest first. You need not scan all 36 frames: a look at these, and a drawing where a label is wrong, does the most.</p>
     <div class="looks">${ls.map((b, i) => `<button class="btn" type="button" data-look="${i}">Frame ${nearestFrame(C, b.z) + 1} · ${fmt(b.mm3 / 1000, 1)} cm³ · ${esc(b.classes.map(short).join(" / "))}</button>`).join("")}</div></section>`;
 }
+// round 9: the changes Claude made in this round on this log (its own edits, configs/edits.json, and rules that changed
+// the log), each with a crop of the slice before | after; "Show" opens the frame and plane through the place, OK keeps
+// the change, Undo asks Claude to take it back (read from the store's `claude` collection into configs/edits.json
+// "undone" before the next rebuild)
+function changesList(m) {
+  const cs = m.changes || [];
+  if (!cs.length) return "";
+  return `<section class="block"><h2>Claude's changes on this log (${cs.length})</h2>
+    <p class="lede" style="margin:0 0 8px">What Claude changed by itself this round, each on its own slice: the labels before on the left, after on the right. Keep it with OK or take it back with Undo (Claude reads your choice before the next rebuild and leaves an undone change out); no answer keeps it. Show opens the nearest frame and the plane through the place.</p>
+    <div class="changes">${cs.map((ch, i) => `<article class="change" data-change="${esc(ch.id)}">
+      <div><b>${esc(ch.title)}</b> <span class="mono" style="color:var(--muted);font-size:12px">${esc(ch.id)} · slice ${ch.z}${ch.cm3 != null ? " · " + fmt(ch.cm3, 1) + " cm³" : ""}</span></div>
+      ${ch.img ? `<img loading="lazy" src="${esc(ch.img)}" alt="Before and after at slice ${ch.z}">` : ""}
+      <div class="why">${esc(ch.why)}</div>
+      <div class="acts"><button class="btn" type="button" data-show="${i}">Show</button>
+        <button class="btn" type="button" data-choice="ok" data-id="${esc(ch.id)}">OK</button>
+        <button class="btn" type="button" data-choice="undo" data-id="${esc(ch.id)}">Undo</button></div>
+    </article>`).join("")}</div></section>`;
+}
+function refreshChanges() {
+  document.querySelectorAll(".change").forEach(el => {
+    const v = claudeChoice[el.dataset.change];
+    el.dataset.choice = v && v.choice ? v.choice : "";
+    el.querySelectorAll("[data-choice]").forEach(b => b.setAttribute("aria-pressed", !!(v && v.choice === b.dataset.choice)));
+  });
+}
+function openSpot(b) {
+  view.look = b; view.k = nearestFrame(C, b.z); const z = $("#v-z"); if (z) z.value = view.k;
+  setPlane(planeThrough(C, b));
+  const st = $("#st-x"); if (st) st.scrollIntoView({block: "nearest", behavior: "smooth"});
+}
 function openLook(i) {
   const b = C.look[i]; if (!b) return;
   view.look = b; view.k = nearestFrame(C, b.z); const z = $("#v-z"); if (z) z.value = view.k;
@@ -596,6 +663,14 @@ function refreshVerdict() {
 function toggle(key) { view[key] = !view[key]; drawAll(); }
 function bindCase() {
   document.querySelectorAll("[data-look]").forEach(b => b.addEventListener("click", () => openLook(+b.dataset.look)));
+  document.querySelectorAll("[data-show]").forEach(b => b.addEventListener("click", () => {
+    const ch = (byName[current].changes || [])[+b.dataset.show]; if (ch) openSpot({x: ch.x, y: ch.y, z: ch.z, mm3: 0, classes: [], claude: true}); }));
+  document.querySelectorAll(".change [data-choice]").forEach(b => b.addEventListener("click", () => {
+    const id = b.dataset.id, was = claudeChoice[id];
+    claudeChoice[id] = was && was.choice === b.dataset.choice ? null : {choice: b.dataset.choice, case: current};
+    if (!claudeChoice[id]) delete claudeChoice[id];
+    refreshChanges(); saveChoice(id); }));
+  refreshChanges();
   $("#v-z").addEventListener("input", e => { view.k = +e.target.value; closePop(); drawAll(); });
   $("#v-ov").addEventListener("click", () => toggle("overlay"));
   $("#v-b").addEventListener("click", () => toggle("before"));
@@ -928,7 +1003,7 @@ function drawPins() {
       return line + `<button type="button" class="${cls}" data-pin="${esc(p.id)}" aria-current="${p.id === popId}" style="left:${q.left}%;top:${q.top}%${!isOld(p) && p.should_be ? `;border-color:${clsRGB(p.should_be)}` : ""}" title="${esc(tip)}">${p.n}</button>`;
     }).join("");
     const lk = view.look;
-    if (lk && C.look && C.look.includes(lk)) {
+    if (lk && ((C.look && C.look.includes(lk)) || lk.claude)) {
       let q = null;
       if (viewName === "x" && nearestFrame(C, lk.z) === view.k) q = {c: lk.x - C.crop.x[0], r: C.crop.y[1] - 1 - lk.y};
       if (viewName === "radial") { const u = voxelToRadial(C, view.a, lk); if (Math.abs(u.off) <= 2 * acrossVox(C)) q = {c: u.c, r: u.r}; }
