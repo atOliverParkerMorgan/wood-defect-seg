@@ -11,7 +11,7 @@ set -euo pipefail
 export PATH="$HOME/.local/bin:$PATH"
 cd ~/wood-defect-seg
 OUT=data/release/final_labels_2026-12-01
-CODE=${CODE:-$HOME/rv12/code_c}
+CODE=${CODE:-$HOME/rv12/code_e}
 export WOODSEG_DATA_ROOT=$PWD/data PYTHONPATH=$CODE/src FINAL_RUN_HOME=$HOME/rv12 GOLD_FINAL=data/raw/labels_final_v10 GOLD_REPORT=data/annotation/final_gold_v10 RELEASE_README=RELEASE_README_2026-12-01.md
 rm -rf "$OUT"
 mkdir -p ~/rv12/run && cp ~/rv10/run/build_release.py ~/rv12/run/ && cp $CODE/scripts/review2/RELEASE_README_2026-12-01.md ~/rv12/run/

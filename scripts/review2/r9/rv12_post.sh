@@ -12,13 +12,15 @@
 set -uo pipefail
 export PATH="$HOME/.local/bin:$PATH"
 cd ~/wood-defect-seg
-CODE=${CODE:-$HOME/rv12/code_c}
+CODE=${CODE:-$HOME/rv12/code_e}
 export WOODSEG_DATA_ROOT=$PWD/data OMP_NUM_THREADS=2 MPLBACKEND=Agg PYTHONPATH=$CODE/src CODE
 export PY=$(poetry env info -p)/bin/python
 export L=~/rv12/logs/post R=~/rv4/run
 mkdir -p $L ~/rv12/final_before
 LOGS=$(python3 -c "import os; r='data/annotation/cases'; print(' '.join(sorted(d for d in os.listdir(r) if os.path.exists(f'{r}/{d}/meta.json'))))")
 for c in $LOGS; do [ -e ~/rv12/final_before/$c.nii.gz ] || ln data/release/final_labels_2026-11-26/logs/$c.nii.gz ~/rv12/final_before/$c.nii.gz; done
+# insect checks a log task could not write (round 9: r9/numbers.py shadowed the stdlib for a while)
+for c in $LOGS; do [ -e ~/rv12/qa/$c.insect.json ] || "$PY" $CODE/scripts/review2/r9/insect_check.py $c > $L/insect_$c.log 2>&1; done
 rm -rf ~/rv12/page; mkdir -p ~/rv12/page/pins
 seq 0 51 | xargs -P 4 -I{} sh -c 'REVIEW_REPO=$HOME/wood-defect-seg REVIEW_OUT=$HOME/rv12/page REVIEW_BEFORE=data/release/final_labels_2026-11-26 REVIEW_GOLD_NEW=data/raw/labels_final_v10 "$PY" $CODE/scripts/review2/render.py {} > $L/render_{}.log 2>&1'
 echo "renders done $(date)"; grep -l Traceback $L/render_*.log
