@@ -15,7 +15,10 @@ the log. Then:
 - a split-off piece of at least SPLIT_MM2 that the bark layer made Bark gets back its label from before the layer
   (*before*): the layer's "fragment" rule (a loose piece near the log, darker than its median) took whole sectors of
   split sections as bark (224 cm3 on dub_37_part4, 2 slices of DUB_13). Those pieces measured 13,300-14,400 mm2 and
-  the log's grey (-1 to -30 HU against it); lifted bark plates, which stay Bark, at most 2,144 mm2 and 84-223 HU darker;
+  the log's grey (-1 to -30 HU against it); lifted bark plates, which stay Bark, at most 2,144 mm2 and 84-223 HU darker.
+  Only a piece the layer made mostly Bark (SPLIT_BARK_SHARE of it on the slice) is undone: since round 9 (2026-12-01)
+  `bark.refine` joins split-off halves and gives them a ring of bark at their outer edge (DUB_18: 10-25 % of the
+  piece), which stays;
 
 - off the log, Healthy wood and Knot become Background (air, the scanner cradle);
 - log material labelled Background becomes Healthy wood;
@@ -62,6 +65,7 @@ CLOSE_MM = 5.0
 PIECE_MM2 = 1000.0
 PIECE_GAP_MM = 10.0
 SPLIT_MM2 = 5000.0
+SPLIT_BARK_SHARE = 0.5
 CAVITY_MM = 6.0
 SPECK_MM3 = 1.0
 ROT_SHELL = 0.5
@@ -76,6 +80,7 @@ MOUTH_CLOSE_MM = 8.0
 CRACK = 5
 S26 = np.ones((3, 3, 3), bool)
 PARAMS = {"close_mm": CLOSE_MM, "piece_mm2": PIECE_MM2, "piece_gap_mm": PIECE_GAP_MM, "split_mm2": SPLIT_MM2,
+          "split_bark_share": SPLIT_BARK_SHARE,
           "cavity_mm": CAVITY_MM,
           "speck_mm3": SPECK_MM3, "rot_shell": ROT_SHELL, "island_mm3": ISLAND_MM3, "island_bark": ISLAND_BARK,
           "bubble_mm3": BUBBLE_MM3, "bubble_bark": BUBBLE_BARK, "mouth_mm": MOUTH_MM, "mouth_up_mm": MOUTH_UP_MM,
@@ -168,7 +173,20 @@ def apply(labels: np.ndarray, ct: np.ndarray, axis: int, zooms: Sequence[float],
     if before is not None and layer is not None:
         from wood_seg.annotation.bark.layer import BARK as LAYER_BARK
 
-        undo = pieces & (layer == LAYER_BARK) & (out == BARK) & (before != BARK)
+        lb = layer == LAYER_BARK
+        whole = np.zeros(pieces.shape, bool)              # pieces the layer made mostly bark (the fragment rule)
+        for z in np.flatnonzero(pieces.any(axis=tuple(k for k in range(3) if k != axis))):
+            P = np.asarray(slice_of(pieces, axis, z))
+            pl, k = ndi.label(P, structure=STRUCT8)
+            if not k:
+                continue
+            n_all = np.bincount(pl.ravel(), minlength=k + 1)
+            n_bark = np.bincount(pl[np.asarray(slice_of(lb, axis, z))], minlength=k + 1)
+            share = n_bark / np.maximum(n_all, 1)
+            share[0] = 0
+            slice_of(whole, axis, z)[...] = share[pl] >= SPLIT_BARK_SHARE
+        undo = whole & lb & (out == BARK) & (before != BARK)
+        del whole, lb
         out[undo] = before[undo]
         stats["split_piece_restored"] = int(undo.sum())
     del pieces
