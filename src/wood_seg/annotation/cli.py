@@ -659,6 +659,22 @@ def _background_step(case_dir: Path, meta: dict, labels, before, layer, spare_in
         _rng = _sr.load_doc(case_dir)
         _s, _e = _sr.effective_range(_rng, meta["case"]) if _rng is not None else (0, out.shape[int(meta["axis"])])
         out, stats["bark_split"] = bark_split.apply(out, ct, meta["zooms"], int(meta["axis"]), _s, _e)
+    from wood_seg.annotation import edits as edits_mod
+
+    ed = edits_mod.load(meta["case"])
+    if ed and int(meta["axis"]) != 2:
+        # the edits' coordinates are the pin page's (the log along axis 2), as for the pins
+        stats["edits"] = {"n": len(ed), "voxels": 0, "skipped": [e.get("id") for e in ed], "why": "log not along axis 2"}
+        ed = []
+    if ed:
+        # round 9 (2026-12-01): Claude's manual edits from the review of every log, exact and one reason each
+        # (configs/edits.json); before the pins, so the author's drawings still win
+        out, erecs = edits_mod.apply(out, ct, ed, meta["zooms"])
+        stats["edits"] = {"n": len(erecs), "voxels": sum(r["voxels"] for r in erecs),
+                          "skipped": [r["id"] for r in erecs if r["skipped"]]}
+        _dump(case_dir / "edits.json", {"edits": erecs}, indent=1)
+    else:
+        (case_dir / "edits.json").unlink(missing_ok=True)       # no stale record of edits since removed
     from wood_seg.annotation import pins as pins_mod
 
     pins = pins_mod.load(meta["case"])
@@ -673,14 +689,24 @@ def _background_step(case_dir: Path, meta: dict, labels, before, layer, spare_in
         wood = float(np.median(w[:: max(w.size // 1_000_000, 1)])) if w.size else air
         del w
         held = int((mouths & (out == volumes.LABEL_CRACK)).sum())
+        before_pins = out.copy()
         out, recs = pins_mod.apply(out, ct, log, pins, meta["zooms"], axis, half, air, wood,
                                    float(background.air_threshold(ct)), layer=layer, mouths=mouths,
                                    pockets=pockets, gallery_crack=gallery_crack)
-        del log
+        pinned = out != before_pins
+        del log, before_pins
         stats["pins"] = {"n": len(recs), "ok": sum(r["ok"] for r in recs), "half_slices": half,
                          "crack_mouth_drawn_over": held - int((mouths & (out == volumes.LABEL_CRACK)).sum())}
         _dump(case_dir / "pins.json", {"params": pins_mod.PARAMS, "half_slices": half, "pins": recs}, indent=1)
+    else:
+        pinned = None
     del mouths, pockets, gallery_crack
+    from wood_seg.annotation import reconcile as reconcile_mod
+
+    # round 9: what the pins left behind (crack remnants beside a pinned gallery, knot fragments), never a pinned voxel
+    out, stats["after_pins"] = reconcile_mod.after_pins(out, ct, meta["zooms"], float(background.air_threshold(ct)),
+                                                        keep=pinned)
+    del pinned
     wood = out == volumes.LABEL_WOOD
     rng = scan_range.load_doc(case_dir)
     if rng is not None:

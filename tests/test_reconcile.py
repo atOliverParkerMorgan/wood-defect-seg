@@ -232,3 +232,24 @@ def test_tiny_pieces_of_knot_rot_and_insect_tissue_take_the_tissue_around_them()
     assert (out[5:7, 5:7, 5:7] == rc.WOOD).all() and (out[20:30, 20:30, 20:30] == rc.KNOT).all()
     assert out[10, 30, 30] == rc.WOOD and out[34, 30, 30] == rc.INSECT and out[1, 35, 20] == rc.BARK
     assert st == {"knot": 9, "rot": 8, "insect": 1}
+
+
+def test_after_the_pins_a_crack_speck_beside_insect_is_insect_and_pinned_voxels_stay():
+    # round 9: an insect pin on part of a crack piece left the rest Crack, touching the new Insect (DUB_14)
+    from wood_seg.annotation import reconcile as rc
+    lab = np.ones((30, 30, 30), np.uint8)
+    ct = np.full(lab.shape, -100.0, np.float32)
+    lab[10:14, 10, 10] = rc.INSECT
+    lab[14:16, 10, 10] = rc.CRACK            # 2 voxels of crack touching the insect
+    ct[10:16, 10, 10] = -900.0               # the gallery is air (a pinhole stays insect at any size)
+    lab[20:22, 20, 20] = rc.CRACK            # an isolated speck: not this step's business
+    lab[5:8, 25, 5] = rc.KNOT                # a 3-voxel knot fragment
+    out, st = rc.after_pins(lab, ct, (0.8, 0.8, 0.4), -600.0)
+    assert (out[14:16, 10, 10] == rc.INSECT).all() and st["crack_to_insect"] == 2
+    assert (out[20:22, 20, 20] == rc.CRACK).all()
+    assert (out[5:8, 25, 5] == rc.WOOD).all()
+    keep = np.zeros(lab.shape, bool)
+    keep[14:16, 10, 10] = True
+    keep[5:8, 25, 5] = True
+    out2, _ = rc.after_pins(lab, ct, (0.8, 0.8, 0.4), -600.0, keep=keep)
+    assert (out2[14:16, 10, 10] == rc.CRACK).all() and (out2[5:8, 25, 5] == rc.KNOT).all()

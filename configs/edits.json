@@ -1,0 +1,10 @@
+{
+ "about": "Claude's manual edits from the review of every log (annotation/edits.py): exact corrections, one reason each, applied after every rule and before the author's pins (the author's drawings win). Coordinates: volume axes 0, 1, 2, the log along 2 (the pin page's x, y, z). Each edit was dry-run on the 2026-11-26 release (scripts/review2/r9/edits_dry.py) and its before/after crops checked before it went in.",
+ "edits": [
+  {"id": "c9-DUB_40-01", "case": "DUB_40", "op": "component", "point": [421, 205, 661], "from": ["Knot"], "to": "Healthy wood", "max_cm3": 6,
+   "why": "Round 9 review (2026-12-01): a 4.6 cm3 Knot block (z 613-670, 18 x 30 mm, constant section: the models' box) in the dried band 20-30 mm under the bark; on the CT the rings and rays run straight through it, no knot body, only slightly brighter wood (median -102 against the log's -289). No pin there."},
+  {"id": "c9-DUB_35-01", "case": "DUB_35", "op": "component", "point": [235, 88, 719], "from": ["Healthy wood", "Crack", "Background", "Rot"], "to": "Rot",
+   "ct": [-950, -450], "box": [[180, 300], [45, 130], [560, 1000]], "conn": 6, "max_cm3": 15, "fill_holes": true,
+   "why": "Round 9 review (2026-12-01): the decayed pocket beside the large knot at the log's left edge (z 700-890) was Healthy wood with Crack specks and a thin Rot rim, while the same pocket is Rot from z 860 on; dark, homogeneous tissue (median -549 against the log's -114), not air. README: decayed tissue is Rot, air in a decayed knot is Rot."}
+ ]
+}

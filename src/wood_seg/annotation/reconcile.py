@@ -64,6 +64,7 @@ IN_ROT_SHARE = 0.6
 LEAVE_MM = 5.0
 ROT_SHEET_SD_MM = 1.5
 SPECK_MM3 = 30.0
+AFTER_CRACK_SPECK_MM3 = 5.0     # round 9: after the pins, a crack piece this small touching insect is insect
 TISSUE_SPECK_MM3 = {KNOT: 5.0, ROT: 5.0, INSECT: 2.0}    # step 7 (round 6 audit): pieces smaller than this
 GROW_DARK = 0.4
 GROW_MM = 2.5
@@ -367,6 +368,39 @@ def tissue_specks(labels: np.ndarray, ct: np.ndarray, zooms: Sequence[float], th
         out[idx] = majority_tissue(out, idx)
         stats[name] = int(idx[0].size)
     return out, stats
+
+
+def after_pins(labels: np.ndarray, ct: np.ndarray, zooms: Sequence[float], thr: float,
+               keep: Optional[np.ndarray] = None) -> Tuple[np.ndarray, Dict[str, int]]:
+    """Round 9 (2026-12-01), after the author's pins: the pins act within their reach along the log, so an insect pin
+    on part of a crack piece left the rest Crack, touching the new Insect (DUB_14: 133 crack pieces under 5 mm3, every
+    sampled one beside insect, at the slices of its 53 insect pins), and wood areas over knots left knot fragments
+    (DUB_2: 64 under 5 mm3). Insect and crack never touch (README), and a knot or rot is never that small (step 7):
+    a crack piece under AFTER_CRACK_SPECK_MM3 that touches Insect becomes Insect, then step 7 (`tissue_specks`) once
+    more. Voxels the pins set (*keep*) never change. Voxel counts."""
+    out = np.array(labels, np.uint8, copy=True)
+    vox = float(np.prod(zooms))
+    stats = {"crack_to_insect": 0}
+    lab, n = ndi.label(out == CRACK, S26)
+    if n:
+        sizes = np.bincount(lab.ravel(), minlength=n + 1) * vox
+        small = sizes < AFTER_CRACK_SPECK_MM3
+        small[0] = False
+        cand = small[lab]
+        if cand.any():
+            near = ndi.binary_dilation(out == INSECT, S26) & cand
+            ids = np.unique(lab[near])
+            m = np.isin(lab, ids[ids > 0])
+            if keep is not None:
+                m &= ~keep
+            out[m] = INSECT
+            stats["crack_to_insect"] = int(m.sum())
+    del lab
+    res, st = tissue_specks(out, ct, zooms, thr)
+    if keep is not None:
+        res[keep] = out[keep]
+    stats.update({f"specks_{k}": v for k, v in st.items()})
+    return res, stats
 
 
 def apply(labels: np.ndarray, ct: np.ndarray, zooms: Sequence[float], axis: int, air: float, wood: float,
