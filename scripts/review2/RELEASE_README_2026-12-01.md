@@ -90,7 +90,7 @@ Where classes compete, the priority is insect > crack > rot > bark > knot > back
 Round 9 (2026-12-01): no new drawings. Claude reviewed every log (six cross-sections and two planes along the log per
 log, then zoomed crops of everything that looked wrong, an audit of bark coverage per slice and angle, of specks per
 class, of the places where both models agree and the label differs, and of dark tissue left as wood), and the author
-noted that DUB_18 was missing half of its bark in the middle. «N» cm³ of labels changed over the logs; `gold/` is
+noted that DUB_18 was missing half of its bark in the middle. 150.5 cm³ of labels changed over the logs (113 cm³ of it on DUB_18); `gold/` is
 gold v10, unchanged (none of these steps runs on the gold).
 
 - **Bark of split cross-sections** (DUB_18, the author's note): on 58 slices between z1278 and z1521 a crack through
@@ -98,29 +98,39 @@ gold v10, unchanged (none of these steps runs on the gold).
   half had no bark (its bark was Healthy wood) and the bark ran down the split's face of the half kept. The layer now
   joins a split-off part (at least 5,000 mm², at least 10 mm thick, the pieces the background step already calls log)
   before it is refined, and takes the line the neighbouring unsplit slices have where the part has none.
-  DUB_18: «bark» cm³ wood → bark on the split-off halves. No other log has such sections (DUB_13, DUB_36 and DUB_8
-  have pieces the background step restores, or none).
+  The background step used to give a split-off piece's layer bark back its label from before the layer (made for
+  the old layer, which called a whole split-off half bark); it now does so only where the layer made most of the piece
+  bark, so the new ring stays. DUB_18: 78.3 cm³ wood → bark and 2.6 cm³ knot → bark (the models' knot band under the
+  split half's bark) on the split-off halves, z1259-1540; on the split slices the bark ring is now as thick as
+  elsewhere (depth under the outline p50/p90/p99 4.6/8.6/10.8 mm, against 4.9/9.0/11.5 mm on z400-1200), and no slice
+  has less than 85 % of its outline under bark (16 slices before, 0.55-0.58). DUB_13: 0.5 cm³ wood → bark along the
+  surface of its split section, under the author's bark drawing #16. No other log has split sections.
 - **Bark along DUB_18's split** (the author's "apply" on the proposal page of 2026-11-30, released here): Bark deeper
   than the bark layer along the split, the band the layer had run down the split's face, is Healthy wood and its crack
   margin Crack (`configs/rulings/bark_split.json`, 15.9 cm³ bark → wood and 3.1 cm³ → crack in the proposal; with the
-  layer now built from the whole section, most of that band is no longer made, «split» cm³ here).
+  layer now built from the whole section, that band is no longer made: the ruling now changes 0.02 cm³, at two crack mouths; 26.5 cm³ bark → wood on the split's faces in all).
 - **Seam specks** (DUB_16/17/18/21/22/30/40): the seam rule of round 7 left about 6,500 pieces under 5 mm³ per log
   (DUB_21: 2,600 as Crack): single voxels of air where bark and wood touch. Seam pieces under 5 mm³ stay background
-  («seam» cm³; the seam itself and the author's seam drawings are unchanged).
+  (insect → background 21.1 cm³ on DUB_16/17/18/22/40, 3.5-5.2 cm³ each; crack → background 2.7 cm³ on DUB_21/30; the seam itself and the author's seam drawings are unchanged).
 - **After the pins** (all logs): an insect pin acts within its reach along the log, so on part of a crack piece it left
   the rest Crack beside the new Insect (DUB_14: 133 pieces under 5 mm³); such remnants are Insect, and knot or rot
-  fragments the pins left are the tissue around them. A voxel a pin set never changes. «after» cm³.
+  fragments the pins left are the tissue around them. A voxel a pin set never changes. 0.64 cm³ crack → insect over 12 logs (DUB_14 0.23 cm³).
 - **Claude's manual edits** (`configs/edits.json`, each with its reason, applied after the pins and never on a voxel a
   pin set; the review page lists them per log with a crop before and after, to keep or undo):
   - DUB_40: a 4.6 cm³ box of Knot in the dried band (z613-670) where the CT shows straight rings and rays: wood.
   - DUB_35: the decayed pocket beside the large knot at the left edge (z700-890), wood with crack specks, is Rot, as the
-    same pocket already was from z860 on («rot» cm³).
-- **Pins**: «pins» of «records» records hold («pct» %), as in round 8 «pins_delta».
+    same pocket already was from z860 on (11.4 cm³: 6.2 cm³ wood and 5.2 cm³ crack specks → rot).
+- **Pins**: 15,754 of the 16,569 records of the 1,473 pins hold (95.1 %; round 8: 15,752). Checked on the released
+  labels themselves, voxel by voxel at what each pin is judged on: 18 records of insect and crack lines along the seam
+  lost 1-4 voxels of their neighbourhood to the seam's speck floor, and one of them, the last point of DUB_16 #78 at the
+  bark's edge (z401), no longer holds; Claude's edits and the clean-up after the pins take nothing from any pin.
 
 Looked at and left as they are: the box shapes in planes along the log (radial cracks lying in the plane), knots added
 by the author's pins, dark wood with intact rings (drying from the cut ends, dark earlywood bands), the grey halo
-around rot on DUB_36 (the author chose the Core outline), and the short gaps in the bark on DUB_2/21/24/34 (knots and
-branch bulges reaching the surface, a sawn branch face, a bare patch).
+around rot on DUB_36 (the author chose the Core outline), and the short gaps in the bark on DUB_2/21/24/26/27/28/34/36
+(knots and branch bulges reaching the surface, a sawn branch face, bare patches between cracks). Two gaps of 10-20
+degrees over about 10 slices on DUB_39 (z286-292 and z1027-1037) may be thin bark missed on that stripe log, where the
+presence model is not used; they are left for the author's eye.
 
 ## How the labels were made
 
