@@ -13,7 +13,7 @@ wood, knot, rot, bark, crack, insect), an optional CT window "ct": [lo, hi] (onl
 - "component": the connected piece of "from" voxels (6- or 26-connected, "conn") that holds "point" [x, y, z],
   within "box" if given ([[x0, x1], [y0, y1], [z0, z1]], ends inclusive). Skipped when it would change more than
   "max_cm3" (default 5; voxels already of the class "to" do not count), so a wrong point cannot flood a log. "fill_holes": true also takes the "from" voxels the piece
-  encloses on each slice in holes of at most "hole_mm2" (default HOLE_MM2: single voxels outside the CT window inside
+  encloses on each slice, together with the voxels already of the class "to", in holes of at most "hole_mm2" (default HOLE_MM2: single voxels outside the CT window inside
   a decayed pocket, not the sound core a crescent-shaped pocket wraps around: DUB_35, 10.6 -> 35 cm3 unbounded).
 - "box": every "from" voxel in "box".
 - "area": a closed outline per frame, "frames": [{"z": z, "pts": [[x, y], ...]}, ...]: on a frame its even-odd
@@ -166,7 +166,8 @@ def apply_one(labels: np.ndarray, ct: Optional[np.ndarray], e: dict, zooms: Sequ
             max_px = float(e.get("hole_mm2", HOLE_MM2)) / float(zooms[0] * zooms[1])
             for k in np.nonzero(cand.any(axis=(0, 1)))[0]:
                 c2 = cand[:, :, k]
-                holes = ndi.binary_fill_holes(c2) & ~c2
+                wall = c2 | (L[:, :, k] == to)                 # a hole closed by the edit and the class it joins
+                holes = ndi.binary_fill_holes(wall) & ~wall
                 hl, nh = ndi.label(holes)
                 if nh:
                     small = np.bincount(hl.ravel(), minlength=nh + 1) <= max_px

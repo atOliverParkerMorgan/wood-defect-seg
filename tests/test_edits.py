@@ -126,3 +126,17 @@ def test_the_cap_counts_only_the_voxels_that_change():
     out, recs = edits.apply(lab, None, [{"id": "a", "case": "X", "op": "component", "point": [6, 6, 4],
                                          "from": ["Healthy wood", "Rot"], "to": "Rot", "conn": 6, "max_cm3": 0.01}], Z)
     assert recs[0]["skipped"] is None and (out[5:8, 5:8, 4] == 3).all()
+
+
+def test_fill_holes_counts_the_class_already_there():
+    # round 9 (DUB_39): wood islands inside new bark that touches old bark are bark too
+    lab = _vol()
+    ct = np.zeros(lab.shape, np.float32)
+    lab[10:20, 10:15, 10] = 4                          # old bark, left half of a square
+    ct[10:20, 15:20, 10] = -600.0                      # the new part, right half
+    ct[14, 15, 10] = 0.0                               # a bright island on the seam between them
+    e = {"id": "a", "case": "X", "op": "component", "point": [12, 17, 10], "from": [1], "to": 4, "ct": [-900, -175],
+         "conn": 6, "fill_holes": True, "max_cm3": 1}
+    lab[9, 10:20, 10] = 0; lab[20, 10:20, 10] = 0       # air around so the island is closed
+    out, _ = edits.apply(lab, ct, [e], Z)
+    assert out[14, 15, 10] == 4
