@@ -120,3 +120,29 @@ def test_air_pockets_need_the_ct_and_spare_a_long_crack():
     S = out[..., 1]
     assert (S[86:89, 95:101] == rot_zone.ROT).all()
     assert (S[40:160, 113:118] == rot_zone.WOOD).all()     # it touches the shake's gap: the crack's, not the rot's
+
+
+def test_air_pockets_beside_rot_the_pins_painted_become_rot_after_the_pins_never_a_pinned_voxel():
+    # round 10 (DUB_36 #142): the pins run after the pocket step, so air beside the rot a pin painted (#142's ring shake
+    # made Rot) was out of its reach; once more after the pins, for the pins' rot only
+    L, _ = _disc_log()
+    L[90:110, 90:110] = rot_zone.ROT                       # the models' rot
+    L[60:80, 140:143] = rot_zone.ROT                       # rot a pin painted, far from the models' rot
+    C = _ct(L)
+    C[64:72, 144:147] = -1024.0                            # a pocket 1-3 px beside the pin's rot, labelled wood
+    C[74:77, 144:146] = -1024.0                            # a pocket beside it a Healthy-wood pin set
+    C[40:46, 40:46] = -1024.0                              # a pocket far from any rot
+    lab = _vol(L)
+    pinned = np.zeros(lab.shape, bool)
+    pinned[60:80, 140:143] = True                          # the pin's rot
+    pinned[74:77, 144:146] = True                          # the pin's wood
+    out, st = rot_zone.pockets_after_pins(lab, SP, 2, np.repeat(C[..., None], 3, axis=2), -628.0, -1024.0, pinned)
+    S = out[..., 1]
+    assert (S[64:72, 144:147] == rot_zone.ROT).all()
+    assert (S[74:77, 144:146] == rot_zone.WOOD).all()      # a voxel a pin set never changes
+    assert (S[40:46, 40:46] == rot_zone.WOOD).all()
+    assert st["pocket_air_vox"] == 3 * 24
+    # only rot the pins painted counts: the same pocket beside rot nobody pinned is the first pass's
+    out2, st2 = rot_zone.pockets_after_pins(lab, SP, 2, np.repeat(C[..., None], 3, axis=2), -628.0, -1024.0,
+                                            np.zeros(lab.shape, bool))
+    assert st2["pocket_air_vox"] == 0 and (out2 == lab).all()

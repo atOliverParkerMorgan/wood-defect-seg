@@ -131,9 +131,10 @@ def zone(L: np.ndarray, sp: Sequence[float]) -> Tuple[np.ndarray, np.ndarray]:
 
 
 def air_pockets(L: np.ndarray, C: np.ndarray, sp: Sequence[float], clear: float, thr: float,
-                long_: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
-    """Step 4 (module doc) on one cross-section: (the pockets' air, their rim) to become Rot."""
-    rot = L == ROT
+                long_: np.ndarray, rot: Optional[np.ndarray] = None) -> Tuple[np.ndarray, np.ndarray]:
+    """Step 4 (module doc) on one cross-section: (the pockets' air, their rim) to become Rot; *rot*: the rot whose
+    edge counts (default all of it)."""
+    rot = L == ROT if rot is None else rot
     none = np.zeros(L.shape, bool)
     if not rot.any():
         return none, none
@@ -192,3 +193,34 @@ def apply(labels: np.ndarray, zooms: Sequence[float], axis: int, ct: Optional[np
             n_air += int(P.sum())
             n_rim += int(rim.sum())
     return out, {"rot_zone_vox": n, "pocket_air_vox": n_air, "pocket_rim_vox": n_rim}
+
+
+def pockets_after_pins(labels: np.ndarray, zooms: Sequence[float], axis: int, ct: np.ndarray, thr: float, air: float,
+                       pinned: np.ndarray) -> Tuple[np.ndarray, Dict[str, int]]:
+    """Round 10 (2026-12-02), after the author's pins and Claude's edits, on a ruled log: step 4 once more, for the rot
+    the pins painted. The pins run after step 4, so the air beside rot they drew was out of its reach (DUB_36: the
+    pockets beside the ring shake that #142 made Rot, z596-622, 0.8-2 mm from it). The same tests (POCKET_MM, a long
+    crack's gap, a long straight check, the rim); the rot that counts is the pins' only (the models' rot had step 4);
+    a voxel a pin set (*pinned*) never changes."""
+    from wood_seg.annotation.bark.pipeline import slice_of
+
+    sp = [float(z) for k, z in enumerate(zooms) if k != axis]
+    out = np.array(labels, np.uint8, copy=True)
+    clear = (float(air) + float(thr)) / 2.0
+    n_air = n_rim = 0
+    for z in range(out.shape[axis]):
+        L = np.asarray(slice_of(out, axis, z))
+        keep = np.asarray(slice_of(pinned, axis, z))
+        pin_rot = keep & (L == ROT)
+        if not pin_rot.any():
+            continue
+        long_ = _long_cracks(L, sp) if (L == CRACK).any() else np.zeros(L.shape, bool)
+        P, rim = air_pockets(L, np.asarray(slice_of(ct, axis, z)), sp, clear, float(thr), long_, rot=pin_rot)
+        P &= ~keep
+        rim &= ~keep
+        idx = [slice(None)] * 3
+        idx[axis] = z
+        out[tuple(idx)][P | rim] = ROT
+        n_air += int(P.sum())
+        n_rim += int(rim.sum())
+    return out, {"pocket_air_vox": n_air, "pocket_rim_vox": n_rim}

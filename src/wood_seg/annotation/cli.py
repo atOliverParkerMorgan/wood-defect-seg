@@ -649,9 +649,9 @@ def _background_step(case_dir: Path, meta: dict, labels, before, layer, spare_in
     if rot_zone.ruled(meta["case"]):
         # round 7: fissure networks in decayed heartwood are rot on this log (the author's DUB_36 #125); round 10:
         # the air pockets at the edge of the rot too (#140-#144), read by the pins as the wood the author saw
+        rz_air = voids.air_level(ct, out != background.BACKGROUND)
         out, stats["rot_zone"] = rot_zone.apply(out, meta["zooms"], int(meta["axis"]), ct=ct,
-                                                thr=float(background.air_threshold(ct)),
-                                                air=voids.air_level(ct, out != background.BACKGROUND), mark=seen_wood)
+                                                thr=float(background.air_threshold(ct)), air=rz_air, mark=seen_wood)
     seam_cls = seam.read_ruling(meta["case"])
     if seam_cls is not None:
         # round 7: the thin seam between attached bark and the wood, as the author draws it on this log
@@ -709,6 +709,11 @@ def _background_step(case_dir: Path, meta: dict, labels, before, layer, spare_in
         _dump(case_dir / "edits.json", {"edits": erecs}, indent=1)
     else:
         (case_dir / "edits.json").unlink(missing_ok=True)       # no stale record of edits since removed
+    if pinned is not None and rot_zone.ruled(meta["case"]):
+        # round 10: the air at the edge of the rot the author's pins painted (the pocket step ran before the pins;
+        # DUB_36 #142's ring shake), never a voxel a pin set
+        out, stats["rot_zone_after_pins"] = rot_zone.pockets_after_pins(
+            out, meta["zooms"], int(meta["axis"]), ct, float(background.air_threshold(ct)), rz_air, pinned)
     from wood_seg.annotation import reconcile as reconcile_mod
 
     # round 9: what the pins left behind (crack remnants beside a pinned gallery, knot fragments), never a pinned voxel
