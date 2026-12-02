@@ -648,3 +648,54 @@ def test_a_crack_speck_wholly_inside_a_wood_area_is_wood():
     out, recs = pm.apply(lab, ct, inside, [pin], SP, 2, 6, AIR, WOOD, -600.0)
     assert (out[60:62, 60:62, 20] == pm.WOOD).all()
     assert (out[70:90, 75, 20] == pm.CRACK).all()
+
+
+def test_rot_air_reads_as_wood_to_the_pins_and_is_rot_again_after_them():
+    # round 10 (DUB_36 #15): a Rot click on a voxel `rot_zone` had made Rot found it "already" and grew nothing
+    ct, lab, inside, r = _log()
+    ct[55:66, 55:66, 10:30] = AIR + 0.5 * (WOOD - AIR)              # dark decayed tissue labelled wood
+    ct[59:62, 59:62, 10:30] = AIR                                    # an air pocket in it, made Rot by rot_zone
+    lab[59:62, 59:62, 10:30] = pm.ROT
+    rot_air = np.zeros(lab.shape, bool)
+    rot_air[59:62, 59:62, 10:30] = True
+    ct[20:23, 59:62, 10:30] = AIR                                    # another pocket, away from any pin
+    lab[20:23, 59:62, 10:30] = pm.ROT
+    rot_air[20:23, 59:62, 10:30] = True
+    out, recs = pm.apply(lab, ct, inside, [_pin(60, 60, 20, "Rot", 1)], SP, 2, 6, AIR, WOOD, -600.0, rot_air=rot_air)
+    assert recs[0]["rule"] != "already" and recs[0]["voxels"] > 0
+    assert (out[56:65, 56:65, 15:26] == pm.ROT).all()                # the dark tissue around it, as before the rule
+    assert (out[20:23, 59:62, 10:30] == pm.ROT).all()                # the other pocket is Rot again
+
+
+def test_rot_air_under_a_healthy_wood_click_stays_wood():
+    ct, lab, inside, r = _log()
+    ct[59:62, 59:62, 10:30] = AIR
+    lab[59:62, 59:62, 10:30] = pm.ROT
+    rot_air = np.zeros(lab.shape, bool)
+    rot_air[59:62, 59:62, 10:30] = True
+    out, recs = pm.apply(lab, ct, inside, [_pin(60, 60, 20, "Healthy wood", 1)], SP, 2, 6, AIR, WOOD, -600.0,
+                         rot_air=rot_air)
+    assert recs[0]["ok"] and out[60, 60, 20] != pm.ROT
+
+
+def test_a_rot_click_read_on_smoothed_ct_takes_the_decay_not_the_dark_rings():
+    # round 10 (DUB_36 #145): dark earlywood bands around a decayed pocket; the plain click took the bands too
+    ct, lab, inside, r = _log()
+    yy, xx = np.mgrid[0:N, 0:N]
+    band = (np.hypot(yy - 60, xx - 60).astype(int) % 4) == 0          # 1-voxel dark rings every 4 voxels
+    ct[band[..., None].repeat(NZ, axis=2) & inside] = AIR + 0.55 * (WOOD - AIR)
+    ct[56:64, 56:64, 10:30] = AIR + 0.5 * (WOOD - AIR)              # the decayed pocket
+    lab[59:61, 40:80, 10:30] = pm.CRACK                              # a crack through it
+    ct[59:61, 40:80, 10:30] = AIR
+    plain = _pin(57, 57, 20, "Rot", 1)                              # on the pocket, beside the crack
+    read = dict(plain, rot_smooth_mm=1.5, rot_tissue_only=True)
+    out0, _ = pm.apply(lab, ct, inside, [plain], SP, 2, 6, AIR, WOOD, -600.0)
+    out1, rec = pm.apply(lab, ct, inside, [read], SP, 2, 6, AIR, WOOD, -600.0)
+    far_band = band[..., None].repeat(NZ, axis=2) & (np.hypot(yy - 60, xx - 60) > 8)[..., None] & \
+        (np.hypot(yy - 57, xx - 57) < 12)[..., None]
+    far_band[..., :15] = far_band[..., 26:] = False
+    assert (out0[far_band] == pm.ROT).mean() > 0.1                   # the plain click takes bands it reaches
+    assert (out1[far_band] == pm.ROT).mean() < 0.02 and rec[0]["ok"]
+    assert (out0[59:61, 40:80, 15:26] == pm.ROT).any()               # and the crack through the pocket
+    assert (out1[57:59, 57:63, 15:26] == pm.ROT).all()               # the pocket on the click's side of the crack
+    assert (out1[59:61, 40:80, 10:30] == pm.CRACK).all()             # the crack through it stays

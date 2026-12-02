@@ -643,9 +643,14 @@ def _background_step(case_dir: Path, meta: dict, labels, before, layer, spare_in
     del gap
     from wood_seg.annotation import rot_zone, seam
 
+    rot_air = None
     if rot_zone.ruled(meta["case"]):
-        # round 7: fissure networks in decayed heartwood are rot on this log (the author's DUB_36 #125)
-        out, stats["rot_zone"] = rot_zone.apply(out, meta["zooms"], int(meta["axis"]))
+        # round 7: fissure networks in decayed heartwood are rot on this log (the author's DUB_36 #125); round 10:
+        # the air pockets at the edge of the rot too (#140-#144), read by the pins as the wood the author saw
+        rot_air = np.zeros(out.shape, bool)
+        out, stats["rot_zone"] = rot_zone.apply(out, meta["zooms"], int(meta["axis"]), ct=ct,
+                                                thr=float(background.air_threshold(ct)),
+                                                air=voids.air_level(ct, out != background.BACKGROUND), mark=rot_air)
     seam_cls = seam.read_ruling(meta["case"])
     if seam_cls is not None:
         # round 7: the thin seam between attached bark and the wood, as the author draws it on this log
@@ -676,7 +681,7 @@ def _background_step(case_dir: Path, meta: dict, labels, before, layer, spare_in
         before_pins = out.copy()
         out, recs = pins_mod.apply(out, ct, log, pins, meta["zooms"], axis, half, air, wood,
                                    float(background.air_threshold(ct)), layer=layer, mouths=mouths,
-                                   pockets=pockets, gallery_crack=gallery_crack)
+                                   pockets=pockets, gallery_crack=gallery_crack, rot_air=rot_air)
         pinned = out != before_pins
         del log, before_pins
         stats["pins"] = {"n": len(recs), "ok": sum(r["ok"] for r in recs), "half_slices": half,

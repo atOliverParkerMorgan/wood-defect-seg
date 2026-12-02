@@ -385,3 +385,38 @@ def test_two_short_holes_touching_the_same_insect_are_both_galleries():
     st = vd.galleries(out, ct, inside, SP, (AIR + THR) / 2.0)
     assert (out[9:12, 56:60, 30:32] == vd.INSECT).all() and (out[9:12, 61:65, 30:32] == vd.INSECT).all()
     assert st["gallery_short"] == 0
+
+
+# ---- step 6 (round 10): air the models called Healthy wood ------------------------------------------------------
+def test_a_closed_hole_labelled_wood_is_insect_with_its_rim():
+    ct, lab, inside = _log()
+    ct[30:33, 30:33, 20:26] = AIR                                            # an insect hole the models called wood
+    out, st = vd.apply(lab, ct, inside, SP, THR)
+    assert (out[30:33, 30:33, 20:26] == vd.INSECT).all() and out[29, 31, 22] == vd.INSECT
+    assert st["wood_hole"] == 3 * 3 * 6 and st["wood_hole_rim"] > 0
+
+
+def test_a_gallery_cut_across_labelled_wood_is_insect():
+    ct, lab, inside = _log()
+    ct[10:13, 30:40, 20:50] = AIR                     # 2.4 x 8 mm oval, 4.8-7 mm under the surface, 12 mm along the log
+    out, st = vd.apply(lab, ct, inside, SP, THR)
+    assert (out[10:13, 30:40, 20:50] == vd.INSECT).mean() > 0.9 and st["wood_gallery"] > 0
+
+
+def test_speckle_and_air_open_to_a_gap_or_beside_a_crack_labelled_wood_stay_wood():
+    ct, lab, inside = _log()
+    rng = np.random.default_rng(0)
+    sp = rng.random((N, N, NZ)) < 0.02
+    sp[10:14] = False
+    ct[sp & inside] = -700.0                          # dim voxels below the threshold, not clear air: speckle
+    lab[4:10, 4:-4] = vd.BARK                                                # bark along one side
+    _void(ct, lab, (slice(10, 11), slice(10, 70), slice(20, 30)))          # the gap under it (stays Background)
+    ct[11:13, 20:24, 22:26] = AIR                                            # air below the gap the models called wood
+    lab[40:41, 10:50, 10:50] = vd.CRACK                                      # a crack
+    ct[40:41, 10:50, 10:50] = AIR
+    ct[41:43, 30:34, 30:34] = AIR                                            # air beside it the models called wood
+    out, st = vd.apply(lab, ct, inside, SP, THR)
+    assert (out[sp & inside & (lab == vd.WOOD)] == vd.WOOD).mean() > 0.99
+    assert (out[11:13, 20:24, 22:26] == vd.WOOD).all()
+    assert (out[41:43, 30:34, 30:34] == vd.WOOD).all()
+    assert st["wood_hole"] == 0 and st["wood_gallery"] == 0

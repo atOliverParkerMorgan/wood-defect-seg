@@ -7,6 +7,7 @@ after the pins; this checks the released result itself, from every step.
     python pin_regress.py OUT.json CASE [CASE ...]      (cwd: the data repo; compute node)
 """
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -15,7 +16,7 @@ import numpy as np
 from wood_seg.annotation import pins as P
 from wood_seg.annotation import volumes
 
-REL = Path("data/release/final_labels_2026-11-26/logs")
+REL = Path(os.environ.get("REL", "data/release/final_labels_2026-11-26/logs"))
 
 
 def footprint(pin, shape, half, zooms):

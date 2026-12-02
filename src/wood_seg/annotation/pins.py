@@ -897,8 +897,20 @@ def _rule(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, zooms:
         sl = _window(p, R(R_ROT_MM), half, zooms, out.shape, axis)
         near = _inplane_dist(sl, p, zooms, axis) <= R(R_ROT_MM)
         view = out[sl]
-        dark = (wood - np.asarray(ct[sl], np.float32)) / den >= ROT_DARK
+        C3 = np.asarray(ct[sl], np.float32)
+        if pin.get("rot_smooth_mm"):
+            # Claude's reading of a click on diffuse decay (`pin_targets.BY_ROT`, round 10, DUB_36 #145): darkness on
+            # the tissue's CT smoothed over the growth rings (air left out, so the tissue beside a crack does not read
+            # dark), so the dark earlywood bands around the decay are not taken
+            sig = [float(pin["rot_smooth_mm"]) / z for z in zooms]
+            tis = C3 >= thr
+            w = ndi.gaussian_filter(tis.astype(np.float32), sig, mode="nearest")
+            sm = ndi.gaussian_filter(np.where(tis, C3, 0.0).astype(np.float32), sig, mode="nearest")
+            C3 = np.where(w > 0.05, sm / np.maximum(w, 0.05), C3)
+        dark = (wood - C3) / den >= ROT_DARK
         on = (WOOD, KNOT, CRACK, BACKGROUND) + ((BARK,) if line else ())
+        if pin.get("rot_tissue_only"):
+            on = (WOOD, KNOT)                   # the decayed tissue; the cracks through it stay as drawn (DUB_36 #139)
         cand = near & dark & np.isin(view, on) & ins(sl)
         m = _connected(cand, loc_of(sl))
         if m.any():
@@ -965,7 +977,8 @@ def holds(labels: np.ndarray, pin: dict, axis: int) -> bool:
 def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, pins: List[dict], zooms: Sequence[float],
           axis: int, half: int, air: float, wood: float, thr: float, layer: Optional[np.ndarray] = None,
           mouths: Optional[np.ndarray] = None, pockets: Optional[np.ndarray] = None,
-          gallery_crack: Optional[np.ndarray] = None) -> Tuple[np.ndarray, List[dict]]:
+          gallery_crack: Optional[np.ndarray] = None, rot_air: Optional[np.ndarray] = None
+          ) -> Tuple[np.ndarray, List[dict]]:
     """The labels with every pin's correction (module doc), in the order the user made them; per pin what was done.
     *layer*: the bark layer the labels were built with (Bark areas, `paint`). *mouths*: the voxels
     `background.crack_mouths` made Crack; the pins read the labels without them (Background, as the user saw
@@ -975,7 +988,11 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, pins: List[dic
     the pins, their class again where the pins left Background, except inside a Healthy wood or Bark area (the user
     called it wood there; its air stays Background as it was drawn). *gallery_crack*: the crack pieces `voids.galleries`
     made Insect (round 6): Crack to the pins, as the user saw them; Insect again after them unless a Crack pin's point
-    lies in the piece (DUB_24 #1). Whether a pin held by the rules is judged on *labels*."""
+    lies in the piece (DUB_24 #1). *rot_air*: the air pockets at the edge of the rot that `rot_zone` made Rot (round
+    10): Healthy wood to the pins, as the author saw them, and Rot again where the pins left them wood, except inside a
+    Healthy wood or Bark area and around a Healthy wood click that would no longer hold (a Rot click on such a voxel
+    found it "already" Rot and grew nothing: DUB_36 #15 lost 2.5 cm3 of the rot it had made). Whether a pin held by the
+    rules is judged on *labels*."""
     out = np.array(labels, np.uint8, copy=True)
     held = None
     if mouths is not None:
@@ -991,6 +1008,12 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, pins: List[dic
         pk_cls = out[pk].copy()
         out[pk] = BACKGROUND
         cover = np.zeros(out.shape, bool)
+    rz = None
+    if rot_air is not None and np.asarray(rot_air).any():
+        rz = np.asarray(rot_air, bool) & (out == ROT)
+        out[rz] = WOOD
+        if cover is None:
+            cover = np.zeros(out.shape, bool)
     # where the author drew Background (an area, or the air around a click) the mouths and pockets stay Background
     # (the review of 2026-11-20: DUB_23 #155, a Background area over a crack mouth, was Crack again after the pins)
     bg_cover = np.zeros(out.shape, bool) if (held is not None or pk is not None) and \
@@ -1048,6 +1071,19 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, pins: List[dic
         if bg_cover is not None:
             back &= ~bg_cover[pk]
         out[tuple(i[back] for i in pk)] = pk_cls[back]
+    if rz is not None:
+        back = rz & (out == WOOD) & ~cover
+        out[back] = ROT
+        for r, q in done:
+            if r["rule"] != "fill" and isinstance(q, dict) and q.get("target") == "Healthy wood" \
+                    and not holds(out, q, axis):
+                p = (int(q["x"]), int(q["y"]), int(q["z"]))
+                h = along if q.get("radial") else half
+                sl = _window(p, R_PIECE_MM, h, zooms, out.shape, axis)
+                undo = back[sl] & (_inplane_dist(sl, p, zooms, axis) <= R_PIECE_MM)
+                out[sl][undo] = WOOD
+        del back
+    if cover is not None:
         del cover
     del bg_cover
     for r, q in done:

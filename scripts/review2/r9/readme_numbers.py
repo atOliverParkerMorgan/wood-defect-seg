@@ -5,7 +5,7 @@ import os
 from collections import Counter
 from pathlib import Path
 
-QA = Path.home() / "rv12" / "qa"
+QA = Path.home() / os.environ.get("RUN_HOME", "rv12") / "qa"
 NAMES = ["Background", "Healthy wood", "Knot", "Rot", "Bark", "Crack", "Insect", "Ignore"]
 tot, per = Counter(), {}
 for f in sorted(QA.glob("*.diff.json")):

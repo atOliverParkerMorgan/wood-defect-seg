@@ -67,6 +67,18 @@ BY_REACH = {
 }
 
 
+# Claude's reading of a Rot click on diffuse decay (round 10, 2026-12-02): (case, pin number) -> (smoothing in mm of
+# the CT the darkness is judged on, tissue only, the reading). The click's rule takes the tissue darker than wood within
+# R_ROT_MM; around DUB_36 #145 that was every dark earlywood band within 10 mm (rot in rings, 3.4 cm3), and the star
+# shake's arms near the junction, which the author drew as crack two frames before (#139). The author asked for #145 to
+# be double-checked ("seems off"): the CT shows a decayed pocket at the shakes' junction (mottled, the rings broken
+# beside the open junction, about 15 mm across over z1290-1350 in the plane along the log), so the click is read as
+# that pocket: darkness on the CT smoothed over 1.5 mm (the rings average out, the pocket stays dark), tissue only.
+BY_ROT = {
+    ("DUB_36", 145): (1.5, True, "the decayed pocket at the star shake's junction, not the dark growth rings around "
+                                 "it; the shakes stay crack as #139 drew them"),
+}
+
 # pins whose note asks for the fix elsewhere in the log, read as the page's "same problem elsewhere in this log"
 # (`scope: "log"`; `pins.grow_knot` follows a knot drawn so along the log)
 # DUB_36 #89 ('this is knot review and fix in all other frames') was read so in round 5 and taken back: beside the
@@ -103,6 +115,8 @@ def main():
             p["part_target_from"] = why_part
         if (p["case"], p["n"]) in BY_SCOPE and not p.get("scope"):
             p["scope"], p["scope_from"] = "log", BY_SCOPE[(p["case"], p["n"])]
+        if (p["case"], p["n"]) in BY_ROT:
+            p["rot_smooth_mm"], p["rot_tissue_only"], p["rot_from"] = BY_ROT[(p["case"], p["n"])]
         if (p["case"], p["n"]) in BY_REACH:
             p["z_from"], p["reach_from"] = BY_REACH[(p["case"], p["n"])]
         pins.append(p)

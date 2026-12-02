@@ -1,10 +1,11 @@
 """Insect damage of one rebuilt log against the 2026-10-26 labels: lost voxels and why, added voxels and from what.
 python insect_check.py <log>  -> ~/review_fix/qa/<log>.insect.json (read by qa_summary.py)"""
-import json, sys
+import json
+import os, sys
 from pathlib import Path
 import numpy as np, nibabel as nib
 case = sys.argv[1]
-H = Path.home() / "rv12"
+H = Path.home() / os.environ.get("RUN_HOME", "rv12")
 d = Path("data/annotation/cases") / case
 before = np.asarray(nib.load(str(H / "final_before" / f"{case}.nii.gz")).dataobj, np.uint8)
 after = np.asarray(nib.load(str(d / "final" / f"{case}.nii.gz")).dataobj, np.uint8)

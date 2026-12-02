@@ -21,17 +21,29 @@ Per cross-section (the log along *axis*), from the labels alone:
 On DUB_36 (frames every 40 slices, checked by eye, 2026-11-20) it turned 45k crack voxels in the centre into rot and
 1.4k beside the rot pockets in the knots; it left the check to the bark, the doubled check on slice 1130 and the star
 shakes of slices 1250-1490 crack.
+
+4. Round 10 (2026-12-02, the author's DUB_36 #140-#144, drawn on the clear air at the edge of the rotten core): air the
+   models called Healthy wood, in pockets (8-connected, below the midpoint of air and the air threshold) within
+   POCKET_MM of rot in the cross-section, is the cavity of the decay: Rot, with its one-voxel rim below the air
+   threshold (partial volume, as for cracks). Not a pocket that touches a long crack (its open gap) or is itself long
+   and straight (a check). The background step makes such air Rot only when rot is most of its shell; here the walls
+   are decayed tissue the models called wood. On DUB_36 (dry run on the release of 2026-12-01): 10.4 cm3 of air and
+   6.3 cm3 of rim, z 450-1100; 0.06 cm3 or less of such air touches rot on any other log (the audit of 2026-12-02), so
+   this stays with the ruling. Dark tissue near the rot is not taken (the author chose the Core outline of DUB_36's rot
+   in the rot review of 2026-10-13); crack pieces near rot are not either (on z1016 that took the check that runs
+   from the cavity into sound wood).
 """
 from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Dict, Sequence, Tuple
+from typing import Dict, Optional, Sequence, Tuple
 
 import numpy as np
 from scipy import ndimage as ndi
 
-ROT, BARK, CRACK = 3, 4, 5
+WOOD, ROT, BARK, CRACK = 1, 3, 4, 5
+POCKET_MM = 4.0
 CLOSE_MM = 2.0
 OPEN_MM = 2.0
 HOLE_MM2 = 20.0
@@ -118,23 +130,65 @@ def zone(L: np.ndarray, sp: Sequence[float]) -> Tuple[np.ndarray, np.ndarray]:
     return z, long_
 
 
-def apply(labels: np.ndarray, zooms: Sequence[float], axis: int) -> Tuple[np.ndarray, Dict[str, int]]:
-    """The labels with the crack in each cross-section's decay zone as Rot, and the voxel count."""
+def air_pockets(L: np.ndarray, C: np.ndarray, sp: Sequence[float], clear: float, thr: float,
+                long_: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    """Step 4 (module doc) on one cross-section: (the pockets' air, their rim) to become Rot."""
+    rot = L == ROT
+    none = np.zeros(L.shape, bool)
+    if not rot.any():
+        return none, none
+    A = (C < clear) & (L == WOOD)
+    near = ndi.distance_transform_edt(~rot, sampling=sp) <= POCKET_MM
+    if not (A & near).any():
+        return none, none
+    s8 = np.ones((3, 3), bool)
+    lab, n = ndi.label(A, s8)
+    keep = np.bincount(lab[near & A], minlength=n + 1) > 0
+    if long_.any():
+        keep &= ~(np.bincount(lab[ndi.binary_dilation(long_, s8) & A], minlength=n + 1) > 0)
+    keep[0] = False
+    for k, o in enumerate(ndi.find_objects(lab), start=1):
+        if keep[k] and o is not None:
+            e, ext = _shape(lab[o] == k, sp)
+            keep[k] = not (ext > STRAIGHT_MIN_MM and e > STRAIGHT)
+    P = keep[lab]
+    rim = ndi.binary_dilation(P, s8) & (C < thr) & (L == WOOD) & ~P
+    return P, rim
+
+
+def apply(labels: np.ndarray, zooms: Sequence[float], axis: int, ct: Optional[np.ndarray] = None,
+          thr: Optional[float] = None, air: Optional[float] = None, mark: Optional[np.ndarray] = None
+          ) -> Tuple[np.ndarray, Dict[str, int]]:
+    """The labels with the crack in each cross-section's decay zone as Rot, and the voxel count; with *ct*, the air
+    threshold *thr* and the CT of *air*, also step 4 (the air pockets at the edge of the rot). *mark* is set True, in
+    place, on the voxels step 4 made Rot (the pins read them as the wood the author saw: `pins.apply(rot_air=...)`)."""
     from wood_seg.annotation.bark.pipeline import slice_of
 
     sp = [float(z) for k, z in enumerate(zooms) if k != axis]
     out = np.array(labels, np.uint8, copy=True)
-    n = 0
+    pockets = ct is not None and thr is not None and air is not None
+    clear = (float(air) + float(thr)) / 2.0 if pockets else 0.0
+    n = n_air = n_rim = 0
     for z in range(out.shape[axis]):
         L = np.asarray(slice_of(out, axis, z))
-        if not (L == CRACK).any():
+        has_crack, has_rot = bool((L == CRACK).any()), bool((L == ROT).any())
+        if not has_crack and not (pockets and has_rot):
             continue
-        zn, long_ = zone(L, sp)
-        conv = zn & (L == CRACK) & ~long_
-        if conv.any():
-            idx = [slice(None)] * 3
-            idx[axis] = z
-            S = out[tuple(idx)]
-            S[conv] = ROT
-            n += int(conv.sum())
-    return out, {"rot_zone_vox": n}
+        idx = [slice(None)] * 3
+        idx[axis] = z
+        S = out[tuple(idx)]
+        long_ = np.zeros(L.shape, bool)
+        if has_crack:
+            zn, long_ = zone(L, sp)
+            conv = zn & (L == CRACK) & ~long_
+            if conv.any():
+                S[conv] = ROT
+                n += int(conv.sum())
+        if pockets:
+            P, rim = air_pockets(np.asarray(S), np.asarray(slice_of(ct, axis, z)), sp, clear, float(thr), long_)
+            S[P | rim] = ROT
+            if mark is not None:
+                slice_of(mark, axis, z)[P | rim] = True
+            n_air += int(P.sum())
+            n_rim += int(rim.sum())
+    return out, {"rot_zone_vox": n, "pocket_air_vox": n_air, "pocket_rim_vox": n_rim}

@@ -1,8 +1,9 @@
 """Round 9 (2026-12-01): each log's pins.json against its backup before round 9. Pins that were ok and are not now, and pins whose painted
 voxels shrank by more than half. python pins_cmp.py (cwd: the data repo)."""
-import json, os
+import json
+import os
 from pathlib import Path
-bk = Path.home() / "rv12" / "final_before"
+bk = Path.home() / os.environ.get("RUN_HOME", "rv12") / "final_before"
 root = Path("data/annotation/cases")
 tot = {"logs": 0, "pins": 0, "lost_ok": 0, "gained_ok": 0, "shrunk": 0, "new": 0}
 rows = []

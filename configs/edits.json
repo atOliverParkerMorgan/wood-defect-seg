@@ -153,6 +153,41 @@
    ],
    "to": "Rot",
    "why": "Round 9 review (2026-12-01): crack fragments left at the edge of the decayed pocket by c9-DUB_35-01 (its CT window cut across them). README: crack labels within 2 mm of rot are rot, and a crack along the edge of rot is rot."
+  },
+  {
+   "id": "c10-DUB_19-01",
+   "case": "DUB_19",
+   "op": "component",
+   "point": [
+    228,
+    440,
+    78
+   ],
+   "from": [
+    "Healthy wood"
+   ],
+   "to": "Crack",
+   "ct": [
+    -1024,
+    -526
+   ],
+   "box": [
+    [
+     211,
+     233
+    ],
+    [
+     400,
+     454
+    ],
+    [
+     57,
+     118
+    ]
+   ],
+   "conn": 26,
+   "max_cm3": 1.0,
+   "why": "Round 10 review (2026-12-02): an end check near the scan start (z57-118) whose air runs as one piece from z68 to the surface, labelled Crack only in specks (z70-86) and Healthy wood between them; its two neighbours on the same slices are Crack. The air below the log's threshold (-526 HU) in that piece is the crack (cracks are the air gap and its partial-volume rim)."
   }
  ]
 }

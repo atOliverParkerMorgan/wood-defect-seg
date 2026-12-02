@@ -5,6 +5,7 @@ crops of Claude's changes (scripts/review2/build.py --changes).
     python change_spots.py OUT.json CASE [CASE ...]      (cwd: the data repo; compute node)
 """
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -13,7 +14,7 @@ from scipy import ndimage as ndi
 
 from wood_seg.annotation import volumes
 
-REL = Path("data/release/final_labels_2026-11-26/logs")
+REL = Path(os.environ.get("REL", "data/release/final_labels_2026-11-26/logs"))
 
 
 def main(out, cases):
