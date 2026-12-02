@@ -249,7 +249,8 @@
    ],
    "conn": 26,
    "from": [
-    "Healthy wood"
+    "Healthy wood",
+    "Rot"
    ],
    "to": "Rot",
    "ct": [
@@ -257,7 +258,7 @@
     -628
    ],
    "max_cm3": 0.1,
-   "why": "Round 10 (2026-12-02): a second air pocket of the same cavity (z889-897), as c10-DUB_36-01."
+   "why": "Round 10 (2026-12-02): a second air pocket of the same cavity (z889-897), as c10-DUB_36-01. Part of it is already Rot when the edits run (air within 4 mm of rot), a piece under 5 mm3 that the clean-up after the edits makes wood again: the pocket is taken from Healthy wood and Rot together, one Rot piece."
   }
  ]
 }
