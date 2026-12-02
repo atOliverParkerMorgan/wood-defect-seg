@@ -1,14 +1,20 @@
-"""Insect damage of one rebuilt log against the 2026-10-26 labels: lost voxels and why, added voxels and from what.
-python insect_check.py <log>  -> ~/review_fix/qa/<log>.insect.json (read by qa_summary.py)"""
+"""Insect damage of one rebuilt log against its labels before the round: lost voxels and why, added voxels and from what.
+python insect_check.py <log>  -> ~/$RUN_HOME/qa/<log>.insect.json (read by qa_summary.py)
+RUN_HOME (the round's directory under ~, e.g. rv13) is required: the labels before the round are ~/$RUN_HOME/final_before.
+INSECT_AFTER (optional): a directory of <log>.nii.gz to check instead of the case's final labels (a released round).
+"""
 import json
 import os, sys
 from pathlib import Path
 import numpy as np, nibabel as nib
 case = sys.argv[1]
-H = Path.home() / os.environ.get("RUN_HOME", "rv12")
+if not os.environ.get("RUN_HOME"):
+    sys.exit("insect_check.py: set RUN_HOME (the round's directory under ~, e.g. rv13)")
+H = Path.home() / os.environ["RUN_HOME"]
 d = Path("data/annotation/cases") / case
 before = np.asarray(nib.load(str(H / "final_before" / f"{case}.nii.gz")).dataobj, np.uint8)
-after = np.asarray(nib.load(str(d / "final" / f"{case}.nii.gz")).dataobj, np.uint8)
+after_dir = Path(os.environ["INSECT_AFTER"]) if os.environ.get("INSECT_AFTER") else d / "final"
+after = np.asarray(nib.load(str(after_dir / f"{case}.nii.gz")).dataobj, np.uint8)
 code = np.asarray(nib.load(str(d / "crack" / "codes.nii.gz")).dataobj, np.uint8)
 ib, ia = before == 6, after == 6
 lost, added = ib & ~ia, ia & ~ib

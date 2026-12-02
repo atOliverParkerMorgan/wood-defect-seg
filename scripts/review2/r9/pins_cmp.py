@@ -3,7 +3,10 @@ voxels shrank by more than half. python pins_cmp.py (cwd: the data repo)."""
 import json
 import os
 from pathlib import Path
-bk = Path.home() / os.environ.get("RUN_HOME", "rv12") / "final_before"
+import sys
+if not os.environ.get("RUN_HOME"):
+    sys.exit("pins_cmp.py: set RUN_HOME (the round's directory under ~, e.g. rv13)")
+bk = Path.home() / os.environ["RUN_HOME"] / "final_before"
 root = Path("data/annotation/cases")
 tot = {"logs": 0, "pins": 0, "lost_ok": 0, "gained_ok": 0, "shrunk": 0, "new": 0}
 rows = []

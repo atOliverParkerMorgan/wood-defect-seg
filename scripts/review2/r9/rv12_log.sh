@@ -13,7 +13,7 @@ set -uo pipefail
 export PATH="$HOME/.local/bin:$PATH"
 cd ~/wood-defect-seg
 CODE=${CODE:-$HOME/rv12/code}
-export WOODSEG_DATA_ROOT=$PWD/data OMP_NUM_THREADS=4 MPLBACKEND=Agg PYTHONPATH=$CODE/src
+export WOODSEG_DATA_ROOT=$PWD/data OMP_NUM_THREADS=4 MPLBACKEND=Agg PYTHONPATH=$CODE/src RUN_HOME=rv12
 PY=$(poetry env info -p)/bin/python; WS=$(dirname "$PY")/wood-seg
 R=$CODE/scripts/review2/r9
 i=$SLURM_ARRAY_TASK_ID

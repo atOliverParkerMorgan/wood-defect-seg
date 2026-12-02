@@ -13,7 +13,7 @@ set -uo pipefail
 export PATH="$HOME/.local/bin:$PATH"
 cd ~/wood-defect-seg
 CODE=${CODE:-$HOME/rv12/code_e}
-export WOODSEG_DATA_ROOT=$PWD/data OMP_NUM_THREADS=2 MPLBACKEND=Agg PYTHONPATH=$CODE/src CODE
+export WOODSEG_DATA_ROOT=$PWD/data OMP_NUM_THREADS=2 MPLBACKEND=Agg PYTHONPATH=$CODE/src CODE RUN_HOME=rv12
 export PY=$(poetry env info -p)/bin/python
 export L=~/rv12/logs/post R=~/rv4/run
 mkdir -p $L ~/rv12/final_before
