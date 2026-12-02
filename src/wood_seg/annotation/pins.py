@@ -912,7 +912,12 @@ def _rule(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, zooms:
         if pin.get("rot_tissue_only"):
             on = (WOOD, KNOT)                   # the decayed tissue; the cracks through it stay as drawn (DUB_36 #139)
         cand = near & dark & np.isin(view, on) & ins(sl)
-        m = _connected(cand, loc_of(sl))
+        if pin.get("rot_tissue_only"):
+            # reached through the rot already labelled there: the earlier Rot pins at the same pocket (DUB_36 #97's
+            # area) left the tissue at the click in pieces, and the click took a 21-voxel one (the round-10 run)
+            m = _connected(cand | (near & (view == ROT) & ins(sl)), loc_of(sl)) & cand
+        else:
+            m = _connected(cand, loc_of(sl))
         if m.any():
             k = [max(int(round(CLOSE_MM / z)), 1) for z in zooms]
             g = np.ogrid[tuple(slice(-q, q + 1) for q in k)]
@@ -977,7 +982,7 @@ def holds(labels: np.ndarray, pin: dict, axis: int) -> bool:
 def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, pins: List[dict], zooms: Sequence[float],
           axis: int, half: int, air: float, wood: float, thr: float, layer: Optional[np.ndarray] = None,
           mouths: Optional[np.ndarray] = None, pockets: Optional[np.ndarray] = None,
-          gallery_crack: Optional[np.ndarray] = None, rot_air: Optional[np.ndarray] = None
+          gallery_crack: Optional[np.ndarray] = None, seen_wood: Optional[np.ndarray] = None
           ) -> Tuple[np.ndarray, List[dict]]:
     """The labels with every pin's correction (module doc), in the order the user made them; per pin what was done.
     *layer*: the bark layer the labels were built with (Bark areas, `paint`). *mouths*: the voxels
@@ -988,11 +993,13 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, pins: List[dic
     the pins, their class again where the pins left Background, except inside a Healthy wood or Bark area (the user
     called it wood there; its air stays Background as it was drawn). *gallery_crack*: the crack pieces `voids.galleries`
     made Insect (round 6): Crack to the pins, as the user saw them; Insect again after them unless a Crack pin's point
-    lies in the piece (DUB_24 #1). *rot_air*: the air pockets at the edge of the rot that `rot_zone` made Rot (round
-    10): Healthy wood to the pins, as the author saw them, and Rot again where the pins left them wood, except inside a
-    Healthy wood or Bark area and around a Healthy wood click that would no longer hold (a Rot click on such a voxel
-    found it "already" Rot and grew nothing: DUB_36 #15 lost 2.5 cm3 of the rot it had made). Whether a pin held by the
-    rules is judged on *labels*."""
+    lies in the piece (DUB_24 #1). *seen_wood*: the voxels round 10's rules took from Healthy wood (the air pockets at
+    the edge of the rot that `rot_zone` made Rot, the closed air `voids.wood_air` made Insect): Healthy wood to the
+    pins, as the author saw them, and their class again where the pins left them wood, except inside a Healthy wood or
+    Bark area and around a Healthy wood click that would no longer hold (a Rot click on such a voxel found it "already"
+    Rot and grew nothing: DUB_36 #15 lost 2.5 cm3 of the rot it had made; read as Background, the new insect at the
+    cambium was air to the author's Bark areas, which left it Background). Whether a pin held by the rules is judged on
+    *labels*."""
     out = np.array(labels, np.uint8, copy=True)
     held = None
     if mouths is not None:
@@ -1008,9 +1015,10 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, pins: List[dic
         pk_cls = out[pk].copy()
         out[pk] = BACKGROUND
         cover = np.zeros(out.shape, bool)
-    rz = None
-    if rot_air is not None and np.asarray(rot_air).any():
-        rz = np.asarray(rot_air, bool) & (out == ROT)
+    rz, rz_cls = None, None
+    if seen_wood is not None and np.asarray(seen_wood).any():
+        rz = np.nonzero(np.asarray(seen_wood, bool) & (out != WOOD) & (out != BACKGROUND))
+        rz_cls = out[rz].copy()
         out[rz] = WOOD
         if cover is None:
             cover = np.zeros(out.shape, bool)
@@ -1072,8 +1080,12 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, pins: List[dic
             back &= ~bg_cover[pk]
         out[tuple(i[back] for i in pk)] = pk_cls[back]
     if rz is not None:
-        back = rz & (out == WOOD) & ~cover
-        out[back] = ROT
+        ok = (out[rz] == WOOD) & ~cover[rz]
+        sel = tuple(i[ok] for i in rz)
+        out[sel] = rz_cls[ok]
+        back = np.zeros(out.shape, bool)
+        back[sel] = True
+        del sel, ok
         for r, q in done:
             if r["rule"] != "fill" and isinstance(q, dict) and q.get("target") == "Healthy wood" \
                     and not holds(out, q, axis):

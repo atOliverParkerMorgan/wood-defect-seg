@@ -631,6 +631,9 @@ def _background_step(case_dir: Path, meta: dict, labels, before, layer, spare_in
     mouths = np.zeros(labels.shape, bool)
     pockets = np.zeros(labels.shape, bool)
     gallery_crack = np.zeros(labels.shape, bool)
+    # round 10: the voxels the round's rules took from Healthy wood (closed air made Insect, air at the rot's edge made
+    # Rot); the pins read them as the wood the author saw when drawing
+    seen_wood = np.zeros(labels.shape, bool)
     from wood_seg.annotation.bark import refine as bark_refine
 
     # round 7: where a ruling moves the bark line deeper by the inner bark, the cambium galleries lie that much above
@@ -639,18 +642,16 @@ def _background_step(case_dir: Path, meta: dict, labels, before, layer, spare_in
     out, stats = background.apply(labels, ct, int(meta["axis"]), meta["zooms"], before=before, layer=layer,
                                   rulings=rulings, gap=gap, mouths=mouths, pockets=pockets,
                                   gallery_crack=gallery_crack, spare_insect=spare_insect, spare_crack=spare_crack,
-                                  gallery_wood_mm=gal_wood)
+                                  gallery_wood_mm=gal_wood, seen_wood=seen_wood)
     del gap
     from wood_seg.annotation import rot_zone, seam
 
-    rot_air = None
     if rot_zone.ruled(meta["case"]):
         # round 7: fissure networks in decayed heartwood are rot on this log (the author's DUB_36 #125); round 10:
         # the air pockets at the edge of the rot too (#140-#144), read by the pins as the wood the author saw
-        rot_air = np.zeros(out.shape, bool)
         out, stats["rot_zone"] = rot_zone.apply(out, meta["zooms"], int(meta["axis"]), ct=ct,
                                                 thr=float(background.air_threshold(ct)),
-                                                air=voids.air_level(ct, out != background.BACKGROUND), mark=rot_air)
+                                                air=voids.air_level(ct, out != background.BACKGROUND), mark=seen_wood)
     seam_cls = seam.read_ruling(meta["case"])
     if seam_cls is not None:
         # round 7: the thin seam between attached bark and the wood, as the author draws it on this log
@@ -681,7 +682,7 @@ def _background_step(case_dir: Path, meta: dict, labels, before, layer, spare_in
         before_pins = out.copy()
         out, recs = pins_mod.apply(out, ct, log, pins, meta["zooms"], axis, half, air, wood,
                                    float(background.air_threshold(ct)), layer=layer, mouths=mouths,
-                                   pockets=pockets, gallery_crack=gallery_crack, rot_air=rot_air)
+                                   pockets=pockets, gallery_crack=gallery_crack, seen_wood=seen_wood)
         pinned = out != before_pins
         del log, before_pins
         stats["pins"] = {"n": len(recs), "ok": sum(r["ok"] for r in recs), "half_slices": half,
@@ -689,7 +690,7 @@ def _background_step(case_dir: Path, meta: dict, labels, before, layer, spare_in
         _dump(case_dir / "pins.json", {"params": pins_mod.PARAMS, "half_slices": half, "pins": recs}, indent=1)
     else:
         pinned = None
-    del mouths, pockets, gallery_crack
+    del mouths, pockets, gallery_crack, seen_wood
     from wood_seg.annotation import edits as edits_mod
 
     ed = edits_mod.load(meta["case"])

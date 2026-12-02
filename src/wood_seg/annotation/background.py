@@ -150,8 +150,8 @@ def apply(labels: np.ndarray, ct: np.ndarray, axis: int, zooms: Sequence[float],
           rulings: Sequence[dict] = (), reconcile: bool = True, gap: Optional[np.ndarray] = None,
           mouths: Optional[np.ndarray] = None, pockets: Optional[np.ndarray] = None,
           gallery_crack: Optional[np.ndarray] = None, spare_insect: Optional[np.ndarray] = None,
-          spare_crack: Optional[np.ndarray] = None, gallery_wood_mm: Optional[float] = None
-          ) -> Tuple[np.ndarray, Dict[str, int]]:
+          spare_crack: Optional[np.ndarray] = None, gallery_wood_mm: Optional[float] = None,
+          seen_wood: Optional[np.ndarray] = None) -> Tuple[np.ndarray, Dict[str, int]]:
     """The labels with Background and Healthy wood set from the CT; and voxel counts per rule.
 
     *before*, *layer*: the labels before the bark layer and the layer, to undo the layer's Bark on split-off pieces.
@@ -249,7 +249,7 @@ def apply(labels: np.ndarray, ct: np.ndarray, axis: int, zooms: Sequence[float],
         if pockets is None:                      # the voxels `voids` step 4 makes a defect (set in place when given)
             pockets = np.zeros(out.shape, bool)
         out, stats["voids"] = voids_mod.apply(out, ct, inside, zooms, thr, layer=layer, rulings=rulings, axis=axis,
-                                              pockets=pockets, gallery_crack=gallery_crack,
+                                              pockets=pockets, gallery_crack=gallery_crack, seen_wood=seen_wood,
                                               **({} if gallery_wood_mm is None else {"gallery_wood_mm": gallery_wood_mm}))
     if voids and thr is not None:
         out, stats["crack_mouth"] = crack_mouths(out, ct, inside, axis, zooms, thr, mark=mouths)
@@ -262,7 +262,8 @@ def apply(labels: np.ndarray, ct: np.ndarray, axis: int, zooms: Sequence[float],
         wood = float(np.median(w[:: max(w.size // 1_000_000, 1)])) if w.size else float(thr)
         del w
         out, stats["reconcile"] = reconcile_mod.apply(out, ct, zooms, axis, air, wood, gap=gap,
-                                                      quiet=pockets if voids else None,
+                                                      quiet=(pockets if seen_wood is None else pockets | seen_wood)
+                                                      if voids else None,
                                                       spare_insect=spare_insect, spare_crack=spare_crack)
     out, stats["air_in_bark"] = air_in_bark(out, inside, zooms, layer)
     out, stats["wood_in_bark"] = wood_in_bark(out, zooms, layer)

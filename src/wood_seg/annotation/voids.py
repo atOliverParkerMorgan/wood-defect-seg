@@ -337,13 +337,15 @@ def load_rulings(path) -> Dict[str, List[dict]]:
 def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequence[float], thr: float,
           layer: Optional[np.ndarray] = None, rulings: Sequence[dict] = (), axis: int = 2,
           pockets: Optional[np.ndarray] = None, gallery_crack: Optional[np.ndarray] = None,
-          gallery_wood_mm: float = GAL_WOOD_MM) -> Tuple[np.ndarray, Dict[str, object]]:
+          gallery_wood_mm: float = GAL_WOOD_MM, seen_wood: Optional[np.ndarray] = None
+          ) -> Tuple[np.ndarray, Dict[str, object]]:
     """The labels with the air inside the log assigned (module doc); per kind the voxels it covered, the speckle
     voxels, the rulings applied, and every component of at least BIG_MM3 (point, mm3, kind) for review.
 
     *pockets*: a boolean volume set True, in place, on the voxels step 4 gave a class (the background step keeps
     them out of the insect growth of `reconcile.grow`). *gallery_wood_mm*: step 5's reach from the wood (GAL_WOOD_MM,
-    plus the log's inner-bark offset where a ruling moves the bark line deeper).
+    plus the log's inner-bark offset where a ruling moves the bark line deeper). *seen_wood*: set True, in place, on
+    the voxels step 6 made Insect (the author saw them as Healthy wood: `pins.apply(seen_wood=...)`).
 
     *layer* is accepted for the background step's call and not used: the bark layer marks every air voxel outside,
     deep cavities included, so it cannot tell the gap under the bark from a gallery (checked 2026-10-18)."""
@@ -360,7 +362,7 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequenc
     if not n:                                   # no air: only the crack pieces of step 5, and step 6
         stats.update(galleries(out, ct, inside, zooms, (air_level(ct, inside) + thr) / 2.0, axis, pockets,
                                gallery_crack, wood_mm=gallery_wood_mm))
-        stats.update(wood_air(out, ct, inside, zooms, thr, axis, wood_mm=gallery_wood_mm, mark=pockets))
+        stats.update(wood_air(out, ct, inside, zooms, thr, axis, wood_mm=gallery_wood_mm, mark=seen_wood))
         return out, stats
     grown = ndi.grey_dilation(lab, footprint=S26)
     shell = (grown > 0) & (lab == 0)
@@ -501,7 +503,7 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequenc
     # 5. round 6: galleries cut across
     stats.update(galleries(out, ct, inside, zooms, clear, axis, pockets, gallery_crack, wood_mm=gallery_wood_mm))
     # 6. round 10: the same tests for air the models called Healthy wood
-    stats.update(wood_air(out, ct, inside, zooms, thr, axis, wood_mm=gallery_wood_mm, mark=pockets))
+    stats.update(wood_air(out, ct, inside, zooms, thr, axis, wood_mm=gallery_wood_mm, mark=seen_wood))
     return out, stats
 
 
@@ -514,16 +516,17 @@ def wood_air(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequenc
     the 73 closed pieces of 10 mm3 and more, the rest speckle of the dried band and slivers of the gap under the bark).
 
     The air is the voxels below the air threshold labelled wood, in 26-connected pieces walled by tissue (wood, knot,
-    bark) or insect only: not touching Background, label 7, anything outside the log or either end slice (the gap under
+    bark, but less than ISLAND_BARK bark: holes in the bark are `background.wood_in_bark`'s) or insect only: not touching Background, label 7, anything outside the log or either end slice (the gap under
     the bark and the furrows are open to the Background around them), nor crack or rot (air beside a crack is the
     crack's, steps 1-2's rules; air at the edge of rot is the rot rules', `rot_zone`). A piece that passes step 1's small closed hole test (HOLE_*) is Insect with its
     partial-volume rim in the cross-section; on the others step 5's cut-across test (`galleries`) runs as if they were
     Background, and what it makes Insect is Insect. Speckle fails both: it is not at least HOLE_AIR_SHARE clear air,
-    and its pieces are smaller than GAL_MIN_MM2 in a cross-section or than GAL_MIN_MM3 along the log. *mark* (step 4's
-    pockets) gets the new insect, as for steps 4 and 5."""
+    and its pieces are smaller than GAL_MIN_MM2 in a cross-section or than GAL_MIN_MM3 along the log. New insect that
+    would join a crack, directly or through the insect it touches, keeps its label (the code says why). *mark* gets the
+    new insect (the pins read it as the Healthy wood the author saw, `pins.apply(seen_wood=...)`)."""
     zooms = tuple(float(z) for z in zooms)
     vox = float(np.prod(zooms))
-    st = {"wood_hole": 0, "wood_hole_rim": 0, "wood_gallery": 0}
+    st = {"wood_hole": 0, "wood_hole_rim": 0, "wood_gallery": 0, "wood_by_crack": 0}
     inside = np.asarray(inside, bool)
     W = inside & (np.asarray(ct) < thr) & (out == WOOD)
     cc, n = ndi.label(W, S26)
@@ -533,7 +536,14 @@ def wood_air(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequenc
     shell = (grown > 0) & (cc == 0)
     bad = np.zeros(n + 1, bool)
     bad[np.unique(grown[shell & (~inside | np.isin(out, (BACKGROUND, ROT, CRACK, 7)))])] = True
-    del grown, shell
+    # air walled mostly by bark is the bark's (`background.wood_in_bark` makes such islands Bark after this step: the
+    # holes in DUB_23's bark were Bark in the release of 2026-12-01 and step 6 had made them insect)
+    from wood_seg.annotation.background import ISLAND_BARK
+
+    tot = np.bincount(grown[shell], minlength=n + 1)
+    brk = np.bincount(grown[shell & (out == BARK)], minlength=n + 1)
+    bad |= brk >= ISLAND_BARK * np.maximum(tot, 1)
+    del grown, shell, tot, brk
     for z in (0, out.shape[axis] - 1):
         bad[np.unique(np.asarray(slice_of(cc, axis, z)))] = True
     bad[0] = True
@@ -570,9 +580,25 @@ def wood_air(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequenc
             idx[axis] = sl
             inplane[tuple(idx)] = False
         rim = ndi.binary_dilation(H, inplane) & np.isin(out, (WOOD, BARK)) & inside & ~H
-    out[H | G | rim] = INSECT
+    new = H | G | rim
+    if new.any() and (out == CRACK).any():
+        # new insect that would join a crack, directly or through the insect it touches, keeps its label: the joined
+        # object's class is decided by its length along the log (reconcile.unify_insect_crack), and a gallery the
+        # models split with wood gaps became Crack as one 18 mm object (DUB_17 z424-458, DUB_18 z377-419: the review
+        # of the round-10 run, 2026-12-02)
+        lab, k = ndi.label(new | (out == INSECT) | (out == CRACK), S26)
+        joins = np.bincount(lab[out == CRACK], minlength=k + 1) > 0
+        joins[0] = False
+        drop = new & joins[lab]
+        del lab
+        st["wood_by_crack"] = int(drop.sum())
+        H &= ~drop
+        G &= ~drop
+        rim &= ~drop
+        new &= ~drop
+    out[new] = INSECT
     if mark is not None:
-        mark |= H | G | rim
+        mark |= new
     st.update(wood_hole=int(H.sum()), wood_hole_rim=int(rim.sum()), wood_gallery=int(G.sum()))
     return st
 

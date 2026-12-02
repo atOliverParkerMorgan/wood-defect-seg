@@ -661,7 +661,7 @@ def test_rot_air_reads_as_wood_to_the_pins_and_is_rot_again_after_them():
     ct[20:23, 59:62, 10:30] = AIR                                    # another pocket, away from any pin
     lab[20:23, 59:62, 10:30] = pm.ROT
     rot_air[20:23, 59:62, 10:30] = True
-    out, recs = pm.apply(lab, ct, inside, [_pin(60, 60, 20, "Rot", 1)], SP, 2, 6, AIR, WOOD, -600.0, rot_air=rot_air)
+    out, recs = pm.apply(lab, ct, inside, [_pin(60, 60, 20, "Rot", 1)], SP, 2, 6, AIR, WOOD, -600.0, seen_wood=rot_air)
     assert recs[0]["rule"] != "already" and recs[0]["voxels"] > 0
     assert (out[56:65, 56:65, 15:26] == pm.ROT).all()                # the dark tissue around it, as before the rule
     assert (out[20:23, 59:62, 10:30] == pm.ROT).all()                # the other pocket is Rot again
@@ -674,8 +674,24 @@ def test_rot_air_under_a_healthy_wood_click_stays_wood():
     rot_air = np.zeros(lab.shape, bool)
     rot_air[59:62, 59:62, 10:30] = True
     out, recs = pm.apply(lab, ct, inside, [_pin(60, 60, 20, "Healthy wood", 1)], SP, 2, 6, AIR, WOOD, -600.0,
-                         rot_air=rot_air)
+                         seen_wood=rot_air)
     assert recs[0]["ok"] and out[60, 60, 20] != pm.ROT
+
+
+def test_new_insect_reads_as_wood_to_the_pins_insect_again_unless_an_area_covers_it():
+    # round 10: `voids.wood_air` made insect of air the author saw as Healthy wood; read as Background, a Bark area at
+    # the cambium left such a hole Background (DUB_23 z656-672); read as wood, it stays what the author saw under the
+    # area (an area does not paint air) and other holes keep the new class
+    ct, lab, inside, r = _log()
+    seen = np.zeros(lab.shape, bool)
+    for x in (40, 70):
+        ct[x:x + 2, 59:61, 15:25] = AIR
+        lab[x:x + 2, 59:61, 15:25] = pm.INSECT
+        seen[x:x + 2, 59:61, 15:25] = True
+    pin = dict(_pin(36, 56, 20, "Bark"), parts=[{"pts": _square(36, 56, 8), "fill": True}])
+    out, recs = pm.apply(lab, ct, inside, [pin], SP, 2, 6, AIR, WOOD, -600.0, seen_wood=seen)
+    assert (out[40:42, 59:61, 20] == pm.WOOD).all()                  # under the author's Bark area: as they saw it
+    assert (out[70:72, 59:61, 15:25] == pm.INSECT).all()             # elsewhere: insect again
 
 
 def test_a_rot_click_read_on_smoothed_ct_takes_the_decay_not_the_dark_rings():
@@ -699,3 +715,15 @@ def test_a_rot_click_read_on_smoothed_ct_takes_the_decay_not_the_dark_rings():
     assert (out0[59:61, 40:80, 15:26] == pm.ROT).any()               # and the crack through the pocket
     assert (out1[57:59, 57:63, 15:26] == pm.ROT).all()               # the pocket on the click's side of the crack
     assert (out1[59:61, 40:80, 10:30] == pm.CRACK).all()             # the crack through it stays
+
+
+def test_a_smoothed_rot_click_reaches_the_decay_through_rot_painted_before_it():
+    # the round-10 run (DUB_36 #145): earlier Rot pins at the same pocket left the decayed tissue at the click in
+    # pieces between their rot, and the click took a 21-voxel piece; the rot already there joins them (it stays rot)
+    ct, lab, inside, r = _log()
+    ct[50:66, 54:66, 10:30] = AIR + 0.5 * (WOOD - AIR)              # a decayed pocket labelled wood
+    lab[57:59, 46:74, 2:38] = pm.ROT                                 # rot an earlier pin painted across it
+    pin = dict(_pin(53, 60, 20, "Rot", 1), rot_smooth_mm=1.5, rot_tissue_only=True)
+    out, rec = pm.apply(lab, ct, inside, [pin], SP, 2, 6, AIR, WOOD, -600.0)
+    assert (out[51:56, 56:64, 15:26] == pm.ROT).all()                # the click's side
+    assert (out[60:65, 56:64, 15:26] == pm.ROT).mean() > 0.9         # and beyond the earlier rot

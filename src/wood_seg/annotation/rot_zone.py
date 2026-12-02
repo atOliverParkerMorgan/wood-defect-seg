@@ -161,7 +161,7 @@ def apply(labels: np.ndarray, zooms: Sequence[float], axis: int, ct: Optional[np
           ) -> Tuple[np.ndarray, Dict[str, int]]:
     """The labels with the crack in each cross-section's decay zone as Rot, and the voxel count; with *ct*, the air
     threshold *thr* and the CT of *air*, also step 4 (the air pockets at the edge of the rot). *mark* is set True, in
-    place, on the voxels step 4 made Rot (the pins read them as the wood the author saw: `pins.apply(rot_air=...)`)."""
+    place, on the voxels step 4 made Rot (the pins read them as the wood the author saw: `pins.apply(seen_wood=...)`)."""
     from wood_seg.annotation.bark.pipeline import slice_of
 
     sp = [float(z) for k, z in enumerate(zooms) if k != axis]

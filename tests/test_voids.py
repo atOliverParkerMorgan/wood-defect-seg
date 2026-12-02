@@ -420,3 +420,36 @@ def test_speckle_and_air_open_to_a_gap_or_beside_a_crack_labelled_wood_stay_wood
     assert (out[11:13, 20:24, 22:26] == vd.WOOD).all()
     assert (out[41:43, 30:34, 30:34] == vd.WOOD).all()
     assert st["wood_hole"] == 0 and st["wood_gallery"] == 0
+
+
+def test_air_labelled_wood_that_would_join_a_crack_through_insect_stays_wood():
+    # the review of the round-10 run (2026-12-02): a gallery along the log at DUB_17's cambium, insect with the models'
+    # wood gaps, ended in a crack-labelled tip; the gaps made insect joined it into one 18 mm object of insect and crack,
+    # which reconcile.unify_insect_crack made Crack as a whole. Air that would join a crack, directly or through the
+    # insect it touches, keeps its label.
+    def scene(with_crack):
+        ct, lab, inside = _log()
+        ct[30:33, 30:33, 5:51] = AIR                                         # the gallery, 18 mm along the log
+        lab[30:33, 30:33, 5:25] = vd.INSECT
+        lab[30:33, 30:33, 28:41] = vd.INSECT
+        if with_crack:
+            lab[30:33, 30:33, 41:51] = vd.CRACK                              # the models' crack at its tip
+        else:
+            lab[30:33, 30:33, 41:51] = vd.INSECT
+        return vd.apply(lab, ct, inside, SP, THR)
+    out, st = scene(True)
+    assert (out[30:33, 30:33, 25:28] == vd.WOOD).all()                       # the gap stays as the models had it
+    assert st["wood_by_crack"] > 0
+    out, st = scene(False)
+    assert (out[30:33, 30:33, 25:28] == vd.INSECT).all()                     # without the crack it is insect
+
+
+def test_air_labelled_wood_walled_mostly_by_bark_is_left_to_the_bark_island_rule():
+    # a hole in the bark is bark's (background.wood_in_bark: "bark should rarely have small blobs of healthy wood
+    # within it"); step 6 made such holes on DUB_23 insect before that rule could see them (the round-10 run)
+    ct, lab, inside = _log()
+    lab[4:12, 4:-4] = vd.BARK                                                # bark along one side, 6.4 mm thick
+    ct[7:10, 30:33, 20:26] = AIR                                             # a hole inside it the models called wood
+    lab[7:10, 30:33, 20:26] = vd.WOOD
+    out, st = vd.apply(lab, ct, inside, SP, THR)
+    assert (out[7:10, 30:33, 20:26] == vd.WOOD).all() and st["wood_hole"] == 0
