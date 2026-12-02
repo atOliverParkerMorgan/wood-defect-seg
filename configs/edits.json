@@ -188,6 +188,76 @@
    "conn": 26,
    "max_cm3": 1.0,
    "why": "Round 10 review (2026-12-02): an end check near the scan start (z57-118) whose air runs as one piece from z68 to the surface, labelled Crack only in specks (z70-86) and Healthy wood between them; its two neighbours on the same slices are Crack. The air below the log's threshold (-526 HU) in that piece is the crack (cracks are the air gap and its partial-volume rim)."
+  },
+  {
+   "id": "c10-DUB_36-01",
+   "case": "DUB_36",
+   "op": "component",
+   "point": [
+    246,
+    241,
+    869
+   ],
+   "box": [
+    [
+     236,
+     260
+    ],
+    [
+     232,
+     256
+    ],
+    [
+     862,
+     900
+    ]
+   ],
+   "conn": 26,
+   "from": [
+    "Healthy wood"
+   ],
+   "to": "Rot",
+   "ct": [
+    -1024,
+    -628
+   ],
+   "max_cm3": 0.3,
+   "why": "Round 10 (2026-12-02): with #116 deleted at the author's request, the air of a decay cavity beside the rotten core (z868-895, mostly clear air) is Healthy wood: #116's area had made part of it Rot, and it lies more than 4 mm from the rot in the cross-section, out of reach of the rule for air at the rot's edge. Air in the decayed core is rot: the piece of air below the log's threshold (-628 HU) labelled wood, with its partial-volume rim."
+  },
+  {
+   "id": "c10-DUB_36-02",
+   "case": "DUB_36",
+   "op": "component",
+   "point": [
+    241,
+    244,
+    893
+   ],
+   "box": [
+    [
+     236,
+     260
+    ],
+    [
+     232,
+     256
+    ],
+    [
+     862,
+     900
+    ]
+   ],
+   "conn": 26,
+   "from": [
+    "Healthy wood"
+   ],
+   "to": "Rot",
+   "ct": [
+    -1024,
+    -628
+   ],
+   "max_cm3": 0.1,
+   "why": "Round 10 (2026-12-02): a second air pocket of the same cavity (z889-897), as c10-DUB_36-01."
   }
  ]
 }
