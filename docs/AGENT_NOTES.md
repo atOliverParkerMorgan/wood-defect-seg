@@ -529,3 +529,41 @@ interface, and noted that DUB_18 was "missing half of the bark somewhere in the 
   background step's split-piece undo was written for whole-piece fragments; a real bark ring on a split half is not one.
 - `srun` for a quick look must exclude the render service's node (when any of your jobs ends on a node, your other
   processes there die): `--exclude=<service node>,cf-prod-node-038`.
+
+## Round 10 (2026-12-02): six pins on DUB_36, a second review of every log
+
+The author drew #140-#145 on DUB_36 (draft page 3PBst, dthub account), asked for #145 ("seems off") and the balance of
+crack and rot on DUB_36 to be checked, then a careful review of every log; later "from DUB_36 delete the pin 116". Run
+home `~/rv13/` (code dirs `code_l` .. `code_n`; scripts `scripts/review2/r10/`).
+
+- **What the author saw is what the pins must read.** Every rule added before the pins changes the labels the earlier
+  pins were drawn on. Voxels a round-10 rule took from Healthy wood (rot_zone's air pockets, voids.wood_air's insect)
+  go into `seen_wood`: the pins read them as wood and they get their class back afterwards (`pins.apply(seen_wood=)`).
+  Hidden as Background instead (the `pockets` mechanism, right for voxels that were Background), a hole under DUB_23
+  #123's Bark area stayed Background. An earlier Rot click (DUB_36 #15) had found its voxel "already" Rot.
+- **A rule that adds a class changes what later rules decide about the OLD labels.** wood_air filled the models' wood
+  gaps in galleries along the log (DUB_17 z424-458, DUB_18); the gallery then touched a crack tip as one 18 mm object
+  and `reconcile.unify_insect_crack` (Crack when >= 15 mm along the log) made the old insect Crack. Check the per-log
+  transitions from the old classes (`insect_lost_vox`, 6->5, 6->1 in `rv13_apply.py`'s diff) after any new rule, and
+  render the pieces (`~/wood-review/r10/pieces.py` lists them by transition).
+- **A pin probed alone on the release is not the pin in the build.** #145's reading took 3,273 voxels on the release
+  labels and 21 in the build: earlier Rot pins at the same junction had painted rot that cut the tissue at the click in
+  pieces (later clean-up removes those cuts in the release). To see a pin in the build's state, monkeypatch
+  `pins.apply` inside `_apply_case`, save a window and stop with SystemExit before anything is written
+  (`~/wood-review/r10/p145_spy.py`, sbatch, ~80 min for DUB_36); then emulate fixes locally on the window.
+- **Deleting a pin**: every pins_*.json export holds all pins of its page at the time and `pins.load` merges them, so a
+  deletion is a tracked list, `configs/pins_deleted.json` (id, why); keep the pin's document under
+  `data/annotation/human_review2/deleted/` and delete it from the page's db too (other pages, e.g. DmXb, still hold it).
+- The author's "hints and marks" on a page can be pins, OK/Undo in db collection `claude`, `reviews`, or artifact
+  comments: read all four (`ArtifactData list`, `ArtifactComments read`).
+- The cpu partition gave only ten nodes to exclusive jobs on 2026-12-02: throttle an array (`scontrol update
+  JobId=<id> ArrayTaskThrottle=9`) so the longest log (DUB_36, ~80 min) is not left for last.
+- **A script's default round directory is a trap.** `insect_check.py` defaulted to `RUN_HOME=rv12`; `rv13_log.sh` did
+  not set it, so round 10's insect QA was taken against the 11-26 labels and written over round 9's `~/rv12/qa`, and
+  `~/rv13/qa` kept the first build's files (`rv13_post.sh` only fills missing ones). RUN_HOME is now required
+  (`insect_check.py`, `pins_cmp.py`); `rv13_insect.sh` redid both. Check the timestamps of every QA file a summary reads
+  against the last rebuild before quoting it.
+- **Deleting a pin removes more than its drawn area.** #116's first area painted 44,473 voxels for a 9,841-voxel area
+  on its plane (fills take the connected tissue around them); deleting it turned 600 voxels beside #100's line at
+  z897-903 to wood. `pin_regress.py` finds such losses; check them against a build that keeps the pin
+  (`~/rv13/d36_with116`) before calling them regressions.
