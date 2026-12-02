@@ -55,6 +55,16 @@ def test_a_pin_already_right_changes_nothing_and_targets_load(tmp_path):
     assert [p["id"] for p in pm.load("T", tmp_path)] == ["T-p1"]
 
 
+def test_a_pin_the_author_deleted_is_not_loaded_from_any_export(tmp_path):
+    # 2026-12-02: the author asked to delete DUB_36 #116; every export since 2026-11-14 holds it
+    for name in ("pins_a.json", "pins_b.json"):
+        (tmp_path / name).write_text(json.dumps({"pins": [_pin(1, 2, 3, "Rot", 1), _pin(4, 5, 6, "Rot", 2)]}))
+    gone = tmp_path / "deleted.json"
+    gone.write_text(json.dumps({"deleted": [{"id": "T-p2", "case": "T", "n": 2}]}))
+    assert [p["id"] for p in pm.load("T", tmp_path, deleted=gone)] == ["T-p1"]
+    assert len(pm.load("T", tmp_path, deleted=tmp_path / "none.json")) == 2
+
+
 def test_an_insect_pin_beside_a_crack_leaves_the_crack_and_a_crack_pin_in_a_knot_finds_its_thin_crack():
     ct, lab, inside, r = _log()
     lab[30:90, 58:61, 10:30] = pm.CRACK                              # a crack ...

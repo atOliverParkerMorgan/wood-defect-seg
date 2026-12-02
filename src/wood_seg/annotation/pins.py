@@ -95,6 +95,8 @@ BACKGROUND, WOOD, KNOT, ROT, BARK, CRACK, INSECT = 0, 1, 2, 3, 4, 5, 6
 NAMES = {"Background": BACKGROUND, "Healthy wood": WOOD, "Knot": KNOT, "Rot": ROT, "Bark": BARK, "Crack": CRACK,
          "Insect damage": INSECT}
 PINS = Path("data/annotation/human_review2")
+# pins the author deleted after they were exported (every later export still holds them): never loaded
+DELETED = Path(__file__).resolve().parents[3] / "configs" / "pins_deleted.json"
 R_BARK_MM = 6.0
 R_HOLE_MM = 4.0
 R_CRACK_MM = 6.0
@@ -139,12 +141,15 @@ def order(pin: dict) -> Tuple[int, str]:
     return (0 if pin.get("author") == "claude" else 1, str(pin.get("created_at", "")))
 
 
-def load(case: str, root: Path = PINS) -> List[dict]:
-    """The pins of *case* with a target class, from every pins_*.json under *root* (later exports win by id)."""
+def load(case: str, root: Path = PINS, deleted: Path = DELETED) -> List[dict]:
+    """The pins of *case* with a target class, from every pins_*.json under *root* (later exports win by id), but
+    those listed in *deleted* (the author deleted them: configs/pins_deleted.json)."""
+    gone = {d["id"] for d in json.loads(Path(deleted).read_text()).get("deleted", [])} if Path(deleted).exists() \
+        else set()
     by_id: Dict[str, dict] = {}
     for p in sorted(Path(root).glob("pins_*.json")) if Path(root).is_dir() else []:
         for pin in json.loads(p.read_text()).get("pins", []):
-            if pin.get("case") == case and pin.get("target") in NAMES:
+            if pin.get("case") == case and pin.get("target") in NAMES and pin["id"] not in gone:
                 by_id[pin["id"]] = pin
     return list(by_id.values())
 
