@@ -42,6 +42,7 @@ insect damage), as written by `annotate final-gold`.
 | 2026-11-20 | `d4ac6a7` | review-2 | v9 | 0.822 (0.568) | 227 | `~/rv9` |
 | 2026-11-26 | `b6c085c` | review-2 | v10 | 0.819 (0.553) | 22 | `~/rv10` |
 | 2026-12-01 | `2d043d9` | review-2 | v10 | 0.819 (0.553) | 0 | `~/rv12` |
+| 2026-12-02 | `ba83dcd` | review-2 | v10 | 0.819 (0.553) | 6 | `~/rv13` |
 
 | gold | folder | date | what changed |
 |---:|---|---|---|
@@ -56,7 +57,7 @@ insect damage), as written by `annotate final-gold`.
 | v9 | `data/raw/labels_final_v9` | 2026-11-20 | gold bark audit: bark over bare wood removed on dub_11/dub_37/dub_3 (bark-refine --gold --gold-gate, veto = hand bark); approved by the author |
 | v10 | `data/raw/labels_final_v10` | 2026-11-22 | gold v9 with the hand annotators' insect kept in the insect/crack one-object step (final-gold --spare-hand-insect, the author's choice of 2026-11-21): 108,414 of 108,433 hand insect voxels stay Insect (dub_37 had 70 % turned to Crack) |
 
-Scripts default to release **2026-12-01** and gold **v10** (`current`).
+Scripts default to release **2026-12-02** and gold **v10** (`current`).
 <!-- versions:end -->
 
 Inputs that are never rebuilt: `data/raw/labels` (the CVAT hand labels, never written), `data/raw/labels_bark_v2`

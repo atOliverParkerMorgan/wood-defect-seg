@@ -1,7 +1,7 @@
 {
   "_doc": "The dataset's versions in one place (docs/VERSIONS.md). Label releases are dated (YYYY-MM-DD, the page's 'release' field and the folder data/release/final_labels_<id>), the gold parts carry an integer version (data/raw/labels_final for v1, labels_final_v<N> after), code is a git commit, tagged labels/<id> for each release. `current` is what scripts default to (wood_seg.versions). Add a release here, tag it and regenerate the table in docs/VERSIONS.md (`wood-seg versions --markdown`).",
   "current": {
-    "release": "2026-12-01",
+    "release": "2026-12-02",
     "gold": 10
   },
   "releases": [
@@ -161,6 +161,21 @@
       "files": 520,
       "status": "released 2026-12-01 (job 19725, checksums ok)",
       "note": "split cross-sections keep their bark on both halves (DUB_18 78 cm3 wood -> bark, DUB_13 0.5), seam specks under 5 mm3 stay air, crack remnants beside pinned galleries are insect, Claude's exact edits (configs/edits.json: DUB_40 false knot box, DUB_35 decayed pocket); 150.5 cm3 changed over the logs; pins 15,754/16,569 hold; gold v10 unchanged"
+    },
+    {
+      "id": "2026-12-02",
+      "commit": "ba83dcd",
+      "branch": "review-2",
+      "gold": 10,
+      "input": "review 2, round 10: the author's six pins on DUB_36 (#140-#145) and the deletion of DUB_36 #116; Claude's second review of every log",
+      "pins": "data/annotation/human_review2/pins_2026-12-02.json",
+      "new_drawings": 6,
+      "page": "3PBstF7DR2YLcGyDnLND42 (dthub account; DmXb on the gmail account not updated)",
+      "run_home": "~/rv13",
+      "readme": "scripts/review2/RELEASE_README_2026-12-02.md",
+      "files": 520,
+      "status": "released 2026-12-03 (job 19866, checksums ok)",
+      "note": "DUB_36: clear air within 4 mm of the rotten core is rot (18.2 cm3) with a second pass after the pins, #145 read as the decayed pocket at the shakes' junction (0.72 cm3), #116 deleted (6.19 cm3 rot -> crack, 3.36 rot -> wood); closed air the models called wood takes the hole and gallery tests (9.28 cm3 -> insect over 14 logs); edits DUB_39 bark, DUB_35 pocket edge, DUB_36 cavity, DUB_19 end check; 41.9 cm3 changed over the logs; 30 logs built with 2c0b105, DUB_36 with 99b1783 (src unchanged to ba83dcd); pins 15,806/16,621 hold; gold v10 unchanged"
     }
   ],
   "gold": [
