@@ -24,7 +24,7 @@ REVIEW_REPO=$HOME/wood-defect-seg REVIEW_OUT=$HOME/rv13/page REVIEW_BEFORE=data/
 cp -p data/annotation/cases/DUB_36/pins.json ~/rv13/page/pins/DUB_36.json
 export FINAL_RUN_HOME=$HOME/rv13 GOLD_FINAL=data/raw/labels_final_v10 GOLD_PREV=data/raw/labels_final_v10 GOLD_CRACK=data/annotation/gold_crack_v3
 "$PY" $R/qa_log.py log $I > $L/qa_log.log 2>&1
-python3 $R/qa_summary.py > $L/qa_summary.log 2>&1
+python3 $CODE/scripts/final_labels/qa_summary.py > $L/qa_summary.log 2>&1
 "$PY" $R/human_diff.py $LOGS > $L/human_diff.log 2>&1
 "$PY" $CODE/scripts/review2/r9/pins_cmp.py > ~/rv13/pins_cmp.txt 2>&1
 "$PY" $CODE/scripts/review2/r9/pin_regress.py ~/rv13/pin_regress.json $LOGS > $L/pinreg.log 2>&1

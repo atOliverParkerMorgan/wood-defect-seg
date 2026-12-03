@@ -98,8 +98,9 @@ def request(spots_path, req_path):
     its = items(json.loads(Path(spots_path).read_text()))
     req = []
     for it in its:
+        # the render service caches volumes by the labels_dir string: a path not asked for before this rebuild
         for tag, extra in (("before", {"labels_dir": "data/release/final_labels_2026-12-01/logs"}),
-                           ("after", {"labels_dir": f"data/annotation/cases/{it['case']}/final/../final"})):
+                           ("after", {"labels_dir": f"data/annotation/cases/{it['case']}/final/../final/../final"})):
             req.append(dict({"case": it["case"], "view": "section", "z": it["z"], "center": [it["x"], it["y"]],
                              "half_mm": 25, "px_per_mm": 6, "title": f"{it['id']} {tag}"}, **extra))
     Path(req_path).write_text(json.dumps({"id": "r10changes", "items": req}))

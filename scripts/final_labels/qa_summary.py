@@ -41,6 +41,13 @@ def main():
         row["background"] = (q.get("background") or {}).get("stats")
         row["meta_wood"] = [q.get("meta_wood_consensus"), q.get("meta_wood")]
         bad = [k for k, v in row["checks"].items() if v is False and k not in ("knot_applied", "crack_applied")]
+        # round 10 (2026-12-02): a QA file older than the labels it describes is stale (round 10's insect files were
+        # those of the first build; the summary read them for hours). cwd: the data repo.
+        lab = Path("data/annotation/cases") / name / "final" / f"{name}.nii.gz"
+        if kind == "logs" and lab.exists():
+            for tag, qf in (("stale_qa", Path(f)), ("stale_insect", ins)):
+                if qf.exists() and qf.stat().st_mtime < lab.stat().st_mtime:
+                    bad.append(tag)
         if kind == "logs" and not row["checks"].get("crack_applied"):
             bad.append("crack_not_applied")
         ins_row = row.get("insect") or {}

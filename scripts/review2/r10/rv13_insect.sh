@@ -32,6 +32,6 @@ for n, row in sorted(ref.items()):
     if diff: bad += 1; print("rv12 restore differs", n, diff)
 print("rv12 restore:", len(ref) - bad, "of", len(ref), "logs match the 2026-12-01 release's qa_summary")
 PY
-FINAL_RUN_HOME=$HOME/rv13 python3 ~/rv4/run/qa_summary.py > ~/rv13/logs/post36/qa_summary2.log 2>&1
+FINAL_RUN_HOME=$HOME/rv13 python3 $CODE/scripts/final_labels/qa_summary.py > ~/rv13/logs/post36/qa_summary2.log 2>&1
 head -1 ~/rv13/logs/post36/qa_summary2.log | cut -c1-300
 echo "all done $(date)"
