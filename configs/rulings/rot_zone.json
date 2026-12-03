@@ -1,0 +1,8 @@
+{
+ "about": "Logs on which the fissure networks in decayed heartwood are Rot (annotation/rot_zone.py). Other logs keep reconcile.crack_to_rot alone.",
+ "logs": {
+  "DUB_36": {
+   "why": "Round 7 (2026-11-20), the author's #125 (and #126, round 5 #81 #91 #97 #98 #115): 'These small parts that are kinda dark dots are in my opinion rot not crack. also the rot around the main large rot in the middle is misclassified as cracks in this log.. review this log frame by frame manually and make decisions on how to optimally resolve the labeling of crack vs rot consistently.' Reviewed by Claude on 35 frames (every 40 slices, 130-1490): the blocky fissure networks around both piths are cubical rot at an earlier stage; the thin check to the bark and the star shakes of slices 1250-1490 are cracks."
+  }
+ }
+}

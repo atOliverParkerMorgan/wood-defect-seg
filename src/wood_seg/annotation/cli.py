@@ -612,7 +612,7 @@ def _human_files(extra: List[Path], case_dir: Optional[Path] = None) -> List[Pat
     return sorted(files, key=exported) + [p for p in local if p.exists()] + list(extra)
 
 
-def _background_step(case_dir: Path, meta: dict, labels, before, layer):
+def _background_step(case_dir: Path, meta: dict, labels, before, layer, spare_insect=None, spare_crack=None):
     """Background and healthy wood from the CT (`annotation.background`), after every other class; then the log's
     healthy-wood grey in meta.json from the result (inside the valid range), the old value kept as wood_consensus."""
     import numpy as np
@@ -630,9 +630,41 @@ def _background_step(case_dir: Path, meta: dict, labels, before, layer):
         gap = volumes.load(cdir / "codes.nii.gz", np.uint8).data == 1      # the redrawn crack (rules.CODE_CRACK)
     mouths = np.zeros(labels.shape, bool)
     pockets = np.zeros(labels.shape, bool)
+    gallery_crack = np.zeros(labels.shape, bool)
+    # round 10: the voxels the round's rules took from Healthy wood (closed air made Insect, air at the rot's edge made
+    # Rot); the pins read them as the wood the author saw when drawing
+    seen_wood = np.zeros(labels.shape, bool)
+    from wood_seg.annotation.bark import refine as bark_refine
+
+    # round 7: where a ruling moves the bark line deeper by the inner bark, the cambium galleries lie that much above
+    # the wood
+    gal_wood = voids.GAL_WOOD_MM + bark_refine.read_deeper(meta["case"])
     out, stats = background.apply(labels, ct, int(meta["axis"]), meta["zooms"], before=before, layer=layer,
-                                  rulings=rulings, gap=gap, mouths=mouths, pockets=pockets)
+                                  rulings=rulings, gap=gap, mouths=mouths, pockets=pockets,
+                                  gallery_crack=gallery_crack, spare_insect=spare_insect, spare_crack=spare_crack,
+                                  gallery_wood_mm=gal_wood, seen_wood=seen_wood)
     del gap
+    from wood_seg.annotation import rot_zone, seam
+
+    if rot_zone.ruled(meta["case"]):
+        # round 7: fissure networks in decayed heartwood are rot on this log (the author's DUB_36 #125); round 10:
+        # the air pockets at the edge of the rot too (#140-#144), read by the pins as the wood the author saw
+        rz_air = voids.air_level(ct, out != background.BACKGROUND)
+        out, stats["rot_zone"] = rot_zone.apply(out, meta["zooms"], int(meta["axis"]), ct=ct,
+                                                thr=float(background.air_threshold(ct)), air=rz_air, mark=seen_wood)
+    seam_cls = seam.read_ruling(meta["case"])
+    if seam_cls is not None:
+        # round 7: the thin seam between attached bark and the wood, as the author draws it on this log
+        out, stats["seam"] = seam.apply(out, meta["zooms"], int(meta["axis"]), seam_cls)
+    from wood_seg.annotation import bark_split
+
+    if bark_split.ruled(meta["case"]):
+        # 2026-11-30: Bark along an internal split is not the bark layer (DUB_18); before the pins, so they still win
+        from wood_seg.annotation import scan_range as _sr
+
+        _rng = _sr.load_doc(case_dir)
+        _s, _e = _sr.effective_range(_rng, meta["case"]) if _rng is not None else (0, out.shape[int(meta["axis"])])
+        out, stats["bark_split"] = bark_split.apply(out, ct, meta["zooms"], int(meta["axis"]), _s, _e)
     from wood_seg.annotation import pins as pins_mod
 
     pins = pins_mod.load(meta["case"])
@@ -647,14 +679,47 @@ def _background_step(case_dir: Path, meta: dict, labels, before, layer):
         wood = float(np.median(w[:: max(w.size // 1_000_000, 1)])) if w.size else air
         del w
         held = int((mouths & (out == volumes.LABEL_CRACK)).sum())
+        before_pins = out.copy()
         out, recs = pins_mod.apply(out, ct, log, pins, meta["zooms"], axis, half, air, wood,
                                    float(background.air_threshold(ct)), layer=layer, mouths=mouths,
-                                   pockets=pockets)
-        del log
+                                   pockets=pockets, gallery_crack=gallery_crack, seen_wood=seen_wood)
+        pinned = out != before_pins
+        del log, before_pins
         stats["pins"] = {"n": len(recs), "ok": sum(r["ok"] for r in recs), "half_slices": half,
                          "crack_mouth_drawn_over": held - int((mouths & (out == volumes.LABEL_CRACK)).sum())}
         _dump(case_dir / "pins.json", {"params": pins_mod.PARAMS, "half_slices": half, "pins": recs}, indent=1)
-    del mouths, pockets
+    else:
+        pinned = None
+    del mouths, pockets, gallery_crack, seen_wood
+    from wood_seg.annotation import edits as edits_mod
+
+    ed = edits_mod.load(meta["case"])
+    if ed and int(meta["axis"]) != 2:
+        # the edits' coordinates are the pin page's (the log along axis 2), as for the pins
+        stats["edits"] = {"n": len(ed), "voxels": 0, "skipped": [e.get("id") for e in ed], "why": "log not along axis 2"}
+        ed = []
+    if ed:
+        # round 9 (2026-12-01): Claude's manual edits from the review of every log, exact and one reason each
+        # (configs/edits.json); after the pins on the labels the release has, never on a voxel a pin set, so the
+        # author's drawings still win and a dry run on the release is what the rebuild does (run before the pins, the
+        # DUB_35 pocket joined 35 cm3 instead of 10.6 and its cap skipped it)
+        out, erecs = edits_mod.apply(out, ct, ed, meta["zooms"], keep=pinned)
+        stats["edits"] = {"n": len(erecs), "voxels": sum(r["voxels"] for r in erecs),
+                          "skipped": [r["id"] for r in erecs if r["skipped"]]}
+        _dump(case_dir / "edits.json", {"edits": erecs}, indent=1)
+    else:
+        (case_dir / "edits.json").unlink(missing_ok=True)       # no stale record of edits since removed
+    if pinned is not None and rot_zone.ruled(meta["case"]):
+        # round 10: the air at the edge of the rot the author's pins painted (the pocket step ran before the pins;
+        # DUB_36 #142's ring shake), never a voxel a pin set
+        out, stats["rot_zone_after_pins"] = rot_zone.pockets_after_pins(
+            out, meta["zooms"], int(meta["axis"]), ct, float(background.air_threshold(ct)), rz_air, pinned)
+    from wood_seg.annotation import reconcile as reconcile_mod
+
+    # round 9: what the pins left behind (crack remnants beside a pinned gallery, knot fragments), never a pinned voxel
+    out, stats["after_pins"] = reconcile_mod.after_pins(out, ct, meta["zooms"], float(background.air_threshold(ct)),
+                                                        keep=pinned)
+    del pinned
     wood = out == volumes.LABEL_WOOD
     rng = scan_range.load_doc(case_dir)
     if rng is not None:
@@ -749,7 +814,11 @@ def _apply_case(case_dir: Path, agent: List[Path], human: List[Path], min_agent_
                 keep = protect & (final == knot.KNOT) & (layer == LAYER_BARK)
         before_layer = final
         final = apply_layer(final, layer, meta["case"], keep=keep)
-    final = _background_step(case_dir, meta, final, before_layer, layer)
+    # the author's insect keeps and crack relabels outrank the insect/crack rule (round 6 audit)
+    spare_i = apply_mod.written_as(voters, records, decisions, 6)
+    spare_c = apply_mod.written_as(voters, records, decisions, 5)
+    final = _background_step(case_dir, meta, final, before_layer, layer, spare_i, spare_c)
+    del spare_i, spare_c
     _dump(case_dir / "decisions.json", decisions)
     doc = _write_final(case_dir, meta["case"], final, d["affine"], d["provenance"], meta["zooms"])
     conflicts = sum(1 for d in decisions.values() if "conflict" in d)

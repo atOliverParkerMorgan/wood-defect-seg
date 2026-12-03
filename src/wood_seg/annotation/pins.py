@@ -73,6 +73,10 @@ every slice they cross (`layer_hints`).
 A pin marked `scope: "log"` ("the same problem elsewhere in this log") is applied here like any other; Claude reads the
 flag and looks for the rest by hand.
 
+Round 8 (2026-11-26): Knot areas drawn on neighbouring frames over one knot are joined by their interpolated outline
+(`knot_bridges`); a Crack line's points no longer leave specks off the crack (`_drop_specks`); a small Crack piece
+wholly inside a Healthy wood area is wood (`_enclosed_specks`).
+
 Along the log a correction reaches *half* slices each way: half the distance between the page's frames, so the pins of
 one frame stand for the stretch of log around it. Only the classes named above change. A pin whose voxel already has
 its class is left alone.
@@ -91,6 +95,8 @@ BACKGROUND, WOOD, KNOT, ROT, BARK, CRACK, INSECT = 0, 1, 2, 3, 4, 5, 6
 NAMES = {"Background": BACKGROUND, "Healthy wood": WOOD, "Knot": KNOT, "Rot": ROT, "Bark": BARK, "Crack": CRACK,
          "Insect damage": INSECT}
 PINS = Path("data/annotation/human_review2")
+# pins the author deleted after they were exported (every later export still holds them): never loaded
+DELETED = Path(__file__).resolve().parents[3] / "configs" / "pins_deleted.json"
 R_BARK_MM = 6.0
 R_HOLE_MM = 4.0
 R_CRACK_MM = 6.0
@@ -118,18 +124,32 @@ AREA_OK = 0.8
 LINE_R_MM = 3.0
 R_MOUTH_MM = 15.0
 RADIAL_W_MM = 3.0
+PLANE_GAP_DEG = 12.0      # round 6: neighbouring planes of the page (11.25 degrees apart)
 KNOT_GROW_MM = 15.0
 KNOT_GROW_WIDEN = 2.0
 KNOT_GROW_ALONG_MM = 40.0
+KNOT_BRIDGE_MM = 5.0        # knot areas on neighbouring frames are one knot when, widened this much, they overlap
+LINE_SPECK_VOX = 6          # a crack line's new voxels: in-slice pieces smaller than this, off the crack, are dropped
+WOOD_SPECK_VOX = 40         # a crack piece up to this size per slice wholly inside a Healthy wood area becomes wood
 PARAMS ={k: v for k, v in globals().items() if k.isupper() and isinstance(v, float)}
 
 
-def load(case: str, root: Path = PINS) -> List[dict]:
-    """The pins of *case* with a target class, from every pins_*.json under *root* (later exports win by id)."""
+def order(pin: dict) -> Tuple[int, str]:
+    """The order pins apply in, the later winning where they overlap: Claude's own corrections (author "claude", the
+    manual review of logs the author did not draw on, round 7) first, then the author's in the order they made them,
+    so an author's pin always wins over Claude's."""
+    return (0 if pin.get("author") == "claude" else 1, str(pin.get("created_at", "")))
+
+
+def load(case: str, root: Path = PINS, deleted: Path = DELETED) -> List[dict]:
+    """The pins of *case* with a target class, from every pins_*.json under *root* (later exports win by id), but
+    those listed in *deleted* (the author deleted them: configs/pins_deleted.json)."""
+    gone = {d["id"] for d in json.loads(Path(deleted).read_text()).get("deleted", [])} if Path(deleted).exists() \
+        else set()
     by_id: Dict[str, dict] = {}
     for p in sorted(Path(root).glob("pins_*.json")) if Path(root).is_dir() else []:
         for pin in json.loads(p.read_text()).get("pins", []):
-            if pin.get("case") == case and pin.get("target") in NAMES:
+            if pin.get("case") == case and pin.get("target") in NAMES and pin["id"] not in gone:
                 by_id[pin["id"]] = pin
     return list(by_id.values())
 
@@ -151,11 +171,14 @@ def layer_hints(case: str, half: int, n_slices: int, root: Path = PINS, zooms: O
     Healthy wood. Strokes of the earlier page (`stroke`) are left to the point rules, which made them hold. A pin with
     `z_from` (Claude's reading of its note, scripts/review2/pin_targets.py BY_REACH) reaches from there. A drawing on a
     plane along the log (`radial`) gives each slice it crosses its voxels there, RADIAL_W_MM across the plane (*zooms*:
-    the volume's voxel size), and no slices beyond its own."""
+    the volume's voxel size), and no slices beyond its own. Wood areas drawn on neighbouring planes on the same slice
+    also cover the sector between them (`_between_planes`, round 6)."""
     out: Dict[int, list] = {}
-    for pin in sorted(load(case, root), key=lambda q: q.get("created_at", "")):
+    wood_on_planes: Dict[int, list] = {}         # slice -> [(direction, r_min, r_max, cx, cy)] of radial wood areas
+    for pin in sorted(load(case, root), key=order):
         if _radial(pin) and pin.get("parts"):
             w = _across(zooms)
+            cx, cy, th = _radial(pin)
             for part in pin["parts"]:
                 T = NAMES[part.get("target") or pin["target"]]
                 if T not in (BARK, WOOD):
@@ -166,6 +189,14 @@ def layer_hints(case: str, half: int, n_slices: int, root: Path = PINS, zooms: O
                     if 0 <= k < n_slices:
                         sel = zz == k
                         out.setdefault(int(k), []).append((T, bool(part.get("fill")), xs[sel], ys[sel]))
+                if T == WOOD and part.get("fill"):
+                    ss, zs = np.asarray(ss, float), np.asarray(zs, int)
+                    for k in np.unique(zs):
+                        s = ss[zs == k]
+                        for d, side in ((th, s[s > 0]), (th + math.pi, -s[s < 0])):   # each side of the axis
+                            if side.size and 0 <= k < n_slices:
+                                wood_on_planes.setdefault(int(k), []).append(
+                                    (d, float(side.min()), float(side.max()), cx, cy))
             continue
         if pin.get("view") != "x" or not pin.get("parts"):
             continue
@@ -181,6 +212,35 @@ def layer_hints(case: str, half: int, n_slices: int, root: Path = PINS, zooms: O
                 xs, ys = (np.array([q[i] for q in part["pts"]], int) for i in (0, 1))
             for k in range(max(lo, 0), min(z + half + 1, n_slices)):
                 out.setdefault(k, []).append((T, bool(part.get("fill")), xs, ys))
+    for k, ws in wood_on_planes.items():
+        for xs, ys in _between_planes(ws):
+            out.setdefault(k, []).append((WOOD, True, xs, ys))
+    return out
+
+
+def _between_planes(ws: Sequence[Tuple[float, float, float, float, float]]) -> List[Tuple[np.ndarray, np.ndarray]]:
+    """Round 6 (DUB_30 #16-#22, 'this wasn't completely selected due to the step ... fix it based on the other
+    context'): wood areas drawn on one slice on two neighbouring planes along the log (directions at most
+    PLANE_GAP_DEG apart, on the same side of the axis) cover the sector between them, over the depths both drew: the
+    user samples a bare stretch of the surface plane by plane. (x, y) voxels per filled sector."""
+    out = []
+    ws = sorted(ws, key=lambda w: w[0] % (2 * math.pi))
+    for i in range(len(ws)):
+        for j in range(len(ws)):
+            a, b = ws[i], ws[j]
+            gap = (b[0] - a[0]) % (2 * math.pi)
+            if i == j or not (1e-6 < gap <= math.radians(PLANE_GAP_DEG)):
+                continue
+            r0, r1 = max(a[1], b[1]), min(a[2], b[2])
+            if r1 < r0:
+                continue
+            r = np.arange(r0, r1 + 0.01, 0.5)
+            n = max(int(np.ceil(gap * r1 / 0.5)), 2)
+            phi = a[0] + np.linspace(0.0, gap, n)
+            x = np.rint(a[3] + r[:, None] * np.cos(phi)[None, :]).astype(int).ravel()
+            y = np.rint(a[4] + r[:, None] * np.sin(phi)[None, :]).astype(int).ravel()
+            v = np.unique(np.stack([x, y], 1), axis=0)
+            out.append((v[:, 0], v[:, 1]))
     return out
 
 
@@ -282,13 +342,39 @@ def points(pin: dict) -> List[dict]:
     return out
 
 
+def _enclosed_specks(out: np.ndarray, M: np.ndarray, b: Tuple[slice, ...]) -> np.ndarray:
+    """In the box *b* of *out*, the Crack pieces (8-connected per cross-section, the log along axis 2) of at most
+    WOOD_SPECK_VOX voxels that lie wholly inside the area *M* (round 8, DUB_40 #108-111: the author circled a dark
+    speck labelled Crack as wood on four frames; a crack that runs out of the area keeps its dark voxels)."""
+    s8 = np.ones((3, 3), bool)
+    pb = tuple(slice(max(q.start - 2, 0), min(q.stop + 2, n)) for q, n in zip(b[:2], out.shape[:2])) + (b[2],)
+    off = tuple(q.start - p.start for q, p in zip(b[:2], pb[:2]))
+    Lp = out[pb]
+    Mp = np.zeros(Lp.shape, bool)
+    Mp[off[0]:off[0] + M.shape[0], off[1]:off[1] + M.shape[1]] = M
+    res = np.zeros(Lp.shape, bool)
+    for z in range(Lp.shape[2]):
+        P = Lp[:, :, z] == CRACK
+        if not (P & Mp[:, :, z]).any():
+            continue
+        lab2, _ = ndi.label(P, s8)
+        ok = np.bincount(lab2.ravel()) <= WOOD_SPECK_VOX
+        ok[0] = False
+        ok[np.unique(lab2[P & ~Mp[:, :, z]])] = False
+        res[:, :, z] = ok[lab2]
+    return res[off[0]:off[0] + M.shape[0], off[1]:off[1] + M.shape[1]]
+
+
 def paint(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, k: int, half: int, air: float, wood: float,
           thr: float, layer: Optional[np.ndarray] = None, zooms: Optional[Sequence[float]] = None,
-          cover: Optional[np.ndarray] = None, start: Optional[np.ndarray] = None) -> Tuple[dict, tuple]:
+          cover: Optional[np.ndarray] = None, start: Optional[np.ndarray] = None,
+          bg_cover: Optional[np.ndarray] = None) -> Tuple[dict, tuple]:
     """Area *k* of the pin, in place, read by its class (module doc): the page's x, y, z are the volume's axes 0, 1, 2
     (the log along 2). The record, and for the check the voxels that should hold the class: on a cross-section those of
     the pin's slice, on a plane along the log those on the plane (`_area_voxels`). *cover*: set True, in place, over a
-    Healthy wood or Bark area (`apply`'s pockets)."""
+    Healthy wood or Bark area (`apply`'s pockets); *bg_cover* over a Background area (`apply`'s mouths and pockets
+    stay Background there). The check's voxels come with the area's voxels on its judged slice or plane (J), so `apply`
+    can keep a gallery-crack piece under a Crack area Crack."""
     part = parts(pin)[k]
     name = part.get("target") or pin["target"]      # a part may carry its own class (pin_targets)
     T = NAMES[name]
@@ -296,7 +382,7 @@ def paint(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, k: int
     rec = {"id": f"{pin['id']}#{k}", "target": name, "label": -1, "voxels": 0, "rule": "fill",
            "fill_of": pin["id"], "area": int(jx.size)}
     if not xs.size or not jx.size:
-        return rec, ((slice(0, 0),) * 3, np.zeros((0, 0, 0), bool))
+        return rec, ((slice(0, 0),) * 3, np.zeros((0, 0, 0), bool), np.zeros((0, 0, 0), bool))
     lo = (int(xs.min()), int(ys.min()), int(zs.min()))
     b = tuple(slice(a, int(v.max()) + 1) for a, v in zip(lo, (xs, ys, zs)))
     M = np.zeros(tuple(q.stop - q.start for q in b), bool)
@@ -309,6 +395,8 @@ def paint(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, k: int
     rec["label"] = int(np.bincount(L[J]).argmax())
     if cover is not None and T in (WOOD, BARK):
         cover[b] |= M
+    if bg_cover is not None and T == BACKGROUND:
+        bg_cover[b] |= M
     clear = (air + thr) / 2.0
     den = max(wood - air, 1.0)
     tissue = C > clear
@@ -316,6 +404,7 @@ def paint(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, k: int
         own = tissue & M
         I = I | ndi.binary_propagation(I & own, mask=own)
         m = I & ((tissue & np.isin(L, (KNOT, ROT, BACKGROUND))) | ((C > thr) & np.isin(L, (CRACK, INSECT))))
+        m |= _enclosed_specks(out, M, b)
     elif T == BARK:
         m = (C > thr) & np.isin(L, (KNOT, BACKGROUND))
         if layer is not None:
@@ -357,7 +446,7 @@ def paint(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, k: int
         want = J & (C > thr) & np.isin(L, (WOOD, BARK, KNOT, BACKGROUND)) & (I if T == WOOD else True)
     else:
         want = m & J
-    return rec, (b, want)
+    return rec, (b, want, J)
 
 
 def grow_knot(out: np.ndarray, ct: np.ndarray, seed: Tuple[np.ndarray, ...], zooms: Sequence[float], axis: int,
@@ -425,6 +514,54 @@ def grow_knot(out: np.ndarray, ct: np.ndarray, seed: Tuple[np.ndarray, ...], zoo
             n += k
             z += step
     return n
+
+
+def knot_bridges(pins: List[dict], half: int, shape, zooms: Sequence[float]) -> List[dict]:
+    """Knot areas drawn on the cross-sections of neighbouring frames that are one knot, and the slices between them
+    (round 8, 2026-11-26: on DUB_24 #34-37 and DUB_27 #20-22 the author outlined the end of a knot at the surface
+    frame after frame; each area reaches AREA_SLICES, which left 20-odd slices of wood between the outlines): two areas
+    at most 2 * *half* + 2 slices apart (the next frame) whose outlines, widened by KNOT_BRIDGE_MM, overlap. Per slice
+    between them, the outline interpolated (the signed distance to each outline in mm, weighted by the slice's place
+    between the two). A plain grow along the log flooded the sound wood in round 5 (`paint`); this stays inside what
+    was drawn. [{"a", "b": the areas' record ids, "vox": (x, y, z)}]."""
+    sp = (float(zooms[0]), float(zooms[1]))
+    areas = []
+    for pin in pins:
+        if pin.get("target") != "Knot" or _radial(pin):
+            continue
+        for k, part in enumerate(parts(pin)):
+            if part.get("fill") and (part.get("target") or pin["target"]) == "Knot":
+                x, y = area(part["pts"])
+                areas.append((int(pin["z"]), f"{pin['id']}#{k}", x, y))
+    areas.sort(key=lambda a: a[0])
+    out = []
+    for i, (z1, id1, x1, y1) in enumerate(areas):
+        for z2, id2, x2, y2 in areas[i + 1:]:
+            if z2 - z1 > 2 * half + 2:
+                break
+            if z2 - z1 < 2:
+                continue
+            pad = int(math.ceil(KNOT_BRIDGE_MM / min(sp))) + 2
+            x0, y0 = min(x1.min(), x2.min()) - pad, min(y1.min(), y2.min()) - pad
+            w, h = max(x1.max(), x2.max()) - x0 + pad + 1, max(y1.max(), y2.max()) - y0 + pad + 1
+            m1, m2 = np.zeros((w, h), bool), np.zeros((w, h), bool)
+            m1[x1 - x0, y1 - y0] = True
+            m2[x2 - x0, y2 - y0] = True
+            d1 = ndi.distance_transform_edt(~m1, sampling=sp) - ndi.distance_transform_edt(m1, sampling=sp)
+            d2 = ndi.distance_transform_edt(~m2, sampling=sp) - ndi.distance_transform_edt(m2, sampling=sp)
+            if not ((d1 <= KNOT_BRIDGE_MM) & (d2 <= KNOT_BRIDGE_MM)).any():
+                continue
+            vx, vy, vz = [], [], []
+            for z in range(z1 + 1, z2):
+                t = (z - z1) / (z2 - z1)
+                a, b = np.nonzero((1 - t) * d1 + t * d2 <= 0)
+                vx.append(a + x0)
+                vy.append(b + y0)
+                vz.append(np.full(a.size, z))
+            v = tuple(np.concatenate(q).astype(int) for q in (vx, vy, vz))
+            ok = (v[0] >= 0) & (v[1] >= 0) & (v[2] >= 0) & (v[0] < shape[0]) & (v[1] < shape[1]) & (v[2] < shape[2])
+            out.append({"a": id1, "b": id2, "vox": tuple(q[ok] for q in v)})
+    return out
 
 
 def _area_voxels(pin: dict, part: dict, T: int, half: int, shape, zooms: Optional[Sequence[float]]):
@@ -505,6 +642,32 @@ def _hull(m: np.ndarray, axis: int) -> np.ndarray:
     return np.moveaxis(out, 0, axis)
 
 
+def _drop_specks(m: np.ndarray, crack: np.ndarray, loc: Tuple[int, ...], axis: int) -> np.ndarray:
+    """*m* without its in-slice pieces (8-connected, along *axis*) of fewer than LINE_SPECK_VOX voxels that neither touch
+    *crack* nor lie within 2 voxels of the point *loc* (round 8, DUB_22 #49 and DUB_36 #139: a crack line's points took
+    dark rays and pores a few millimetres off the crack, joined to it on other slices, as specks)."""
+    s8 = np.ones((3, 3), bool)
+    keep = m.copy()
+    inpl = [k for k in range(3) if k != axis]
+    for z in range(m.shape[axis]):
+        idx = [slice(None)] * 3
+        idx[axis] = z
+        ms = m[tuple(idx)]
+        if not ms.any():
+            continue
+        lab2, n = ndi.label(ms, s8)
+        size = np.bincount(lab2.ravel())
+        near = ndi.binary_dilation(crack[tuple(idx)], s8)
+        g = np.ogrid[0:ms.shape[0], 0:ms.shape[1]]
+        near |= (np.abs(g[0] - loc[inpl[0]]) <= 2) & (np.abs(g[1] - loc[inpl[1]]) <= 2)
+        touch = np.unique(lab2[near & ms])
+        drop = (size < LINE_SPECK_VOX)
+        drop[0] = False
+        drop[touch] = False
+        keep[tuple(idx)] &= ~drop[lab2]
+    return keep
+
+
 def _dark_path(c2: np.ndarray, start: Tuple[int, int], goal: np.ndarray, lo: float, ref: float):
     """The cheapest 8-connected path in the cross-section *c2* from *start* to the nearest *goal* pixel, a pixel costing
     the more the nearer it is to *ref* (tissue) than to *lo* (air); with its mean brightness on that scale."""
@@ -583,6 +746,16 @@ def _fallback(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, re
                 m = (view == CRACK) & (dist <= R_CAP_MM)
                 view[m] = INSECT
                 done.append(f"the crack beside the pin ({int(m.sum())})")
+            if pin.get("line") and not holds(out, pin, axis):
+                # round 6 (DUB_25 #3/#8/#9/#11, DUB_24 #11-#16): a line drawn along a tunnel too faint for the dark
+                # piece (grey, a quarter of the way to air) takes the voxels next to its points that are darker
+                # than the tissue by DARK_CRACK; plain wood under a line stays
+                near = tuple(slice(max(loc[k] - 1, 0), loc[k] + 2) for k in range(3))
+                m = np.zeros(view.shape, bool)
+                m[near] = True
+                m &= ((ref - C3) / den >= DARK_CRACK) & np.isin(view, (WOOD, KNOT, BARK)) & ins
+                view[m] = INSECT
+                done.append(f"the faint tunnel at the line ({int(m.sum())})")
         else:
             cand = (dist <= r) & ((ref - C3) / den >= DARK_CRACK) & np.isin(view, (WOOD, KNOT, BARK)) & ins
             m = _connected(cand, loc)
@@ -668,10 +841,25 @@ def _rule(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, zooms:
         rec["voxels"] = int(m.sum())
         return rec
     radius = {INSECT: R_HOLE_MM, CRACK: R_CRACK_MM, ROT: R(R_ROT_MM)}
-    if line and T == CRACK and C == BACKGROUND:
+    if line and T in (CRACK, INSECT) and C == BACKGROUND:
+        # round 7: an insect line over air takes the air beside it the same way (DUB_16/17/22/40: the author's lines
+        # along the bark/wood seam, which opens to the outside, so the log's closed outline never holds it)
         sl, m = _mouth_air(out, ct, inside, p, zooms, axis, half, air, thr)
+        sl2 = m2 = None
+        if T == INSECT:
+            # and, as before, the Background piece at the point inside the log, whatever its grey: a narrow gallery's
+            # air is dim (partial volume), which the mouth's clear-air test leaves out (the review of 2026-11-20:
+            # DUB_25 #3, DUB_14 #58, DUB_23 #149 held on 11-18 and not after the seam rule)
+            r = radius[T]
+            sl2 = _window(p, r, half, zooms, out.shape, axis)
+            near2 = _inplane_dist(sl2, p, zooms, axis) <= r
+            m2 = _connected(near2 & (out[sl2] == BACKGROUND) & ins(sl2), loc_of(sl2))
         out[sl][m] = T
-        rec.update(voxels=int(m.sum()), rule="the defect piece at the pin")
+        n = int(m.sum())
+        if m2 is not None:
+            n += int((m2 & (out[sl2] != T)).sum())
+            out[sl2][m2] = T
+        rec.update(voxels=n, rule="the defect piece at the pin")
         return rec
     if T in radius and C in (CRACK, INSECT, ROT, BACKGROUND):
         r = radius[T]
@@ -700,6 +888,8 @@ def _rule(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, zooms:
         m = _connected(cand, loc_of(sl))
         if m.sum() > CAP_VOX:
             m &= dist <= R_CAP_MM
+        if line and T == CRACK and m.any():
+            m = _drop_specks(m, view == CRACK, loc_of(sl), axis)
         if T == INSECT:
             # a small crack speck beside the pin is the hole the user means (DUB_14)
             sp = _connected(near & (view == CRACK), loc_of(sl))
@@ -712,10 +902,27 @@ def _rule(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, pin: dict, zooms:
         sl = _window(p, R(R_ROT_MM), half, zooms, out.shape, axis)
         near = _inplane_dist(sl, p, zooms, axis) <= R(R_ROT_MM)
         view = out[sl]
-        dark = (wood - np.asarray(ct[sl], np.float32)) / den >= ROT_DARK
+        C3 = np.asarray(ct[sl], np.float32)
+        if pin.get("rot_smooth_mm"):
+            # Claude's reading of a click on diffuse decay (`pin_targets.BY_ROT`, round 10, DUB_36 #145): darkness on
+            # the tissue's CT smoothed over the growth rings (air left out, so the tissue beside a crack does not read
+            # dark), so the dark earlywood bands around the decay are not taken
+            sig = [float(pin["rot_smooth_mm"]) / z for z in zooms]
+            tis = C3 >= thr
+            w = ndi.gaussian_filter(tis.astype(np.float32), sig, mode="nearest")
+            sm = ndi.gaussian_filter(np.where(tis, C3, 0.0).astype(np.float32), sig, mode="nearest")
+            C3 = np.where(w > 0.05, sm / np.maximum(w, 0.05), C3)
+        dark = (wood - C3) / den >= ROT_DARK
         on = (WOOD, KNOT, CRACK, BACKGROUND) + ((BARK,) if line else ())
+        if pin.get("rot_tissue_only"):
+            on = (WOOD, KNOT)                   # the decayed tissue; the cracks through it stay as drawn (DUB_36 #139)
         cand = near & dark & np.isin(view, on) & ins(sl)
-        m = _connected(cand, loc_of(sl))
+        if pin.get("rot_tissue_only"):
+            # reached through the rot already labelled there: the earlier Rot pins at the same pocket (DUB_36 #97's
+            # area) left the tissue at the click in pieces, and the click took a 21-voxel one (the round-10 run)
+            m = _connected(cand | (near & (view == ROT) & ins(sl)), loc_of(sl)) & cand
+        else:
+            m = _connected(cand, loc_of(sl))
         if m.any():
             k = [max(int(round(CLOSE_MM / z)), 1) for z in zooms]
             g = np.ogrid[tuple(slice(-q, q + 1) for q in k)]
@@ -779,7 +986,9 @@ def holds(labels: np.ndarray, pin: dict, axis: int) -> bool:
 
 def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, pins: List[dict], zooms: Sequence[float],
           axis: int, half: int, air: float, wood: float, thr: float, layer: Optional[np.ndarray] = None,
-          mouths: Optional[np.ndarray] = None, pockets: Optional[np.ndarray] = None) -> Tuple[np.ndarray, List[dict]]:
+          mouths: Optional[np.ndarray] = None, pockets: Optional[np.ndarray] = None,
+          gallery_crack: Optional[np.ndarray] = None, seen_wood: Optional[np.ndarray] = None
+          ) -> Tuple[np.ndarray, List[dict]]:
     """The labels with every pin's correction (module doc), in the order the user made them; per pin what was done.
     *layer*: the bark layer the labels were built with (Bark areas, `paint`). *mouths*: the voxels
     `background.crack_mouths` made Crack; the pins read the labels without them (Background, as the user saw
@@ -787,39 +996,116 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, pins: List[dic
     #34: a wood area does not take a mouth's dim tissue, and a wood line's points that slipped into the air erased
     the crack around them). *pockets*: the same for the closed pockets `voids` made a defect (round 5): hidden from
     the pins, their class again where the pins left Background, except inside a Healthy wood or Bark area (the user
-    called it wood there; its air stays Background as it was drawn). Whether a pin held by the rules is judged on
+    called it wood there; its air stays Background as it was drawn). *gallery_crack*: the crack pieces `voids.galleries`
+    made Insect (round 6): Crack to the pins, as the user saw them; Insect again after them unless a Crack pin's point
+    lies in the piece (DUB_24 #1). *seen_wood*: the voxels round 10's rules took from Healthy wood (the air pockets at
+    the edge of the rot that `rot_zone` made Rot, the closed air `voids.wood_air` made Insect): Healthy wood to the
+    pins, as the author saw them, and their class again where the pins left them wood, except inside a Healthy wood or
+    Bark area and around a Healthy wood click that would no longer hold (a Rot click on such a voxel found it "already"
+    Rot and grew nothing: DUB_36 #15 lost 2.5 cm3 of the rot it had made; read as Background, the new insect at the
+    cambium was air to the author's Bark areas, which left it Background). Whether a pin held by the rules is judged on
     *labels*."""
     out = np.array(labels, np.uint8, copy=True)
     held = None
     if mouths is not None:
         held = np.asarray(mouths, bool) & (out == CRACK)
         out[held] = BACKGROUND
+    gc = None
+    if gallery_crack is not None and np.asarray(gallery_crack).any():
+        gc = np.asarray(gallery_crack, bool) & (out == INSECT)
+        out[gc] = CRACK
     pk, pk_cls, cover = None, None, None
     if pockets is not None and np.asarray(pockets).any():
         pk = np.nonzero(np.asarray(pockets, bool) & (out != BACKGROUND))
         pk_cls = out[pk].copy()
         out[pk] = BACKGROUND
         cover = np.zeros(out.shape, bool)
+    rz, rz_cls = None, None
+    if seen_wood is not None and np.asarray(seen_wood).any():
+        rz = np.nonzero(np.asarray(seen_wood, bool) & (out != WOOD) & (out != BACKGROUND))
+        rz_cls = out[rz].copy()
+        out[rz] = WOOD
+        if cover is None:
+            cover = np.zeros(out.shape, bool)
+    # where the author drew Background (an area, or the air around a click) the mouths and pockets stay Background
+    # (the review of 2026-11-20: DUB_23 #155, a Background area over a crack mouth, was Crack again after the pins)
+    bg_cover = np.zeros(out.shape, bool) if (held is not None or pk is not None) and \
+        any(p.get("target") == "Background" for p in pins) else None
     done = []                                   # (record, the point pin, or an area's voxels on its slice)
     zooms = tuple(float(z) for z in zooms)
     along = max(int(round(LINE_R_MM / zooms[axis])), 1)   # a point of a line drawn along the log reaches this far along it
     # the labels before any pin, kept only when a knot is to be grown along the log (`grow_knot` leaves what pins set)
     start = out.copy() if any(p.get("scope") == "log" and p.get("target") == "Knot" for p in pins) else None
-    for pin in sorted(pins, key=lambda q: q.get("created_at", "")):
+    # knot areas on neighbouring frames (`knot_bridges`): the labels the pins found there, so a later pin wins
+    bridges = knot_bridges(pins, half, out.shape, zooms) if axis == 2 else []
+    for br in bridges:
+        br["base"] = out[br["vox"]].copy()
+    for pin in sorted(pins, key=order):
         for q in points(pin):
-            done.append((fix_pin(out, ct, inside, q, zooms, axis, along if q.get("radial") else half, air, wood, thr,
-                                 start), q))
-        done += [paint(out, ct, inside, pin, k, half, air, wood, thr, layer, zooms, cover, start)
+            h = along if q.get("radial") else half
+            done.append((fix_pin(out, ct, inside, q, zooms, axis, h, air, wood, thr, start), q))
+            if bg_cover is not None and q.get("target") == "Background":
+                # the air the Background rule reaches around the click (R_AIR_MM, a few slices), as left by the pin
+                p = (int(q["x"]), int(q["y"]), int(q["z"]))
+                sl = _window(p, R_AIR_MM, min(h, 4), zooms, out.shape, axis)
+                bg_cover[sl] |= (_inplane_dist(sl, p, zooms, axis) <= R_AIR_MM) & (out[sl] == BACKGROUND)
+        done += [paint(out, ct, inside, pin, k, half, air, wood, thr, layer, zooms, cover, start, bg_cover)
                  for k, part in enumerate(parts(pin)) if part.get("fill")]
+    by_id = {r["id"]: r for r, _ in done if r["rule"] == "fill"}
+    for br in bridges:
+        v = br["vox"]
+        L = out[v]
+        m = (np.asarray(inside[v], bool) & (np.asarray(ct[v], np.float32) > (air + thr) / 2.0)
+             & np.isin(L, (WOOD, BARK, BACKGROUND, CRACK)) & (L == br["base"]))
+        out[tuple(q[m] for q in v)] = KNOT
+        r = by_id.get(br["b"])
+        if r is not None:
+            r.setdefault("bridge", []).append({"from": br["a"], "voxels": int(m.sum())})
     if held is not None:
-        out[held & (out == BACKGROUND)] = CRACK
+        back = held & (out == BACKGROUND)
+        if bg_cover is not None:
+            back &= ~bg_cover
+        out[back] = CRACK
+    if gc is not None:
+        lab_gc, _ = ndi.label(gc, np.ones((3, 3, 3), bool))
+        keep = {int(lab_gc[int(q["x"]), int(q["y"]), int(q["z"])]) for r, q in done
+                if r["rule"] != "fill" and r.get("target") == "Crack" and isinstance(q, dict)}
+        for r, q in done:
+            # a Crack area keeps the pieces it covers on its slice (the review of 2026-11-20)
+            if r["rule"] == "fill" and r.get("target") == "Crack" and q[2].any():
+                b, _, J = q
+                keep |= {int(v) for v in np.unique(lab_gc[b][J])}
+        keep.discard(0)
+        back = gc & (out == CRACK) & ~np.isin(lab_gc, list(keep))
+        out[back] = INSECT
+        del lab_gc
     if pk is not None:
         back = (out[pk] == BACKGROUND) & ~cover[pk]
+        if bg_cover is not None:
+            back &= ~bg_cover[pk]
         out[tuple(i[back] for i in pk)] = pk_cls[back]
+    if rz is not None:
+        ok = (out[rz] == WOOD) & ~cover[rz]
+        sel = tuple(i[ok] for i in rz)
+        out[sel] = rz_cls[ok]
+        back = np.zeros(out.shape, bool)
+        back[sel] = True
+        del sel, ok
+        for r, q in done:
+            if r["rule"] != "fill" and isinstance(q, dict) and q.get("target") == "Healthy wood" \
+                    and not holds(out, q, axis):
+                p = (int(q["x"]), int(q["y"]), int(q["z"]))
+                h = along if q.get("radial") else half
+                sl = _window(p, R_PIECE_MM, h, zooms, out.shape, axis)
+                undo = back[sl] & (_inplane_dist(sl, p, zooms, axis) <= R_PIECE_MM)
+                out[sl][undo] = WOOD
+        del back
+    if cover is not None:
         del cover
+    del bg_cover
     for r, q in done:
         if r["rule"] == "fill":                 # an area holds where AREA_OK of what it should change has its class
-            b, want = q
+            b, want = q[0], q[1]
             T = NAMES[r["target"]]
             n = max(int(want.sum()), 1)
             r["share"] = round(float((out[b][want] == T).sum()) / n, 3) if want.any() else 1.0

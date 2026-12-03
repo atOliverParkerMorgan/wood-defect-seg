@@ -1,0 +1,264 @@
+{
+ "about": "Claude's manual edits from the review of every log (annotation/edits.py): exact corrections, one reason each, applied after every rule and after the author's pins, never on a voxel a pin set (the author's drawings win). Coordinates: volume axes 0, 1, 2, the log along 2 (the pin page's x, y, z). Each edit was dry-run on the labels it applies to (scripts/review2/r9/edits_dry.py) and its before/after crops checked before it went in.",
+ "edits": [
+  {
+   "id": "c9-DUB_40-01",
+   "case": "DUB_40",
+   "op": "component",
+   "point": [
+    421,
+    205,
+    661
+   ],
+   "from": [
+    "Knot"
+   ],
+   "to": "Healthy wood",
+   "max_cm3": 6,
+   "why": "Round 9 review (2026-12-01): a 4.6 cm3 Knot block (z 613-670, 18 x 30 mm, constant section: the models' box) in the dried band 20-30 mm under the bark; on the CT the rings and rays run straight through it, no knot body, only slightly brighter wood (median -102 against the log's -289). No pin there."
+  },
+  {
+   "id": "c9-DUB_35-01",
+   "case": "DUB_35",
+   "op": "component",
+   "point": [
+    235,
+    88,
+    719
+   ],
+   "from": [
+    "Healthy wood",
+    "Crack",
+    "Background",
+    "Rot"
+   ],
+   "to": "Rot",
+   "ct": [
+    -950,
+    -450
+   ],
+   "box": [
+    [
+     180,
+     300
+    ],
+    [
+     45,
+     130
+    ],
+    [
+     560,
+     1000
+    ]
+   ],
+   "conn": 6,
+   "max_cm3": 15,
+   "fill_holes": true,
+   "why": "Round 9 review (2026-12-01): the decayed pocket beside the large knot at the log's left edge (z 700-890) was Healthy wood with Crack specks and a thin Rot rim, while the same pocket is Rot from z 860 on; dark, homogeneous tissue (median -549 against the log's -114), not air. README: decayed tissue is Rot, air in a decayed knot is Rot."
+  },
+  {
+   "id": "c9-DUB_39-01",
+   "case": "DUB_39",
+   "op": "component",
+   "point": [
+    466,
+    255,
+    1032
+   ],
+   "from": [
+    "Healthy wood"
+   ],
+   "to": "Bark",
+   "ct": [
+    -1000,
+    -175
+   ],
+   "box": [
+    [
+     455,
+     480
+    ],
+    [
+     235,
+     325
+    ],
+    [
+     1015,
+     1050
+    ]
+   ],
+   "conn": 6,
+   "max_cm3": 2,
+   "why": "Round 9 review (2026-12-01): on z1027-1037 the bark under the bright stripe (furrowed, -230 to -440 HU, the grey of the labelled bark beside it, median -312) was Healthy wood over about 20 mm of the surface while bark lies on both sides and on the slices before and after; on this stripe log the stripe rule moved the line up to the stripe where the bark is thin. Bark is taken outside the stripe, from halfway up its outer edge (-175 HU), as the stripe convention says.",
+   "fill_holes": true,
+   "hole_mm2": 6
+  },
+  {
+   "id": "c9-DUB_39-02",
+   "case": "DUB_39",
+   "op": "component",
+   "point": [
+    463,
+    275,
+    992
+   ],
+   "from": [
+    "Healthy wood"
+   ],
+   "to": "Bark",
+   "ct": [
+    -1000,
+    -175
+   ],
+   "box": [
+    [
+     450,
+     480
+    ],
+    [
+     255,
+     330
+    ],
+    [
+     980,
+     1005
+    ]
+   ],
+   "conn": 6,
+   "max_cm3": 2,
+   "why": "Round 9 review (2026-12-01): the same on z990-994: the bark layer under the stripe (with a furrow ridge) was Healthy wood between bark on both sides.",
+   "fill_holes": true,
+   "hole_mm2": 6
+  },
+  {
+   "id": "c9-DUB_35-02",
+   "case": "DUB_35",
+   "op": "box",
+   "box": [
+    [
+     195,
+     285
+    ],
+    [
+     50,
+     120
+    ],
+    [
+     700,
+     890
+    ]
+   ],
+   "from": [
+    "Crack"
+   ],
+   "to": "Rot",
+   "why": "Round 9 review (2026-12-01): crack fragments left at the edge of the decayed pocket by c9-DUB_35-01 (its CT window cut across them). README: crack labels within 2 mm of rot are rot, and a crack along the edge of rot is rot."
+  },
+  {
+   "id": "c10-DUB_19-01",
+   "case": "DUB_19",
+   "op": "component",
+   "point": [
+    228,
+    440,
+    78
+   ],
+   "from": [
+    "Healthy wood"
+   ],
+   "to": "Crack",
+   "ct": [
+    -1024,
+    -526
+   ],
+   "box": [
+    [
+     211,
+     233
+    ],
+    [
+     400,
+     454
+    ],
+    [
+     57,
+     118
+    ]
+   ],
+   "conn": 26,
+   "max_cm3": 1.0,
+   "why": "Round 10 review (2026-12-02): an end check near the scan start (z57-118) whose air runs as one piece from z68 to the surface, labelled Crack only in specks (z70-86) and Healthy wood between them; its two neighbours on the same slices are Crack. The air below the log's threshold (-526 HU) in that piece is the crack (cracks are the air gap and its partial-volume rim)."
+  },
+  {
+   "id": "c10-DUB_36-01",
+   "case": "DUB_36",
+   "op": "component",
+   "point": [
+    246,
+    241,
+    869
+   ],
+   "box": [
+    [
+     236,
+     260
+    ],
+    [
+     232,
+     256
+    ],
+    [
+     862,
+     900
+    ]
+   ],
+   "conn": 26,
+   "from": [
+    "Healthy wood"
+   ],
+   "to": "Rot",
+   "ct": [
+    -1024,
+    -628
+   ],
+   "max_cm3": 0.3,
+   "why": "Round 10 (2026-12-02): with #116 deleted at the author's request, the air of a decay cavity beside the rotten core (z868-895, mostly clear air) is Healthy wood: #116's area had made part of it Rot, and it lies more than 4 mm from the rot in the cross-section, out of reach of the rule for air at the rot's edge. Air in the decayed core is rot: the piece of air below the log's threshold (-628 HU) labelled wood, with its partial-volume rim."
+  },
+  {
+   "id": "c10-DUB_36-02",
+   "case": "DUB_36",
+   "op": "component",
+   "point": [
+    241,
+    244,
+    893
+   ],
+   "box": [
+    [
+     236,
+     260
+    ],
+    [
+     232,
+     256
+    ],
+    [
+     862,
+     900
+    ]
+   ],
+   "conn": 26,
+   "from": [
+    "Healthy wood",
+    "Rot"
+   ],
+   "to": "Rot",
+   "ct": [
+    -1024,
+    -628
+   ],
+   "max_cm3": 0.1,
+   "why": "Round 10 (2026-12-02): a second air pocket of the same cavity (z889-897), as c10-DUB_36-01. Part of it is already Rot when the edits run (air within 4 mm of rot), a piece under 5 mm3 that the clean-up after the edits makes wood again: the pocket is taken from Healthy wood and Rot together, one Rot piece."
+  }
+ ]
+}

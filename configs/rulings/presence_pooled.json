@@ -1,0 +1,36 @@
+{
+ "about": "Round 6 (2026-11-18): bark presence pooled over the author's drawn columns (bark at the surface, or wood up to it) of DUB_4, DUB_16, DUB_13, DUB_36, DUB_25 and DUB_26 (up to 20,000 columns of each kind per log; logistic regression, classes weighted equally) on bark.refine.presence_features. bark.refine uses it to fill a gap only where it says bark (p >= GAP_PRES_P) and to clear bark at most BARE_THIN_MM thick where it says none (p < BARE_P) over BARE_RUN_DEG, on every log but the stripe logs (DUB_2/29/35/39: held out it scores 0.38/0.69 there) and learned DUB_4. Checks: held out by log on DUB_4/16/36/13 0.96/0.87/0.95/0.84; DUB_25/26 (fitted without them) call 92/90 % of the author's bare columns bare; the author's 134 bark clicks of 2026-10-26/27 (mostly the gaps the gap step was made for) 93 % bark, 5 % under p 0.2. Audit crops on DUB_9/20/8 (never drawn on): a 2-3 mm band of bark over bare wood (rings to the surface, both models no bark). First full run (2026-11-18): alone it took thin smooth bark on DUB_10 for bare wood where both nnU-Net models see bark; a stretch is bare only where the models' consensus has no bark within MODELS_MM of the surface too (crops of DUB_15: every removal there was bare wood the models also call bare).",
+ "features": [
+  "bright",
+  "rays",
+  "seam",
+  "texture"
+ ],
+ "mu": [
+  -42.63389881982878,
+  0.3134186354023601,
+  142.49657678228505,
+  46.128761731215285
+ ],
+ "sd": [
+  90.31792298449359,
+  0.3406213515713457,
+  55.694880327768914,
+  18.39041209373018
+ ],
+ "beta": [
+  2.8416502475738525,
+  -0.8023303151130676,
+  2.4176857471466064,
+  -0.3430054187774658,
+  -1.03091561794281
+ ],
+ "trained_on": [
+  "DUB_4",
+  "DUB_16",
+  "DUB_13",
+  "DUB_36",
+  "DUB_25",
+  "DUB_26"
+ ]
+}

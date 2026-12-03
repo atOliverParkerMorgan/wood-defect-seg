@@ -447,3 +447,123 @@ Cluster run home `~/rv7/` (code tarball `~/rv7/code`, backups `final_before/` = 
 - The fresh whole-branch review found five real bugs the unit tests missed (grow along a band, chaining, open-ended
   air, half specks, pins reading pockets); the pilot on 4 logs found two more (floods, pocket growth). Run both before
   any release.
+
+## Review 2, round 6 (2026-11-17/18): the user's 271 drawings of 15-17 November
+
+271 new pins on DmXb (release "2026-11-14": DUB_23 110, DUB_25 38, DUB_26 36, DUB_28 35, DUB_35 13, DUB_24 10, DUB_30 9,
+DUB_27 8, DUB_31 6, DUB_34 4, DUB_29 2), raw dump `data/annotation/human_review2/raw_2026-11-17`, targets
+`pins_2026-11-17.json` (all 1,224; DUB_24 #2 was edited Crack -> Insect on the page). Spec with calibration
+`docs/superpowers/specs/2026-11-17-round6-design.md`. Cluster run home `~/rv8/` (code tarball `~/rv8/code`, backups
+`final_before/` = the 2026-11-14 state, scripts `run/` copied from ~/rv7 with rv7 -> rv8).
+
+- **Crops first, per pin** (scratchpad `r6crops.py`: the page's own images, CT | labels, cropped around each part of
+  each pin; `r6radial.py` for plane drawings): five ideas in an hour, and one log's 110 pins were one idea (galleries).
+- **The drawn bottom against the line, per column, held out by stretch** (`round6_probe.py ramp`): a constant offset
+  per log beat a grey-fraction boundary on every log. The user's bark on DUB_23/24/27/28/31/34 includes the inner bark.
+- **A 3-D component test cannot see galleries that join a network**: on DUB_23 the holes joined the furrow air and the
+  gap under the bark into components of hundreds of cm3 (`round6_probe.py voids`: "box edge"). Per cross-section they
+  are small enclosed holes (`voids.galleries`). Dry-run a new void rule on all 31 released logs and look at crops of
+  random hits on logs the user never marked (`round6_galleries_dry.py`, `round6_gallery_samples.py`) before the
+  pilot: the first version also took specks and slits in the outer bark.
+- **Plane drawings cover 3 mm**: the user samples a bare stretch plane by plane (DUB_30, 11.25 degrees apart) and
+  expects the stretch fixed (`pins._between_planes`).
+- **Pilot misses became rules, not exceptions**: a Crack pin over a cavity the gallery step made Insect (the pins now
+  read such pieces as Crack: `gallery_crack`), insect lines along faint grey tunnels (a fallback takes the voxels
+  beside the points darker by DARK_CRACK), galleries 2-4 mm into bark plates (GAL_WOOD_MM 2).
+- **Audit every log, not only the drawn ones** (`scripts/review2/audit_logs.py`, `crops_at.py` with `bZ` boundary
+  and `aZ:DEG` points): what the user corrected on a few logs was there on others. A presence model pooled over the
+  drawn columns of six logs flagged bare stretches on DUB_9/20/8 (never drawn on); crops showed the gap step of round 2
+  had painted bark over bare wood. Validate a pooled model on what it was not fitted on: held out by log, on the
+  user's own clicks of earlier rounds (`round6_presence.py pins`), and leave out the families where it fails (stripe
+  logs: 0.38/0.69).
+- **Both models agree and the label differs** is the most useful audit list: it found the 153 insect keeps the
+  insect/crack rule overruled (an open point since 2026-10-29) and the knot pieces; most of its crack volume is the
+  crack redraw and crack-in-rot, by design.
+- **Speckle**: thousands of knot pieces under 5 mm3 on the stripe logs (fragments of the removed stripe) and insect
+  scatter around galleries; `reconcile.tissue_specks` (step 7).
+- Seen, not changed: thin bright radial lines (pin knots or broad rays) are Knot on some logs (DUB_8) and wood on
+  others (DUB_12/21/22); a conical knot at the surface of DUB_13 (381,133,560) the knot step removed; a small knot at
+  DUB_21's pith (233,250,938). Listed for the user.
+
+## Round 9 (2026-12-01): Claude's own review of every log
+
+No new drawings; the author asked for a review of all logs, fixes, missing labels added by hand, a better labelling
+interface, and noted that DUB_18 was "missing half of the bark somewhere in the middle". Cluster run home `~/rv12/`
+(code dirs `code`, `code_b`, `code_c`; scripts in the repo under `scripts/review2/r9/`).
+
+- **Per-slice "largest piece" struck again, in the bark layer itself.** `bark/surface.slice_geometry` builds each
+  slice's layer from the largest piece of material; where a crack through the pith splits the section (DUB_18 z1278-1521,
+  58 slices that come and go along the log) the other half was OUTSIDE, its bark became wood, and the bark ran down
+  the split's face. The background step had long joined such pieces for the log mask (`log_slice`), the layer never
+  did. `bark.refine` now joins split-off parts (>= 5,000 mm2 and >= 10 mm thick: a bark plate is never that thick)
+  before refining and fills their missing line from unsplit neighbours (`split_pieces`, `fill_split`). Rebuilding the
+  approved layer (`annotate bark`) was not an option: it would void the author's line choices.
+- **Find a reported problem by measuring it on every log.** `scripts/review2/bark_coverage.py` (bark within 6 mm of the
+  outline, per slice and degree) found DUB_18 only after its hole test allowed holes that come and go (bark on >= 80 %
+  of one side's 20 mm window and >= 50 % of the other's) and per-slice drops below 80 % of the local median. The
+  `valid_range.json` per-slice areas show split sections too (area halves).
+- **Specks are the noise left by rules that run after the speck rules.** The seam rule (round 7) left ~6,500 air specks
+  per seam log; insect pins, acting within their reach, left crack remnants touching the new insect (DUB_14 133). Both
+  are now cleaned after their step (`seam.SEAM_MIN_MM3`, `reconcile.after_pins`, never a pinned voxel). Check specks
+  per class after any new step (`scripts/review2/r9/specks.py`, audit_logs.py speckle).
+- **Claude's manual labels are exact edits, not pins** (`annotation/edits.py`, `configs/edits.json`): component, box
+  and area (frames interpolated by signed distance) ops, restricted by class and CT window, each with a reason, before
+  the author's pins; "undone" ids (the author's Undo on the page, db collection `claude`) are skipped. Dry-run each on
+  the release with `r9/edits_dry.py`, render before/after with the review service (`labels_dir`), then add it.
+- **Review workflow that worked:** one sheet per log (6 sections + 2 planes, `r9/ov_sheet.py`) for gross errors; zoom
+  crops with a voxel grid (`r9/grid.py`) and `r9/locate.py` (pieces on a slice, a 3-D component's extent, the pins
+  near) for coordinates; detectors for what the eye misses (`r9/dark_wood.py`: decayed tissue left as wood; it found
+  DUB_35's pocket again on its own). Most "boxes" in planes along the log are radial cracks lying in the plane, and
+  most model-agree disagreements are conventions or the author's pins: check before calling them errors.
+- The render service (sawmill-layers `scripts/review_kit/serve.py`) stops after 2 days; restart it with
+  `sbatch ~/val/code_saw/scripts/review_kit/serve.sbatch`. Its stock client hangs when the VPN drops; use
+  `scripts/review2/r9/rq.sh`, which reconnects while waiting.
+- The render service caches volumes by path (case, release, labels_dir), not by file time: after a rebuild, a crop
+  with the same `labels_dir` can show the earlier build (rendered in under a second). Change the path string
+  (`./data/...`) to force a reload.
+- Never name a script after a standard-library module: `scripts/review2/r9/numbers.py` shadowed `numbers` for every
+  script in that folder (numpy failed to import; six log rebuilds died in 3 s, and the "FAILED" was easy to miss among
+  the finished logs). Grep the logs for `Traceback` after every array.
+- Order-dependent edits: an exact edit dry-run on the release must run at the same point of the build as the release's
+  labels, i.e. after the pins (round 9: before the pins DUB_35's pocket joined 35 cm3 and its cap skipped it). The
+  background step's split-piece undo was written for whole-piece fragments; a real bark ring on a split half is not one.
+- `srun` for a quick look must exclude the render service's node (when any of your jobs ends on a node, your other
+  processes there die): `--exclude=<service node>,cf-prod-node-038`.
+
+## Round 10 (2026-12-02): six pins on DUB_36, a second review of every log
+
+The author drew #140-#145 on DUB_36 (draft page 3PBst, dthub account), asked for #145 ("seems off") and the balance of
+crack and rot on DUB_36 to be checked, then a careful review of every log; later "from DUB_36 delete the pin 116". Run
+home `~/rv13/` (code dirs `code_l` .. `code_n`; scripts `scripts/review2/r10/`).
+
+- **What the author saw is what the pins must read.** Every rule added before the pins changes the labels the earlier
+  pins were drawn on. Voxels a round-10 rule took from Healthy wood (rot_zone's air pockets, voids.wood_air's insect)
+  go into `seen_wood`: the pins read them as wood and they get their class back afterwards (`pins.apply(seen_wood=)`).
+  Hidden as Background instead (the `pockets` mechanism, right for voxels that were Background), a hole under DUB_23
+  #123's Bark area stayed Background. An earlier Rot click (DUB_36 #15) had found its voxel "already" Rot.
+- **A rule that adds a class changes what later rules decide about the OLD labels.** wood_air filled the models' wood
+  gaps in galleries along the log (DUB_17 z424-458, DUB_18); the gallery then touched a crack tip as one 18 mm object
+  and `reconcile.unify_insect_crack` (Crack when >= 15 mm along the log) made the old insect Crack. Check the per-log
+  transitions from the old classes (`insect_lost_vox`, 6->5, 6->1 in `rv13_apply.py`'s diff) after any new rule, and
+  render the pieces (`~/wood-review/r10/pieces.py` lists them by transition).
+- **A pin probed alone on the release is not the pin in the build.** #145's reading took 3,273 voxels on the release
+  labels and 21 in the build: earlier Rot pins at the same junction had painted rot that cut the tissue at the click in
+  pieces (later clean-up removes those cuts in the release). To see a pin in the build's state, monkeypatch
+  `pins.apply` inside `_apply_case`, save a window and stop with SystemExit before anything is written
+  (`~/wood-review/r10/p145_spy.py`, sbatch, ~80 min for DUB_36); then emulate fixes locally on the window.
+- **Deleting a pin**: every pins_*.json export holds all pins of its page at the time and `pins.load` merges them, so a
+  deletion is a tracked list, `configs/pins_deleted.json` (id, why); keep the pin's document under
+  `data/annotation/human_review2/deleted/` and delete it from the page's db too (other pages, e.g. DmXb, still hold it).
+- The author's "hints and marks" on a page can be pins, OK/Undo in db collection `claude`, `reviews`, or artifact
+  comments: read all four (`ArtifactData list`, `ArtifactComments read`).
+- The cpu partition gave only ten nodes to exclusive jobs on 2026-12-02: throttle an array (`scontrol update
+  JobId=<id> ArrayTaskThrottle=9`) so the longest log (DUB_36, ~80 min) is not left for last.
+- **A script's default round directory is a trap.** `insect_check.py` defaulted to `RUN_HOME=rv12`; `rv13_log.sh` did
+  not set it, so round 10's insect QA was taken against the 11-26 labels and written over round 9's `~/rv12/qa`, and
+  `~/rv13/qa` kept the first build's files (`rv13_post.sh` only fills missing ones). RUN_HOME is now required
+  (`insect_check.py`, `pins_cmp.py`); `rv13_insect.sh` redid both. Check the timestamps of every QA file a summary reads
+  against the last rebuild before quoting it.
+- **Deleting a pin removes more than its drawn area.** #116's first area painted 44,473 voxels for a 9,841-voxel area
+  on its plane (fills take the connected tissue around them); deleting it turned 600 voxels beside #100's line at
+  z897-903 to wood. `pin_regress.py` finds such losses; check them against a build that keeps the pin
+  (`~/rv13/d36_with116`) before calling them regressions.

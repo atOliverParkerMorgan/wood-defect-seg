@@ -4,6 +4,7 @@
 #   scripts/slicer_review.sh DUB_13          # a log: CT pulled from the cluster on first use
 #   scripts/slicer_review.sh dub_11_part0    # a gold part: CT is already local
 #   scripts/slicer_review.sh --fetch DUB_13 DUB_24 ...   # only pull CTs, don't open Slicer
+#   WOODSEG_RELEASE=data/release/final_labels_2026-11-26 scripts/slicer_review.sh DUB_36   # a release on the cluster only
 #
 # CTs are ~500 MB each and cached in data/release_ct/.
 set -euo pipefail
@@ -21,7 +22,13 @@ fetch() {  # prints the local CT path for case $1
     echo "data/raw/images/${c}_0000.nii.gz"
     return
   fi
-  [ -f "$REL/logs/$c.seg.nrrd" ] || { echo "no case $c in $REL" >&2; exit 1; }
+  if [ ! -f "$REL/logs/$c.seg.nrrd" ]; then  # a release that lives on the cluster only: pull this log's labels
+    command -v nmcli >/dev/null && nmcli connection up fit-vpn >/dev/null 2>&1 || true
+    mkdir -p "$REL/logs" "$REL/provenance/$c"
+    echo "pulling $REL/logs/$c.seg.nrrd ..." >&2
+    scp -q "$HOST:$REMOTE/$REL/logs/$c.seg.nrrd" "$REL/logs/$c.seg.nrrd" || { echo "no case $c in $REL" >&2; exit 1; }
+    scp -q "$HOST:$REMOTE/$REL/provenance/$c/meta.json" "$REL/provenance/$c/meta.json" || true
+  fi
   local ct="$CACHE/${c}_0000.nii.gz"
   if [ ! -f "$ct" ]; then
     mkdir -p "$CACHE"

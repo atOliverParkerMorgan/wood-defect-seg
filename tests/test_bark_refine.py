@@ -245,3 +245,121 @@ def test_learning_needs_both_kinds_drawn():
     assert not st["learn"]["used"] and st["learn"]["n_bark"] == 0
     assert st["steps"]["learned_bare"] == 0
     assert refine.read_learn("DUB_4") and not refine.read_learn("DUB_9")
+
+
+def test_the_deeper_ruling_moves_the_line_down_where_there_is_bark():
+    # round 6 (2026-11-17): on DUB_23/24/27/28/31/34 the user's bark areas end 2.3-4.5 mm under the line, steadily
+    # along each log (round6_probe.py ramp: one offset per log, held out by stretch, beats a grey-level rule)
+    r, th = _grid()
+    img = np.full((N, N), AIR, np.float32)
+    img[r < R_LOG] = WOOD_HU
+    bare = (th > 40) & (th < 160)                                     # wider than a gap (GAP_DEG)
+    lay = _layer(r, 5.0, no_bark=bare)
+    new, st = refine.refine_layer(_vol(img), lay, 2, SP, -700.0, case="DUB_9", deeper_mm=3.0)
+    z = NZ // 2
+    side = (th < 20) & (th > -120)
+    assert (new[..., z][side & (r >= R_LOG - 7.5) & (r < R_LOG - 5.5)] == BARK).mean() > 0.95
+    assert (new[..., z][side & (r >= R_LOG - 12) & (r < R_LOG - 8.5)] == WOOD).mean() > 0.95
+    assert (new[..., z][(th > 80) & (th < 120) & (r < R_LOG - 0.5)] == WOOD).mean() > 0.95       # no bark: none added
+    assert st["steps"]["deeper"] > 0
+
+
+def test_repo_deeper_rulings_parse():
+    assert refine.read_deeper("DUB_27") > 2.0 and refine.read_deeper("DUB_9") == 0.0
+
+
+def test_a_gap_is_filled_only_where_it_looks_like_bark_and_thin_bark_on_bare_wood_goes():
+    # round 6 audit: on DUB_9/20 (never drawn on) the gap step painted a 2-3 mm band over bare wood (rings to the
+    # surface, both models no bark); the user drew the same band away on DUB_25/26. A pooled presence model (the
+    # drawn columns of six logs) gates the gap step and clears thin bark where it is sure there is none. Here a
+    # stand-in model: bark where the outer 3 mm is brighter than the wood 5-9 mm down
+    r, th = _grid()
+    img = np.full((N, N), AIR, np.float32)
+    img[r < R_LOG] = WOOD_HU
+    barky = (r >= R_LOG - 4) & (r < R_LOG)
+    img[barky & ~((th > 100) & (th < 140))] = BARK_HU + 200      # bright outer layer everywhere but one gap
+    gap1 = (th > 40) & (th < 80)                                  # a gap the CT says is bark
+    gap2 = (th > 100) & (th < 140)                                # a gap of bare wood
+    lay = _layer(r, 4.0, no_bark=gap1 | gap2)
+    thin = (th > -60) & (th < -20)                                # thin bark in the layer over bare wood
+    img[thin & barky] = WOOD_HU
+    pooled = {"mu": [0, 0, 0, 0], "sd": [1, 1, 1, 1], "beta": [0.05, 0, 0, 0, -3.0]}
+    new, st = refine.refine_layer(_vol(img), lay, 2, SP, -700.0, case="DUB_9", pooled=pooled)
+    z = NZ // 2
+    outer = (r >= R_LOG - 2.5) & (r < R_LOG - 0.5)
+    mid = lambda a, b: (th > a) & (th < b)
+    assert (new[..., z][mid(50, 70) & outer] == BARK).mean() > 0.9         # filled
+    assert (new[..., z][mid(110, 130) & outer] == WOOD).mean() > 0.95      # left bare
+    assert (new[..., z][mid(-50, -30) & outer] == WOOD).mean() > 0.95      # thin band on bare wood cleared
+    assert (new[..., z][mid(150, 179) & outer] == BARK).mean() > 0.95      # real bark stays
+    assert st["steps"]["gap_bare"] > 0 and st["steps"]["bare"] > 0
+
+
+def test_where_the_models_see_bark_the_pooled_model_alone_does_not_remove_it():
+    # the first full run of round 6 (DUB_10): the pooled model alone took thin smooth bark for bare wood where both
+    # nnU-Net models see bark; a stretch is bare only where both say so
+    r, th = _grid()
+    img = np.full((N, N), AIR, np.float32)
+    img[r < R_LOG] = WOOD_HU                                      # no bright outer layer: the pooled model says bare
+    lay = _layer(r, 4.0, no_bark=(th > 100) & (th < 140))         # one gap
+    cons = np.zeros(lay.shape, bool)
+    seen = (r >= R_LOG - 4) & (r < R_LOG) & ~((th > 40) & (th < 80)) & ~((th > 120) & (th < 140))
+    cons[seen] = True                                             # the models see bark but at 40-80 and 120-140
+    pooled = {"mu": [0, 0, 0, 0], "sd": [1, 1, 1, 1], "beta": [0.05, 0, 0, 0, -3.0]}
+    new, st = refine.refine_layer(_vol(img), lay, 2, SP, -700.0, case="DUB_9", pooled=pooled, models_bark=cons)
+    z = NZ // 2
+    outer = (r >= R_LOG - 2.5) & (r < R_LOG - 0.5)
+    mid = lambda a, b: (th > a) & (th < b)
+    assert (new[..., z][mid(-50, -30) & outer] == BARK).mean() > 0.95      # the models see it: stays
+    assert (new[..., z][mid(40, 80) & outer] == WOOD).mean() > 0.95        # neither: cleared
+    assert (new[..., z][mid(104, 116) & outer] == BARK).mean() > 0.9       # gap half the models see: filled
+    assert (new[..., z][mid(126, 136) & outer] == WOOD).mean() > 0.95      # the other half: left
+
+
+def test_a_section_split_by_a_wide_crack_keeps_its_bark_on_both_halves():
+    # DUB_18 z 1278-1521 (2026-12-01, the author: "missing half of the bark"): a crack through the pith splits some
+    # cross-sections in two; the approved layer, built from the largest piece only, left the other half OUTSIDE (its
+    # bark became wood) and ran the bark down the split's face on the half it kept
+    nz = 40
+    r, th = _grid()
+    yy = (np.mgrid[0:N, 0:N][0] - N / 2) * SP[0]
+    img = np.full((N, N), AIR, np.float32)
+    img[r < R_LOG] = WOOD_HU
+    img[(r >= R_LOG - 5) & (r < R_LOG)] = BARK_HU
+    ct = np.repeat(img[..., None], nz, axis=2)
+    gap = np.abs(yy) < 2.5
+    split = range(15, 26)
+    for z in split:
+        ct[..., z][gap & (r < R_LOG + 2)] = AIR
+    full = np.where(r < R_LOG, WOOD, OUTSIDE).astype(np.uint8)
+    full[(r >= R_LOG - 5) & (r < R_LOG)] = BARK
+    lay = np.repeat(full[..., None], nz, axis=2)
+    half = np.where((r < R_LOG) & (yy <= -2.5), WOOD, OUTSIDE).astype(np.uint8)
+    half[(yy <= -2.5) & (r < R_LOG) & ((r >= R_LOG - 5) | (yy > -7.5))] = BARK      # bark down the split's face
+    for z in split:
+        lay[..., z] = half
+    new, st = refine.refine_layer(ct, lay, 2, SP, -700.0, case="DUB_9")
+    assert st["split"]["slices"] == len(split)
+    for z in (15, 20, 25):
+        sl = new[..., z]
+        lower_ring = (yy > 8) & (r >= R_LOG - 4.0) & (r < R_LOG - 1.0)
+        assert (sl[lower_ring] == BARK).mean() > 0.9                  # the other half has its bark
+        assert (sl[(yy > 3) & (r < R_LOG - 10)] == WOOD).mean() > 0.99  # and is wood inside
+        face = (np.abs(yy) >= 3) & (np.abs(yy) < 7) & (r < R_LOG - 12)
+        assert (sl[face] == WOOD).mean() > 0.99                       # no bark down the split's face
+        assert (sl[gap & (r < R_LOG - 12)] == OUTSIDE).all()           # the split itself stays air
+    assert (new[..., 5] == lay[..., 5]).mean() > 0.999                # unsplit slices as before
+
+
+def test_a_loose_bark_slab_beside_the_log_is_not_joined_as_a_split_part():
+    # code review of round 9: only a split-off part of the section (big and thick) joins the layer, not a lifted slab
+    r, th = _grid()
+    yy = (np.mgrid[0:N, 0:N][0] - N / 2) * SP[0]
+    xx = (np.mgrid[0:N, 0:N][1] - N / 2) * SP[0]
+    img = np.full((N, N), AIR, np.float32)
+    img[r < R_LOG] = WOOD_HU
+    slab = (r >= R_LOG + 3) & (r < R_LOG + 9) & (np.abs(xx) < 60) & (yy > 0)        # 6 mm thick, about 700 mm2
+    img[slab] = BARK_HU
+    lay = _layer(r, 5.0)
+    got = refine.split_pieces(_vol(img), lay, 2, SP[:2], -700.0)
+    assert got == {}

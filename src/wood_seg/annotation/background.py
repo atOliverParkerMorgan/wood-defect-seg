@@ -15,7 +15,10 @@ the log. Then:
 - a split-off piece of at least SPLIT_MM2 that the bark layer made Bark gets back its label from before the layer
   (*before*): the layer's "fragment" rule (a loose piece near the log, darker than its median) took whole sectors of
   split sections as bark (224 cm3 on dub_37_part4, 2 slices of DUB_13). Those pieces measured 13,300-14,400 mm2 and
-  the log's grey (-1 to -30 HU against it); lifted bark plates, which stay Bark, at most 2,144 mm2 and 84-223 HU darker;
+  the log's grey (-1 to -30 HU against it); lifted bark plates, which stay Bark, at most 2,144 mm2 and 84-223 HU darker.
+  Only a piece the layer made mostly Bark (SPLIT_BARK_SHARE of it on the slice) is undone: since round 9 (2026-12-01)
+  `bark.refine` joins split-off halves and gives them a ring of bark at their outer edge (DUB_18: 10-25 % of the
+  piece), which stays;
 
 - off the log, Healthy wood and Knot become Background (air, the scanner cradle);
 - log material labelled Background becomes Healthy wood;
@@ -62,6 +65,7 @@ CLOSE_MM = 5.0
 PIECE_MM2 = 1000.0
 PIECE_GAP_MM = 10.0
 SPLIT_MM2 = 5000.0
+SPLIT_BARK_SHARE = 0.5
 CAVITY_MM = 6.0
 SPECK_MM3 = 1.0
 ROT_SHELL = 0.5
@@ -76,6 +80,7 @@ MOUTH_CLOSE_MM = 8.0
 CRACK = 5
 S26 = np.ones((3, 3, 3), bool)
 PARAMS = {"close_mm": CLOSE_MM, "piece_mm2": PIECE_MM2, "piece_gap_mm": PIECE_GAP_MM, "split_mm2": SPLIT_MM2,
+          "split_bark_share": SPLIT_BARK_SHARE,
           "cavity_mm": CAVITY_MM,
           "speck_mm3": SPECK_MM3, "rot_shell": ROT_SHELL, "island_mm3": ISLAND_MM3, "island_bark": ISLAND_BARK,
           "bubble_mm3": BUBBLE_MM3, "bubble_bark": BUBBLE_BARK, "mouth_mm": MOUTH_MM, "mouth_up_mm": MOUTH_UP_MM,
@@ -143,14 +148,17 @@ def _shell_counts(lab: np.ndarray, n: int, masks: Dict[str, np.ndarray]) -> Dict
 def apply(labels: np.ndarray, ct: np.ndarray, axis: int, zooms: Sequence[float], thr: Optional[float] = None,
           before: Optional[np.ndarray] = None, layer: Optional[np.ndarray] = None, voids: bool = True,
           rulings: Sequence[dict] = (), reconcile: bool = True, gap: Optional[np.ndarray] = None,
-          mouths: Optional[np.ndarray] = None, pockets: Optional[np.ndarray] = None
-          ) -> Tuple[np.ndarray, Dict[str, int]]:
+          mouths: Optional[np.ndarray] = None, pockets: Optional[np.ndarray] = None,
+          gallery_crack: Optional[np.ndarray] = None, spare_insect: Optional[np.ndarray] = None,
+          spare_crack: Optional[np.ndarray] = None, gallery_wood_mm: Optional[float] = None,
+          seen_wood: Optional[np.ndarray] = None) -> Tuple[np.ndarray, Dict[str, int]]:
     """The labels with Background and Healthy wood set from the CT; and voxel counts per rule.
 
     *before*, *layer*: the labels before the bark layer and the layer, to undo the layer's Bark on split-off pieces.
     *voids*: then assign the air left inside the log (`annotation.voids`), with *rulings* on single voids.
     *reconcile*: then decide touching defects as one object (`annotation.reconcile`); *gap*: the redrawn crack.
-    *mouths*: a boolean volume that gets the voxels `crack_mouths` made Crack (the pins read the labels without them)."""
+    *mouths*: a boolean volume that gets the voxels `crack_mouths` made Crack (the pins read the labels without them).
+    *gallery_wood_mm*: the voids' gallery step's reach from the wood (`voids.galleries`; None: GAL_WOOD_MM)."""
     if labels.shape != ct.shape:
         raise ValueError(f"labels {labels.shape} and CT {ct.shape} differ")
     zooms = tuple(float(z) for z in zooms)
@@ -165,7 +173,20 @@ def apply(labels: np.ndarray, ct: np.ndarray, axis: int, zooms: Sequence[float],
     if before is not None and layer is not None:
         from wood_seg.annotation.bark.layer import BARK as LAYER_BARK
 
-        undo = pieces & (layer == LAYER_BARK) & (out == BARK) & (before != BARK)
+        lb = layer == LAYER_BARK
+        whole = np.zeros(pieces.shape, bool)              # pieces the layer made mostly bark (the fragment rule)
+        for z in np.flatnonzero(pieces.any(axis=tuple(k for k in range(3) if k != axis))):
+            P = np.asarray(slice_of(pieces, axis, z))
+            pl, k = ndi.label(P, structure=STRUCT8)
+            if not k:
+                continue
+            n_all = np.bincount(pl.ravel(), minlength=k + 1)
+            n_bark = np.bincount(pl[np.asarray(slice_of(lb, axis, z))], minlength=k + 1)
+            share = n_bark / np.maximum(n_all, 1)
+            share[0] = 0
+            slice_of(whole, axis, z)[...] = share[pl] >= SPLIT_BARK_SHARE
+        undo = whole & lb & (out == BARK) & (before != BARK)
+        del whole, lb
         out[undo] = before[undo]
         stats["split_piece_restored"] = int(undo.sum())
     del pieces
@@ -228,7 +249,8 @@ def apply(labels: np.ndarray, ct: np.ndarray, axis: int, zooms: Sequence[float],
         if pockets is None:                      # the voxels `voids` step 4 makes a defect (set in place when given)
             pockets = np.zeros(out.shape, bool)
         out, stats["voids"] = voids_mod.apply(out, ct, inside, zooms, thr, layer=layer, rulings=rulings, axis=axis,
-                                              pockets=pockets)
+                                              pockets=pockets, gallery_crack=gallery_crack, seen_wood=seen_wood,
+                                              **({} if gallery_wood_mm is None else {"gallery_wood_mm": gallery_wood_mm}))
     if voids and thr is not None:
         out, stats["crack_mouth"] = crack_mouths(out, ct, inside, axis, zooms, thr, mark=mouths)
     if reconcile and thr is not None:
@@ -240,7 +262,9 @@ def apply(labels: np.ndarray, ct: np.ndarray, axis: int, zooms: Sequence[float],
         wood = float(np.median(w[:: max(w.size // 1_000_000, 1)])) if w.size else float(thr)
         del w
         out, stats["reconcile"] = reconcile_mod.apply(out, ct, zooms, axis, air, wood, gap=gap,
-                                                      quiet=pockets if voids else None)
+                                                      quiet=(pockets if seen_wood is None else pockets | seen_wood)
+                                                      if voids else None,
+                                                      spare_insect=spare_insect, spare_crack=spare_crack)
     out, stats["air_in_bark"] = air_in_bark(out, inside, zooms, layer)
     out, stats["wood_in_bark"] = wood_in_bark(out, zooms, layer)
     return out, stats

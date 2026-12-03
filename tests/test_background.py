@@ -377,3 +377,28 @@ def test_a_pocket_in_dark_wood_is_insect_but_does_not_spread_into_the_wood():
     lab2[60:70, 60:70, 8:24] = 6                                         # the models' insect: it still grows
     out2, _ = bg.apply(lab2, ct2, 2, SP)
     assert (out2[58, 60:70, 8:24] == 6).any()
+
+
+def test_a_split_off_half_with_a_proper_bark_ring_keeps_its_bark(monkeypatch):
+    # round 9 (DUB_18, the other session's check of 2026-12-01): bark.refine now gives a split-off half a ring of bark
+    # at its outer edge; the undo, meant for the old layer's whole-piece fragments, took that ring back to the labels
+    # before the layer (wood, the models' knot bands) on the slices where those were not bark
+    from wood_seg.annotation.bark.layer import BARK as LB, WOOD as LW
+
+    monkeypatch.setattr(bg, "SPLIT_MM2", 1000.0)
+    ct, before = _log()
+    gap = slice(72, 76)
+    ct[:, gap] = AIR
+    before[:, gap] = 0
+    _, _, r = _grid()
+    layer = np.zeros(ct.shape, np.uint8)
+    layer[r < R_LOG] = LW
+    layer[:, gap] = 0
+    half = np.zeros(ct.shape, bool)
+    half[:, 76:] = (r < R_LOG)[:, 76:, None]
+    ring = half & ((r >= R_LOG - 2.5) & (r < R_LOG))[..., None]
+    layer[ring] = LB
+    after = before.copy()
+    after[ring] = 4
+    out, stats = bg.apply(after, ct, 2, SP, before=before, layer=layer)
+    assert (out[ring] == 4).all() and stats["split_piece_restored"] == 0

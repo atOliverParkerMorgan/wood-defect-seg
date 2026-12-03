@@ -172,3 +172,84 @@ def test_near_rot_by_chunks_equals_the_whole_box():
         want = ndi.distance_transform_edt(~rot, sampling=SP) <= mm
         got = rc._within(rot, mm, SP, chunk=7)
         assert (got == want).all()
+
+
+def test_the_users_insect_keeps_and_crack_relabels_stay_when_they_touch():
+    # round 6 audit: 153 of the author's insect keeps (DUB_14/17/...) became Crack where the gallery joins a crack 15 mm
+    # or longer along the log, and 18 relabels to crack became Insect: the author's decision on the object wins
+    lab = np.ones((40, 40, 80), np.uint8)
+    lab[30, 5:25, 10:60] = rc.CRACK           # a check, 25 mm along the log ...
+    lab[30, 25:30, 30:33] = rc.INSECT         # ... with a gallery the author kept as insect
+    lab[10, 5:20, 10:14] = rc.INSECT          # a short gallery ...
+    lab[10, 20:24, 10:14] = rc.CRACK          # ... with a piece the author relabelled crack
+    spare_i = np.zeros(lab.shape, bool)
+    spare_i[30, 25:30, 30:33] = True
+    spare_c = np.zeros(lab.shape, bool)
+    spare_c[10, 20:24, 10:14] = True
+    out, st = rc.unify_insect_crack(lab, SP, 2, spare_insect=spare_i, spare_crack=spare_c)
+    assert (out[30, 25:30, 30:33] == rc.INSECT).all() and (out[30, 5:25, 10:60] == rc.CRACK).all()
+    assert (out[10, 20:24, 10:14] == rc.CRACK).all() and (out[10, 5:20, 10:14] == rc.INSECT).all()
+    assert st["spared_vox"] == 15 + 16
+
+
+def test_written_as_is_what_build_writes_for_the_users_keeps_and_relabels():
+    from scipy import ndimage as ndi
+
+    from wood_seg.annotation import apply as apply_mod
+    from wood_seg.annotation.components import label_class
+
+    a = np.ones((12, 12, 6), np.uint8)
+    a[1:4, 1:4, 1:4] = rc.INSECT              # kept by the author
+    a[6:9, 6:9, 1:4] = rc.INSECT              # kept by the filter, not the author
+    a[1:4, 8:11, 1:4] = rc.CRACK              # relabelled to insect by the author
+    recs = []
+    for c in (rc.INSECT, rc.CRACK):
+        _, lab, _ = label_class([a, a], c)
+        recs += [{"id": f"T|{c}|{k}", "cls": c, "k": k, "bbox": [[int(s.start), int(s.stop)] for s in sl]}
+                 for k, sl in enumerate(ndi.find_objects(lab), start=1)]
+    dec = {recs[0]["id"]: {"decision": "keep", "source": "human"}, recs[1]["id"]: {"decision": "keep", "source": "filter"},
+           recs[2]["id"]: {"decision": "relabel", "cls": rc.INSECT, "source": "human"}}
+    m = apply_mod.written_as([a, a], recs, dec, rc.INSECT)
+    assert m[1:4, 1:4, 1:4].all() and m[1:4, 8:11, 1:4].all() and not m[6:9, 6:9, 1:4].any()
+    assert not apply_mod.written_as([a, a], recs, dec, rc.CRACK).any()
+
+
+def test_tiny_pieces_of_knot_rot_and_insect_tissue_take_the_tissue_around_them():
+    # round 6 audit: 6,436 knot pieces under 5 mm3 over the logs (88 % of DUB_2's knot pieces: fragments of the
+    # removed stripe), 431 of rot, 3,447 of insect (the grow's scatter around galleries); a real knot or rot is never
+    # that small, an insect speck of tissue is the scatter, an insect speck of clear air may be a pinhole
+    lab = np.ones((40, 40, 40), np.uint8)
+    ct = np.full(lab.shape, WOOD, np.float32)
+    lab[5:7, 5:7, 5:7] = rc.KNOT                       # 8 voxels = 2.6 mm3: a speck
+    lab[20:30, 20:30, 20:30] = rc.KNOT                 # a knot
+    lab[22:24, 22:24, 22:24] = rc.ROT                  # a rot speck inside the knot -> knot
+    lab[10, 30, 30] = rc.INSECT                        # a tissue speck of insect -> wood
+    lab[34, 30, 30] = rc.INSECT                        # an air speck of insect: stays
+    ct[34, 30, 30] = AIR
+    lab[0:4, 30:40, 0:40] = rc.BARK
+    lab[1, 35, 20] = rc.KNOT                           # a knot speck in the bark -> bark
+    out, st = rc.tissue_specks(lab, ct, SP, thr=-600.0)
+    assert (out[5:7, 5:7, 5:7] == rc.WOOD).all() and (out[20:30, 20:30, 20:30] == rc.KNOT).all()
+    assert out[10, 30, 30] == rc.WOOD and out[34, 30, 30] == rc.INSECT and out[1, 35, 20] == rc.BARK
+    assert st == {"knot": 9, "rot": 8, "insect": 1}
+
+
+def test_after_the_pins_a_crack_speck_beside_insect_is_insect_and_pinned_voxels_stay():
+    # round 9: an insect pin on part of a crack piece left the rest Crack, touching the new Insect (DUB_14)
+    from wood_seg.annotation import reconcile as rc
+    lab = np.ones((30, 30, 30), np.uint8)
+    ct = np.full(lab.shape, -100.0, np.float32)
+    lab[10:14, 10, 10] = rc.INSECT
+    lab[14:16, 10, 10] = rc.CRACK            # 2 voxels of crack touching the insect
+    ct[10:16, 10, 10] = -900.0               # the gallery is air (a pinhole stays insect at any size)
+    lab[20:22, 20, 20] = rc.CRACK            # an isolated speck: not this step's business
+    lab[5:8, 25, 5] = rc.KNOT                # a 3-voxel knot fragment
+    out, st = rc.after_pins(lab, ct, (0.8, 0.8, 0.4), -600.0)
+    assert (out[14:16, 10, 10] == rc.INSECT).all() and st["crack_to_insect"] == 2
+    assert (out[20:22, 20, 20] == rc.CRACK).all()
+    assert (out[5:8, 25, 5] == rc.WOOD).all()
+    keep = np.zeros(lab.shape, bool)
+    keep[14:16, 10, 10] = True
+    keep[5:8, 25, 5] = True
+    out2, _ = rc.after_pins(lab, ct, (0.8, 0.8, 0.4), -600.0, keep=keep)
+    assert (out2[14:16, 10, 10] == rc.CRACK).all() and (out2[5:8, 25, 5] == rc.KNOT).all()

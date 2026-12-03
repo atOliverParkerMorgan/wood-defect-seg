@@ -275,3 +275,181 @@ def test_a_big_pocket_is_reported_as_decided_in_step_4():
     big = [b for b in st["big"] if b["kind"] == "pocket"]
     assert len(big) == 1 and big[0]["to"] == vd.INSECT
     assert (out[20:36, 20:36, 10:26] == vd.INSECT).all()
+
+
+# ---- round 6: galleries cut across (step 5) --------------------------------------------------------------------
+def _barked_log():
+    """_log with a 6-voxel bark layer along the first rows and a long gap under it (16 mm around, all slices), as on
+    DUB_23, where the cambium galleries join the gap and the furrows into one 'under the bark' component."""
+    ct, lab, inside = _log()
+    lab[4:10, 4:-4] = vd.BARK
+    _void(ct, lab, (slice(10, 11), slice(20, 40), slice(0, NZ)))
+    return ct, lab, inside
+
+
+def test_a_compact_hole_at_the_cambium_is_insect_in_each_cross_section_the_gap_is_not():
+    ct, lab, inside = _barked_log()
+    _void(ct, lab, (slice(9, 12), slice(46, 50), slice(5, 55)))        # 2.4 x 3.2 mm, 20 mm along the log
+    _void(ct, lab, (slice(10, 11), slice(40, 46), slice(30, 31)))      # joined to the gap on one slice only
+    out, st = vd.apply(lab, ct, inside, SP, THR)
+    assert (out[10, 20:40, :] == vd.BACKGROUND).all()                  # the gap: 16 mm around
+    hole = out[9:12, 46:50]
+    assert (hole[..., 5:30] == vd.INSECT).all() and (hole[..., 31:55] == vd.INSECT).all()
+    assert (hole[..., 30] == vd.BACKGROUND).all()                       # one cross-section with the gap: 21 mm long
+    assert st["gallery_cut"] > 0
+
+
+def test_a_hole_in_the_bark_away_from_the_wood_or_open_to_the_outside_stays_background():
+    ct, lab, inside = _barked_log()
+    lab[4:16, 42:76] = vd.BARK                                          # thick bark: 9.6 mm, 27 mm around
+    _void(ct, lab, (slice(6, 8), slice(54, 62), slice(5, 55)))         # 6.4 mm around, 6.4 mm above the wood
+    _void(ct, lab, (slice(2, 6), slice(66, 68), slice(5, 55)))         # a furrow open to the air
+    ct[2:4, 66:68] = AIR
+    out, st = vd.apply(lab, ct, inside, SP, THR)
+    assert (out[6:8, 54:62, 5:55] == vd.BACKGROUND).all()
+    assert (out[4:6, 66:68, 5:55] == vd.BACKGROUND).all()
+    assert st["gallery_cut"] == 0
+
+
+def test_a_compact_cavity_labelled_crack_near_the_surface_is_insect_a_radial_crack_is_not():
+    ct, lab, inside = _log()
+    ct[12:16, 30:40, 10:40] = AIR                                       # an oval cavity 3.2 x 8 mm, 6 mm deep
+    lab[12:16, 30:40, 10:40] = vd.CRACK
+    ct[8:24, 55, 10:40] = AIR                                           # a radial check 12.8 mm long, one voxel wide
+    lab[8:24, 55, 10:40] = vd.CRACK
+    ct[50:54, 30:40, 10:40] = AIR                                       # the same cavity 37 mm deep: not a gallery
+    lab[50:54, 30:40, 10:40] = vd.CRACK
+    out, st = vd.apply(lab, ct, inside, SP, THR)
+    assert (out[12:16, 30:40, 10:40] == vd.INSECT).all()
+    assert (out[8:24, 55, 10:40] == vd.CRACK).all()
+    assert (out[50:54, 30:40, 10:40] == vd.CRACK).all()
+    assert st["gallery_crack"] == 4 * 10 * 30
+
+
+def test_a_slit_near_the_surface_a_speck_and_a_crack_bit_in_the_bark_are_not_galleries():
+    # the dry run of round 6 on DUB_10: slits in the outer bark 1.5 mm deep, specks of 1-2 mm2, and crack bits the
+    # models drew inside the bark became Insect
+    ct, lab, inside = _barked_log()
+    lab[4:12, 44:76] = vd.BARK                                          # 6.4 mm of bark there
+    _void(ct, lab, (slice(5, 6), slice(50, 56), slice(5, 55)))         # a slit 0.8 x 4.8 mm, 1.6 mm under the surface
+    _void(ct, lab, (slice(11, 12), slice(58, 60), slice(5, 55)))       # 0.8 x 1.6 mm at the cambium: 1.3 mm2
+    ct[7:10, 64:68, 10:40] = AIR                                        # a cavity labelled crack, in the bark
+    lab[7:10, 64:68, 10:40] = vd.CRACK
+    out = lab.copy()
+    st = vd.galleries(out, ct, inside, SP, (AIR + THR) / 2.0)                 # step 5 alone (steps 1-4 have their own)
+    assert (out[5, 50:56, 5:55] == vd.BACKGROUND).all()
+    assert (out[11, 58:60, 5:55] == vd.BACKGROUND).all()
+    assert (out[7:10, 64:68, 10:40] == vd.CRACK).all()
+    assert st["gallery_crack"] == 0
+
+
+def test_a_hole_found_on_one_or_two_cross_sections_only_is_not_a_gallery():
+    # the audit of release 2026-11-18: cut per cross-section, holes that qualify on a slice or two became 8,109 insect
+    # pieces under 5 mm3 (20,424 pieces in all); the drawn galleries of DUB_23 were 33 mm3 and more (p10) and run
+    # along the log. A gallery cut across must be a 3-D piece of GAL_MIN_MM3 or touch insect
+    ct, lab, inside = _barked_log()
+    _void(ct, lab, (slice(9, 12), slice(46, 50), slice(5, 55)))        # 20 mm along: a gallery
+    _void(ct, lab, (slice(9, 12), slice(56, 60), slice(30, 32)))       # two slices (0.8 mm) only: 6 mm3
+    out = lab.copy()
+    st = vd.galleries(out, ct, inside, SP, (AIR + THR) / 2.0)
+    assert (out[9:12, 46:50, 5:55] == vd.INSECT).all()
+    assert (out[9:12, 56:60, 30:32] == vd.BACKGROUND).all()
+    assert st["gallery_short"] == 3 * 4 * 2
+
+
+def test_with_the_inner_bark_in_the_layer_a_cambium_gallery_is_measured_from_the_old_line():
+    # round 7: a deeper_mm ruling (DUB_19 1.75, DUB_30 2.25) moves the wood down by the inner bark; the galleries at the
+    # cambium were then more than GAL_WOOD_MM from the wood and went back to air (DUB_19: 11 cm3 of insect lost)
+    ct, lab, inside = _barked_log()
+    lab[10:14, 4:-4] = vd.BARK                                          # the line 3.2 mm deeper
+    _void(ct, lab, (slice(10, 11), slice(20, 40), slice(0, NZ)))       # the gap under the bark, as before
+    _void(ct, lab, (slice(9, 12), slice(46, 50), slice(5, 55)))        # at the old line: 2.4 mm from the new wood
+    out = lab.copy()
+    vd.galleries(out, ct, inside, SP, (AIR + THR) / 2.0)
+    assert (out[9:12, 46:50, 5:55] == vd.BACKGROUND).all()
+    out = lab.copy()
+    vd.galleries(out, ct, inside, SP, (AIR + THR) / 2.0, wood_mm=vd.GAL_WOOD_MM + 3.2)
+    assert (out[9:12, 46:50, 5:55] == vd.INSECT).all()
+    out, _ = vd.apply(lab, ct, inside, SP, THR, gallery_wood_mm=vd.GAL_WOOD_MM + 3.2)
+    assert (out[9:12, 46:50, 5:55] == vd.INSECT).all()
+
+
+def test_two_short_holes_touching_the_same_insect_are_both_galleries():
+    # review of 2026-11-20: the touch test took the highest-labelled piece next to each insect voxel only
+    ct, lab, inside = _barked_log()
+    lab[9:12, 60, 30:32] = vd.INSECT                                    # a gallery's insect between two cut holes
+    ct[9:12, 60, 30:32] = AIR
+    _void(ct, lab, (slice(9, 12), slice(56, 60), slice(30, 32)))       # 6 mm3 each: pores unless they touch insect
+    _void(ct, lab, (slice(9, 12), slice(61, 65), slice(30, 32)))
+    out = lab.copy()
+    st = vd.galleries(out, ct, inside, SP, (AIR + THR) / 2.0)
+    assert (out[9:12, 56:60, 30:32] == vd.INSECT).all() and (out[9:12, 61:65, 30:32] == vd.INSECT).all()
+    assert st["gallery_short"] == 0
+
+
+# ---- step 6 (round 10): air the models called Healthy wood ------------------------------------------------------
+def test_a_closed_hole_labelled_wood_is_insect_with_its_rim():
+    ct, lab, inside = _log()
+    ct[30:33, 30:33, 20:26] = AIR                                            # an insect hole the models called wood
+    out, st = vd.apply(lab, ct, inside, SP, THR)
+    assert (out[30:33, 30:33, 20:26] == vd.INSECT).all() and out[29, 31, 22] == vd.INSECT
+    assert st["wood_hole"] == 3 * 3 * 6 and st["wood_hole_rim"] > 0
+
+
+def test_a_gallery_cut_across_labelled_wood_is_insect():
+    ct, lab, inside = _log()
+    ct[10:13, 30:40, 20:50] = AIR                     # 2.4 x 8 mm oval, 4.8-7 mm under the surface, 12 mm along the log
+    out, st = vd.apply(lab, ct, inside, SP, THR)
+    assert (out[10:13, 30:40, 20:50] == vd.INSECT).mean() > 0.9 and st["wood_gallery"] > 0
+
+
+def test_speckle_and_air_open_to_a_gap_or_beside_a_crack_labelled_wood_stay_wood():
+    ct, lab, inside = _log()
+    rng = np.random.default_rng(0)
+    sp = rng.random((N, N, NZ)) < 0.02
+    sp[10:14] = False
+    ct[sp & inside] = -700.0                          # dim voxels below the threshold, not clear air: speckle
+    lab[4:10, 4:-4] = vd.BARK                                                # bark along one side
+    _void(ct, lab, (slice(10, 11), slice(10, 70), slice(20, 30)))          # the gap under it (stays Background)
+    ct[11:13, 20:24, 22:26] = AIR                                            # air below the gap the models called wood
+    lab[40:41, 10:50, 10:50] = vd.CRACK                                      # a crack
+    ct[40:41, 10:50, 10:50] = AIR
+    ct[41:43, 30:34, 30:34] = AIR                                            # air beside it the models called wood
+    out, st = vd.apply(lab, ct, inside, SP, THR)
+    assert (out[sp & inside & (lab == vd.WOOD)] == vd.WOOD).mean() > 0.99
+    assert (out[11:13, 20:24, 22:26] == vd.WOOD).all()
+    assert (out[41:43, 30:34, 30:34] == vd.WOOD).all()
+    assert st["wood_hole"] == 0 and st["wood_gallery"] == 0
+
+
+def test_air_labelled_wood_that_would_join_a_crack_through_insect_stays_wood():
+    # the review of the round-10 run (2026-12-02): a gallery along the log at DUB_17's cambium, insect with the models'
+    # wood gaps, ended in a crack-labelled tip; the gaps made insect joined it into one 18 mm object of insect and crack,
+    # which reconcile.unify_insect_crack made Crack as a whole. Air that would join a crack, directly or through the
+    # insect it touches, keeps its label.
+    def scene(with_crack):
+        ct, lab, inside = _log()
+        ct[30:33, 30:33, 5:51] = AIR                                         # the gallery, 18 mm along the log
+        lab[30:33, 30:33, 5:25] = vd.INSECT
+        lab[30:33, 30:33, 28:41] = vd.INSECT
+        if with_crack:
+            lab[30:33, 30:33, 41:51] = vd.CRACK                              # the models' crack at its tip
+        else:
+            lab[30:33, 30:33, 41:51] = vd.INSECT
+        return vd.apply(lab, ct, inside, SP, THR)
+    out, st = scene(True)
+    assert (out[30:33, 30:33, 25:28] == vd.WOOD).all()                       # the gap stays as the models had it
+    assert st["wood_by_crack"] > 0
+    out, st = scene(False)
+    assert (out[30:33, 30:33, 25:28] == vd.INSECT).all()                     # without the crack it is insect
+
+
+def test_air_labelled_wood_walled_mostly_by_bark_is_left_to_the_bark_island_rule():
+    # a hole in the bark is bark's (background.wood_in_bark: "bark should rarely have small blobs of healthy wood
+    # within it"); step 6 made such holes on DUB_23 insect before that rule could see them (the round-10 run)
+    ct, lab, inside = _log()
+    lab[4:12, 4:-4] = vd.BARK                                                # bark along one side, 6.4 mm thick
+    ct[7:10, 30:33, 20:26] = AIR                                             # a hole inside it the models called wood
+    lab[7:10, 30:33, 20:26] = vd.WOOD
+    out, st = vd.apply(lab, ct, inside, SP, THR)
+    assert (out[7:10, 30:33, 20:26] == vd.WOOD).all() and st["wood_hole"] == 0

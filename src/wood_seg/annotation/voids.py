@@ -110,6 +110,16 @@ POCKET_WIDTH_MM = 2.0
 GALLERY_INPLANE_MM = 6.0
 GALLERY_ALONG_MM = 30.0
 GAP_DEPTH_SPREAD = 0.5
+GAL_LEN_MM = 10.0               # round 6: a gallery's cross-section is at most this long
+GAL_MIN_MM2 = 3.0               # and at least this large (the dry run on DUB_10: 1-2 mm2 specks)
+GAL_MIN_MM3 = 10.0              # and a 3-D piece this large or touching insect (drawn galleries: 33 mm3 and more)
+GAL_MIN_DEPTH_MM = 2.5          # and this deep (slits in the outer bark)
+GAL_BARK_MAX = 0.5              # a crack piece with more bark than this around it is in the bark
+GAL_CORE = 2                    # voxels of clear air in it
+GAL_WOOD_MM = 2.0               # a hole within this of Healthy wood is at the cambium (pilot: 97 % of DUB_23's touch it)
+GAL_DEPTH_MM = 20.0             # and within this of the surface
+GAL_WIDTH_MM = 2.0              # a crack piece's cross-sections at least this wide (a cavity, not a crack)
+GAL_ELONG = 4.0                 # and less elongated than this
 PARAMS = {"surface_share": SURFACE_SHARE, "insect_share": INSECT_SHARE, "insect_min": INSECT_MIN, "rot_in_knot": ROT_IN_KNOT, "knot_rot_enclosed": KNOT_ROT_ENCLOSED,
           "enclosed": ENCLOSED, "hollow_mm": HOLLOW_MM, "crack_share": CRACK_SHARE, "decay_close_mm": DECAY_CLOSE_MM,
           "speck_neighbours": SPECK_NEIGHBOURS, "sheet_mm": SHEET_MM, "sheet_mid_sd_mm": SHEET_MID_SD_MM,
@@ -118,7 +128,9 @@ PARAMS = {"surface_share": SURFACE_SHARE, "insect_share": INSECT_SHARE, "insect_
           "radial_cos": RADIAL_COS, "split_min": SPLIT_MIN, "core_deep": CORE_DEEP, "core_min": CORE_MIN,
           "walled_max_mm3": WALLED_MAX_MM3, "pocket_elong": POCKET_ELONG, "pocket_width_mm": POCKET_WIDTH_MM,
           "gallery_inplane_mm": GALLERY_INPLANE_MM, "gallery_along_mm": GALLERY_ALONG_MM,
-          "gap_depth_spread": GAP_DEPTH_SPREAD}
+          "gap_depth_spread": GAP_DEPTH_SPREAD, "gal_len_mm": GAL_LEN_MM, "gal_min_mm2": GAL_MIN_MM2,
+          "gal_core": GAL_CORE, "gal_min_mm3": GAL_MIN_MM3, "gal_min_depth_mm": GAL_MIN_DEPTH_MM, "gal_bark_max": GAL_BARK_MAX, "gal_wood_mm": GAL_WOOD_MM, "gal_depth_mm": GAL_DEPTH_MM, "gal_width_mm": GAL_WIDTH_MM,
+          "gal_elong": GAL_ELONG}
 KINDS = ("outside", "under_bark", "near_surface", "sheet", "insect", "rot", "hollow_knot", "knot", "crack", "walled",
          "hole", "pocket", "pocket_insect", "pocket_crack", "pocket_gap", "pocket_open", "gallery")
 
@@ -324,12 +336,16 @@ def load_rulings(path) -> Dict[str, List[dict]]:
 
 def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequence[float], thr: float,
           layer: Optional[np.ndarray] = None, rulings: Sequence[dict] = (), axis: int = 2,
-          pockets: Optional[np.ndarray] = None) -> Tuple[np.ndarray, Dict[str, object]]:
+          pockets: Optional[np.ndarray] = None, gallery_crack: Optional[np.ndarray] = None,
+          gallery_wood_mm: float = GAL_WOOD_MM, seen_wood: Optional[np.ndarray] = None
+          ) -> Tuple[np.ndarray, Dict[str, object]]:
     """The labels with the air inside the log assigned (module doc); per kind the voxels it covered, the speckle
     voxels, the rulings applied, and every component of at least BIG_MM3 (point, mm3, kind) for review.
 
     *pockets*: a boolean volume set True, in place, on the voxels step 4 gave a class (the background step keeps
-    them out of the insect growth of `reconcile.grow`).
+    them out of the insect growth of `reconcile.grow`). *gallery_wood_mm*: step 5's reach from the wood (GAL_WOOD_MM,
+    plus the log's inner-bark offset where a ruling moves the bark line deeper). *seen_wood*: set True, in place, on
+    the voxels step 6 made Insect (the author saw them as Healthy wood: `pins.apply(seen_wood=...)`).
 
     *layer* is accepted for the background step's call and not used: the bark layer marks every air voxel outside,
     deep cavities included, so it cannot tell the gap under the bark from a gallery (checked 2026-10-18)."""
@@ -343,7 +359,10 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequenc
     # 1. components of the air inside the log
     lab, n = ndi.label(inside & (out == BACKGROUND), S26)
     stats["components"] = int(n)
-    if not n:
+    if not n:                                   # no air: only the crack pieces of step 5, and step 6
+        stats.update(galleries(out, ct, inside, zooms, (air_level(ct, inside) + thr) / 2.0, axis, pockets,
+                               gallery_crack, wood_mm=gallery_wood_mm))
+        stats.update(wood_air(out, ct, inside, zooms, thr, axis, wood_mm=gallery_wood_mm, mark=seen_wood))
         return out, stats
     grown = ndi.grey_dilation(lab, footprint=S26)
     shell = (grown > 0) & (lab == 0)
@@ -481,7 +500,244 @@ def apply(labels: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequenc
         _pockets(out, inside, rem, zooms, axis, stats, pockets)
     for rec, v in big_pockets:                   # the class most of the pocket took (its dim tissue included)
         rec["to"] = int(np.bincount(out[v], minlength=8).argmax())
+    # 5. round 6: galleries cut across
+    stats.update(galleries(out, ct, inside, zooms, clear, axis, pockets, gallery_crack, wood_mm=gallery_wood_mm))
+    # 6. round 10: the same tests for air the models called Healthy wood
+    stats.update(wood_air(out, ct, inside, zooms, thr, axis, wood_mm=gallery_wood_mm, mark=seen_wood))
     return out, stats
+
+
+def wood_air(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequence[float], thr: float, axis: int = 2,
+             wood_mm: float = GAL_WOOD_MM, mark: Optional[np.ndarray] = None) -> Dict[str, int]:
+    """Step 6 (round 10, 2026-12-02), in place: closed air that the models called Healthy wood, judged by the tests of
+    steps 1 and 5 as if it were Background. Steps 1-5 see only Background, and the background step makes air labelled
+    wood Background only when it is a cavity over CAVITY_MM thick, so the models' misses stayed wood: the review of the
+    release of 2026-12-01 found round holes and oval galleries at the cambium on DUB_14/17/18/22/23/36 (about 30 of
+    the 73 closed pieces of 10 mm3 and more, the rest speckle of the dried band and slivers of the gap under the bark).
+
+    The air is the voxels below the air threshold labelled wood, in 26-connected pieces walled by tissue (wood, knot,
+    bark, but less than ISLAND_BARK bark: holes in the bark are `background.wood_in_bark`'s) or insect only: not touching Background, label 7, anything outside the log or either end slice (the gap under
+    the bark and the furrows are open to the Background around them), nor crack or rot (air beside a crack is the
+    crack's, steps 1-2's rules; air at the edge of rot is the rot rules', `rot_zone`). A piece that passes step 1's small closed hole test (HOLE_*) is Insect with its
+    partial-volume rim in the cross-section; on the others step 5's cut-across test (`galleries`) runs as if they were
+    Background, and what it makes Insect is Insect. Speckle fails both: it is not at least HOLE_AIR_SHARE clear air,
+    and its pieces are smaller than GAL_MIN_MM2 in a cross-section or than GAL_MIN_MM3 along the log. New insect that
+    would join a crack, directly or through the insect it touches, keeps its label (the code says why). *mark* gets the
+    new insect (the pins read it as the Healthy wood the author saw, `pins.apply(seen_wood=...)`)."""
+    zooms = tuple(float(z) for z in zooms)
+    vox = float(np.prod(zooms))
+    st = {"wood_hole": 0, "wood_hole_rim": 0, "wood_gallery": 0, "wood_by_crack": 0}
+    inside = np.asarray(inside, bool)
+    W = inside & (np.asarray(ct) < thr) & (out == WOOD)
+    cc, n = ndi.label(W, S26)
+    if not n:
+        return st
+    grown = ndi.grey_dilation(cc, footprint=S26)
+    shell = (grown > 0) & (cc == 0)
+    bad = np.zeros(n + 1, bool)
+    bad[np.unique(grown[shell & (~inside | np.isin(out, (BACKGROUND, ROT, CRACK, 7)))])] = True
+    # air walled mostly by bark is the bark's (`background.wood_in_bark` makes such islands Bark after this step: the
+    # holes in DUB_23's bark were Bark in the release of 2026-12-01 and step 6 had made them insect)
+    from wood_seg.annotation.background import ISLAND_BARK
+
+    tot = np.bincount(grown[shell], minlength=n + 1)
+    brk = np.bincount(grown[shell & (out == BARK)], minlength=n + 1)
+    bad |= brk >= ISLAND_BARK * np.maximum(tot, 1)
+    del grown, shell, tot, brk
+    for z in (0, out.shape[axis] - 1):
+        bad[np.unique(np.asarray(slice_of(cc, axis, z)))] = True
+    bad[0] = True
+    clear = (air_level(ct, inside) + thr) / 2.0
+    sizes = np.bincount(cc.ravel(), minlength=n + 1)
+    objs = ndi.find_objects(cc)
+    inpl = [k for k in range(3) if k != axis]
+    hole = np.zeros(n + 1, bool)
+    for i in np.flatnonzero(~bad):
+        o = objs[i - 1]
+        if o is None or not (HOLE_MM3[0] <= sizes[i] * vox <= HOLE_MM3[1]):
+            continue
+        ext = sorted((o[k].stop - o[k].start) * zooms[k] for k in inpl)
+        if ext[1] <= HOLE_INPLANE_MM and ext[0] >= HOLE_MIN_MM and ext[1] <= HOLE_ROUND * ext[0] \
+                and float((np.asarray(ct[o])[cc[o] == i] <= clear).mean()) >= HOLE_AIR_SHARE \
+                and not (sizes[i] >= SHAPE_MIN_VOX and is_sheet(cc, i, o, zooms)):
+            hole[i] = True
+    closed = ~bad
+    closed[0] = False
+    C = closed[cc]
+    if not C.any():
+        return st
+    H = hole[cc]
+    tmp = np.array(out, copy=True)
+    tmp[C & ~H] = BACKGROUND
+    galleries(tmp, ct, inside, zooms, clear, axis, wood_mm=wood_mm)
+    G = (tmp == INSECT) & C & ~H
+    del tmp, cc
+    rim = np.zeros(out.shape, bool)
+    if H.any():
+        inplane = np.ones((3, 3, 3), bool)
+        for k, sl in ((0, slice(0, 1)), (2, slice(2, 3))):
+            idx = [slice(None)] * 3
+            idx[axis] = sl
+            inplane[tuple(idx)] = False
+        rim = ndi.binary_dilation(H, inplane) & np.isin(out, (WOOD, BARK)) & inside & ~H
+    new = H | G | rim
+    if new.any() and (out == CRACK).any():
+        # new insect that would join a crack, directly or through the insect it touches, keeps its label: the joined
+        # object's class is decided by its length along the log (reconcile.unify_insect_crack), and a gallery the
+        # models split with wood gaps became Crack as one 18 mm object (DUB_17 z424-458, DUB_18 z377-419: the review
+        # of the round-10 run, 2026-12-02)
+        lab, k = ndi.label(new | (out == INSECT) | (out == CRACK), S26)
+        joins = np.bincount(lab[out == CRACK], minlength=k + 1) > 0
+        joins[0] = False
+        drop = new & joins[lab]
+        del lab
+        st["wood_by_crack"] = int(drop.sum())
+        H &= ~drop
+        G &= ~drop
+        rim &= ~drop
+        new &= ~drop
+    out[new] = INSECT
+    if mark is not None:
+        mark |= new
+    st.update(wood_hole=int(H.sum()), wood_hole_rim=int(rim.sum()), wood_gallery=int(G.sum()))
+    return st
+
+
+def _blob_shape(pts_mm: np.ndarray) -> Tuple[float, float]:
+    """(length, width) in mm of a 2-D blob from its pixel centres: sqrt 12 times the spreads along its principal axes
+    (exact for a filled rectangle), at least one pixel's worth."""
+    if len(pts_mm) < 3:
+        return float(np.ptp(pts_mm, axis=0).max()) if len(pts_mm) > 1 else 0.0, 0.0
+    sd = np.sqrt(np.maximum(np.linalg.eigvalsh(np.cov(pts_mm.T)), 0.0))
+    return float(np.sqrt(12.0) * sd[1]), float(np.sqrt(12.0) * sd[0])
+
+
+def galleries(out: np.ndarray, ct: np.ndarray, inside: np.ndarray, zooms: Sequence[float], clear: float,
+              axis: int = 2, mark: Optional[np.ndarray] = None, from_crack: Optional[np.ndarray] = None,
+              wood_mm: float = GAL_WOOD_MM) -> Dict[str, int]:
+    """Step 5 (round 6, 2026-11-17), in place: insect galleries cut across, from the user's 110 drawings on DUB_23
+    (and DUB_24/25/28/34). Larvae feeding in the inner bark and the outer sapwood leave tunnels a few millimetres
+    across that meander along the log; in a cross-section they are small enclosed holes. Two cases:
+
+    - Background (step 1 calls them 'under the bark': on DUB_23 they join the gap under the bark and the air of the
+      furrows into networks of hundreds of cm3, so no 3-D test sees them): per cross-section, a hole enclosed by the
+      log (not touching the outside), at most GAL_LEN_MM long (the gap under lifting bark is longer around the log),
+      at least GAL_MIN_MM2 large with GAL_CORE voxels of clear air, within GAL_WOOD_MM of Healthy wood (the cambium
+      zone; air pockets in the outer bark are not), GAL_MIN_DEPTH_MM to GAL_DEPTH_MM under the surface -> Insect
+      ("gallery_cut");
+    - Crack: a 3-D crack piece within GAL_DEPTH_MM of the surface (median) whose cross-sections are cavities, not
+      cracks (median over its slices: at most GAL_LEN_MM long, at least GAL_WIDTH_MM wide, less elongated than
+      GAL_ELONG), not a sheet and not in the bark (at most GAL_BARK_MAX of its shell) -> Insect ("gallery_crack"): the
+      models called the oval tunnels in the sapwood crack (DUB_23 #149 #153); a check is a long thin line in every
+      cross-section.
+
+    The dry run on the 31 logs of release 2026-11-14 (round6_galleries_dry.py, round6_gallery_samples.py): holes like
+    the drawn ones on logs the user never marked (DUB_19), 6-64 cm3 more insect on the logs with galleries under the
+    bark (DUB_14/16/17/18/22), specks and slits in the outer bark before GAL_MIN_MM2, GAL_MIN_DEPTH_MM, GAL_BARK_MAX.
+    The pilot's samples (DUB_25/26): pockets inside bark plates 2-4 mm from the wood (air between plates is bark's);
+    97 % of the area of DUB_23's holes touches the wood, so GAL_WOOD_MM is 2 mm.
+
+    The holes cut across must make a 3-D piece of at least GAL_MIN_MM3 or touch insect: a gallery runs along the log,
+    a hole that qualifies on a slice or two is a pore (the audit of release 2026-11-18: 8,109 insect pieces under 5 mm3;
+    the drawn galleries of DUB_23 were 33 mm3 and more). *mark* (step 4's pockets) gets the Background voxels made Insect, so the pins read them as the user saw them;
+    *from_crack* the Crack voxels made Insect (the pins read them as Crack, `pins.apply` gallery_crack).
+
+    *wood_mm* (GAL_WOOD_MM by default): round 7, on a log whose bark line a ruling moves deeper by the inner bark
+    (`bark.refine.read_deeper`), the cambium lies that much above the wood, so a hole within GAL_WOOD_MM plus the offset
+    of the wood is at the cambium (DUB_19, 1.75 mm deeper: 11 cm3 of galleries went back to air without it)."""
+    sp = [float(z) for k, z in enumerate(zooms) if k != axis]
+    px = sp[0] * sp[1]
+    st = {"gallery_cut": 0, "gallery_crack": 0, "gallery_short": 0}
+    s8 = np.ones((3, 3), bool)
+    n = out.shape[axis]
+    had_insect = out == INSECT
+    cut = np.zeros(out.shape, bool)
+    for z in range(n):
+        I = np.asarray(slice_of(inside, axis, z), bool)
+        L = slice_of(out, axis, z)
+        m = I & (L == BACKGROUND)
+        if not m.any():
+            continue
+        lab2, k = ndi.label(m, s8)
+        bad = np.zeros(k + 1, bool)
+        bad[np.unique(lab2[ndi.binary_dilation(~I, s8) & m])] = True
+        C = np.asarray(slice_of(ct, axis, z), np.float32)
+        dep = dw = None
+        for i, o in enumerate(ndi.find_objects(lab2), 1):
+            if o is None or bad[i]:
+                continue
+            b = lab2[o] == i
+            nb = int(b.sum())
+            if nb * px < GAL_MIN_MM2 or int((C[o][b] <= clear).sum()) < GAL_CORE:
+                continue
+            length, _ = _blob_shape((np.argwhere(b) + [s.start for s in o]) * sp)
+            if length > GAL_LEN_MM:
+                continue
+            if dep is None:
+                dep = ndi.distance_transform_edt(np.pad(I, 1), sampling=sp)[1:-1, 1:-1]
+                dw = ndi.distance_transform_edt(L != WOOD, sampling=sp)
+            if dep[o][b].min() > GAL_DEPTH_MM or float(np.median(dep[o][b])) < GAL_MIN_DEPTH_MM \
+                    or dw[o][b].min() > wood_mm:
+                continue
+            L[o][b] = INSECT
+            slice_of(cut, axis, z)[o][b] = True
+            st["gallery_cut"] += nb
+    # a gallery runs along the log: a piece cut on a slice or two only, smaller than GAL_MIN_MM3 and touching no insect,
+    # is a pore (the audit of release 2026-11-18: 8,109 insect pieces under 5 mm3)
+    if cut.any():
+        cl3, k3 = ndi.label(cut, S26)
+        vox = float(np.prod(zooms))
+        sizes = np.bincount(cl3.ravel(), minlength=k3 + 1) * vox
+        touch = np.zeros(k3 + 1, bool)
+        # every piece next to insect (a grey dilation keeps only the highest label beside each insect voxel, so a
+        # second piece touching the same voxel was dropped as a pore: the review of 2026-11-20)
+        touch[np.unique(cl3[ndi.binary_dilation(had_insect, S26) & (cl3 > 0)])] = True
+        short = (sizes < GAL_MIN_MM3) & ~touch
+        short[0] = False
+        drop = short[cl3]
+        out[drop] = BACKGROUND
+        cut &= ~drop
+        st["gallery_short"] = int(drop.sum())
+        st["gallery_cut"] -= int(drop.sum())
+        del cl3, drop
+        if mark is not None:
+            mark |= cut
+    del cut, had_insect
+    # crack pieces whose cross-sections are cavities
+    cl, k = ndi.label(np.asarray(inside, bool) & (out == CRACK), S26)
+    for i, o in enumerate(ndi.find_objects(cl), 1):
+        if o is None:
+            continue
+        c = cl[o] == i
+        if int(c.sum()) < 4:
+            continue
+        w = np.argwhere(c)
+        zz = w[:, axis]
+        order = np.argsort(zz, kind="stable")
+        w, zz = w[order], zz[order]
+        inpl = [j for j in range(3) if j != axis]
+        lens, wids = [], []
+        for g in np.split(w, np.flatnonzero(np.diff(zz)) + 1):
+            ln, wd = _blob_shape(g[:, inpl] * sp)
+            lens.append(ln)
+            wids.append(wd)
+        ln, wd = float(np.median(lens)), float(np.median(wids))
+        if ln > GAL_LEN_MM or wd < GAL_WIDTH_MM or ln >= GAL_ELONG * wd:
+            continue
+        if depth_mm(inside, cl, i, o, zooms, axis) > GAL_DEPTH_MM:
+            continue
+        if int(c.sum()) >= SHAPE_MIN_VOX and is_sheet(cl, i, o, zooms):
+            continue
+        oo = tuple(slice(max(q.start - 1, 0), min(q.stop + 1, dim)) for q, dim in zip(o, out.shape))
+        cc = cl[oo] == i
+        sh = out[oo][ndi.binary_dilation(cc, S26) & ~cc]
+        if float((sh == BARK).mean()) > GAL_BARK_MAX:
+            continue
+        out[o][c] = INSECT
+        if from_crack is not None:
+            from_crack[o][c] = True
+        st["gallery_crack"] += int(c.sum())
+    return st
 
 
 def _pockets(out: np.ndarray, inside: np.ndarray, rem: np.ndarray, zooms: Sequence[float], axis: int,

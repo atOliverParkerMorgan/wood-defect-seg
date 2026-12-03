@@ -65,6 +65,28 @@ median, 0.5 mm deeper over air gaps: their drawings, not perfect, set the noise)
 bark, also beyond the smoothed outline. The gap, bulge and depth-cap steps are skipped on such a log; the drawings
 themselves (hints) still move the line where they are, last.
 
+After the audit of round 6 (2026-11-18): on logs the user never drew on (DUB_9, DUB_20, DUB_8) the gap step had
+painted a 2-3 mm band of bark over bare wood (rings and rays to the surface, both models no bark), the band the user
+drew away on DUB_25/26. A presence model pooled over the drawn columns of six logs (configs/rulings/
+presence_pooled.json, the four features of round 4) now gates the gap step (a gap column is filled only where it says
+bark, GAP_PRES_P) and clears bark at most BARE_THIN_MM thick where it is sure there is none (BARE_P) over BARE_RUN_DEG,
+on every log but the stripe logs (where it fails) and a learned log, and only where the nnU-Net models' consensus has
+no bark within MODELS_MM of the surface either (the first full run: alone, the pooled model took thin smooth bark on
+DUB_10 for bare wood). The user's own drawings still move the line last.
+And a ruling `deeper_mm` per log (DUB_23/24/27/28/31/34) moves the line that far down where there is bark: the user's
+bark areas there end 2.3-4.5 mm under it, steadily along each log (the inner bark).
+
+After the author's note of 2026-12-01 ("Log 18 is missing half of the bark somewhere in the middle"): where a crack
+through the pith splits a cross-section in two (DUB_18 z 1278-1521, 58 slices; DUB_13 11, DUB_36 3, DUB_8 1), the
+approved layer, built from the largest piece of material only (`surface.slice_geometry`), left the other half OUTSIDE,
+so its bark became Healthy wood, and ran the bark down the split's face of the half it kept (the band the bark_split
+ruling of 2026-11-30 removes on DUB_18). Here the pieces `background.log_slice` joins to the log (at least PIECE_MM2,
+within PIECE_GAP_MM: the same rule that makes them log material later) join the layer as wood before any step, so each
+step sees the whole section (the split's face is deep inside it, not a surface); after the smoothing along the log, a
+column of such a piece that has no line takes it from the nearest slices without a split, at most SPLIT_REACH_MM along
+the log each way, interpolated between the two sides (bark changes slowly along the log; a crack opening does not
+change it).
+
 The approved layer (`bark/layer.nii.gz`, the user's line choices of 2026-10-11) is not changed; the refined layer is
 written next to it (`layer_refined.nii.gz`), and `layer_path` returns it when it exists.
 """
@@ -120,6 +142,18 @@ LEARN_L2 = 1.0
 SEAM_MM = (2.0, 16.0)     # the seam under a bark plate: the darkest grey this deep under the surface
 SEAM_FRAC = 0.5           # the plate ends where the grey has dropped this far from the plate's grey to the seam's
 RULINGS = Path(__file__).resolve().parents[4] / "configs" / "rulings" / "bark.json"
+# round 6 (audit): a presence model pooled over the drawn columns of six logs gates the gap step and clears thin bark
+# on bare wood (module doc)
+POOLED = Path(__file__).resolve().parents[4] / "configs" / "rulings" / "presence_pooled.json"
+GAP_PRES_P = 0.5          # a gap column is filled only where the pooled model says bark at least this likely
+BARE_P = 0.2              # and bark is cleared where it says bark less likely than this ...
+BARE_THIN_MM = 6.0        # ... the layer's bark is at most this thick (DUB_25/26: the drawn-away band 4-5 mm, p90 6-7) ...
+BARE_RUN_DEG = 10.0       # ... over at least this much of the circumference
+MODELS_MM = 10.0          # and only where the nnU-Net models' consensus has no bark this deep under the surface
+SPLIT_REACH_MM = 40.0     # a split cross-section's missing line comes from unsplit slices this far along the log
+SPLIT_TOP_MM = 3.0        # a column belongs to a split-off piece when the piece lies this close under the outline
+SPLIT_MIN_MM2 = 5000.0    # a split-off part of the section is at least this big (background.SPLIT_MM2) ...
+SPLIT_CORE_MM = 10.0      # ... and this thick inside (a bark plate, at most 15 mm thick, is never more than 7.5 mm)
 PARAMS = dict(N_THETA=N_THETA, DR=DR, SLAB=SLAB, DARK_BAND=sorted(DARK_BAND), BARK_REF_MM=BARK_REF_MM, DROP=DROP,
               STAY_MM=STAY_MM, BAND_SEARCH_MM=BAND_SEARCH_MM, GAP_DEG=GAP_DEG, SIDE_COLS=SIDE_COLS, FLAT_MM=FLAT_MM, FLAT_FRAC=FLAT_FRAC,
               BULGE_DEG=BULGE_DEG, BULGE_MM=BULGE_MM, SMOOTH_SLICES=SMOOTH_SLICES, MIN_BARK_MM=MIN_BARK_MM,
@@ -127,7 +161,9 @@ PARAMS = dict(N_THETA=N_THETA, DR=DR, SLAB=SLAB, DARK_BAND=sorted(DARK_BAND), BA
               STRIPE_FRAC=STRIPE_FRAC, STRIPE_UP_MM=STRIPE_UP_MM, STRIPE_SMOOTH=STRIPE_SMOOTH, HINT_SMOOTH=HINT_SMOOTH,
               HINT_MARGIN_MM=HINT_MARGIN_MM, LEARN_DEG=LEARN_DEG, LEARN_TOP_MM=LEARN_TOP_MM, LEARN_MIN_COLS=LEARN_MIN_COLS,
               LEARN_MIN_ACC=LEARN_MIN_ACC, LEARN_GROUP=LEARN_GROUP, LEARN_EVERY=LEARN_EVERY, SEAM_MM=SEAM_MM,
-              SEAM_FRAC=SEAM_FRAC)
+              SEAM_FRAC=SEAM_FRAC, GAP_PRES_P=GAP_PRES_P, BARE_P=BARE_P, BARE_THIN_MM=BARE_THIN_MM,
+              BARE_RUN_DEG=BARE_RUN_DEG, MODELS_MM=MODELS_MM, SPLIT_REACH_MM=SPLIT_REACH_MM,
+              SPLIT_TOP_MM=SPLIT_TOP_MM, SPLIT_MIN_MM2=SPLIT_MIN_MM2, SPLIT_CORE_MM=SPLIT_CORE_MM)
 REFINED = "layer_refined.nii.gz"
 
 
@@ -160,6 +196,20 @@ def read_learn(case: str, path: Path = RULINGS) -> bool:
     if not p.exists():
         return False
     return bool((json.loads(p.read_text()).get("logs", {}).get(case) or {}).get("learn"))
+
+
+def load_pooled(path: Path = POOLED) -> Optional[dict]:
+    """The pooled presence model (configs/rulings/presence_pooled.json: mu, sd, beta with the intercept last), or None."""
+    p = Path(path)
+    return json.loads(p.read_text()) if p.exists() else None
+
+
+def read_deeper(case: str, path: Path = RULINGS) -> float:
+    """The ruling's deeper_mm for *case* (round 6: the line moves this far down where there is bark), or 0."""
+    p = Path(path)
+    if not p.exists():
+        return 0.0
+    return float((json.loads(p.read_text()).get("logs", {}).get(case) or {}).get("deeper_mm", 0.0))
 
 
 def _rows_below(P: np.ndarray, surf: np.ndarray, a_mm: float, b_mm: float) -> np.ndarray:
@@ -447,10 +497,16 @@ def _polar_slice(slab: np.ndarray, layer2d: np.ndarray, sp, air_thr: float):
 
 def refine_slice(slab: np.ndarray, layer2d: np.ndarray, sp, air_thr: float, dark_band: bool,
                  max_bark_mm: Optional[float], stripe: bool = False, hints: Sequence = (),
-                 learned: Optional[dict] = None) -> Optional[dict]:
+                 learned: Optional[dict] = None, deeper_mm: float = 0.0, pooled: Optional[dict] = None,
+                 models_bark: Optional[np.ndarray] = None) -> Optional[dict]:
     """Polar frame and per angle the refined line (mm below the smoothed outline; NaN: no bark) of one cross-section.
     *hints*: the user's drawn bark and wood on this slice, (class, fill, 2-D mask). *learned*: a model of
-    `learn_presence` that decides where the bark is (module doc, round 4)."""
+    `learn_presence` that decides where the bark is (module doc, round 4). *deeper_mm*: a ruling moves the line this
+    far down where there is bark, before the drawings (module doc, round 6). *pooled*: the pooled presence model
+    (`load_pooled`): gap columns are filled only where it says bark (GAP_PRES_P), and thin bark goes where it is sure
+    there is none (BARE_P, BARE_THIN_MM, over BARE_RUN_DEG); *models_bark* (the models' consensus Bark on this slice):
+    neither where the models see bark within MODELS_MM of the surface (the first full run: thin smooth bark on DUB_10
+    the pooled model alone took for bare wood)."""
     got = _polar_slice(slab, layer2d, sp, air_thr)
     if got is None:
         return None
@@ -461,7 +517,7 @@ def refine_slice(slab: np.ndarray, layer2d: np.ndarray, sp, air_thr: float, dark
     line = np.where(has, dep[np.maximum(first_wood, 0)], np.nan)
     surf_mm = np.where(surf >= 0, dep[np.maximum(surf, 0)], np.nan)
     stats = {"band": 0, "gap": 0, "flat": 0, "bulge": 0, "ruling": 0, "despike": 0, "stripe": 0, "hint": 0,
-             "learned_bark": 0, "learned_bare": 0}
+             "learned_bark": 0, "learned_bare": 0, "deeper": 0, "gap_bare": 0, "bare": 0}
     cleared = np.zeros(N_THETA, bool)
     if learned is not None:
         on = (predict_presence(learned, presence_features(P, surf)) > 0.5) & (surf >= 0)
@@ -470,13 +526,28 @@ def refine_slice(slab: np.ndarray, layer2d: np.ndarray, sp, air_thr: float, dark
         line = np.where(has, seam, np.nan)
         cleared = (surf >= 0) & ~has          # no bark plate here: nor loose bark beyond the smoothed outline
         stats["learned_bark"], stats["learned_bare"] = int(has.sum()), int(cleared.sum())
-        dark_band, max_bark_mm, stripe = False, None, False
+        dark_band, max_bark_mm, stripe, deeper_mm = False, None, False, 0.0
     if dark_band:
         b = band_depth(P, surf)
         ok = b > 0
         stats["band"] = int(ok.sum())
         line = np.where(ok, dep[np.maximum(b, 0)], line)
         has = has | ok
+    pres = predict_presence(pooled, presence_features(P, surf)) if pooled is not None and learned is None else None
+    if pres is not None and models_bark is not None:
+        _, mb = unwrap(models_bark.astype(np.uint8), c, th, rs, sp, order=0)
+        seen = _rows_below((mb > 0).astype(np.uint8), surf, 0.0, MODELS_MM).any(axis=0) & (surf >= 0)
+        pres = np.where(seen, np.maximum(pres, 1.0), pres)          # the models see bark: not bare
+    if pres is not None:
+        # thin bark where the pooled model is sure there is none, over a stretch (DUB_9/20, like DUB_25/26 drawn)
+        thin = has & np.isfinite(line - surf_mm) & ((line - surf_mm) <= BARE_THIN_MM) & (pres < BARE_P)
+        go = np.zeros(N_THETA, bool)
+        for run in _runs(thin) if thin.any() else []:
+            if len(run) >= BARE_RUN_DEG / 360.0 * N_THETA:
+                go[run] = True
+        stats["bare"] = int(go.sum())
+        has = has & ~go
+        cleared = cleared | go
     flat = straight(rs, th) & np.isfinite(surf_mm) & (learned is None)
     stats["flat"] = int((flat & has).sum())
     has = has & ~flat
@@ -497,6 +568,9 @@ def refine_slice(slab: np.ndarray, layer2d: np.ndarray, sp, air_thr: float, dark
             t = np.linspace(0, 1, len(run) + 2)[1:-1]
             fill = (1 - t) * tl + t * tr
             ok = np.isfinite(surf_mm[run])
+            if pres is not None:                    # round 6: not over bare wood (DUB_9/20 audit)
+                stats["gap_bare"] += int((ok & (pres[run] < GAP_PRES_P)).sum())
+                ok &= pres[run] >= GAP_PRES_P
             line[run[ok]] = surf_mm[run[ok]] + fill[ok]
             has[run[ok]] = True
             stats["gap"] += int(ok.sum())
@@ -526,6 +600,9 @@ def refine_slice(slab: np.ndarray, layer2d: np.ndarray, sp, air_thr: float, dark
         moved = has & np.isfinite(new) & (new < line - DR / 2)
         stats["stripe"] = int(moved.sum())
         line = np.where(moved, new, line)
+    if deeper_mm:
+        line = np.where(has, line + deeper_mm, line)
+        stats["deeper"] = int(has.sum())
     if len(hints):
         polar = []
         for T, fill, m in hints:
@@ -576,15 +653,102 @@ def learn_presence(ct: np.ndarray, layer: np.ndarray, axis: int, sp, air_thr: fl
     return fit_presence(np.concatenate(X), np.concatenate(y), np.concatenate(g))
 
 
+def split_pieces(ct: np.ndarray, layer: np.ndarray, axis: int, sp, air_thr: float) -> Dict[int, np.ndarray]:
+    """{slice: 2-D mask} of the material the layer leaves OUTSIDE in pieces that `background.log_slice` joins to the
+    log and that are a part of the section split off by a wide crack (module doc, 2026-12-01): at least SPLIT_MIN_MM2
+    and SPLIT_CORE_MM thick inside. Loose bark plates and slabs (thin), small bits and the scanner support (20-35 mm
+    off the log) are not joined."""
+    from wood_seg.annotation.background import log_slice
+    from wood_seg.annotation.bark.surface import STRUCT8
+
+    px = float(np.prod(sp))
+    out: Dict[int, np.ndarray] = {}
+    for z in range(layer.shape[axis]):
+        L = np.asarray(slice_of(layer, axis, z))
+        if (L == UNTOUCHED).all() or not (L != OUTSIDE).any():
+            continue
+        mat = np.asarray(slice_of(ct, axis, z)) > air_thr
+        lab, k = ndi.label(mat & (L == OUTSIDE), structure=STRUCT8)
+        if not k:
+            continue
+        sizes = np.bincount(lab.ravel()) * px
+        sizes[0] = 0
+        big = np.flatnonzero(sizes >= SPLIT_MIN_MM2)
+        if not big.size:
+            continue
+        got = log_slice(mat, np.asarray(sp, float))
+        if got is None:
+            continue
+        inside = np.bincount(lab[got[0]], minlength=k + 1)
+        core = ndi.maximum(ndi.distance_transform_edt(lab > 0, sampling=sp), lab, big)
+        keep = [int(i) for i, c in zip(big, np.atleast_1d(core))
+                if inside[i] >= 0.9 * np.count_nonzero(lab == i) and c >= SPLIT_CORE_MM]
+        if keep:
+            out[z] = np.isin(lab, keep)
+    return out
+
+
+def _piece_columns(piece: np.ndarray, r: dict, sp) -> np.ndarray:
+    """Per column of a slice's polar frame: whether a split-off piece lies within SPLIT_TOP_MM under the outline."""
+    dep, A = unwrap(piece.astype(np.uint8), r["c"], r["th"], r["rs"], sp, order=0)
+    top = (dep >= -UP_MM) & (dep <= SPLIT_TOP_MM)
+    return (A[top] > 0.5).any(axis=0)
+
+
+def fill_split(Lm: np.ndarray, keys: Sequence[int], cols: Dict[int, np.ndarray], reach: int) -> int:
+    """Fill, in place, the lines (slices x angles, NaN = no bark) of the split slices' piece columns *cols* that have
+    none, from the nearest unsplit slices at most *reach* slices away along the log, interpolated between the two
+    sides (one side where only one has a line). Returns the number of columns filled."""
+    zs = np.asarray(keys)
+    unsplit = np.array([z not in cols for z in keys])
+    n = 0
+    for i, z in enumerate(keys):
+        if z not in cols:
+            continue
+        need = cols[z] & ~np.isfinite(Lm[i])
+        if not need.any():
+            continue
+        side = []
+        for sel in (np.flatnonzero(unsplit & (zs < z) & (zs >= z - reach))[::-1],
+                    np.flatnonzero(unsplit & (zs > z) & (zs <= z + reach))):
+            if not sel.size:
+                side.append((np.full(Lm.shape[1], np.nan), np.full(Lm.shape[1], np.inf)))
+                continue
+            B = Lm[sel]                                       # nearest slice first
+            ok = np.isfinite(B)
+            first = np.argmax(ok, axis=0)
+            got = ok.any(axis=0)
+            val = np.where(got, B[first, np.arange(B.shape[1])], np.nan)
+            dist = np.where(got, np.abs(zs[sel][first] - z), np.inf)
+            side.append((val, dist))
+        (va, da), (vb, db) = side
+        both = np.isfinite(va) & np.isfinite(vb)
+        val = np.where(both, (va * db + vb * da) / np.where(both, da + db, 1), np.where(np.isfinite(va), va, vb))
+        put = need & np.isfinite(val)
+        Lm[i, put] = val[put]
+        n += int(put.sum())
+    return n
+
+
 def refine_layer(ct: np.ndarray, layer: np.ndarray, axis: int, zooms: Sequence[float], air_thr: float,
                  case: str = "", max_bark_mm: Optional[float] = None, stripe: bool = False,
-                 hints: Optional[Dict[int, list]] = None, learn: bool = False) -> Tuple[np.ndarray, Dict[str, object]]:
+                 hints: Optional[Dict[int, list]] = None, learn: bool = False, deeper_mm: float = 0.0,
+                 pooled: Optional[dict] = None, models_bark: Optional[np.ndarray] = None
+                 ) -> Tuple[np.ndarray, Dict[str, object]]:
     """The layer with the refined bark (module doc) and what each step did. *hints*: {slice: [(class, fill, xs, ys)]},
     the user's drawn bark and wood (`annotation.pins.layer_hints`). *learn*: decide where the bark is from them
-    (`learn_presence`), where they teach it well enough."""
+    (`learn_presence`), where they teach it well enough. *deeper_mm*: the ruling of round 6 (`read_deeper`).
+    *pooled*: the pooled presence model of round 6 (`load_pooled`; not on the stripe logs, where it fails);
+    *models_bark*: the models' consensus Bark (a boolean volume), which vetoes it."""
     sp = [float(z) for k, z in enumerate(zooms) if k != axis]
     n = ct.shape[axis]
     hints = hints or {}
+    # a section split by a wide crack is one log (module doc, 2026-12-01): its other half joins the layer as wood
+    pieces = split_pieces(ct, layer, axis, sp, air_thr)
+    if pieces:
+        layer = np.array(layer, np.uint8, copy=True)
+        for z, m in pieces.items():
+            slice_of(layer, axis, z)[m] = WOOD
     model = learn_presence(ct, layer, axis, sp, air_thr, hints) if learn else None
     learned = model if model and model["used"] else None
     per: Dict[int, dict] = {}
@@ -593,14 +757,21 @@ def refine_layer(ct: np.ndarray, layer: np.ndarray, axis: int, zooms: Sequence[f
         if (L == UNTOUCHED).all() or not (L != OUTSIDE).any():
             continue
         r = refine_slice(_slab(ct, axis, z), L, sp, air_thr, case in DARK_BAND, max_bark_mm, stripe=stripe,
-                         hints=_hint_masks(hints, z, L.shape), learned=learned)
+                         hints=_hint_masks(hints, z, L.shape), learned=learned, deeper_mm=deeper_mm, pooled=pooled,
+                         models_bark=None if models_bark is None else np.asarray(slice_of(models_bark, axis, z)))
         if r is not None:
+            if z in pieces:
+                r["piece_cols"] = _piece_columns(pieces[z], r, sp)
             per[z] = r
     out = np.array(layer, np.uint8, copy=True)
     stats: Dict[str, object] = {"slices": len(per), "to_bark": 0, "to_wood": 0,
                                 "steps": {k: int(sum(per[z]["stats"][k] for z in per))
                                           for k in ("band", "gap", "flat", "bulge", "ruling", "despike", "stripe",
-                                                    "hint", "learned_bark", "learned_bare")}}
+                                                    "hint", "learned_bark", "learned_bare", "deeper", "gap_bare",
+                                                    "bare")}}
+    vox2 = float(np.prod(sp))
+    stats["split"] = {"slices": len(pieces), "piece_mm2": round(sum(float(m.sum()) for m in pieces.values()) * vox2, 1),
+                      "z": [min(pieces), max(pieces)] if pieces else None, "filled_cols": 0}
     if model is not None:
         stats["learn"] = {k: v for k, v in model.items() if k not in ("mu", "sd")}
         stats["learn"]["features"] = list(LEARN_FEATURES)
@@ -616,6 +787,10 @@ def refine_layer(ct: np.ndarray, layer: np.ndarray, axis: int, zooms: Sequence[f
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", RuntimeWarning)
             Lm = np.where(has, np.nanmedian(win, axis=-1), np.nan)
+    piece_cols = {z: per[z]["piece_cols"] for z in keys if "piece_cols" in per[z]}
+    if piece_cols:
+        reach = int(round(SPLIT_REACH_MM / float(zooms[axis])))
+        stats["split"]["filled_cols"] = fill_split(Lm, keys, piece_cols, reach)
     for i, z in enumerate(keys):
         r = per[z]
         line = Lm[i]
@@ -629,7 +804,14 @@ def refine_layer(ct: np.ndarray, layer: np.ndarray, axis: int, zooms: Sequence[f
         was = L[rows, cols]
         # loose bark beyond the smoothed outline stays bark where the column has none
         bark = (np.isfinite(line[j]) & (depth <= line[j])) | ((depth < 0) & (was == BARK) & ~r["cleared"][j])
-        stats["to_bark"] += int((bark & (was == WOOD)).sum())
+        if z in pieces:
+            # the joined pieces were OUTSIDE in the approved layer: their bark is not a move of the line
+            on_piece = pieces[z][rows, cols]
+            stats["split"]["piece_bark_vox"] = stats["split"].get("piece_bark_vox", 0) + int((bark & on_piece).sum())
+            bark_cnt = bark & ~on_piece
+        else:
+            bark_cnt = bark
+        stats["to_bark"] += int((bark_cnt & (was == WOOD)).sum())
         stats["to_wood"] += int((~bark & (was == BARK)).sum())
         L[rows, cols] = np.where(bark, BARK, WOOD)
     return out, stats

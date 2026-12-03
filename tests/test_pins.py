@@ -55,6 +55,16 @@ def test_a_pin_already_right_changes_nothing_and_targets_load(tmp_path):
     assert [p["id"] for p in pm.load("T", tmp_path)] == ["T-p1"]
 
 
+def test_a_pin_the_author_deleted_is_not_loaded_from_any_export(tmp_path):
+    # 2026-12-02: the author asked to delete DUB_36 #116; every export since 2026-11-14 holds it
+    for name in ("pins_a.json", "pins_b.json"):
+        (tmp_path / name).write_text(json.dumps({"pins": [_pin(1, 2, 3, "Rot", 1), _pin(4, 5, 6, "Rot", 2)]}))
+    gone = tmp_path / "deleted.json"
+    gone.write_text(json.dumps({"deleted": [{"id": "T-p2", "case": "T", "n": 2}]}))
+    assert [p["id"] for p in pm.load("T", tmp_path, deleted=gone)] == ["T-p1"]
+    assert len(pm.load("T", tmp_path, deleted=tmp_path / "none.json")) == 2
+
+
 def test_an_insect_pin_beside_a_crack_leaves_the_crack_and_a_crack_pin_in_a_knot_finds_its_thin_crack():
     ct, lab, inside, r = _log()
     lab[30:90, 58:61, 10:30] = pm.CRACK                              # a crack ...
@@ -474,3 +484,256 @@ def test_a_knot_grow_leaves_what_an_earlier_pin_set():
     out, recs = pm.apply(lab, ct, inside, [wood, knot], SP, 2, 3, AIR, WOOD, -600.0)
     assert (out[..., 8:12][disc] == pm.WOOD).all()                     # ... the user said wood there first
     assert (out[..., 20:30][disc] == pm.KNOT).all()
+
+
+# ---- round 6 (2026-11-17): wood drawn on neighbouring planes along the log covers the sector between them ---------------
+def test_wood_drawn_on_two_neighbouring_planes_covers_the_sector_between_them(tmp_path):
+    # DUB_30 #16-#22: the user drew the bare surface as wood on seven planes 11.25 degrees apart ('this wasn't completely
+    # selected due to the step ... fix it based on the other context'): the bark between the planes is bare too
+    strip = lambda s0, s1: {"pts": [[s0, 10], [s1, 10], [s1, 30], [s0, 30]], "fill": True}
+    a = _radial_pin(1, "Healthy wood", [strip(52, 58)], theta=90.0)
+    b = _radial_pin(2, "Healthy wood", [strip(52, 58)], theta=101.25)
+    far = _radial_pin(3, "Healthy wood", [strip(52, 58)], theta=135.0)        # not a neighbour of b: no fill to it
+    (tmp_path / "pins_x.json").write_text(json.dumps({"pins": [a, b, far]}))
+    h = pm.layer_hints("T", 9, 40, tmp_path, zooms=SP)
+    got = set()
+    for T, fill, xs, ys in h[20]:
+        assert T == pm.WOOD and fill
+        got |= set(zip(xs.tolist(), ys.tolist()))
+    phi = np.radians(95.6)
+    mid = (int(round(60 + 55 * np.cos(phi))), int(round(60 + 55 * np.sin(phi))))
+    assert mid in got                                                          # between 90 and 101.25 degrees
+    phi = np.radians(118.0)
+    assert (int(round(60 + 55 * np.cos(phi))), int(round(60 + 55 * np.sin(phi)))) not in got
+    assert not any(T for T, *_ in h.get(31, []))                               # no further along the log than drawn
+
+
+def test_a_crack_pin_keeps_a_cavity_the_gallery_step_made_insect_crack():
+    # round 6 pilot, DUB_24 #1 (a Crack pin of 2026-10-26): voids.galleries made the crack piece under it Insect; the
+    # pins read it as the user saw it (Crack), and a piece with a Crack pin on it stays Crack
+    ct, lab, inside, r = _log()
+    gc = np.zeros(lab.shape, bool)
+    for y0 in (40, 70):                                                   # two cavities the gallery step made Insect
+        ct[50:54, y0:y0 + 6, 10:30] = AIR
+        lab[50:54, y0:y0 + 6, 10:30] = pm.INSECT
+        gc[50:54, y0:y0 + 6, 10:30] = True
+    out, recs = pm.apply(lab, ct, inside, [_pin(52, 42, 20, "Crack")], SP, 2, 6, AIR, WOOD, -600.0,
+                         gallery_crack=gc)
+    assert (out[50:54, 40:46, 10:30] == pm.CRACK).all() and recs[0]["ok"]
+    assert (out[50:54, 70:76, 10:30] == pm.INSECT).all()                 # no pin there: Insect stays
+
+
+def test_an_insect_line_along_a_faint_tunnel_takes_it():
+    # round 6 pilot, DUB_25 #3/#8/#9/#11: the radial tunnels the user drew as insect are grey (a quarter of the way from
+    # the wood to the air), too faint for the dark-piece rule; the line takes the voxels beside it that are darker than
+    # the tissue by DARK_CRACK, and no plain wood
+    ct, lab, inside, r = _log()
+    ct[44:56, 60, 15:25] = WOOD - 0.27 * (WOOD - AIR)                   # a faint radial tunnel, one voxel wide
+    line = [dict(_pin(x, 60, 20, "Insect damage", n=1), stroke_of="T-p1", line=True) for x in range(44, 56, 2)]
+    plain = [dict(_pin(x, 30, 20, "Insect damage", n=2), stroke_of="T-p2", line=True) for x in range(44, 56, 2)]
+    pin = {"id": "T-p1", "case": "T", "n": 1, "x": 44, "y": 60, "z": 20, "target": "Insect damage", "created_at": "1",
+           "parts": [{"pts": [[x, 60] for x in range(44, 56)], "fill": False}]}
+    pin2 = dict(pin, id="T-p2", n=2, y=30, created_at="2", parts=[{"pts": [[x, 30] for x in range(44, 56)], "fill": False}])
+    out, recs = pm.apply(lab, ct, inside, [pin, pin2], SP, 2, 6, AIR, WOOD, -600.0)
+    assert (out[44:56, 60, 20] == pm.INSECT).mean() > 0.8
+    assert all(q["ok"] for q in recs if q["id"].startswith("T-p1"))
+    assert (out[44:56, 28:33, 20] == pm.WOOD).all()                     # plain wood under a line stays wood
+
+
+def test_claude_pins_apply_before_the_authors_whatever_their_time():
+    ct, lab, inside, r = _log()
+    p = (60 + int(38 / 0.8), 60, 20)                                 # in the bark at the bottom
+    mine = dict(_pin(*p, "Healthy wood", 1), id="T-c1", author="claude", created_at="9")
+    theirs = dict(_pin(*p, "Bark", 2), created_at="1")
+    out, recs = pm.apply(lab, ct, inside, [mine, theirs], SP, 2, 6, AIR, WOOD, -600.0)
+    assert out[p] == pm.BARK                                         # the author's pin wins
+    assert [rc["id"] for rc in recs] == ["T-c1", "T-p2"]
+    assert pm.order(mine) < pm.order(theirs)
+
+
+def test_an_insect_line_over_open_air_takes_the_air_beside_the_line_only():
+    # round 7 (DUB_16/17/22/40): the author's insect lines along the bark/wood seam, which opens to the outside
+    ct, lab, inside, r = _log()
+    notch = np.repeat(((np.abs(np.mgrid[0:N, 0:N][1] - 60) <= 2) & (np.mgrid[0:N, 0:N][0] < 14))[..., None], NZ, axis=2)
+    ct[notch], lab[notch], inside[notch] = AIR, pm.BACKGROUND, False
+    pin = dict(_pin(12, 60, 20, "Insect damage"), parts=[{"pts": [[13, 60], [12, 60], [11, 60]], "fill": False}])
+    out, recs = pm.apply(lab, ct, inside, [pin], SP, 2, 6, AIR, WOOD, -600.0)
+    assert all(rc["ok"] for rc in recs) and out[12, 60, 20] == pm.INSECT
+    assert out[8, 60, 20] == pm.BACKGROUND and out[12, 64, 20] == pm.BARK
+
+
+def test_an_insect_line_over_a_dim_gallery_inside_the_log_takes_its_air():
+    # round 7 regression (review of 2026-11-20: DUB_25 #3, DUB_14 #58, DUB_23 #149 held on 11-18, not after): a gallery
+    # whose air is dim (partial volume: below the air threshold, above the midpoint of air and threshold) labelled
+    # Background inside the log; an insect line's points take it as they did before the seam rule of round 7
+    ct, lab, inside, r = _log()
+    ct[58:61, 40:52, 18:23] = -700.0
+    lab[58:61, 40:52, 18:23] = pm.BACKGROUND
+    pin = dict(_pin(59, 46, 20, "Insect damage"), parts=[{"pts": [[59, 44], [59, 46], [59, 48]], "fill": False}])
+    out, recs = pm.apply(lab, ct, inside, [pin], SP, 2, 6, AIR, WOOD, -600.0)
+    assert all(rc["ok"] for rc in recs)
+    assert (out[58:61, 42:48, 20] == pm.INSECT).all()                 # within R_HOLE_MM of the line's first point
+
+
+def test_a_background_area_over_a_crack_mouth_stays_background():
+    # review of 2026-11-20 (DUB_23 #155): mouths are Background to the pins and Crack again after them where the pins
+    # left Background; where the author drew Background, it stays
+    ct, lab, inside, r = _log()
+    mouth = np.zeros(lab.shape, bool)
+    mouth[10:14, 58:63, 5:36] = True
+    ct[mouth], lab[mouth] = AIR, pm.CRACK
+    pin = dict(_pin(12, 60, 20, "Background"), parts=[{"pts": _square(12, 60, 4), "fill": True}])
+    out, recs = pm.apply(lab, ct, inside, [pin], SP, 2, 6, AIR, WOOD, -600.0, mouths=mouth)
+    assert (out[10:14, 58:63, 14:27] == pm.BACKGROUND).all() and all(rc["ok"] for rc in recs)
+    assert (out[10:14, 58:63, 10] == pm.CRACK).all() and (out[10:14, 58:63, 30] == pm.CRACK).all()  # beyond its reach
+
+
+def test_a_background_click_on_a_crack_mouth_stays_background_around_it():
+    ct, lab, inside, r = _log()
+    mouth = np.zeros(lab.shape, bool)
+    mouth[10:14, 58:63, 10:31] = True
+    ct[mouth], lab[mouth] = AIR, pm.CRACK
+    out, recs = pm.apply(lab, ct, inside, [_pin(12, 60, 20, "Background")], SP, 2, 6, AIR, WOOD, -600.0, mouths=mouth)
+    assert recs[0]["ok"] and out[12, 60, 20] == pm.BACKGROUND
+    assert out[12, 60, 10] == pm.CRACK and out[12, 60, 30] == pm.CRACK  # the rest of the mouth along the log
+
+
+def test_a_crack_area_over_a_gallery_crack_piece_keeps_it_crack():
+    # review of 2026-11-20: a Crack AREA over a piece `voids.galleries` made Insect kept it Crack only for point pins
+    ct, lab, inside, r = _log()
+    gc = np.zeros(lab.shape, bool)
+    gc[30:34, 58:63, 15:26] = True
+    ct[gc], lab[gc] = AIR, pm.INSECT
+    pin = dict(_pin(32, 60, 20, "Crack"), parts=[{"pts": _square(32, 60, 4), "fill": True}])
+    out, recs = pm.apply(lab, ct, inside, [pin], SP, 2, 6, AIR, WOOD, -600.0, gallery_crack=gc)
+    assert (out[30:34, 58:63, 20] == pm.CRACK).all() and all(rc["ok"] for rc in recs)
+
+
+def test_knot_areas_on_neighbouring_frames_are_bridged_between_them():
+    # round 8 (DUB_24 #34-37, DUB_27 #20-22): the author outlined a knot frame after frame; the slices between the
+    # frames take the outline interpolated between the two, the knot rule's tissue inside it
+    ct, lab, inside, r = _log()
+    a = dict(_pin(50, 60, 8, "Knot", 1), parts=[{"pts": _square(50, 60, 4), "fill": True}])
+    b = dict(_pin(56, 60, 32, "Knot", 2), parts=[{"pts": _square(56, 60, 4), "fill": True}])
+    out, recs = pm.apply(lab, ct, inside, [a, b], SP, 2, 12, AIR, WOOD, -600.0)
+    assert out[53, 60, 20] == pm.KNOT                       # half way: the outline moved half way
+    assert out[46, 60, 20] == pm.WOOD and out[60, 60, 20] == pm.WOOD
+    assert out[50, 60, 8] == pm.KNOT and out[56, 60, 32] == pm.KNOT
+    assert any(rc.get("bridge") for rc in recs) and all(rc["ok"] for rc in recs)
+
+
+def test_knot_areas_far_apart_or_on_distant_frames_are_not_bridged():
+    ct, lab, inside, r = _log()
+    a = dict(_pin(30, 60, 8, "Knot", 1), parts=[{"pts": _square(30, 60, 3), "fill": True}])
+    b = dict(_pin(80, 60, 32, "Knot", 2), parts=[{"pts": _square(80, 60, 3), "fill": True}])
+    out, recs = pm.apply(lab, ct, inside, [a, b], SP, 2, 12, AIR, WOOD, -600.0)
+    assert (out[..., 20] != pm.KNOT).all() and not any(rc.get("bridge") for rc in recs)
+    c = dict(_pin(30, 60, 2, "Knot", 3), parts=[{"pts": _square(30, 60, 3), "fill": True}])
+    d = dict(_pin(30, 60, 38, "Knot", 4), parts=[{"pts": _square(30, 60, 3), "fill": True}])
+    out, recs = pm.apply(lab, ct, inside, [c, d], SP, 2, 6, AIR, WOOD, -600.0)    # 36 slices apart, frames 12
+    assert (out[..., 20] != pm.KNOT).all()
+
+
+def test_a_crack_line_on_wood_leaves_no_specks_beside_the_crack():
+    # round 8 (DUB_22 #49, DUB_36 #139): the dark voxels a crack line's points take are its crack, not the specks
+    # of dark rays and pores a few millimetres off it
+    ct, lab, inside, r = _log()
+    ct[40:80, 60, :] = WOOD - 500                           # a faint crack along x on every slice
+    for x in range(42, 80, 6):
+        ct[x, 64, 20:25] = WOOD - 600                       # dark pores 3 mm off it on the pin's slice, joined to
+        ct[x, 60:65, 24] = WOOD - 600                       # the crack four slices on (a ray): specks on slice 20
+    pin = dict(_pin(40, 60, 20, "Crack"), parts=[{"pts": [[x, 60] for x in range(40, 80)]}])
+    out, recs = pm.apply(lab, ct, inside, [pin], SP, 2, 6, AIR, WOOD, -600.0)
+    assert (out[42:78, 60, 20] == pm.CRACK).all()
+    assert all(out[x, 64, 20] == pm.WOOD for x in range(42, 80, 6))
+
+
+def test_a_crack_speck_wholly_inside_a_wood_area_is_wood():
+    # round 8 (DUB_40 #108-111): the author circled a dark speck labelled Crack as wood on four frames; a crack
+    # that runs out of the area keeps its dark voxels (the area is approximate)
+    ct, lab, inside, r = _log()
+    ct[60:62, 60:62, 15:26], lab[60:62, 60:62, 15:26] = AIR, pm.CRACK
+    ct[70:90, 75, :], lab[70:90, 75, :] = AIR, pm.CRACK
+    pin = dict(_pin(60, 60, 20, "Healthy wood"), parts=[{"pts": _square(62, 66, 10), "fill": True}])
+    out, recs = pm.apply(lab, ct, inside, [pin], SP, 2, 6, AIR, WOOD, -600.0)
+    assert (out[60:62, 60:62, 20] == pm.WOOD).all()
+    assert (out[70:90, 75, 20] == pm.CRACK).all()
+
+
+def test_rot_air_reads_as_wood_to_the_pins_and_is_rot_again_after_them():
+    # round 10 (DUB_36 #15): a Rot click on a voxel `rot_zone` had made Rot found it "already" and grew nothing
+    ct, lab, inside, r = _log()
+    ct[55:66, 55:66, 10:30] = AIR + 0.5 * (WOOD - AIR)              # dark decayed tissue labelled wood
+    ct[59:62, 59:62, 10:30] = AIR                                    # an air pocket in it, made Rot by rot_zone
+    lab[59:62, 59:62, 10:30] = pm.ROT
+    rot_air = np.zeros(lab.shape, bool)
+    rot_air[59:62, 59:62, 10:30] = True
+    ct[20:23, 59:62, 10:30] = AIR                                    # another pocket, away from any pin
+    lab[20:23, 59:62, 10:30] = pm.ROT
+    rot_air[20:23, 59:62, 10:30] = True
+    out, recs = pm.apply(lab, ct, inside, [_pin(60, 60, 20, "Rot", 1)], SP, 2, 6, AIR, WOOD, -600.0, seen_wood=rot_air)
+    assert recs[0]["rule"] != "already" and recs[0]["voxels"] > 0
+    assert (out[56:65, 56:65, 15:26] == pm.ROT).all()                # the dark tissue around it, as before the rule
+    assert (out[20:23, 59:62, 10:30] == pm.ROT).all()                # the other pocket is Rot again
+
+
+def test_rot_air_under_a_healthy_wood_click_stays_wood():
+    ct, lab, inside, r = _log()
+    ct[59:62, 59:62, 10:30] = AIR
+    lab[59:62, 59:62, 10:30] = pm.ROT
+    rot_air = np.zeros(lab.shape, bool)
+    rot_air[59:62, 59:62, 10:30] = True
+    out, recs = pm.apply(lab, ct, inside, [_pin(60, 60, 20, "Healthy wood", 1)], SP, 2, 6, AIR, WOOD, -600.0,
+                         seen_wood=rot_air)
+    assert recs[0]["ok"] and out[60, 60, 20] != pm.ROT
+
+
+def test_new_insect_reads_as_wood_to_the_pins_insect_again_unless_an_area_covers_it():
+    # round 10: `voids.wood_air` made insect of air the author saw as Healthy wood; read as Background, a Bark area at
+    # the cambium left such a hole Background (DUB_23 z656-672); read as wood, it stays what the author saw under the
+    # area (an area does not paint air) and other holes keep the new class
+    ct, lab, inside, r = _log()
+    seen = np.zeros(lab.shape, bool)
+    for x in (40, 70):
+        ct[x:x + 2, 59:61, 15:25] = AIR
+        lab[x:x + 2, 59:61, 15:25] = pm.INSECT
+        seen[x:x + 2, 59:61, 15:25] = True
+    pin = dict(_pin(36, 56, 20, "Bark"), parts=[{"pts": _square(36, 56, 8), "fill": True}])
+    out, recs = pm.apply(lab, ct, inside, [pin], SP, 2, 6, AIR, WOOD, -600.0, seen_wood=seen)
+    assert (out[40:42, 59:61, 20] == pm.WOOD).all()                  # under the author's Bark area: as they saw it
+    assert (out[70:72, 59:61, 15:25] == pm.INSECT).all()             # elsewhere: insect again
+
+
+def test_a_rot_click_read_on_smoothed_ct_takes_the_decay_not_the_dark_rings():
+    # round 10 (DUB_36 #145): dark earlywood bands around a decayed pocket; the plain click took the bands too
+    ct, lab, inside, r = _log()
+    yy, xx = np.mgrid[0:N, 0:N]
+    band = (np.hypot(yy - 60, xx - 60).astype(int) % 4) == 0          # 1-voxel dark rings every 4 voxels
+    ct[band[..., None].repeat(NZ, axis=2) & inside] = AIR + 0.55 * (WOOD - AIR)
+    ct[56:64, 56:64, 10:30] = AIR + 0.5 * (WOOD - AIR)              # the decayed pocket
+    lab[59:61, 40:80, 10:30] = pm.CRACK                              # a crack through it
+    ct[59:61, 40:80, 10:30] = AIR
+    plain = _pin(57, 57, 20, "Rot", 1)                              # on the pocket, beside the crack
+    read = dict(plain, rot_smooth_mm=1.5, rot_tissue_only=True)
+    out0, _ = pm.apply(lab, ct, inside, [plain], SP, 2, 6, AIR, WOOD, -600.0)
+    out1, rec = pm.apply(lab, ct, inside, [read], SP, 2, 6, AIR, WOOD, -600.0)
+    far_band = band[..., None].repeat(NZ, axis=2) & (np.hypot(yy - 60, xx - 60) > 8)[..., None] & \
+        (np.hypot(yy - 57, xx - 57) < 12)[..., None]
+    far_band[..., :15] = far_band[..., 26:] = False
+    assert (out0[far_band] == pm.ROT).mean() > 0.1                   # the plain click takes bands it reaches
+    assert (out1[far_band] == pm.ROT).mean() < 0.02 and rec[0]["ok"]
+    assert (out0[59:61, 40:80, 15:26] == pm.ROT).any()               # and the crack through the pocket
+    assert (out1[57:59, 57:63, 15:26] == pm.ROT).all()               # the pocket on the click's side of the crack
+    assert (out1[59:61, 40:80, 10:30] == pm.CRACK).all()             # the crack through it stays
+
+
+def test_a_smoothed_rot_click_reaches_the_decay_through_rot_painted_before_it():
+    # the round-10 run (DUB_36 #145): earlier Rot pins at the same pocket left the decayed tissue at the click in
+    # pieces between their rot, and the click took a 21-voxel piece; the rot already there joins them (it stays rot)
+    ct, lab, inside, r = _log()
+    ct[50:66, 54:66, 10:30] = AIR + 0.5 * (WOOD - AIR)              # a decayed pocket labelled wood
+    lab[57:59, 46:74, 2:38] = pm.ROT                                 # rot an earlier pin painted across it
+    pin = dict(_pin(53, 60, 20, "Rot", 1), rot_smooth_mm=1.5, rot_tissue_only=True)
+    out, rec = pm.apply(lab, ct, inside, [pin], SP, 2, 6, AIR, WOOD, -600.0)
+    assert (out[51:56, 56:64, 15:26] == pm.ROT).all()                # the click's side
+    assert (out[60:65, 56:64, 15:26] == pm.ROT).mean() > 0.9         # and beyond the earlier rot

@@ -1,0 +1,13 @@
+{
+ "note": "Pins the author deleted after they were exported. pins.load skips these ids in every pins_*.json export (each export holds all the pins of its page at the time).",
+ "deleted": [
+  {
+   "id": "DUB_36-p116-mwe6ksuh",
+   "case": "DUB_36",
+   "n": 116,
+   "deleted": "2026-12-02",
+   "pin": "Rot: four areas and a line on a radial plane through z1055 (drawn 2026-11-12)",
+   "why": "the author asked to delete it (2026-12-02)"
+  }
+ ]
+}

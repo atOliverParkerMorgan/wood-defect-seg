@@ -19,19 +19,16 @@ FAMILY = {**{c: "bright bark over dried sapwood" for c in ("DUB_14", "DUB_16", "
           **{c: "dried sapwood band" for c in ("DUB_17", "DUB_23", "DUB_36")},
           **{c: "bright stripe under the bark" for c in ("DUB_2", "DUB_29", "DUB_35", "DUB_39")}}
 CLS = ["Healthy wood", "Knot", "Rot", "Bark", "Crack", "Insect damage"]
-INTRO = ("The labels of all 31 logs and 21 gold parts after round 5: your 106 drawings of 12-14 November (DUB_36, "
-         "DUB_40, DUB_39, DUB_4), measured on the CT and applied to every log where the CT supports it. Closed air pockets "
-         "inside the wood are now a defect (Insect by default, Crack when long and thin, Rot in rot); the gap under lifting "
-         "bark stays Background. Crack labels in rot are rot. Small or shallow knot pieces along the bark are wood, and on "
-         "the stripe logs the knot along the stripe goes down to 12 mm. Not done: DUB_36's large crack networks you drew "
-         "as rot are rot only where you drew (no CT measure told them from real cracks), and #89's knot is a fix on its "
-         "own frames. New on this page: hold Space to see the {before} labels (V turns labels on and off); your earlier "
-         "pins can be changed (class, note, more lines or areas on their own frame or plane); a drawing on the plane "
-         "along the log shows on the cross-section as a dashed strip; each log lists where the two models disagree "
-         "most (Where to look), so you need not scan all 36 frames. Your earlier pins are on each log: green where "
-         "they hold now, red where they do not. Pick a class (keys 0-6) and click, drag a line, or drag a loop back to "
-         "its start to fill an area; further drags add to the same pin until Enter. Tick \"same problem elsewhere in "
-         "this log\" when a drawing stands for more than its frame.")
+INTRO = ("The labels of all 31 logs and 21 gold parts after round 8: your 22 drawings of 26 November (DUB_22, DUB_24, "
+         "DUB_27, DUB_36, DUB_40). Knot outlines you draw on neighbouring frames are now one knot: the slices between "
+         "the frames take the outline in between, so the knots on DUB_24 and DUB_27 reach the surface (this also joins "
+         "your earlier knot drawings on DUB_15 and DUB_36). Crack lines no longer leave specks beside the crack; the star "
+         "fissure on DUB_36 (#139) is Crack; a crack speck inside a wood area you draw is wood. The gold parts are v10 "
+         "(the hand annotators' insect kept). "
+         "Hold Space to see the {before} labels (V turns labels on and off); your "
+         "earlier pins can be changed; each log lists where the two models disagree most (Where to look). Your earlier "
+         "pins are on each log: green where they hold now, red where they do not. Pick a class (keys 0-6) and click, drag "
+         "a line, or drag a loop back to its start to fill an area; further drags add to the same pin until Enter.")
 
 
 def pin_ok(d) -> dict:
@@ -69,6 +66,9 @@ def main():
     ap.add_argument("--before-release", default="19 Oct")
     ap.add_argument("--out", default=str(REPO / "data/annotation/review2"))
     ap.add_argument("--pins-dir", help="the cases' pins.json (<case>.json): whether each earlier pin holds")
+    ap.add_argument("--changes", help="round 9: Claude's changes for the author to keep or undo, {\"changes\": [{case, id, "
+                                      "title, why, x, y, z, cm3, img}]}; img is relative to --page and copied as is")
+    ap.add_argument("--intro", help="a file with the page's introduction (replaces the built-in round-8 text)")
     args = ap.parse_args()
     page, out = Path(args.page), Path(args.out)
     (out / "img").mkdir(parents=True, exist_ok=True)
@@ -105,6 +105,17 @@ def main():
             if src.exists():
                 shutil.copyfile(src, out / "img" / src.name)
     cases.sort(key=order)
+    if args.changes:
+        by = {c["case"]: c for c in cases}
+        for ch in load(args.changes)["changes"]:
+            if ch["case"] not in by:
+                print(f"WARNING: change {ch.get('id')} names {ch['case']}, which is not on the page")
+            else:
+                by[ch["case"]].setdefault("changes", []).append({k: ch.get(k) for k in ("id", "title", "why", "x", "y",
+                                                                                         "z", "cm3", "img")})
+                if ch.get("img"):
+                    (out / ch["img"]).parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(page / ch["img"], out / ch["img"])
     known = {c["case"] for c in cases}
     note_list = [{"case": c, "note": n["note"], "frames": n.get("frames", []), "examples": n.get("examples", []),
                   "fixes": fixes.get(c, [])} for c, n in notes.items() if c in known]
@@ -129,7 +140,9 @@ def main():
                 targets[p["id"]] = {"target": p["target"], "from": p.get("target_from") or ""}
     data = {"release": args.release, "before_release": args.before_release,
             "subtitle": f"31 logs and 21 gold parts, new labels against {args.before_release}",
-            "intro": INTRO.format(before=args.before_release), "cases": cases, "notes": note_list, "scores": scores,
+            "intro": (Path(args.intro).read_text().strip().replace("{before}", args.before_release) if args.intro
+                      else INTRO.format(before=args.before_release)),
+            "cases": cases, "notes": note_list, "scores": scores,
             "volumes": [{"cls": k, "before": round(tot_b[k], 1), "after": round(tot_a[k], 1)} for k in range(1, 8)]
             if have_vol else [], "targets": targets, "pin_ok": pin_ok(args.pins_dir)}
     (out / "review_index.js").write_text("window.REVIEW = " + json.dumps(data) + ";\n")
