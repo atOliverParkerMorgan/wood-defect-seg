@@ -255,6 +255,14 @@ score partly measures consistency; the author's review on the page is the check 
   of all contact lies within 3 mm of bark): DUB_23 2.6 cm³, DUB_16 1.2, DUB_4 0.5, DUB_24 0.4, under 0.2 on
   DUB_13/21/25/30. A model trained on the release sees galleries that open into cracks there; the class at a
   touching pair is the author's where the author decided it.
+- Small pieces (measured 2026-12-03, `scripts/review2/r10/inv_why.py`, the same as on 2026-12-01): insect pieces
+  under 2 mm³ are the dark cores of pinholes, which the speck clean-up keeps (DUB_4 822, DUB_16 520, about 9 in 10
+  no brighter than midway between air and wood). Rot pieces under 5 mm³ remain where the author's pins set them
+  (the clean-up never changes a pinned voxel) or where the ignored scan ends cut a piece: DUB_35 208 in one stretch
+  of the log (400 voxels, 0.1 cm³), DUB_36 183 (0.1 cm³). Clear air labelled Healthy wood closed in the log lies
+  at the cambium, beside bark and galleries (the seam question above), up to 2.4 cm³ on DUB_36; air with only
+  tissue around it is about 0.1 cm³ per log. Crack pieces with no voxel of clear air (97 cm³, 1.5 % of all crack) are
+  gaps narrower than a voxel: their darkest voxel is below the air threshold on 9 in 10.
 - Bark thickness: on DUB_19/23/24/27/28/30/31/34 the bark includes the inner bark (one offset per log from the author's
   drawings); the other logs keep the approved line. A model trained on the release sees two conventions of the
   bark's inner edge until the author draws on the other logs (the page's bark chips say which logs have an offset).
