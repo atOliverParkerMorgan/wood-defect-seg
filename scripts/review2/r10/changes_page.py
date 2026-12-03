@@ -47,7 +47,8 @@ def rule_text(case, a, b):
     if (a, b) == (5, 6):
         return ("Crack remnant beside a pinned gallery is insect",
                 "An insect pin acts within its reach along the log; the part of the crack piece beyond it stayed "
-                "Crack, touching the new Insect. Insect and crack never touch: the remnant (under 5 mm3) is Insect.")
+                "Crack, touching the new Insect. A touching pair of insect and crack is one object: the remnant (under 5 mm3) "
+                "is Insect.")
     return None
 
 

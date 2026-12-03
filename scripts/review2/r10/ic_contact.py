@@ -1,4 +1,4 @@
-"""Where Insect and Crack touch in a log's labels (the README: they never touch), and why: per touching pair, the crack
+"""Where Insect and Crack touch in a log's labels (the README: one object, unless the author decided), and why: per touching pair, the crack
 piece's and the insect piece's extent along the log, how much of the contact lies within 3 mm of Bark (the seam
 between bark and wood, galleries at the cambium) and how much of each piece is there. Labels only.
 

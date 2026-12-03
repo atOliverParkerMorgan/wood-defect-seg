@@ -3,8 +3,8 @@ number that should be zero or small; a large one points at a rule that misses or
 
   python invariants.py LABELS.nii.gz CASE OUT.json      (cwd: the data repo; compute node)
 
-- insect_crack_contact: crack voxels 26-adjacent to Insect, and the crack pieces that touch Insect (the README: insect
-  damage and crack never touch; a touching pair is one object). Pieces under 5 mm3 are counted apart.
+- insect_crack_contact: crack voxels 26-adjacent to Insect, and the crack pieces that touch Insect (the README: a
+  touching pair is one object, except where the author's decisions set the class). Pieces under 5 mm3 are counted apart.
 - crack_without_air: crack pieces of at least 5 mm3 with no voxel at or below the midpoint of air and the air
   threshold (a crack is an open gap; a piece with no air anywhere is tissue the models called crack).
 - background_on_material: Background inside the log (its filled cross-section) on material (CT above the midpoint of
@@ -63,7 +63,7 @@ def main(lab_path, case, out):
     del w
     res = {"case": case, "thr": thr, "air": air, "clear": clear, "wood": wood}
 
-    # 1. insect and crack never touch
+    # 1. insect next to crack (a touching pair is one object unless the author decided it)
     crack = L == CRACK
     touch = crack & ndi.binary_dilation(L == INSECT, S26)
     lab, n = ndi.label(crack, S26)

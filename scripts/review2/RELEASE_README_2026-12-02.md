@@ -65,8 +65,9 @@ Where classes compete, the priority is insect > crack > rot > bark > knot > back
 - **Cracks** are the air gap plus about one voxel of margin, redrawn from the CT. The open mouth of a crack at the
   surface is Crack, also across a gap under bark that the crack opens into, over the crack's width (2026-11-08). The pith is not a crack. A thin
   branched network confined to one cross-section is an insect gallery. Furrows in the bark are not cracks.
-  Insect damage and crack never touch: a touching pair is one object, Crack when it runs at least 15 mm along the
-  log, otherwise Insect (2026-10-25); a crack remnant under 5 mm³ beside a gallery the author pinned is Insect
+  A touching pair of insect damage and crack is one object, Crack when it runs at least 15 mm along the
+  log, otherwise Insect (2026-10-25), except where the author's own decisions set the class (round 6; see Known
+  points: so insect and crack do touch on 14 logs); a crack remnant under 5 mm³ beside a gallery the author pinned is Insect
   (2026-12-01). A section split by a wide crack is one log, and the split is Crack. A small,
   roughly round, closed hole of clear air (1.5 to 6 mm across, 1 to 1000 mm³) with sound walls or at the bark/wood
   boundary is Insect, with its rim (2026-10-26). A gallery takes the dark wood connected to it, up to 2.5 mm in the
@@ -98,7 +99,9 @@ Where classes compete, the priority is insect > crack > rot > bark > knot > back
 Round 10 (2026-12-02): the author drew six pins on DUB_36 on the draft review page (#140-#144: Rot along the edge of
 the rotten core, z537-736, #144 noting "Improve the labelling here"; #145: Rot at z1333, to be double-checked) and asked
 for a last run with the balance of crack and rot on DUB_36 right, and a second careful review of every log. Two exact
-edits found after the 2026-12-01 release (DUB_39, DUB_35) are in too. 30 logs were built with commit 2c0b105 and DUB_36 with 8c93232, which adds only the pin deletion and DUB_36's two edits (the other logs come out the same with either). 41.5 cm³ of labels changed over the logs;
+edits found after the 2026-12-01 release (DUB_39, DUB_35) are in too. 30 logs were built with commit 2c0b105 and DUB_36 with 99b1783, which adds only the pin deletion, DUB_36's two edits
+and the second pass of the pocket step after the pins (it runs only on logs with the rot ruling, DUB_36), so the other
+logs come out the same with either. 41.9 cm³ of labels changed over the logs;
 `gold/` is gold v10, unchanged.
 
 - **DUB_36, the edge of the rotten core** (#140-#144): the strokes lie on clear air (median -929 HU, the log's air
@@ -106,7 +109,11 @@ edits found after the 2026-12-01 release (DUB_39, DUB_35) are in too. 30 logs we
   walls are decayed tissue the models also called wood. The background step made such air Rot only when rot was most
   of its shell. On DUB_36 (its rot ruling) the clear air within 4 mm of rot in the cross-section is now Rot, with its
   one-voxel rim below the air threshold; not air that touches a long crack or is itself a long straight check
-  (18.19 cm³, z450-1100). The author's earlier Rot clicks read those voxels as the wood they saw (#15 had
+  (18.19 cm³, z450-1100). The step runs before the pins, so air beside rot the author's pins painted was out of its
+  reach (the pockets beside the ring shake #142 made Rot, z596-622, 0.8-2 mm from it): it runs once more after the
+  pins and the edits, for the pins' rot only and never on a voxel a pin set (0.4 cm³ of air and rim). Clear air
+  labelled wood within 4 mm of DUB_36's rot: 42,323 voxels on 2026-12-01, 672 now (pockets that touch a crack's gap,
+  or lie more than 4 mm from the rot in their own cross-section). The author's earlier Rot clicks read those voxels as the wood they saw (#15 had
   found its voxel "already" Rot and grown nothing, 2.5 cm³ less rot in a first trial). Crack pieces near the rot were
   tried as Rot too and left out: on z1016 that took the check that runs from the cavity into sound wood. The grey halo
   around the rot stays wood, as the author's Core outline. #142's line along the ring shake at the cavity's edge makes
@@ -118,7 +125,10 @@ edits found after the 2026-12-01 release (DUB_39, DUB_35) are in too. 30 logs we
   frames before (#139). #145 is read as the pocket: darkness judged on the tissue's CT smoothed over 1.5 mm (the rings
   average out, the decay stays dark, the air of the cracks left out), tissue only, reached through the rot the
   author's earlier pins made at the junction (in the first run of this round the click, cut off by that rot, took a
-  21-voxel piece): 0.72 cm³ wood → rot beside the junction on z1313-1353, the shakes stay Crack.
+  21-voxel piece): 0.72 cm³ wood → rot beside the junction on z1313-1353, the shakes stay Crack. #145 is no longer
+  on the review page: it was deleted there after the round's export (2026-12-02, 01:38). It is applied in this
+  release until the author says the deletion was meant (the CT shows the decayed pocket; listing the pin in
+  `configs/pins_deleted.json` and rebuilding DUB_36 takes it out).
 - **Air the models called Healthy wood** (all logs): the air steps judged only air labelled Background; air the models
   called wood became Background only as a cavity over 6 mm thick. Of the 73 closed pieces of such air of 10 mm³ and
   more, about 30 were round holes and oval galleries at the cambium (DUB_14/17/18/22/23/36), the rest speckle of the
@@ -218,6 +228,11 @@ score partly measures consistency; the author's review on the page is the check 
 
 ## Known points
 
+- Sections of one stem: 18 of the 31 logs (and the gold log dub_1) are sections cut from 7 stems, matched by their end
+  faces and checked by eye (2026-11-30, branch `sawmill-layers`, `configs/stems.json`): DUB_18/22/40/36, DUB_14/17,
+  DUB_35/2/39, DUB_24/30, DUB_6/26, DUB_10/19 with dub_1, DUB_21/27/34. Sections of one stem share their growth,
+  their defects and their condition, so a split that puts some in training and others in testing leaks: hold out
+  whole stems.
 - Asked of the author (round 7): the seam is Crack on DUB_21/30 and Insect on five dark-band logs, against the round-5
   answer "gaps under lifting bark stay air", which still holds on every other log and for gaps wider than 3 mm. Whether
   that is general, and whether the undrawn dark-band logs (DUB_14/23/36) get the insect seam too, is the author's call.
@@ -232,6 +247,14 @@ score partly measures consistency; the author's review on the page is the check 
 - Human component decisions: 1,004. The 153 insect keeps and 18 crack relabels that the insect/crack rule overruled
   until this release now stand (round 6); the others that do not hold lie in the ignored scan ends, under the bark
   layer or in redrawn crack outlines.
+- Insect touching crack (measured 2026-12-03, `scripts/review2/r10/invariants.py` and `ic_contact.py`): on 14 logs
+  76,385 crack voxels (18.0 cm³) lie next to Insect, the same as in the release of 2026-12-01. Most are where
+  the author's insect keeps stand beside a long crack: DUB_14 5.0 cm³, DUB_17 3.6, DUB_36 1.5, DUB_40 1.2, DUB_22
+  0.9, DUB_18 0.8, the logs where the rule spared 21,000-85,000 voxels of the author's decisions. The rest
+  comes from a gallery's dark-wood rim, which grows after the pair is decided, and from the seam at the cambium (a quarter
+  of all contact lies within 3 mm of bark): DUB_23 2.6 cm³, DUB_16 1.2, DUB_4 0.5, DUB_24 0.4, under 0.2 on
+  DUB_13/21/25/30. A model trained on the release sees galleries that open into cracks there; the class at a
+  touching pair is the author's where the author decided it.
 - Bark thickness: on DUB_19/23/24/27/28/30/31/34 the bark includes the inner bark (one offset per log from the author's
   drawings); the other logs keep the approved line. A model trained on the release sees two conventions of the
   bark's inner edge until the author draws on the other logs (the page's bark chips say which logs have an offset).
