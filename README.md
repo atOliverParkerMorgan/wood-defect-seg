@@ -27,6 +27,7 @@ for **31 whole logs without hand painting**.
   8 logs), insect/crack contact where the author's decisions set the class, 18 of the 31 logs come
   from 7 shared stems (`configs/stems.json` on branch `sawmill-layers`; split by stem to avoid leakage).
 
+Show it: [docs/SLICER.md](docs/SLICER.md) (`scripts/slicer_all.sh`: all logs in 3D Slicer, for presenting).
 Docs: how the labels were built [docs/AGENTIC_ANNOTATION.md](docs/AGENTIC_ANNOTATION.md),
 [docs/DEFECT_ANNOTATION_GUIDE.md](docs/DEFECT_ANNOTATION_GUIDE.md); lessons and environment
 [docs/AGENT_NOTES.md](docs/AGENT_NOTES.md); cluster [docs/CLUSTER.md](docs/CLUSTER.md).
@@ -239,10 +240,10 @@ src/wood_seg/
               reconcile · seam · pins · edits · final_gold       the labelling procedure (wood-seg annotate)
   smoke.py                                                     synthetic end-to-end test
 configs/rulings/ · configs/edits.json · configs/pins_deleted.json   per-log decisions read by the build
-slicer/load_prediction.py                                      run in Slicer's Python console
+slicer/             browse_release · overview_cache (scripts/slicer_all.sh) · load_prediction (Slicer console)
 scripts/            final_labels/ · review2/ (review rounds, release READMEs) · Slurm submit scripts
 tests/              unit tests + slow end-to-end
-docs/               AGENT_NOTES · AGENTIC_ANNOTATION · DEFECT_ANNOTATION_GUIDE · LABELLING · CLUSTER
+docs/               AGENT_NOTES · AGENTIC_ANNOTATION · DEFECT_ANNOTATION_GUIDE · LABELLING · CLUSTER · SLICER
 ```
 
 See [docs/LABELLING.md](docs/LABELLING.md) for the full annotate-with-Slicer standard operating procedure.

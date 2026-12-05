@@ -49,6 +49,12 @@ things they do not say.
       --ignore=tests/test_smoke_pipeline.py --ignore=tests/test_losses.py
   ```
   The scratch directory is wiped on reboot.
+- **3D Slicer** (`scripts/slicer_all.sh`, docs/SLICER.md): this Slicer build has only the xcb Qt plugin, so it cannot
+  run offscreen. Drive it with `--python-script` (work in a `qt.QTimer.singleShot`, exec scripts into `globals()`,
+  end with `slicer.util.exit(0)`); it opens a window on the user's display. If GLX is broken (`glxinfo -B` fails,
+  e.g. an NVIDIA driver update before a reboot), `__GLX_VENDOR_LIBRARY_NAME=mesa LIBGL_ALWAYS_SOFTWARE=1` renders in
+  software. The laptop's earlyoom kills Slicer when swap is full: building surfaces of 31 logs at start took ~5 GB, so the
+  overview loads surfaces precomputed by `slicer/overview_cache.py` (1.7 GB).
 - **Volumes:** NIfTI volumes load Fortran-ordered. `np.take(vol, z, axis)` copies the whole volume
   (11 s per slice). Use `bark.pipeline.slice_of`, which returns a view.
 - **Scans:**

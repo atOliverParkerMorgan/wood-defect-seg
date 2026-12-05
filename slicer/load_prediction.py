@@ -1,13 +1,13 @@
 """Load a predicted case into 3D Slicer for correction — run in Slicer's Python console.
 
     # In Slicer:  View > Python Console, then:
-    exec(open(r"C:\\Users\\olive\\vscode\\wood-defect-seg\\slicer\\load_prediction.py").read())
-    load_case(r"C:\\path\\to\\predictions", "DUB_7")
+    exec(open(r"<repo>/slicer/load_prediction.py").read())
+    load_case(r"<repo>/predictions", "DUB_7")
 
 ``load_case`` opens the CT volume plus the named/coloured ``.seg.nrrd`` segmentation in the
 Segment Editor. After correcting, export a training-ready labelmap with::
 
-    export_correction(r"C:\\path\\to\\data\\raw\\labels\\DUB_7.nii.gz")
+    export_correction(r"<repo>/data/raw/labels/DUB_7.nii.gz")
 
 then run ``wood-seg prepare`` and retrain.
 """

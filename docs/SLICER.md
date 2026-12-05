@@ -1,0 +1,99 @@
+# The label release in 3D Slicer
+
+`scripts/slicer_all.sh` opens a label release in 3D Slicer with a panel for presenting and browsing it: every log's
+defects side by side in 3D, any log at full resolution on its CT, the volume of each class, and a list of each log's
+largest defects to jump to.
+
+## Before the first start (once per machine and release)
+
+1. 3D Slicer 5.x at `~/.local/share/Slicer/Slicer` (or set `SLICER=/path/to/Slicer`).
+2. The VPN to the cluster (the script runs `nmcli connection up fit-vpn` itself).
+3. Prepare the release:
+
+   ```bash
+   scripts/slicer_all.sh --prepare
+   ```
+
+   This pulls the newest release's labels (~140 MB), `volumes.csv` and README into
+   `data/release/final_labels_<id>/`, checks them against the release's `SHA256SUMS`, and makes the 2 mm copies,
+   3D surfaces and defect index in `data/release_overview/<id>/` (~10 minutes once, ~220 MB). Later starts only
+   check them.
+4. Fetch the CTs of the logs you want to show on their CT (~500 MB each, into `data/release_ct/`):
+
+   ```bash
+   scripts/slicer_review.sh --fetch DUB_36 DUB_14 DUB_4
+   ```
+
+   CTs cached now: DUB_2, 13, 16, 17, 18, 24, 28, 36, 40. Without a CT a log still opens, labels only.
+
+## Start
+
+```bash
+scripts/slicer_all.sh            # the overview of all logs
+scripts/slicer_all.sh DUB_36     # straight into one log
+OFFLINE=1 scripts/slicer_all.sh  # never contact the cluster (no VPN at the venue)
+RELEASE_ID=2026-12-01 scripts/slicer_all.sh
+```
+
+Without the cluster the script opens the newest release already on the machine, so after step 3 nothing needs the
+network.
+
+## The panel ("Wood defects", left)
+
+| control | what it does |
+|---|---|
+| log list | double-click a log to open it; "(CT cached)" marks logs whose CT is local |
+| **Overview** | all 31 logs side by side in 3D, named, bark faint |
+| **Show log** | the selected log: labels at full resolution in the three slice views (on the CT when cached), its surfaces in 3D |
+| **Fetch CT** | copies the selected log's CT from the cluster (VPN) |
+| **Classes** | a check box per class (2D and 3D), its colour, and its volume in cm³ and % of the log material; in the overview, the sums over all logs. Healthy wood shows only in the slice views |
+| **Outline only** | labels as outlines in the slice views, so the CT shows through |
+| **Bark** slider | how opaque the bark is in 3D (0 hides it): 10 % in the overview, 25 % for one log |
+| **Largest defect pieces** | for the open log, the 10 largest pieces of rot, crack, insect damage and knot, with their length along the log; double-click one to centre the slice views, the crosshair and the 3D view on it |
+| **Presentation mode** | hides Slicer's menus, toolbars and module panel, full screen; press again to leave |
+| **Screenshot** | saves the views as a PNG under `data/slicer_screenshots/` |
+
+The other tab ("Module Panel") is Slicer's own: the Segmentations module lists the classes of the open log, the Data
+module every node.
+
+## Mouse and keys (Slicer's own)
+
+- 3D view: left drag rotates, right drag or wheel zooms, middle drag pans. The pin icon at the top of a view
+  resets it; the view's menu picks a direction (anterior, left, ...).
+- Slice views: wheel or arrow keys step through slices, Shift + move puts the crosshair there in all views,
+  right drag zooms, middle drag pans, the pin's "Fit" resets.
+- Window/level of the CT: left drag in a slice view with the window/level tool (toolbar), or the Volumes module.
+
+## A demo in five minutes
+
+1. `scripts/slicer_all.sh`, then **Presentation mode**. The overview: 31 logs, ~19 m of oak; the legend gives the
+   totals (knot 2.0 %, rot 0.20 %, crack 0.55 %, insect 0.09 % of the material in release 2026-12-02).
+2. Rotate the grid; move the **Bark** slider to 0 to show only the defects.
+3. Double-click **DUB_36** (the log with the rotten core): the CT in three planes with the labels; tick **Outline
+   only** to show the CT under them.
+4. In **Largest defect pieces**, double-click the first Rot line (the decayed core, ~500 mm along the log), then a
+   Crack line: the views jump there.
+5. Untick classes one by one to show what each class is; **Screenshot** for the slides.
+
+## What to say about what is shown
+
+- The slice views show the release's labels exactly, at 0.8 × 0.8 × 0.4 mm.
+- The 3D surfaces come from 2 mm copies in which a block takes the class of the rarest defect it holds, so thin
+  cracks and pinholes look thicker in 3D than they are, and the "about … cm³" in the defect list overstates thin and
+  small pieces. The lengths along the log and the class volumes in the legend (from `volumes.csv`) are exact.
+- The defect list comes from the 2 mm copies too. A jump moves to the voxel of that class nearest to the listed
+  centre at full resolution, within 4 mm (checked on DUB_14 and DUB_36: 80 of 80 jumps land on their class).
+- Label 7 (the partial scan at the log's ends) is never shown.
+
+## When something goes wrong
+
+- **Blank 3D and slice views, "Failed to create context" in the terminal**: OpenGL is broken. On this laptop on
+  2026-12-05 the NVIDIA userspace driver (620.85.02, updated 2026-12-04) did not match the loaded kernel module
+  (620.73.04): reboot. `glxinfo -B` must print a renderer before Slicer can draw. As a stopgap,
+  `__GLX_VENDOR_LIBRARY_NAME=mesa LIBGL_ALWAYS_SOFTWARE=1 scripts/slicer_all.sh` draws in software (slower).
+- **Slicer closes by itself while loading**: the machine ran out of memory and earlyoom ended it. The overview needs
+  ~1.7 GB and one log with its CT ~3 GB; close other programs, or free swap.
+- **"No 3D surfaces"**: run `scripts/slicer_all.sh --prepare` (on a new release, or after a change of
+  `slicer/overview_cache.py`).
+- **Fetch CT fails**: the VPN is down; `nmcli connection up fit-vpn`, then press it again.
+- **One log only, without the panel**: `scripts/slicer_review.sh DUB_36` (the newest local release).
