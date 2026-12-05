@@ -1,16 +1,35 @@
 # wood-defect-seg
 
-A clean, production-focused **nnU-Net v2** pipeline for segmenting defects in CT scans of
-oak logs, built to **auto-label the remaining unannotated logs** and correct them in
-**3D Slicer**. It distils the best ideas from the Bachelor thesis (ResEnc-L nnU-Net,
-compound loss with skeleton recall, rare-class handling, rule-based cleanup) into one
-lean, config-driven package — no CVAT, no MONAI dual-stack, no research bloat.
+Voxel segmentation of internal defects (knots, rot, cracks, insect damage) in CT scans of oak
+logs, with an **nnU-Net v2** pipeline and a labelling procedure that produced full voxel labels
+for **31 whole logs without hand painting**.
 
-The labelling loop:
+## What this repository produced
 
-```
-wood-seg predict  →  open CT + .seg.nrrd in 3D Slicer  →  correct  →  export labelmap  →  wood-seg prepare  →  wood-seg train
-```
+| | |
+|---|---|
+| Scans | 31 oak log sections (0.5-0.7 m) + 21 hand-annotated parts of 5 logs; Siemens SOMATOM Scope, 130 kV, ~0.8 × 0.8 × 0.4 mm voxels |
+| Labels | 7 classes + an ignore label at the scan ends; current release `final_labels_2026-12-02` (tag `labels/2026-12-02`) |
+| How | two nnU-Net models' vote → per-component decisions → per-class steps from the CT physics (bark layer, rot levels, crack redraw, knot cleanup, air → defect) → the author's corrections |
+| Human input | 1,004 component decisions, bark line approved on every log, 1,471 drawn pins over 10 review rounds (2026-10-13 → 2026-12-02); no voxel painting |
+| Conventions | written per class in the release README (`scripts/review2/RELEASE_README_2026-12-02.md`) |
+
+**How good the labels are** (measured, not assumed):
+
+- *Blind point audit* (2026-11-24, release 2026-11-20): the author named the class of 720 random
+  voxels from the CT alone. Precision of the label: wood 0.98, bark 0.92, knot 0.88, insect 0.86,
+  rot 0.73, crack 0.69; stratified voxel accuracy 0.97. Crack misses are mostly the one-voxel
+  margin the crack convention adds; rot misses lie at the decayed/sound knot boundary.
+- *Procedure vs gold*: every automatic step run on held-out predictions of the 21 annotated parts,
+  scored against gold v10: mean Dice 0.819 (wood 0.99, bark 0.94, crack 0.87, knot 0.80, rot 0.76,
+  insect 0.55).
+- *Known limits* (listed in the release README): two bark-edge conventions (inner bark included on
+  8 logs), insect/crack contact where the author's decisions set the class, 18 of the 31 logs come
+  from 7 shared stems (`configs/stems.json` on branch `sawmill-layers`; split by stem to avoid leakage).
+
+Docs: how the labels were built [docs/AGENTIC_ANNOTATION.md](docs/AGENTIC_ANNOTATION.md),
+[docs/DEFECT_ANNOTATION_GUIDE.md](docs/DEFECT_ANNOTATION_GUIDE.md); lessons and environment
+[docs/AGENT_NOTES.md](docs/AGENT_NOTES.md); cluster [docs/CLUSTER.md](docs/CLUSTER.md).
 
 ---
 
@@ -19,10 +38,21 @@ wood-seg predict  →  open CT + .seg.nrrd in 3D Slicer  →  correct  →  expo
 | idx | class | idx | class | idx | class |
 |----|-------|----|-------|----|-------|
 | 0 | Background | 3 | Rot | 6 | Insect damage |
-| 1 | Healthy wood | 4 | Bark | | |
+| 1 | Healthy wood | 4 | Bark | 7 | Ignore (scan ends, logs only) |
 | 2 | Knot | 5 | Crack | | |
 
-Rot (~0.13 %) and insect damage (~0.007 %) are extremely rare — the whole pipeline is tuned around that.
+Rot and insect damage are rare (well under 1 % of voxels), and the training pipeline is tuned for that.
+
+---
+
+## Model pipeline
+
+The rest of this page is the nnU-Net pipeline: ResEnc-L, a compound loss with skeleton recall,
+rare-class handling and rule-based cleanup, all driven by configs. Labelling loop for a new log:
+
+```
+wood-seg predict  →  open CT + .seg.nrrd in 3D Slicer  →  correct  →  export labelmap  →  wood-seg prepare  →  wood-seg train
+```
 
 ---
 
@@ -31,17 +61,12 @@ Rot (~0.13 %) and insect damage (~0.007 %) are extremely rare — the whole pipe
 Requires Python 3.10+, a CUDA 12.4 GPU for training (CPU works for the smoke test), and
 [Poetry](https://python-poetry.org/). Then one command:
 
-```powershell
-# Windows / PowerShell
-./setup.ps1
-```
 ```bash
-# Linux / macOS
 ./setup.sh
 ```
 
 `setup` installs dependencies, registers the custom trainer into nnU-Net, runs the fast
-unit tests, and (unless you pass `-SkipSmoke` / `--skip-smoke`) runs the full synthetic
+unit tests, and (unless you pass `--skip-smoke`) runs the full synthetic
 end-to-end smoke test. Configuration lives in [`configs/`](configs/); data location is set
 by `WOODSEG_DATA_ROOT` (see [`.env.example`](.env.example), default `./data`).
 
@@ -114,7 +139,7 @@ wood-seg evaluate --pred-dir predictions/DUB_7 --gt-dir data/raw/labels --surfac
 Full step-by-step (opening in 3D Slicer, correcting, exporting, retraining) is in
 [docs/LABELLING.md](docs/LABELLING.md).
 
-**Batch auto-labelling + self-training** — the 34 unlabeled logs are the biggest
+**Batch auto-labelling + self-training** — the 31 unlabelled logs are the biggest
 accuracy lever. `wood-seg pseudo-label` predicts a whole directory of raw logs
 (resumable), staging `images/` + `labels/` for Slicer correction *and* for a
 noisy-student self-training round (train on gold+pseudo → fine-tune on gold with
@@ -124,11 +149,10 @@ noisy-student self-training round (train on gold+pseudo → fine-tune on gold wi
 teacher and student predictions into complete labels for every log, then sends only the
 doubtful rot and insect-damage components to a vision agent (Claude or GLM) and, after
 that, to a keyboard review page for a human. Everything is benchmarked on the annotated
-logs first. See [docs/AGENTIC_ANNOTATION.md](docs/AGENTIC_ANNOTATION.md).
----
-slicer.mrmlScene.Clear(0)
-exec(open(r"C:\Users\olive\vscode\wood-defect-seg\slicer\load_prediction.py").read())
-load_case(r"C:\Users\olive\Downloads\review\DUB_14", "DUB_14
+logs first. See [docs/AGENTIC_ANNOTATION.md](docs/AGENTIC_ANNOTATION.md). After the final run
+(2026-10-13) the labels went through review rounds on review pages where the author draws pins
+(clicks, lines, areas) and the pipeline reads them (`annotation/pins.py`, `scripts/review2/`).
+
 ---
 
 ## Experiments (loss / augmentation ablation grid)
@@ -211,11 +235,14 @@ src/wood_seg/
   inference/  predict · slicer                                 predict -> 3D Slicer
   postprocessing/ rules · cli
   evaluation/ metrics
+  annotation/ consensus · components · bark/ · rot/ · crack/ · knot · background · voids
+              reconcile · seam · pins · edits · final_gold       the labelling procedure (wood-seg annotate)
   smoke.py                                                     synthetic end-to-end test
+configs/rulings/ · configs/edits.json · configs/pins_deleted.json   per-log decisions read by the build
 slicer/load_prediction.py                                      run in Slicer's Python console
-scripts/            make_smoke_dataset.py · submit_slurm.sh
+scripts/            final_labels/ · review2/ (review rounds, release READMEs) · Slurm submit scripts
 tests/              unit tests + slow end-to-end
-docs/               LABELLING.md · CLUSTER.md
+docs/               AGENT_NOTES · AGENTIC_ANNOTATION · DEFECT_ANNOTATION_GUIDE · LABELLING · CLUSTER
 ```
 
 See [docs/LABELLING.md](docs/LABELLING.md) for the full annotate-with-Slicer standard operating procedure.
