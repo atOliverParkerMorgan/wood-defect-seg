@@ -25,7 +25,7 @@ facts as machine-readable metadata, including the Responsible-AI fields.
 | `LABELLING.md` | the full labelling conventions and how each step made the labels |
 | `provenance/` | per-log records of every pipeline step and review drawing |
 
-{N_LOGS} logs and {N_PARTS} gold parts. Log sections are {LENGTHS} long and about 32 cm across.
+{N_LOGS} logs and {N_PARTS} gold parts. Log sections are {LENGTHS} long and about 29 cm across (median diameter).
 
 ## Labels
 
