@@ -53,7 +53,7 @@ Logs are sawn by fixed patterns, and the defects inside them (knots, cracks, rot
 after sawing. CT shows them beforehand. No public CT dataset of logs had voxel labels for internal defects, and none
 for a hardwood. The nearest public set, TreeTrace_spruce (Longuetaud et al. 2023), has 100 spruce logs with labels made
 automatically by the scanner's software at 1.1 × 5 mm, without rot, cracks or insect damage. This dataset adds oak,
-sub-millimetre voxels, internal defects, and labels checked by hand. It was made for a master's thesis at the Faculty
+sub-millimetre voxels, internal defects, and labels reviewed by the author on every log and measured by a blind audit. It was made for a master's thesis at the Faculty
 of Information Technology, Czech Technical University in Prague, and the VýLeT 2026 programme.
 
 ## Collection
