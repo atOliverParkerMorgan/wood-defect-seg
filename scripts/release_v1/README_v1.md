@@ -81,13 +81,13 @@ the pipeline's rules; knot, rot and insect galleries are the annotators' own.
 2. rules computed from the CT fix each class: bark as a layer solved in a polar frame, cracks redrawn from the CT at
    one voxel of margin, air inside the log assigned to the defect around it, rot against crack by the tissue around
    the air, insect galleries as enclosed holes;
-3. the author reviewed every log on a web page (cross-sections and 16 radial planes) over seven rounds. 1,451 sparse
+3. the author reviewed every log on a web page (cross-sections and 16 radial planes) over ten rounds. 1,471 sparse
    drawings (clicks, lines and filled areas, about 9 h of drawing) were read against the CT rather than painted:
    an area changes only the voxels of its class that the CT supports. Repeated patterns became rules or per-log
    rulings, checked on drawings held out of the fit.
 
-`LABELLING.md` gives every convention with its date; `provenance/<log>/` records each step. Of 16,398 drawing
-records, 94.8 % hold in the final labels.
+`LABELLING.md` gives every convention with its date; `provenance/<log>/` records each step. Of 16,621 drawing
+records, 95.1 % hold in the final labels.
 
 **Conventions that differ per log.** On 8 logs the author drew the inner bark as bark, so the bark/wood line lies
 1.75-4.5 mm deeper there. The thin air seam between attached bark and the wood is labelled where the author drew it:
