@@ -43,6 +43,28 @@ def save_labels(path: PathLike, data: np.ndarray, affine: np.ndarray) -> Path:
     return path
 
 
+def to_grid(src: np.ndarray, src_affine, dst_shape: Sequence[int], dst_affine):
+    """Nearest-neighbour copy of an axis-aligned volume onto another axis-aligned grid of the same scene.
+
+    Returns (copy, cover): 0 where the source does not reach, and the mask of target voxels it covers. For volumes
+    resampled or cropped along the log (Dataset015 predictions) against the release labels.
+    """
+    src_affine, dst_affine = np.asarray(src_affine, float), np.asarray(dst_affine, float)
+    for A in (src_affine, dst_affine):
+        if np.abs(A[:3, :3] - np.diag(np.diag(A[:3, :3]))).max() > 1e-6:
+            raise ValueError("to_grid needs axis-aligned affines")
+    idx, ok = [], []
+    for a in range(3):
+        world = dst_affine[a, a] * np.arange(dst_shape[a]) + dst_affine[a, 3]
+        j = np.round((world - src_affine[a, 3]) / src_affine[a, a]).astype(int)
+        ok.append((j >= 0) & (j < src.shape[a]))
+        idx.append(np.clip(j, 0, src.shape[a] - 1))
+    out = src[np.ix_(*idx)]
+    cover = ok[0][:, None, None] & ok[1][None, :, None] & ok[2][None, None, :]
+    out[~cover] = 0
+    return out, cover
+
+
 def infer_log_axis(shape: Sequence[int], zooms: Sequence[float]) -> int:
     """The log's long axis: the odd one out of a square cross-section, else the finest spacing."""
     dims = list(shape[:3])

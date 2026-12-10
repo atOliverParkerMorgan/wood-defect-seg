@@ -1,0 +1,67 @@
+{
+ "about": "Eye check of the pith sheets (scripts/value/pith_check.py, run ~/val/pith2, code of 2026-11-27): which line a log uses (voted = the voted line refined on the ring centres, fallback = pith.fallback_line refined the same way) and whether its knots' radial measures are trusted (pith_ok). Logs not listed use the voted line and the automatic check; all 40 that passed were looked at too (curved planes) and agree.",
+ "checked": "2026-11-27",
+ "by": "Claude (agent), from the sheets; not reviewed by the user",
+ "cases": {
+  "DUB_25": {
+   "line": "voted",
+   "pith_ok": true,
+   "note": "first line on the rings; fails only on p90 (single centres near the ends and star shakes)"
+  },
+  "DUB_28": {
+   "line": "voted",
+   "pith_ok": false,
+   "note": "a fork: the first line jumps between the two stems, the fallback drifts to the log's edge; no usable line"
+  },
+  "DUB_30": {
+   "line": "voted",
+   "pith_ok": true,
+   "note": "a fork: the line switches stem at slice ~490 (both lines agree); knots near it measured from the wrong pith"
+  },
+  "DUB_31": {
+   "line": "fallback",
+   "pith_ok": true,
+   "note": "two ring systems before slice 800: the first line jumps between them, the fallback keeps to the main stem"
+  },
+  "DUB_36": {
+   "line": "voted",
+   "pith_ok": true,
+   "note": "first line on the rings with a real bend near slice 450; the fallback drifts to the log's edge"
+  },
+  "DUB_6": {
+   "line": "voted",
+   "pith_ok": true,
+   "note": "first line on the rings along a heart check; fails only on p90"
+  },
+  "dub_11_part0": {
+   "line": "voted",
+   "pith_ok": true,
+   "note": "on the rings except the first ~15 slices; the fallback drifts to the log's edge"
+  },
+  "dub_11_part1": {
+   "line": "voted",
+   "pith_ok": true,
+   "note": "on the rings; the fallback drifts to the log's edge"
+  },
+  "dub_1_part0": {
+   "line": "voted",
+   "pith_ok": true,
+   "note": "on the rings; the fallback drifts to the log's edge"
+  },
+  "dub_37_part2": {
+   "line": "voted",
+   "pith_ok": true,
+   "note": "on the rings; the fallback drifts to the log's edge"
+  },
+  "dub_37_part4": {
+   "line": "voted",
+   "pith_ok": true,
+   "note": "on the rings (outlier share 0.19 on a short part); the fallback drifts to the log's edge"
+  },
+  "dub_5_part4": {
+   "line": "voted",
+   "pith_ok": true,
+   "note": "on the rings (outlier share 0.23 on a short part); the fallback drifts to the log's edge"
+  }
+ }
+}
