@@ -55,7 +55,7 @@ Thákurova 9, 160 00 Prague 6, Czech Republic}
 
 \begin{abstract}
 Defects inside a log are usually found only after it is sawn. Computed tomography (CT) shows
-them beforehand, but no public CT dataset of logs has voxel labels for internal defects. We
+them beforehand, but no public CT dataset of logs has voxel labels for rot, cracks or insect galleries. We
 release X-ray CT volumes of 36 oak (\emph{Quercus}) log sections with voxel labels in six
 classes (healthy wood, knot, rot, bark, crack, insect galleries), background and an ignore
 label. 31 whole sections (0.46--0.72\,m long, 19.3\,m in total, 1{,}159\,L of wood and bark)
@@ -68,8 +68,9 @@ Precision of the label was 0.98 for healthy wood, 0.92 for bark, 0.88 for knot, 
 galleries, 0.73 for rot and 0.69 for crack. On the official split (train on the 31 sections,
 test on the 21 parts), four nnU-Net variants reach a mean Dice of 0.783--0.786 against the
 test labels after the same conventions (0.740--0.745 against the original hand labels). Pretraining, patch size and loss recipe change the mean by at most 0.004.
-Against the same labels, training on the 31 labelled sections instead of the 4 other test
-logs adds 0.098. The data,
+Against gold v10, training on the 31 labelled sections instead of the 4 other gold logs adds
+0.098 (better on all 5 test logs); against the hand labels the gain is 0.019, with an interval
+that includes zero. The data,
 labels, per-voxel convention masks, provenance and evaluation code are released under
 CC~BY~4.0.
 \end{abstract}
@@ -94,8 +95,8 @@ the defects in 3-D, and such a model needs labelled volumes.
 Public labelled CT data of logs is scarce. The nearest public dataset,
 TreeTrace\_spruce~\cite{longuetaud2023treetrace}, has 100 spruce logs whose label volumes come
 from a scanner's commercial software, at 5\,mm between slices, without rot, cracks or insect
-classes. We found no public CT dataset of logs with voxel labels for internal defects, and
-none for a hardwood.
+classes. We found no public CT dataset of logs with voxel labels for rot, cracks or insect
+galleries, and none for a hardwood.
 
 Dense manual labelling of whole logs is not realistic for a single student project: one
 section here is a volume of $512\times512$ voxels by 658--1{,}811 slices. We therefore built
@@ -114,8 +115,9 @@ This paper contributes:
 \item \textbf{A measure of label quality that the procedure did not produce}: a blind point
   audit of 720 voxels (Section~\ref{sec.audit}).
 \item \textbf{A benchmark} on an official split, with paired per-log comparisons, a scaling
-  curve over 4--31 training logs and a label-quality ablation. Architecture, pretraining and
-  loss choices did not separate; labels and data did (Section~\ref{sec.bench}).
+  curve over 4--31 training logs and a label-quality ablation. Pretraining, patch size,
+  normalisation and training recipe did not separate; training on the 31 labelled logs did
+  (Section~\ref{sec.bench}).
 \end{enumerate}
 
 %% ===================================================================================
@@ -306,8 +308,8 @@ separates the cases:
 \begin{itemize}
 \item \textbf{Inner bark.} On 8 logs (DUB\_19, 23, 24, 27, 28, 30, 31, 34) the author drew the
   inner bark as bark, so the bark/wood line lies 1.75--4.5\,mm deeper there (one offset per
-  log). On the other logs, and in the gold, the line is at the first clear grey step under the
-  bark.
+  log). On the other logs, and in 4 of the 5 gold logs, the line is at the first clear grey step
+  under the bark.
 \item \textbf{The seam} of air between attached bark and the wood is insect on DUB\_16, 17, 18,
   22 and 40, crack on DUB\_21 and 30, and background elsewhere.
 \end{itemize}
@@ -341,7 +343,7 @@ went to healthy wood, so a defect needed a real majority.
 \textbf{2. Component decisions.} Each connected component of a defect class, taken from the
 union of the voters, got a default decision from the vote or from a real-vs-spurious filter
 trained on held-out predictions of the gold logs. On a review page the author kept, deleted
-or relabelled 1{,}004 components (about 5\,s per item) and chose a rot outline level per
+or relabelled 1{,}004 components and chose a rot outline level per
 object \todo{confirm whether the 371 rot-level choices are counted in the 1{,}004}.
 
 \textbf{3. Per-class rules from the CT.} Each class was rebuilt from the CT. Cracks were
@@ -389,10 +391,11 @@ the code commit that built it and is tagged in the repository.
 \label{sec.validation}
 
 The labels and the benchmark were checked in three ways that differ in how independent they
-are of the procedure. The blind point audit is the most independent. Scores against gold v10
-are partly circular, because the gold passed through the same rules. Scores against the hand
-labels are independent for knot, rot and the galleries in the wood, but follow other
-conventions for bark and crack width.
+are of the procedure. The blind point audit is the most independent, although the auditor is also the reviewer. Scores against gold v10
+are partly circular, because the gold passed through the same rules. The hand labels were drawn without the pipeline, so for knot, rot and the galleries in the
+wood they are the nearest to an independent check; they are not fully independent, because
+the voting models that seeded the labels were trained on them. For bark and crack width they
+follow other conventions.
 
 \subsection{Blind point audit}
 \label{sec.audit}
@@ -452,10 +455,11 @@ repeat}. The audit has one rater, the same person who drew the corrections.
 \subsection{The procedure against the gold}
 \label{sec.procedure}
 
-Every automatic step that built the logs' labels was also run, without any human decision,
+The automatic steps that apply to every log were also run, without any human decision,
 on held-out model predictions of the 21 gold parts. Against gold v10 this gives a mean Dice
 of 0.819 over classes 1--6 (healthy wood 0.988, knot 0.803, rot 0.760, bark 0.944, crack
-0.868, insect 0.553; mean over the 5 logs; procedure of 2026-11-26).
+0.868, insect 0.553; mean over the 5 logs; procedure of 2026-11-26). Per-log rulings are not part of this run,
+and the steps added in review rounds 9 and 10 were not re-scored.
 
 This number is partly the rules agreeing with themselves. The gold's bark, crack and air
 handling come from the same rules. When gold v9 removed bark from bare stretches of three
@@ -489,7 +493,7 @@ the 2026-11-18 labels and release 2026-12-02, or retrain}:
 \item \textbf{b05c}: the same network and plan trained from scratch, 1{,}000 epochs.
 \end{itemize}
 Two earlier models are references, not arms: the \emph{teacher}, trained on the gold logs
-only (each test log predicted by the model trained on the other four), and the \emph{student},
+only (five folds over the held-out gold parts, so other parts of a test log can be in training), and the \emph{student},
 trained on the gold parts plus pseudo-labels of the 31 logs from September 2026. Both were the
 voters of stage~1, so they carry the hand annotators' conventions.
 
@@ -520,7 +524,7 @@ b05c same network, from scratch    & 0.971 & 0.830 & 0.761 & 0.723 & 0.665 & 0.4
 \caption{Official split: Dice per class over the 5 test logs, and the mean over classes 1--6
 with a bootstrap interval over logs. Against gold v10, bark, healthy wood and crack width
 partly follow the labelling rules. Against the hand labels, knot, rot and the galleries in the
-wood are the independent check; bark (inner edge) and crack width follow other conventions
+wood are the nearest to an independent check; bark (inner edge) and crack width follow other conventions
 there.}
 \label{tab.bench}
 \end{table*}
@@ -607,8 +611,8 @@ Training logs & Mean & 95\,\% CI & Knot & Rot & Crack & Insect & Mean & Knot & R
 \end{table*}
 
 Against gold v10, the mean rises from 0.720--0.751 at 4 logs to 0.784 at 31. Knot is flat
-from 4 logs on (0.811--0.823). Rot rises slowly (0.746--0.771 at 4 logs, 0.790 at 31). Crack
-and insect are still rising at 31 logs: insect goes from 0.298--0.356 at 4 logs to 0.456 at 31.
+from 4 logs on (0.811--0.823). Rot rises slowly (0.746--0.771 at 4 logs, 0.790 at 31). Insect
+is still rising at 31 logs: it goes from 0.298--0.356 at 4 logs to 0.456 at 31.
 The two seeds at 4 logs differ by 0.031 in the mean and by 0.149 in crack. That is as large as
 the step from 8 to 31 logs (0.016--0.031), so one run per size cannot rank neighbouring
 sizes. Against the hand labels the curve
@@ -626,13 +630,15 @@ any review drawing (last row of Table~\ref{tab.scaling}). Against gold v10 the m
 and crack the two models differ by at most 0.005 against gold v10 and by at most 0.011 against
 the hand labels.
 
-The insect difference is mainly a change of convention, not of accuracy. The reviews added
+The insect difference is largely a change of convention. The reviews added
 galleries at the cambium, which gold v10 partly contains (through its rules) and the hand
 labels do not. Under the evaluation's pooled detection measure, against the hand galleries
 the 2026-10-13 model reaches F1 0.741 (recall 0.745, precision 0.737), while the models of the
-scaling curve reach 0.246--0.314 with recall 0.735--0.765: they find the hand galleries as
+scaling curve reach 0.246--0.314 with recall 0.735--0.765 (b05, the 31-log point: 0.223): they find the hand galleries as
 often but also mark galleries the hand annotators did not. Against gold v10 the order is
-reversed (F1 0.136 against 0.353--0.454). In short, the review rounds mainly changed what
+reversed (F1 0.136 against 0.353--0.454; b05 0.483). Against the hand labels the reviewed-label model
+still has the higher insect Dice (0.496 against 0.394), so the reviews may also have improved
+the galleries; single runs cannot separate the two. In short, the review rounds changed above all what
 counts as an insect gallery. For the other classes, the labels after the component decisions
 and the rules were already as good a training signal as the reviewed ones, at the resolution
 of this test set.
@@ -707,7 +713,7 @@ share growth, defects and condition. Hold out whole stems in any split
 \textbf{Whole-log inference.} nnU-Net~2.9's streaming predictor predicts a whole log at
 13.5\,GB peak RAM instead of 39\,GB, with 0.99998 voxel agreement.
 
-\textbf{Industrial resolution.} Downsampled to $1\times1\times10$\,mm, the labels keep 96\,\% of
+\textbf{Industrial resolution.} (\texttt{docs/specs/SAWMILL\_LAYERS.md}, item 10a.) Downsampled to $1\times1\times10$\,mm, the labels keep 96\,\% of
 the knot volume (every knot of at least 10\,mm), rot, bark and the long cracks; insect galleries
 lose about half their volume. Models for industrial scanners should be evaluated at that
 resolution.
