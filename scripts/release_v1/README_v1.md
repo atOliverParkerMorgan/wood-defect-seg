@@ -60,7 +60,7 @@ of Information Technology, Czech Technical University in Prague, and the VýLeT 
 
 - Scans of oak log sections provided by the Czech University of Life Sciences Prague (ČZU).
 - The 31 log scans in `logs/` were taken on a Siemens SOMATOM Scope (medical CT) on 28-29 June 2022: 130 kV, B60s
-  kernel, 0.75 mm slices, 22-48 mA (`metadata/acquisition.csv`). Acquisition records of the 5 gold logs are not part
+  kernel, 0.75 mm slices, 22-71 mA (`metadata/acquisition.csv`). Acquisition records of the 5 gold logs are not part
   of this release.
 - Voxels: 0.58-0.83 mm in-plane, 0.40 mm along the log on most logs (0.43-0.74 mm on DUB_2/4/6/9/10).
 - 40 logs were scanned. DUB_32's archive is truncated, and DUB_7/33/38 were not in the working copy; they are absent.
