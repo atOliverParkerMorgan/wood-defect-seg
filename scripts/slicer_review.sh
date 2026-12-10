@@ -6,15 +6,17 @@
 #   scripts/slicer_review.sh --fetch DUB_13 DUB_24 ...   # only pull CTs, don't open Slicer
 #   WOODSEG_RELEASE=data/release/final_labels_2026-11-26 scripts/slicer_review.sh DUB_36   # a release on the cluster only
 #
-# CTs are ~500 MB each and cached in data/release_ct/.
+# Without WOODSEG_RELEASE the newest release under data/release/ is used. CTs are ~500 MB each and cached in
+# data/release_ct/. For all logs, with a panel, use scripts/slicer_all.sh (docs/SLICER.md).
 set -euo pipefail
 
 HOST="${WOODSEG_CLUSTER:-cluster.in.fit.cvut.cz}"
 REMOTE="${WOODSEG_REMOTE_REPO:-wood-defect-seg}"
 SLICER="${SLICER:-$HOME/.local/share/Slicer/Slicer}"
-REL="${WOODSEG_RELEASE:-data/release/final_labels_2026-10-13}"
-CACHE="data/release_ct"
 cd "$(dirname "$0")/.."
+REL="${WOODSEG_RELEASE:-$(ls -d data/release/final_labels_* 2>/dev/null | sort | tail -1)}"
+[ -n "$REL" ] || { echo "no release under data/release/: run scripts/slicer_all.sh --prepare first"; exit 1; }
+CACHE="data/release_ct"
 
 fetch() {  # prints the local CT path for case $1
   local c="$1" meta="$REL/provenance/$1/meta.json"

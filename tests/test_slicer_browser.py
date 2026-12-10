@@ -1,0 +1,100 @@
+"""The pure parts of the 3D Slicer release browser (slicer/browse_release.py, slicer/overview_cache.py)."""
+import importlib.util
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+SITK = pytest.importorskip("SimpleITK")
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _load(name):
+    spec = importlib.util.spec_from_file_location(name, ROOT / "slicer" / f"{name}.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+br = _load("browse_release")
+oc = _load("overview_cache")
+
+
+def test_read_volumes_keeps_logs_and_class_ids(tmp_path):
+    p = tmp_path / "volumes.csv"
+    p.write_text("name,kind,Background,Healthy wood,Knot,Rot,Bark,Crack,Insect damage,Ignore (partial scan)\n"
+                 "DUB_1,log,10,80,4,2,10,3,1,5\n"
+                 "dub_1_part0,gold,1,2,3,4,5,6,7,\n")
+    vols = br.read_volumes(p)
+    assert list(vols) == ["DUB_1"]
+    assert vols["DUB_1"][3] == 2.0 and vols["DUB_1"][6] == 1.0 and vols["DUB_1"][7] == 5.0
+    assert br.read_volumes(tmp_path / "missing.csv") == {}
+
+
+def test_class_rows_percent_of_log_material():
+    rows = dict((v, (cm3, pct)) for v, cm3, pct in br.class_rows({1: 80, 2: 4, 3: 2, 4: 10, 5: 3, 6: 1, 7: 500, 0: 9}))
+    assert rows[1] == (80, 80.0)          # background and the ignored scan ends are not log material
+    assert rows[3][1] == pytest.approx(2.0)
+    assert br.class_rows({}) == [(v, 0.0, 0.0) for v in br.SHOWN]
+
+
+def test_grid_shifts_do_not_overlap():
+    bounds = [[-100 + i, 100 + i, -90, 90, -300 - 10 * i, 300] for i in range(25)]
+    shifts, tops = br.grid_shifts(bounds, columns=11)
+    boxes = [[b[0] + s[0], b[1] + s[0], b[2] + s[1], b[3] + s[1], b[4] + s[2], b[5] + s[2]] for b, s in zip(bounds, shifts)]
+    for i in range(len(boxes)):
+        for j in range(i + 1, len(boxes)):
+            a, b = boxes[i], boxes[j]
+            assert not all(a[2 * k] < b[2 * k + 1] and b[2 * k] < a[2 * k + 1] for k in range(3))
+    assert len(tops) == len(bounds)
+
+
+def test_defect_text():
+    p = {"name": "Rot", "extent_mm": [10, 12, 85.4], "approx_cm3": 3.21, "centre_ras": [1, 2, -314.2]}
+    assert br.defect_text(p) == "Rot: 85 mm along the log, about 3.2 cm³ (at S -314)"
+
+
+def _image(arr, spacing=(0.8, 0.8, 0.4), origin=(10.0, 20.0, -30.0)):
+    img = SITK.GetImageFromArray(arr.astype(np.uint8))
+    img.SetSpacing(spacing)
+    img.SetOrigin(origin)
+    return img
+
+
+def test_reduce_keeps_the_rarest_class_in_a_block(tmp_path):
+    arr = np.ones((10, 6, 6), np.uint8)          # wood
+    arr[0, 0, 0] = 6                              # one insect voxel in the first block
+    arr[9, 5, 5] = 4                              # one bark voxel in the last block
+    src = tmp_path / "logs" / "X.seg.nrrd"
+    src.parent.mkdir()
+    SITK.WriteImage(_image(arr, spacing=(0.75, 0.75, 0.4)), str(src))
+    oc.reduce(src, tmp_path / "X.nrrd")
+    small = SITK.ReadImage(str(tmp_path / "X.nrrd"))
+    a = SITK.GetArrayFromImage(small)
+    assert small.GetSpacing() == pytest.approx((2.25, 2.25, 2.0))   # blocks of 3, 3, 5 voxels
+    assert a[0, 0, 0] == 6 and a[-1, -1, -1] == 4 and (a == 1).sum() == a.size - 2
+
+
+def test_index_to_ras_flips_lps():
+    img = _image(np.zeros((4, 5, 6)))
+    m = oc.index_to_ras(img)
+    assert m @ np.array([0, 0, 0, 1.0]) == pytest.approx([-10.0, -20.0, -30.0, 1.0])
+    assert m @ np.array([1, 2, 3, 1.0]) == pytest.approx([-10.8, -21.6, -28.8, 1.0])
+    b = oc.ras_bounds(img)
+    assert b == pytest.approx([-14.0, -10.0, -23.2, -20.0, -30.0, -28.8])
+
+
+def test_defect_index_centres_lie_on_their_piece():
+    arr = np.ones((40, 30, 30), np.uint8)
+    yy, xx = np.mgrid[:30, :30]
+    ring = (np.hypot(yy - 15, xx - 15) > 8) & (np.hypot(yy - 15, xx - 15) < 10)
+    arr[5:35][:, ring] = 3                        # a hollow tube of rot: its centroid lies in the hole
+    arr[2:6, 2:4, 2:4] = 5                        # a small crack
+    img = _image(arr, spacing=(2.0, 2.0, 2.0), origin=(0.0, 0.0, 0.0))
+    pieces = oc.defect_index(img)
+    rot = [p for p in pieces if p["class"] == 3]
+    assert len(rot) == 1 and rot[0]["extent_mm"][2] == pytest.approx(60.0)
+    for p in pieces:
+        r, a, s = p["centre_ras"]
+        i = img.TransformPhysicalPointToIndex((-r, -a, s))
+        assert arr[i[2], i[1], i[0]] == p["class"]

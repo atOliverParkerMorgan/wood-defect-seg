@@ -27,6 +27,7 @@ for **31 whole logs without hand painting**.
   8 logs), insect/crack contact where the author's decisions set the class, 18 of the 31 logs come
   from 7 shared stems ([`configs/stems.json`](configs/stems.json); split by stem to avoid leakage).
 
+Show it: [docs/SLICER.md](docs/SLICER.md) (`scripts/slicer_all.sh`: all logs in 3D Slicer, for presenting).
 Docs: how the labels were built [docs/AGENTIC_ANNOTATION.md](docs/AGENTIC_ANNOTATION.md),
 [docs/DEFECT_ANNOTATION_GUIDE.md](docs/DEFECT_ANNOTATION_GUIDE.md); lessons and environment
 [docs/AGENT_NOTES.md](docs/AGENT_NOTES.md); cluster [docs/CLUSTER.md](docs/CLUSTER.md).
@@ -194,7 +195,7 @@ src/wood_seg/
   postprocessing/ rule-based cleanup
   evaluation/     metrics, benchmark scoring
   annotation/     the labelling pipeline (`wood-seg annotate`); map in its __init__.py
-slicer/                 helpers for 3D Slicer's Python console
+slicer/                 release browser for presenting (browse_release, overview_cache; scripts/slicer_all.sh) and console helpers
 scripts/                Slurm submit scripts and one-off tools; index in scripts/README.md
 tests/                  unit tests (+ slow end-to-end smoke test)
 docs/                   guides, notes, specs/plans, thesis and paper; index in docs/README.md
