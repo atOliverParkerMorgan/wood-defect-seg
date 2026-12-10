@@ -1,0 +1,337 @@
+%% Bibliography for docs/paper/v1/main.tex (data descriptor + benchmark, 2026-12-10).
+%%
+%% Entries marked "from the September draft" are copied unchanged from
+%% docs/thesis/dataset_paper/refs.bib, with its "% verify:" notes.
+%% New entries come from the reference list of docs/NEXT_PHASE.md (2026-11-20), where each is
+%% marked checked at the primary source or not. That list gives journal, volume, article
+%% number and DOI, but not always the title or the author list: those fields are marked
+%% "% verify:" here and must be checked before submission. No DOI below is invented: each is
+%% either in the September bib or in NEXT_PHASE.md, or left out.
+
+%% ---- Standards (from the September draft) ----------------------------------------
+
+  % verify: the Czech adoption year printed on the cover of the edition consulted, and
+  % whether that edition names UNMZ or CAS as the issuing body.
+@misc{csnen1310,
+  title        = {\v{C}SN EN 1310 -- Round and sawn timber: method of measurement of features},
+  organization = {\v{C}esk\'a agentura pro standardizaci},
+}
+
+  % verify: the Czech adoption year printed on the cover of the edition consulted.
+@misc{csnen1311,
+  title        = {\v{C}SN EN 1311 -- Round and sawn timber: method of measurement of biological degrade},
+  organization = {\v{C}esk\'a agentura pro standardizaci},
+}
+
+%% ---- Wood CT data and segmentation ----------------------------------------------
+
+  % NEXT_PHASE.md: checked at the primary source (Ann. For. Sci. 80:9; data doi
+  % 10.57745/WKLTJI). PLACEHOLDER TITLE, verify: exact title and the full author list.
+@article{longuetaud2023treetrace,
+  author  = {Longuetaud, Fleur and others},
+  title   = {[TITLE TO CHECK] {TreeTrace\_spruce}: a database of {CT} scanned {N}orway spruce logs},
+  journal = {Annals of Forest Science},
+  volume  = {80},
+  pages   = {9},
+  year    = {2023},
+  doi     = {10.1186/s13595-023-01178-8},
+  note    = {Data: doi:10.57745/WKLTJI}
+}
+
+  % NEXT_PHASE.md: checked at the primary source (Sci. Rep. 12:16150).
+  % PLACEHOLDER TITLE, verify: exact title and the full author list.
+@article{seibold2022decay,
+  author  = {Seibold, Max and others},
+  title   = {[TITLE TO CHECK] Decay detection in {CT} images of {N}orway spruce},
+  journal = {Scientific Reports},
+  volume  = {12},
+  pages   = {16150},
+  year    = {2022},
+  doi     = {10.1038/s41598-022-20377-3}
+}
+
+  % NEXT_PHASE.md: checked at the primary source (Forests 17:425).
+  % PLACEHOLDER TITLE, verify: exact title, first name and the full author list.
+@article{gergel2026oak,
+  author  = {Gergel', T. and others},
+  title   = {[TITLE TO CHECK] Detection of internal defects in oak logs from {CT} images},
+  journal = {Forests},
+  volume  = {17},
+  pages   = {425},
+  year    = {2026},
+  doi     = {10.3390/f17040425}
+}
+
+  % NEXT_PHASE.md: checked at the primary source (Forests 15:2207; Slovak CT.LOG, 91 logs,
+  % oak included). PLACEHOLDER TITLE, verify: exact title, first name and the full author list.
+@article{vacek2024ctlog,
+  author  = {Vacek, V. and others},
+  title   = {[TITLE TO CHECK] Industrial {CT} scans of hardwood and softwood logs},
+  journal = {Forests},
+  volume  = {15},
+  pages   = {2207},
+  year    = {2024},
+  doi     = {10.3390/f15122207}
+}
+
+  % NEXT_PHASE.md: checked at the primary source (VoroCrack3d, Data in Brief).
+  % PLACEHOLDER TITLE, verify: exact title, volume, article number and the full author list.
+@article{jung2024vorocrack,
+  author  = {Jung, J. and others},
+  title   = {[TITLE TO CHECK] {VoroCrack3d}: synthetic cracks in real {CT} volumes},
+  journal = {Data in Brief},
+  year    = {2024},
+  doi     = {10.1016/j.dib.2024.110474}
+}
+
+  % From the September draft. verify: author list, exact title, publication form
+  % (technical report or conference paper), and issuing institution (Lule\aa{} University
+  % of Technology). This entry exists in the bachelor thesis's own .bib -- copy it from there.
+@misc{grundberg1995ssb,
+  author = {Grundberg, Stig and Gr{\"o}nlund, Anders},
+  title  = {The Swedish Stem Bank},
+  year   = {1995},
+}
+
+  % From the September draft. verify: author list, exact title, year, repository and DOI.
+@misc{kodytek_pavel,
+  author = {Kodytek, Pavel and Bodzas, Alexandra and Bilik, Petr},
+  title  = {A large-scale image dataset of wood surface defects},
+}
+
+  % From the September draft. Bibliographic fields agree across Crossref and Semantic
+  % Scholar. The publisher page itself was not reachable.
+@article{hossain2026knotsegnet3d,
+  author  = {Hossain, Mohammad Jaber and Vest{\o}l, Geir Isak and Broman, Olof
+             and Reichert, Thomas and Tomic, Oliver and Olofsson, Linus},
+  title   = {KnotSegNet3D: high precision knot segmentation in Norway spruce CT logs
+             via mixed training and fine-tuned transfer learning},
+  journal = {Wood Science and Technology},
+  volume  = {60},
+  number  = {3},
+  pages   = {54},
+  year    = {2026},
+  doi     = {10.1007/s00226-026-01771-w}
+}
+
+  % From the September draft. Only the qualitative findings are cited in the text.
+@article{xie2024segmentation,
+  author  = {Xie, Guangqiang and Wang, Lihai and Williams, Roger A. and Li, Yaoxiang
+             and Zhang, Ping and Gu, Sheng},
+  title   = {Segmentation of wood CT images for internal defects detection based on CNN:
+             a comparative study},
+  journal = {Computers and Electronics in Agriculture},
+  volume  = {224},
+  pages   = {109244},
+  year    = {2024},
+  doi     = {10.1016/j.compag.2024.109244}
+}
+
+%% ---- Labelling, label noise, data documentation ---------------------------------
+
+  % NEXT_PHASE.md: checked (arXiv:2305.09666). verify: the full author list and the
+  % NeurIPS 2023 Datasets and Benchmarks citation form.
+@inproceedings{qu2023abdomenatlas,
+  author    = {Qu, Chongyu and others},
+  title     = {{AbdomenAtlas-8K}: Annotating 8,000 {CT} Volumes for Multi-Organ
+               Segmentation in Three Weeks},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS), Datasets and
+               Benchmarks Track},
+  year      = {2023},
+  note      = {arXiv:2305.09666}
+}
+
+  % NEXT_PHASE.md: checked (Smith et al. 2022, RootPainter).
+  % verify: journal, volume, pages, DOI and the full author list.
+@article{smith2022rootpainter,
+  author  = {Smith, Abraham George and others},
+  title   = {{RootPainter}: deep learning segmentation of biological images with corrective
+             annotation},
+  journal = {New Phytologist},
+  year    = {2022}
+}
+
+  % NEXT_PHASE.md: checked (Hooper et al. 2021, ICLR). verify: title and author list.
+@inproceedings{hooper2021cut,
+  author    = {Hooper, Sarah M. and others},
+  title     = {Cut out the annotator, keep the cutout: better segmentation with weak
+               supervision},
+  booktitle = {International Conference on Learning Representations (ICLR)},
+  year      = {2021}
+}
+
+  % NEXT_PHASE.md: checked (arXiv:2505.20928, MICCAI 2026). PLACEHOLDER TITLE, verify: exact title, author
+  % list, and cite the MICCAI 2026 version once its LNCS record exists.
+@misc{jaus2025goodenough,
+  author = {Jaus, Alexander and others},
+  title  = {[TITLE TO CHECK] Good Enough? {O}n label quality and quantity in medical image segmentation},
+  year   = {2025},
+  note   = {arXiv:2505.20928}
+}
+
+  % NEXT_PHASE.md: abstract only (arXiv:2107.02189). verify: title and venue.
+@misc{vorontsov2021labelnoise,
+  author = {Vorontsov, Eugene and Kadoury, Samuel},
+  title  = {Label noise in segmentation networks: mitigation must deal with bias},
+  year   = {2021},
+  note   = {arXiv:2107.02189}
+}
+
+  % NEXT_PHASE.md: checked (arXiv:2207.06104). verify: title, year and whether a
+  % peer-reviewed version (WACV 2023?) should be cited instead.
+@misc{rottmann2023labelerrors,
+  author = {Rottmann, Matthias and Reese, Marco},
+  title  = {Automated detection of label errors in semantic segmentation datasets via
+            deep learning and uncertainty quantification},
+  year   = {2022},
+  note   = {arXiv:2207.06104}
+}
+
+  % NEXT_PHASE.md: "from memory, not re-checked" (Remote Sens. Environ. 148:42).
+  % verify: title, pages, DOI and author list.
+@article{olofsson2014goodpractices,
+  author  = {Olofsson, Pontus and others},
+  title   = {Good practices for estimating area and assessing accuracy of land change},
+  journal = {Remote Sensing of Environment},
+  volume  = {148},
+  pages   = {42--57},
+  year    = {2014}
+}
+
+  % Cited by the package README (Gebru et al., 2021). verify: volume, number, pages, DOI
+  % and the full author list.
+@article{gebru2021datasheets,
+  author  = {Gebru, Timnit and others},
+  title   = {Datasheets for datasets},
+  journal = {Communications of the ACM},
+  year    = {2021}
+}
+
+%% ---- Segmentation frameworks (from the September draft, except nnFoundation) -----
+
+@article{isensee2021nnunet,
+  author  = {Isensee, Fabian and Jaeger, Paul F. and Kohl, Simon A. A. and Petersen, Jens
+             and Maier-Hein, Klaus H.},
+  title   = {nnU-Net: a self-configuring method for deep learning-based biomedical image
+             segmentation},
+  journal = {Nature Methods},
+  volume  = {18},
+  number  = {2},
+  pages   = {203--211},
+  year    = {2021},
+  doi     = {10.1038/s41592-020-01008-z}
+}
+
+  % verify: LNCS volume number and the author order. Pages and DOI are confirmed.
+@inproceedings{isensee2024revisited,
+  author    = {Isensee, Fabian and Wald, Tassilo and Ulrich, Constantin and Baumgartner, Michael
+               and Roy, Saikat and Maier-Hein, Klaus H. and Jaeger, Paul F.},
+  title     = {nnU-Net Revisited: A Call for Rigorous Validation in 3D Medical Image
+               Segmentation},
+  booktitle = {Medical Image Computing and Computer Assisted Intervention (MICCAI 2024)},
+  series    = {Lecture Notes in Computer Science},
+  pages     = {488--498},
+  publisher = {Springer},
+  year      = {2024},
+  doi       = {10.1007/978-3-031-72114-4_47}
+}
+
+  % NEXT_PHASE.md / BENCHMARK_MODELS.md: checked (arXiv:2609.26924, DKFZ, 22 Sep 2026;
+  % checkpoint MIC-DKFZ/nnFoundationCNN, CC BY-SA 4.0). PLACEHOLDER TITLE, verify: exact title and author list.
+@misc{ulrich2026nnfoundation,
+  author = {Ulrich, Constantin and others},
+  title  = {[TITLE TO CHECK] {nnFoundation}: 3{D} foundation models for {nnU-Net}},
+  year   = {2026},
+  note   = {arXiv:2609.26924}
+}
+
+  % From the September draft. Crossref deposits 2022; the Springer imprint date is 2023.
+  % verify: the full author list; only the first three are established.
+@inproceedings{huang2022revisiting,
+  author    = {Huang, Ziyan and Wang, Haoyu and Ye, Jin and others},
+  title     = {Revisiting nnU-Net for Iterative Pseudo Labeling and Efficient Sliding
+               Window Inference},
+  booktitle = {Fast and Low-Resource Semi-supervised Abdominal Organ Segmentation
+               (FLARE 2022)},
+  series    = {Lecture Notes in Computer Science},
+  volume    = {13816},
+  pages     = {178--189},
+  publisher = {Springer},
+  year      = {2022},
+  doi       = {10.1007/978-3-031-23911-3_16}
+}
+
+%% ---- Losses (from the September draft) ------------------------------------------
+
+  % verify: LNCS volume number and the full author list; only the first three are established.
+@inproceedings{kirchhoff2024skeletonrecall,
+  author    = {Kirchhoff, Yannick and Rokuss, Maximilian R. and Roy, Saikat and others},
+  title     = {Skeleton Recall Loss for Connectivity Conserving and Resource Efficient
+               Segmentation of Thin Tubular Structures},
+  booktitle = {Computer Vision -- ECCV 2024},
+  series    = {Lecture Notes in Computer Science},
+  pages     = {218--234},
+  publisher = {Springer},
+  year      = {2024},
+  doi       = {10.1007/978-3-031-72980-5_13}
+}
+
+@article{kervadec2021boundary,
+  author  = {Kervadec, Hoel and Bouchtiba, Jihene and Desrosiers, Christian and Granger, Eric
+             and Dolz, Jose and Ben Ayed, Ismail},
+  title   = {Boundary loss for highly unbalanced segmentation},
+  journal = {Medical Image Analysis},
+  volume  = {67},
+  pages   = {101851},
+  year    = {2021},
+  doi     = {10.1016/j.media.2020.101851}
+}
+
+@inproceedings{abraham2019novel,
+  author    = {Abraham, Nabila and Khan, Naimul Mefraz},
+  title     = {A Novel Focal Tversky Loss Function With Improved Attention U-Net for Lesion
+               Segmentation},
+  booktitle = {2019 IEEE 16th International Symposium on Biomedical Imaging (ISBI 2019)},
+  pages     = {683--687},
+  publisher = {IEEE},
+  year      = {2019},
+  doi       = {10.1109/ISBI.2019.8759329}
+}
+
+%% ---- Metrics ---------------------------------------------------------------------
+
+  % From the September draft. verify: a large consortium author list.
+@article{maierhein2024metrics,
+  author  = {Maier-Hein, Lena and Reinke, Annika and others},
+  title   = {Metrics reloaded: recommendations for image analysis validation},
+  journal = {Nature Methods},
+  volume  = {21},
+  number  = {2},
+  pages   = {195--212},
+  year    = {2024},
+  doi     = {10.1038/s41592-023-02151-z}
+}
+
+  % From the September draft. verify: the full author list; only the first three are established.
+@article{nikolov2021clinically,
+  author  = {Nikolov, Stanislav and Blackwell, Sam and Zverovitch, Alexei and others},
+  title   = {Clinically Applicable Segmentation of Head and Neck Anatomy for Radiotherapy:
+             Deep Learning Algorithm Development and Validation Study},
+  journal = {Journal of Medical Internet Research},
+  volume  = {23},
+  number  = {7},
+  pages   = {e26151},
+  year    = {2021},
+  doi     = {10.2196/26151}
+}
+
+  % Not in the September bib or NEXT_PHASE.md; added for the clDice metric reported by
+  % bench-eval. verify: author list, pages.
+@inproceedings{shit2021cldice,
+  author    = {Shit, Suprosanna and others},
+  title     = {{clDice} -- a Novel Topology-Preserving Loss Function for Tubular Structure
+               Segmentation},
+  booktitle = {Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern
+               Recognition (CVPR)},
+  year      = {2021}
+}
