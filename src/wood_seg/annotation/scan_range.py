@@ -96,10 +96,9 @@ def qa_picks(start: int, end: int, n: int) -> List[Tuple[int, str]]:
 
 def render_qa(ct: np.ndarray, doc: dict, window: Sequence[float], out_path: Path, case: str = "") -> Path:
     """Area profile with the cut points, and the cross-sections just outside/inside each cut."""
-    import matplotlib
+    from wood_seg.annotation.common import pyplot
 
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
+    plt = pyplot()
 
     axis, n = doc["axis"], doc["n_slices"]
     start, end = effective_range(doc, case)

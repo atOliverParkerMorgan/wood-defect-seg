@@ -23,6 +23,8 @@ from typing import Dict, List, Optional
 
 import numpy as np
 
+from wood_seg.evaluation.metrics import dice_from_counts as _dice
+
 LABELS = Path("data/raw/labels")
 IMAGES = Path("data/raw/images")
 GOLD_V2 = Path("data/raw/labels_bark_v2")
@@ -43,8 +45,11 @@ def _counts(labels: np.ndarray) -> Dict[str, int]:
 
 def build_part(case: str, images: Path = IMAGES, labels: Path = LABELS, gold_v2: Path = GOLD_V2,
                gold_bark: Path = GOLD_BARK, gold_crack: Path = GOLD_CRACK, out: Path = FINAL,
-               report: Path = OUT) -> dict:
-    """One part's final gold label file, and what each step changed (voxels)."""
+               report: Path = OUT, spare_hand_insect: bool = False) -> dict:
+    """One part's final gold label file, and what each step changed (voxels). *spare_hand_insect* (gold v10, the author's
+    choice of 2026-11-21): the voxels the hand annotators labelled Insect keep that class in the insect/crack "one
+    object" step (as the author's own insect keeps do on the logs); without it 70 % of dub_37's hand insect became
+    Crack."""
     from wood_seg.annotation import background, knot, volumes
     from wood_seg.annotation.bark import refine
     from wood_seg.annotation.bark.layer import BARK
@@ -89,8 +94,13 @@ def build_part(case: str, images: Path = IMAGES, labels: Path = LABELS, gold_v2:
     gap = code == 1                                    # the redrawn crack (rules.CODE_CRACK), for the reconcile step
     del before, code
 
-    lab, doc["background"] = background.apply(lab, ctv.data, axis, zooms, before=raw, layer=layer, gap=gap)
-    del gap
+    spare = (raw == 6) if spare_hand_insect else None
+    lab, doc["background"] = background.apply(lab, ctv.data, axis, zooms, before=raw, layer=layer, gap=gap,
+                                              spare_insect=spare)
+    if spare is not None:
+        doc["hand_insect_vox"] = int(spare.sum())
+        doc["hand_insect_kept"] = int((spare & (lab == 6)).sum())
+    del gap, spare
     doc["final"] = _counts(lab)
     doc["changed_vs_v2"] = int((lab != v2.data).sum())
     doc["insect_same_as_v2"] = bool(((lab == 6) == (v2.data == 6)).all())
@@ -193,11 +203,6 @@ def score_part(case: str, final: Path = FINAL, labels: Path = LABELS, out: Path 
 VARIANTS = ("old_vs_cvat", "old_vs_final", "new_vs_final", "new_vs_cvat")
 
 
-def _dice(tp: int, fp: int, fn: int) -> float:
-    d = 2 * tp + fp + fn
-    return 2 * tp / d if d else math.nan
-
-
 def summary(out: Path = OUT) -> dict:
     """Per log (parts pooled) and mean over logs, per class and variant, like the gold benchmark."""
     from wood_seg import config
@@ -258,12 +263,15 @@ def register(app) -> None:
         report: Path = typer.Option(OUT, help="Where the per-part step records go."),
         gold_crack: Path = typer.Option(GOLD_CRACK, help="The parts' crack codes (<part>/crack/codes.nii.gz)."),
         gold_bark: Path = typer.Option(GOLD_BARK, help="The parts' bark layers (<part>/bark/layer[_refined].nii.gz)."),
+        spare_hand_insect: bool = typer.Option(False, help="Gold v10: the hand annotators' insect keeps its class in the "
+                                                          "insect/crack one-object step."),
     ) -> None:
         """The final gold of the annotated parts: gold v2 + knot stubs + crack redraw + background/wood."""
         names = parts()
         names = [only] if only else ([names[index]] if index is not None else names)
         for case in names:
-            doc = build_part(case, out=out, report=report, gold_crack=gold_crack, gold_bark=gold_bark)
+            doc = build_part(case, out=out, report=report, gold_crack=gold_crack, gold_bark=gold_bark,
+                             spare_hand_insect=spare_hand_insect)
             typer.echo(f"[final-gold] {case}: {doc['changed_vs_v2']} voxels changed from gold v2 "
                        f"(knot stubs {doc['knot_stubs_to_knot']}, crack {doc['crack_changed']}, "
                        f"background/wood {doc['background']}); insect unchanged: {doc['insect_same_as_v2']}")

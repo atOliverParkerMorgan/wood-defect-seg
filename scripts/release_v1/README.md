@@ -1,0 +1,36 @@
+# Dataset v1.0: scripts
+
+Items 1-6 of [docs/NEXT_PHASE.md](../../docs/NEXT_PHASE.md) (phase 0, the freeze), run on a finished label release.
+Decisions of 2026-11-20 (the author): keep the inner bark per log with a boundary tolerance in the evaluation; keep
+the bark/wood seam per log as drawn; both marked in convention masks.
+
+| script | item | what |
+|---|---|---|
+| `conventions.py` | 2 | `conventions.csv` (the per-log rulings and drawings), convention masks (bit 1 inner-bark band, bit 2 seam), notes for the audit page |
+| `audit_sample.py`, `audit_page.html`, `audit_analyze.py` | 1 | the blind point audit: sample and render, the page, the statistics |
+| `metadata.py` | 4 | DICOM acquisition fields (from the scans' zips) and log geometry |
+| `package.py` + `README_v1.md`, `LICENSE.md`, `CITATION.cff`, `CHANGELOG.md` | 5 | the package and its Zenodo set, Croissant metadata |
+| `evaluate.py` | 5, 6 | the standalone official scoring (tested to match `wood-seg bench-eval`) |
+| `baselines.py` | 6 | the baseline table and paired comparisons for the README |
+| `v1_build.sh` | 1-5 | the cluster driver |
+
+`wood-seg bench-eval` gained `--ignore-dir` (convention masks), Bark surface Dice at 4.5 mm and the insect split
+(cambium / wood) for item 3. Label 6 is called *Insect galleries* in the package; the code keeps the key
+`Insect damage` so earlier result files stay comparable.
+
+## Order
+
+1. Release the labels (round 7: `~/rv9/run/rv9_release.sh <sha>`), so `data/release/final_labels_<date>` exists.
+2. Locally: `python metadata.py dicom acquisition.csv data/raw/unlabeled/*.zip`, then copy it to `~/v1/`.
+3. Cluster: `git archive` this branch into `~/v1/code`, then
+   `REL=data/release/final_labels_<date> SHA=<commit> sbatch ~/v1/code/scripts/release_v1/v1_build.sh`.
+   It writes `~/v1/masks`, `conventions.csv`, `geometry.csv`, `audit/` and `oak-ct-defects-v<version>[.zenodo]`.
+4. The audit page: publish `audit_page.html` with `~/v1/audit/{points.json,conventions.json,img/}` (never
+   `key.json`: it holds the labels) and the capability `db`. Answers land in the collection `answers`
+   (`<point>-r<round>`).
+5. After the author's answers: `ArtifactData list answers` into a folder, then
+   `python audit_analyze.py ~/v1/audit/key.json ANSWERS audit` and rebuild the package documents with
+   `package.py ... --docs-only --audit audit.md --baselines baselines.md`.
+6. Baselines: `python baselines.py results/bench/v9 results/bench/hand_v1 baselines.md` once the arms are scored
+   (`scripts/benchmark/score.sh` with `GOLD=data/raw/labels_final_v9 GOLD_TAG=v9 HAND_TAG=hand_v1`).
+7. Publishing: ČZU has permitted publication (the author, 2026-11-21). The email draft in `docs/release_v1/` is only for the optional metadata (trees, missing scans).

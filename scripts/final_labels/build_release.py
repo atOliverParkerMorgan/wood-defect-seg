@@ -9,14 +9,20 @@ python build_release.py <out_dir> <master_sha>
   volumes.csv                                     class volumes per log and part (cm3)
   qa.json                                         QA results per log and part
   README.md                                       label table, conventions, how the labels were made
+  release.json                                    what this release is: id, code commit, gold version, inputs
   SHA256SUMS                                      sha256 of every file above
+
+The release id is the folder's date (final_labels_<id>, or RELEASE_ID). Afterwards tag the commit
+(`git tag -a labels/<id> <sha>`) and add the release to configs/versions.json (docs/VERSIONS.md).
 """
 import csv
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 NAMES = ["Background", "Healthy wood", "Knot", "Rot", "Bark", "Crack", "Insect damage", "Ignore (partial scan)"]
@@ -29,6 +35,28 @@ def sha256(p: Path) -> str:
         for chunk in iter(lambda: f.read(1 << 20), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def gold_version(gold_dir: Path):
+    """The gold version of a gold folder's name: labels_final is v1, labels_final_v<N> is N (None for another name)."""
+    m = re.fullmatch(r"labels_final(?:_v(\d+))?", Path(gold_dir).name)
+    return (int(m.group(1)) if m.group(1) else 1) if m else None
+
+
+def manifest(out: Path, sha: str, gold_final: Path, n_logs: int, n_gold: int) -> dict:
+    """release.json: the release's id, code and inputs, and its entry in configs/versions.json if it has one."""
+    rid = os.environ.get("RELEASE_ID") or out.name.replace("final_labels_", "")
+    doc = {"release": rid, "built": datetime.now(timezone.utc).isoformat(timespec="seconds"), "code_commit": sha,
+           "gold_dir": str(gold_final), "gold_version": gold_version(gold_final),
+           "previous_gold_dir": os.environ.get("GOLD_PREV"), "pins": os.environ.get("PINS_FILE"),
+           "labels": dict(enumerate(NAMES)), "logs": n_logs, "gold_parts": n_gold, "run_home": str(HOME)}
+    try:
+        from wood_seg import versions
+        doc["package_version"] = versions.package_version()
+        doc["registry"] = versions.release(rid)
+    except (ImportError, KeyError, OSError, ValueError):
+        pass
+    return doc
 
 
 def main():
@@ -85,6 +113,8 @@ def main():
     (out / "qa.json").write_text(json.dumps(qa, indent=1))
     readme = Path(__file__).with_name(os.environ.get("RELEASE_README", "RELEASE_README.md")).read_text().replace("{SHA}", sha)
     (out / "README.md").write_text(readme)
+    n_gold = len(list((out / "gold").glob("*.nii.gz")))
+    (out / "release.json").write_text(json.dumps(manifest(out, sha, gold_final, len(cases), n_gold), indent=1) + "\n")
     files = sorted(p for p in out.rglob("*") if p.is_file() and p.name != "SHA256SUMS")
     (out / "SHA256SUMS").write_text("".join(f"{sha256(p)}  {p.relative_to(out)}\n" for p in files))
     print(f"release: {len(files)} files -> {out}")

@@ -81,7 +81,6 @@ def test_surface_distances_match_full_volume_reference():
     """The cropped-to-bounding-box implementation must be bit-identical to computing
     the erosion/EDT over the full volume -- this is a small, off-corner class inside a
     much larger volume, the exact case the crop optimizes."""
-    rng = np.random.default_rng(0)
     shape = (40, 40, 40)
     spacing = (0.4, 0.4, 0.7)
     pred = np.zeros(shape, dtype=bool)

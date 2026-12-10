@@ -63,10 +63,9 @@ def gold_part(case: str, images: Path, labels_v2: Path, gold_bark: Path, out: Pa
 
 def _crop_png(ct, raw, gold, model, axis, zooms, path: Path, seed: str, title: str) -> None:
     """One cross-section at a random gold-v2 crack voxel: CT with CVAT (blue dashed), gold v2 (red), model v2 (yellow)."""
-    import matplotlib
+    from wood_seg.annotation.common import pyplot
 
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
+    plt = pyplot()
     import numpy as np
 
     pts = np.argwhere(gold)

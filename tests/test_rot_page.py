@@ -6,7 +6,6 @@ import subprocess
 import numpy as np
 import pytest
 
-from wood_seg.annotation import volumes
 from wood_seg.annotation.rot import pipeline, report
 
 

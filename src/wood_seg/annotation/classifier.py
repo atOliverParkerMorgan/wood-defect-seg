@@ -9,6 +9,7 @@ import numpy as np
 
 from wood_seg import config
 from wood_seg.annotation.volumes import REVIEW_CLASSES
+from wood_seg.data.splits import log_of as _log_of
 
 NUMERIC = [
     "log_vol", "vote_mean", "vote_max_frac", "core_frac", "ct_norm", "ct_std_norm",
@@ -35,10 +36,6 @@ def _model():
         max_iter=300, learning_rate=0.05, max_leaf_nodes=15, min_samples_leaf=10,
         l2_regularization=1.0, class_weight="balanced", random_state=0,
     )
-
-
-def _log_of(case: str) -> str:
-    return case.rsplit("_part", 1)[0] if "_part" in case else case
 
 
 def _metrics(y: np.ndarray, p: np.ndarray, w: np.ndarray, base: np.ndarray, lo: float, hi: float) -> dict:

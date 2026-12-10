@@ -5,7 +5,6 @@ python bg_probe.py gold <index>    one of the 21 annotated parts (gold v2 + gold
 Writes ~/final_run/bg_probe/<name>.json and <name>_slices.npz.
 """
 import json
-import math
 import sys
 import time
 from pathlib import Path
@@ -182,7 +181,6 @@ def probe(name, ct, labels, layer, zooms, axis, valid, extra_labels=None):
     doc["wood_stats_material"] = [float(np.median(b)), float(np.subtract(*np.percentile(b, [75, 25])))] if b.size else None
 
     # slices to look at: evenly spaced, worst wood-off-envelope, worst background-in-material
-    n = ct.shape[axis]
     inpl = tuple(i for i in range(3) if i != axis)
     off = (np.isin(labels, (1, 2)) & ~env).sum(axis=inpl)
     bgm = ((labels == 0) & env & mat).sum(axis=inpl)

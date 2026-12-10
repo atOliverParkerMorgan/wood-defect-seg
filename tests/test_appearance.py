@@ -20,7 +20,7 @@ def _knot(ct, rng, sl, hu=KNOT_HU):
 
 def test_a_learned_filter_drops_candidates_unlike_the_drawn_ones():
     ct, lab, rng = _vol()
-    pos, neg, groups = [], [], []
+    pos, neg = [], []
     for g in range(6):                                   # six drawn knots and six drawn wood areas
         sl = (slice(5 + 8 * g, 10 + 8 * g), slice(5, 10), slice(5, 10))
         _knot(ct, rng, sl)

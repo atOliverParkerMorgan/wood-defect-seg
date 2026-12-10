@@ -33,10 +33,14 @@ def get_split_ranges(total: int, n_splits: int, overlap: int) -> List[Tuple[int,
     return ranges
 
 
-def _shift_affine(affine: np.ndarray, axis: int, start: int) -> np.ndarray:
+def shift_affine(affine: np.ndarray, axis: int, start: int) -> np.ndarray:
+    """The affine of a crop that starts at voxel *start* along *axis*."""
     new_affine = affine.copy()
     new_affine[:3, 3] += start * affine[:3, axis]
     return new_affine
+
+
+_shift_affine = shift_affine   # the older name (data.prepare imports it)
 
 
 def split_case(img_path: Path, label_path: Path, case_id: str, axis, n_splits: int, overlap: int):

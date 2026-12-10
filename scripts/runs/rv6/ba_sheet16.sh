@@ -1,0 +1,15 @@
+#!/bin/bash
+#SBATCH --job-name=rv6-sheet
+#SBATCH --partition=cpu
+#SBATCH --time=01:00:00
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=40G
+#SBATCH --output=/home/morgaoli/rv6/logs/%x_%j.log
+set -uo pipefail
+export PATH="$HOME/.local/bin:$PATH"
+cd ~/wood-defect-seg
+export WOODSEG_DATA_ROOT=$PWD/data PYTHONPATH=$HOME/rv6/code/src
+PY=$(poetry env info -p)/bin/python
+mkdir -p ~/rv6/sheets
+"$PY" ~/rv6/run/ba_sheet.py ~/rv6/sheets DUB_16 mouths
+"$PY" ~/rv6/run/ba_sheet.py ~/rv6/sheets DUB_2 1312

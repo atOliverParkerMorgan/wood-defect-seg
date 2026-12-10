@@ -27,6 +27,12 @@ def _counts(pred: np.ndarray, gt: np.ndarray, c: int):
     return tp, fp, fn
 
 
+def dice_from_counts(tp: int, fp: int, fn: int) -> float:
+    """Dice from voxel counts: 2tp / (2tp + fp + fn), NaN when the class is in neither mask."""
+    d = 2 * tp + fp + fn
+    return 2 * tp / d if d else math.nan
+
+
 def dice_iou_per_class(pred: np.ndarray, gt: np.ndarray, num_classes: int) -> Dict[int, dict]:
     out: Dict[int, dict] = {}
     for c in range(num_classes):

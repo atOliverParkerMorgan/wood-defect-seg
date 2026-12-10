@@ -7,17 +7,9 @@ from typing import Sequence
 import numpy as np
 
 from wood_seg.annotation.bark.pipeline import CANDIDATES, BarkResult, slice_of
+from wood_seg.annotation.common import pyplot as _plt
 
 COLORS = {"D": "orange", "A": "red", "B": "cyan"}
-
-
-def _plt():
-    import matplotlib
-
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-
-    return plt
 
 
 def boundary_line(result: BarkResult, i: int, depth: np.ndarray) -> np.ndarray:

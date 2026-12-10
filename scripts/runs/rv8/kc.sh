@@ -1,0 +1,18 @@
+#!/bin/bash
+#SBATCH --job-name=rv8-kc
+#SBATCH --partition=cpu
+#SBATCH --time=03:00:00
+#SBATCH --cpus-per-task=8
+#SBATCH --mem=60G
+#SBATCH --exclusive
+#SBATCH --output=/home/morgaoli/rv8/logs/%x_%j.log
+export PATH="$HOME/.local/bin:$PATH"
+cd ~/wood-defect-seg
+export WOODSEG_DATA_ROOT=$PWD/data OMP_NUM_THREADS=8 MPLBACKEND=Agg PYTHONPATH=$HOME/rv8/code/src
+PY=$(poetry env info -p)/bin/python
+mkdir -p ~/rv8/galsam
+
+
+"$PY" ~/rv8/code/scripts/review2/round6_probe_b.py knotcore DUB_35 DUB_15 DUB_28 > ~/rv8/probe_kc.txt 2>&1 &
+"$PY" ~/rv8/code/scripts/review2/round6_probe_b.py knotcore DUB_36 DUB_23 DUB_13 > ~/rv8/probe_kc2.txt 2>&1 &
+wait

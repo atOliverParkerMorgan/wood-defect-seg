@@ -2,6 +2,9 @@
 
 - **Notes from earlier sessions:** [docs/AGENT_NOTES.md](docs/AGENT_NOTES.md). It covers the
   environment, data layout, bark physics, failed approaches and what the user expects.
+- **Versions and history:** [docs/VERSIONS.md](docs/VERSIONS.md) (releases, gold versions, tags; facts in
+  `configs/versions.json`, `wood-seg versions`) and [docs/TIMELINE.md](docs/TIMELINE.md). Scripts default to
+  `current` in the registry, so a new release changes one line there.
 - **Crack, rot or knot labels:** read [docs/DEFECT_ANNOTATION_GUIDE.md](docs/DEFECT_ANNOTATION_GUIDE.md)
   before planning (also the project skill `improving-defect-annotations`).
 - **Cluster:** `nmcli connection up fit-vpn` before every ssh batch. Heavy work goes through

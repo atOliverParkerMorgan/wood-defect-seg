@@ -1,5 +1,9 @@
 # Using the 34 unlabeled logs: self-training + pretrained weights
 
+> **Historical (2026-09).** Written when 6 logs were labelled. The teacher and student it
+> describes became the voters of the labelling pipeline (`docs/AGENTIC_ANNOTATION.md`), and the
+> 31 logs now have labels of their own (`docs/AGENT_NOTES.md`). The commands still work.
+
 With 6 labeled logs and 34 unlabeled ones, the biggest accuracy lever is not the loss
 function — it is the unlabeled data. This document is the practical recipe. It uses
 only nnU-Net's built-in mechanisms (`-pretrained_weights`, plans transfer), all wrapped

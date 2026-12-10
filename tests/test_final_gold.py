@@ -61,3 +61,29 @@ def test_summary_mean_present_skips_logs_annotated_without_the_class(tmp_path, m
     assert math.isclose(s["mean_present"]["Insect damage"], 16 / 18)
     assert s["present"]["b"]["Insect damage"] is False and s["absent_fp_vox"]["b"] == {"Insect damage": 5}
     assert z == [0, 0, 0]
+
+
+def test_gold_v10_spares_the_hand_annotators_insect_in_the_one_object_step(tmp_path):
+    nz = 60                                              # 24 mm along the log: the joined object counts as a crack
+    yy, xx = (np.mgrid[0:N, 0:N] - N // 2) * SP[0]
+    r = np.hypot(yy, xx)[..., None] * np.ones(nz)
+    ct = np.where(r < 30, 200, -1000).astype(np.int16)
+    cvat = np.where(r < 27, 1, np.where(r < 30, 4, 0)).astype(np.uint8)
+    cvat[47:50, 36:39, 10:50] = 6                        # a hand-labelled gallery touching the crack below
+    ct[47:51, 30:45, :] = -900
+    layer = np.where(r < 27, WOOD, np.where(r < 30, BARK, 0)).astype(np.uint8)
+    code = np.zeros(ct.shape, np.uint8)
+    code[50, 30:45, :] = 1                               # the redrawn crack, along the whole part
+    for name, arr in (("images/P_0000", ct), ("labels/P", cvat), ("v2/P", cvat), ("gold_bark/P/bark/layer", layer),
+                      ("gold_crack/P/crack/codes", code)):
+        _write(tmp_path / f"{name}.nii.gz", arr)
+    kw = dict(images=tmp_path / "images", labels=tmp_path / "labels", gold_v2=tmp_path / "v2",
+              gold_bark=tmp_path / "gold_bark", gold_crack=tmp_path / "gold_crack")
+    final_gold.build_part("P", out=tmp_path / "v9", report=tmp_path / "r9", **kw)
+    doc = final_gold.build_part("P", out=tmp_path / "v10", report=tmp_path / "r10", spare_hand_insect=True, **kw)
+    v9 = np.asarray(nib.load(str(tmp_path / "v9" / "P.nii.gz")).dataobj)
+    v10 = np.asarray(nib.load(str(tmp_path / "v10" / "P.nii.gz")).dataobj)
+    hand = cvat == 6
+    assert (v9[hand] == 6).sum() < hand.sum()           # the one-object step made (part of) the gallery Crack
+    assert (v10[hand] == 6).all()                        # gold v10 keeps it Insect
+    assert doc["hand_insect_kept"] == doc["hand_insect_vox"] == int(hand.sum())

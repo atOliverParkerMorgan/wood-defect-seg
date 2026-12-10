@@ -1,5 +1,9 @@
 # Labelling the remaining logs with 3D Slicer
 
+> **Historical.** The 31 unannotated logs were labelled by the `wood-seg annotate` pipeline
+> instead (`docs/AGENTIC_ANNOTATION.md`). This page remains the way to predict a single log and
+> to look at or correct a case in 3D Slicer.
+
 This is the standard operating procedure for turning the trained model into corrected
 ground truth for the ~34 unannotated logs. It replaces the old CVAT round-trip entirely.
 
@@ -29,6 +33,9 @@ exec(open(r"C:\Users\olive\vscode\wood-defect-seg\slicer\load_prediction.py").re
 load_case(r"C:\Users\olive\vscode\wood-defect-seg\predictions\DUB_7", "DUB_7")
 ```
 The seven classes appear as named segments (Rot, Knot, Crack, …) in the correct colours.
+To open the next case in the same Slicer session, clear the scene first:
+`slicer.mrmlScene.Clear(0)`. A downloaded review case (folder with `_input/` and the
+`.seg.nrrd`) loads the same way: `load_case(r"C:\Users\olive\Downloads\review\DUB_14", "DUB_14")`.
 
 ## 3. Correct
 Use **Segment Editor**: Paint / Erase / Scissors / Islands, scrolling through slices.

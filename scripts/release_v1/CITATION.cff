@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If you use this dataset, please cite it as below."
+type: dataset
+title: "Oak log CT defect segmentation dataset"
+version: "{VERSION}"
+authors:
+  - family-names: Morgan
+    given-names: Oliver Parker
+    affiliation: "Faculty of Information Technology, Czech Technical University in Prague"
+license: CC-BY-4.0
+keywords:
+  - computed tomography
+  - wood defects
+  - oak
+  - 3D segmentation
+  - benchmark
