@@ -690,7 +690,8 @@ recipe, patch size and pretraining do not move them by a claimable amount.
 
 \textbf{Splits.} \texttt{splits.json} defines \emph{official} (train on the 31 logs, test on the
 21 gold parts), \emph{lolo\_gold} (five folds, each holding out one gold log) and
-\emph{cv\_logs} (five folds over the 31 logs, scored against their own labels).
+\emph{cv\_stems} (five folds over the 31 logs that never split a stem, scored against their
+own labels), and \emph{cv\_logs}, the earlier random folds, kept only for comparison.
 
 \textbf{Scoring.} \texttt{python evaluate.py --pred PRED --ref gold-labels --split splits.json
 --set test} gives Dice per log (parts pooled), the mean over logs, and a bootstrap interval
@@ -707,8 +708,9 @@ handle an ignore label.
 Seven stems hold 18 of the 31 logs: DUB\_18/22/40/36, DUB\_14/17, DUB\_35/2/39, DUB\_24/30,
 DUB\_6/26, DUB\_10/19 with the gold log dub\_1, and DUB\_21/27/34. They were matched by their end
 faces and every link was checked by eye (\texttt{configs/stems.json}). Sections of one stem
-share growth, defects and condition. Hold out whole stems in any split
-\todo{ship stems.json and stem-grouped folds in the package}.
+share growth, defects and condition. Hold out whole stems in any split: the package ships the stem list
+(\texttt{metadata/stems.json}) and five cross-validation folds that never split a stem
+(\emph{cv\_stems}, 7/6/6/6/6 logs).
 
 \textbf{Whole-log inference.} nnU-Net~2.9's streaming predictor predicts a whole log at
 13.5\,GB peak RAM instead of 39\,GB, with 0.99998 voxel agreement.
