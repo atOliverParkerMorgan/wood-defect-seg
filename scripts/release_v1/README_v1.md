@@ -16,10 +16,11 @@ facts as machine-readable metadata, including the Responsible-AI fields.
 | `logs/<log>/convention_mask.nii.gz` | voxels decided by a per-log convention (bit 1 inner bark, bit 2 bark/wood seam) |
 | `gold/<part>/ct.nii.gz`, `labels.nii.gz` | the 21 hand-labelled parts (gold v10: the hand labels passed through the same conventions) |
 | `gold/<part>/labels_hand.nii.gz` | the original CVAT hand labels, untouched by any rule |
-| `splits.json` | the official split, leave-one-gold-log-out folds, 5-fold cross-validation over the logs |
+| `splits.json` | the official split, leave-one-gold-log-out folds, 5-fold cross-validation grouped by tree (`cv_stems`) |
 | `evaluate.py` | the official scoring (numpy, scipy, nibabel) |
 | `conventions.csv` | the conventions and the number of review drawings per log |
 | `metadata/acquisition.csv`, `metadata/geometry.csv` | scanner settings per scan; length, diameter and spacing per log |
+| `metadata/stems.json` | which logs were cut from one tree (7 stems hold 18 of the 31 logs, matched by their end faces) |
 | `volumes.csv` | class volumes per log and part, cm³ |
 | `LABELLING.md` | the full labelling conventions and how each step made the labels |
 | `provenance/` | per-log records of every pipeline step and review drawing |
@@ -63,7 +64,9 @@ of Information Technology, Czech Technical University in Prague, and the VýLeT 
   of this release.
 - Voxels: 0.58-0.83 mm in-plane, 0.40 mm along the log on most logs (0.43-0.74 mm on DUB_2/4/6/9/10).
 - 40 logs were scanned. DUB_32's archive is truncated, and DUB_7/33/38 were not in the working copy; they are absent.
-- Not yet known: whether several sections come from one tree. If they do, a later version groups the folds by tree.
+- Several sections come from one tree: 7 stems hold 18 of the 31 logs (`metadata/stems.json`, matched by their end
+  faces and checked by eye). Cross-validate with `cv_stems`, which never splits a stem. The gold log dub_1 shares a
+  stem with the training logs DUB_10 and DUB_19, so the official split has one such overlap.
 
 ## Labelling
 
@@ -108,8 +111,10 @@ agreeing with themselves; the audit above does not, because the author named eac
 
 - **official**: train on the 31 logs, test on the 21 gold parts;
 - **lolo_gold**: five folds, each holding out one gold log;
-- **cv_logs**: five folds over the 31 logs, scored against their own labels (agreement with the pipeline labels, not
-  hand ground truth).
+- **cv_stems**: five folds over the 31 logs that never split a tree (`metadata/stems.json`), scored against their own
+  labels (agreement with the pipeline labels, not hand ground truth);
+- **cv_logs**: the earlier random five folds, kept to compare with earlier results; it puts logs of one tree on both
+  sides, so its scores are optimistic.
 
 Score with `python evaluate.py --pred PRED --ref gold-labels --split splits.json --set test`. Results are per log
 (a log's parts pooled), averaged over logs, with a bootstrap interval over the 5 test logs. With 5 test logs, a

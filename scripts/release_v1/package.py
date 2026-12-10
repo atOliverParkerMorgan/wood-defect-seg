@@ -28,6 +28,7 @@ import tarfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+STEMS = HERE.parents[1] / "configs" / "stems.json"
 NAMES = ["Background", "Healthy wood", "Knot", "Rot", "Bark", "Crack", "Insect galleries", "Ignore (partial scan)"]
 GOLD_LOGS = ["dub_1", "dub_11", "dub_3", "dub_37", "dub_5"]
 CV_FOLDS = 5
@@ -52,7 +53,29 @@ def link_or_copy(src: Path, dst: Path) -> None:
         shutil.copy2(src, dst)
 
 
-def splits(logs: list, parts: list) -> dict:
+def stem_groups(logs: list, stems: dict) -> list:
+    """The logs grouped by the stem they were cut from (configs/stems.json); a log with no known partner is its own group."""
+    seen, groups = set(), []
+    for name in sorted(stems.get("stems", {})):
+        g = [c for c in stems["stems"][name] if c in logs]
+        if g:
+            groups.append(sorted(g, key=lambda c: int(c.split("_")[1])))
+            seen.update(g)
+    groups += [[c] for c in sorted(logs, key=lambda c: int(c.split("_")[1])) if c not in seen]
+    return groups
+
+
+def stem_folds(logs: list, stems: dict, k: int = CV_FOLDS) -> list:
+    """k folds that never split a stem: largest stems first, each into the fold with the fewest logs (ties: lowest)."""
+    folds = [[] for _ in range(k)]
+    for g in sorted(stem_groups(logs, stems), key=lambda g: (-len(g), g[0])):
+        min(folds, key=len).extend(g)
+    key = lambda c: int(c.split("_")[1])
+    return [{"fold": i, "test": sorted(f, key=key), "train": sorted((c for c in logs if c not in f), key=key)}
+            for i, f in enumerate(folds)]
+
+
+def splits(logs: list, parts: list, stems: dict | None = None) -> dict:
     from collections import defaultdict
 
     by = defaultdict(list)
@@ -70,11 +93,16 @@ def splits(logs: list, parts: list) -> dict:
                 "logs and the other gold logs. cv_logs: 5 folds over the 31 logs, scored against their own labels "
                 "(agreement with the pipeline labels, not hand ground truth). The 31 logs' labels were made with "
                 "models trained on the gold logs, so 'official' carries the gold annotators' style into training. "
-                "Whether logs share a tree is not yet known; if they do, a later version will group the folds by tree.",
+                "Logs do share trees: metadata/stems.json lists 7 stems holding 18 of the 31 logs (from their end "
+                "faces). cv_stems: 5 folds over the 31 logs that never split a stem; use it for cross-validation. "
+                "cv_logs is a random 5-fold split kept only to compare with earlier results: it puts logs of one tree "
+                "on both sides. The gold log dub_1 (official test) shares stem S6 with the training logs DUB_10 and "
+                "DUB_19.",
         "train": sorted(logs, key=lambda c: int(c.split("_")[1])), "test": sorted(parts),
         "lolo_gold": [{"fold": k, "test": sorted(by[g]), "train": sorted(logs, key=lambda c: int(c.split("_")[1])) +
                        sorted(p for h in GOLD_LOGS if h != g for p in by[h])} for k, g in enumerate(sorted(by))],
         "cv_logs": cv,
+        **({"cv_stems": stem_folds(logs, stems)} if stems else {}),
     }
 
 
@@ -217,7 +245,10 @@ def main():
         for r in vol_rows:
             w.writerow({"name": r["name"], "kind": r["kind"],
                         **{n: r.get(n, r.get(n.replace("Insect galleries", "Insect damage"), "")) for n in NAMES}})
-    (out / "splits.json").write_text(json.dumps(splits(logs, parts), indent=1))
+    stems = json.loads(STEMS.read_text()) if STEMS.exists() else None
+    if stems:
+        shutil.copy2(STEMS, out / "metadata" / "stems.json")
+    (out / "splits.json").write_text(json.dumps(splits(logs, parts, stems), indent=1))
     shutil.copy2(HERE / "evaluate.py", out / "evaluate.py")
     dataset = {"name": TITLE, "version": a.version, "labels": {str(i): n for i, n in enumerate(NAMES)},
                "label_priority": "insect > crack > rot > bark > knot > background > healthy wood",
