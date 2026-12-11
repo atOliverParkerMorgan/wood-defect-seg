@@ -53,3 +53,4 @@ wandb/
 .idea/
 docs/thesis/*.exe
 docs/thesis/*.msi
+.claude/settings.local.json
