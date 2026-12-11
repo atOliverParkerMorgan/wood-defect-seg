@@ -229,6 +229,22 @@ def bootstrap(values: Sequence[float], n: int = 2000, seed: int = 0) -> List[flo
     return [means[int(0.025 * n)], means[int(0.975 * n) - 1]]
 
 
+def bootstrap_stat(names: Sequence[str], stat, n: int = 2000, seed: int = 0) -> List[float]:
+    """Percentile 95 % interval of stat(resampled names), the statistic recomputed on every resample of the logs, so
+    the interval belongs to the estimate it is printed next to."""
+    if len(names) < 2:
+        return [math.nan, math.nan]
+    rng = random.Random(seed)
+    vals = sorted(v for v in (stat([rng.choice(names) for _ in names]) for _ in range(n)) if math.isfinite(v))
+    if not vals:
+        return [math.nan, math.nan]
+    return [vals[int(0.025 * (len(vals) - 1))], vals[int(0.975 * (len(vals) - 1))]]
+
+
+def _class_mean_present(logs: dict, names: Sequence[str]) -> float:
+    return _mean([_mean([logs[lg][c]["dice"] for lg in names if logs[lg][c]["present"]]) for c in CLASSES.values()])
+
+
 def summarize(cases: Dict[str, dict]) -> dict:
     logs = per_log(cases)
     names = sorted(logs)
@@ -244,7 +260,10 @@ def summarize(cases: Dict[str, dict]) -> dict:
     per_log_mean = [_mean([logs[lg][c]["dice"] for c in CLASSES.values() if logs[lg][c]["present"]]) for lg in names]
     summary["mean_dice_1_6_present"] = _mean([summary["mean_present"][c]["dice"] for c in CLASSES.values()])
     summary["mean_dice_1_6"] = _mean([summary["mean"][c]["dice"] for c in CLASSES.values()])
-    summary["ci95_mean_dice_1_6"] = bootstrap(per_log_mean)
+    # the interval of mean_dice_1_6_present (the table's "mean"); until 2026-12-11 this key held the interval of the
+    # per-log mean, a different statistic, which is kept as ci95_per_log_mean for comparison with earlier files
+    summary["ci95_mean_dice_1_6"] = bootstrap_stat(names, lambda ns: _class_mean_present(logs, ns))
+    summary["ci95_per_log_mean"] = bootstrap(per_log_mean)
     det = {k: sum(logs[lg]["insect_detection"][k] for lg in names) for k in ("gold", "found", "pred", "true")}
     rec = det["found"] / det["gold"] if det["gold"] else math.nan
     prec = det["true"] / det["pred"] if det["pred"] else math.nan
