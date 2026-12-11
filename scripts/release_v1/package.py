@@ -33,6 +33,10 @@ NAMES = ["Background", "Healthy wood", "Knot", "Rot", "Bark", "Crack", "Insect g
 GOLD_LOGS = ["dub_1", "dub_11", "dub_3", "dub_37", "dub_5"]
 CV_FOLDS = 5
 TITLE = "Oak log CT defect segmentation dataset"
+REPO_URL = "https://github.com/atOliverParkerMorgan/wood-defect-seg"
+# The review in numbers, used by README.md and croissant.json alike (release 2026-12-02; update with a new release)
+REVIEW = {"N_DRAWINGS": "1,471", "N_ROUNDS": "ten", "N_RECORDS": "16,621", "RECORDS_HELD": "95.1 %",
+          "N_SCANNED": "40", "MEDIAN_DIAMETER": "29 cm"}
 
 
 def sha256(p: Path) -> str:
@@ -132,7 +136,7 @@ def volumes_table(rows: list) -> str:
     return "\n".join(out)
 
 
-def croissant(out: Path, version: str, files: list, logs: list, parts: list) -> dict:
+def croissant(out: Path, version: str, files: list, logs: list, parts: list, doi: str = "", date: str = "") -> dict:
     """Croissant 1.0 metadata with the Responsible-AI fields (NeurIPS Evaluations & Datasets asks for both)."""
     ctx = {"@language": "en", "@vocab": "https://schema.org/", "citeAs": "cr:citeAs", "column": "cr:column",
            "conformsTo": "dct:conformsTo", "cr": "http://mlcommons.org/croissant/", "rai": "http://mlcommons.org/croissant/RAI/",
@@ -161,23 +165,29 @@ def croissant(out: Path, version: str, files: list, logs: list, parts: list) -> 
         "version": version, "license": "https://creativecommons.org/licenses/by/4.0/",
         "keywords": ["computed tomography", "wood", "oak", "defects", "knots", "segmentation", "3D", "benchmark"],
         "creator": {"@type": "sc:Person", "name": "Oliver Parker Morgan"},
-        "citeAs": "Morgan, O. P. Oak log CT defect segmentation dataset, version " + version + ".",
+        "citeAs": "Morgan, O. P. Oak log CT defect segmentation dataset, version " + version + "." +
+                  (f" https://doi.org/{doi}" if doi else ""),
         "isLiveDataset": False, "distribution": dist,
+        **({"url": f"https://doi.org/{doi}", "sameAs": REPO_URL, "identifier": doi} if doi else {"url": REPO_URL}),
+        **({"datePublished": date} if date else {}),
         "recordSet": [{"@type": "cr:RecordSet", "@id": "volumes", "name": "volumes",
                        "description": "Class volumes per log and gold part (cm3).", "field": vol_fields}],
-        "rai:dataCollection": "31 readable scans of the 36 logs on one Siemens SOMATOM Scope medical CT (130 kV, B60s "
-                              "kernel, 0.75 mm slices, 28-29 June 2022); sections 0.49-0.72 m long, about 32 cm across.",
+        "rai:dataCollection": f"{REVIEW['N_SCANNED']} oak log sections scanned on one Siemens SOMATOM Scope medical CT "
+                              "(130 kV, B60s kernel, 0.75 mm slices, 28-29 June 2022); 36 scans usable (31 whole logs, "
+                              f"5 hand-labelled logs); sections 0.46-0.72 m long, median diameter {REVIEW['MEDIAN_DIAMETER']}.",
         "rai:dataCollectionType": ["Manual Human Curated", "Machine generated"],
         "rai:dataAnnotationProtocol": "Gold: 5 logs annotated in CVAT by two annotators, each reviewing the other. Logs: "
                                       "two nnU-Net models vote, CT-physics rules fix each class (bark layer, crack redraw, "
-                                      "voids, rot vs crack), then the author's 1,451 sparse drawings over 7 review rounds "
+                                      f"voids, rot vs crack), then the author's {REVIEW['N_DRAWINGS']} sparse drawings over "
+                                      f"{REVIEW['N_ROUNDS']} review rounds "
                                       "are read against the CT; conventions in README.md and conventions.csv.",
         "rai:dataAnnotationPlatform": ["CVAT", "a web review page with drawing tools (claude.ai artifact)"],
         "rai:machineAnnotationTools": ["nnU-Net v2 ResEnc-L (Dataset002 and Dataset011 e02_baseline)",
                                        "wood-defect-seg labelling rules (git commit in provenance)"],
         "rai:annotationsPerItem": "gold: one annotation, cross-reviewed; logs: one pipeline output plus the author's review",
         "rai:dataAnnotationAnalysis": "Pipeline without human input against the gold: mean Dice 0.79-0.83; pins held "
-                                      "94.8 % of 16,398 records; blind point audit of the labels in README.md.",
+                                      f"{REVIEW['RECORDS_HELD']} of {REVIEW['N_RECORDS']} records; blind point audit of the labels in "
+                                      "README.md.",
         "rai:dataLimitations": "One species, one site, one scanner, stored logs; short sections, not sawlogs; some "
                                "conventions are per log (inner bark, the bark/wood seam: convention masks); test set of "
                                "5 logs gives wide intervals; the logs' labels carry the gold annotators' style.",
@@ -188,7 +198,7 @@ def croissant(out: Path, version: str, files: list, logs: list, parts: list) -> 
         "rai:dataUseCases": "Training and benchmarking 3-D segmentation of internal wood defects; studies of what CT "
                             "resolution is needed per defect class; defect statistics of oak.",
         "rai:dataReleaseMaintenancePlan": "Versioned releases (semantic versions; v1.x corrections listed in "
-                                          "CHANGELOG.md); issues on the code repository.",
+                                          f"CHANGELOG.md); issues on {REPO_URL}.",
     }
 
 
@@ -206,6 +216,8 @@ def main():
     ap.add_argument("--baselines", type=Path)
     ap.add_argument("--audit", type=Path)
     ap.add_argument("--code-commit", default="")
+    ap.add_argument("--doi", default="", help="the Zenodo DOI (reserve it before the upload): README, CITATION, Croissant")
+    ap.add_argument("--date", default="", help="the publication date, YYYY-MM-DD")
     ap.add_argument("--docs-only", action="store_true", help="rewrite the documents and checksums, keep the volumes")
     ap.add_argument("--zenodo", action="store_true")
     a = ap.parse_args()
@@ -262,6 +274,9 @@ def main():
     geo = read_csv(a.geometry)
     lengths = [float(r["length_m"]) for r in geo if r.get("length_m")]
     vals = {"VERSION": a.version, "RELEASE": rel.name, "CODE_COMMIT": a.code_commit or "(see provenance)",
+            **REVIEW, "REPO_URL": REPO_URL,
+            "DOI_LINE": f"DOI: [{a.doi}](https://doi.org/{a.doi}). " if a.doi else "",
+            "CFF_EXTRA": "".join([f'doi: "{a.doi}"\n' if a.doi else "", f'date-released: "{a.date}"\n' if a.date else ""]),
             "N_LOGS": len(logs), "N_PARTS": len(parts), "VOLUMES_TABLE": volumes_table(vol_rows),
             "LENGTHS": (f"{min(lengths):.2f}-{max(lengths):.2f} m (median {sorted(lengths)[len(lengths) // 2]:.2f} m, "
                         f"{sum(lengths):.1f} m in total)") if lengths else "0.49-0.72 m",
@@ -284,7 +299,9 @@ def main():
         groups = {"logs_ct.tar": [p for p in files if p.relative_to(out).parts[0] == "logs" and p.name == "ct.nii.gz"],
                   "logs_labels.tar": [p for p in files if p.relative_to(out).parts[0] == "logs" and p.name != "ct.nii.gz"],
                   "gold.tar": [p for p in files if p.relative_to(out).parts[0] == "gold"],
-                  "provenance.tar": [p for p in files if p.relative_to(out).parts[0] == "provenance"]}
+                  "provenance.tar": [p for p in files if p.relative_to(out).parts[0] == "provenance"],
+                  # Zenodo keeps flat file names, so metadata/ travels as a tar that unpacks into the package layout
+                  "metadata.tar": [p for p in files if p.relative_to(out).parts[0] == "metadata"]}
         for name, members in groups.items():
             if not members:
                 continue
@@ -296,7 +313,7 @@ def main():
                     t.add(p, arcname=str(p.relative_to(out)))
             listing.append(z / name)
         for p in files:
-            if len(p.relative_to(out).parts) == 1 or p.relative_to(out).parts[0] == "metadata":
+            if len(p.relative_to(out).parts) == 1:
                 dst = z / p.relative_to(out)
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(p, dst)
@@ -307,14 +324,14 @@ def main():
                   "format": "application/x-tar" if p.suffix == ".tar" else "text/csv" if p.suffix == ".csv" else
                   "application/json" if p.suffix == ".json" else "text/markdown" if p.suffix == ".md" else "text/plain"}
                  for p in listing]
-        cr = croissant(z, a.version, fobjs, logs, parts)
+        cr = croissant(z, a.version, fobjs, logs, parts, a.doi, a.date)
         (z / "croissant.json").write_text(json.dumps(cr, indent=1))
         print(f"zenodo: {len(list(z.rglob('*')))} files, {sum(p.stat().st_size for p in z.rglob('*') if p.is_file()) / 1e9:.1f} GB -> {z}")
     fobjs = [{"name": str(p.relative_to(out)), "sha256": sums[p], "bytes": p.stat().st_size,
               "format": "application/gzip" if p.name.endswith(".gz") else "text/csv" if p.suffix == ".csv" else
               "application/json" if p.suffix == ".json" else "text/markdown" if p.suffix == ".md" else "text/plain"}
              for p in files if len(p.relative_to(out).parts) == 1]
-    (out / "croissant.json").write_text(json.dumps(croissant(out, a.version, fobjs, logs, parts), indent=1))
+    (out / "croissant.json").write_text(json.dumps(croissant(out, a.version, fobjs, logs, parts, a.doi, a.date), indent=1))
     print(f"package: {len(files)} files, {sum(p.stat().st_size for p in files) / 1e9:.1f} GB -> {out}")
 
 
