@@ -98,3 +98,23 @@ def test_defect_index_centres_lie_on_their_piece():
         r, a, s = p["centre_ras"]
         i = img.TransformPhysicalPointToIndex((-r, -a, s))
         assert arr[i[2], i[1], i[0]] == p["class"]
+
+
+def test_host_env_drops_slicers_libraries():
+    slicer_env = {"PATH": "/slicer/bin:/usr/bin", "LD_LIBRARY_PATH": "/slicer/lib/Slicer-5.12", "HOME": "/h",
+                  "PYTHONHOME": "/slicer/python"}
+    env = br.host_env(slicer_env)
+    assert "LD_LIBRARY_PATH" not in env and "PYTHONHOME" not in env and env["HOME"] == "/h"
+    env = br.host_env(slicer_env, startup={"PATH": "/usr/bin", "SSH_AUTH_SOCK": "/s"})
+    assert env == {"PATH": "/usr/bin", "SSH_AUTH_SOCK": "/s", "HOME": "/h"}
+
+
+def test_plane_fov_fits_the_log_and_keeps_the_view_shape():
+    size = (200.0, 180.0, 600.0)                              # R, A, S: a log standing along S
+    axial = [[-1, 0, 0], [0, 1, 0]]                            # red: R and A in the plane
+    coronal = [[-1, 0, 0], [0, 0, 1]]                          # green: R and S
+    w, h = br.plane_fov(size, axial, aspect=2.0, margin=1.0)
+    assert (w, h) == (pytest.approx(360.0), pytest.approx(180.0))
+    w, h = br.plane_fov(size, coronal, aspect=2.0, margin=1.0)
+    assert (w, h) == (pytest.approx(1200.0), pytest.approx(600.0))
+    assert w >= 200 and h >= 600

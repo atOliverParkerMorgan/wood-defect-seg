@@ -24,7 +24,8 @@ largest defects to jump to.
    scripts/slicer_review.sh --fetch DUB_36 DUB_14 DUB_4
    ```
 
-   CTs cached now: DUB_2, 13, 16, 17, 18, 24, 28, 36, 40. Without a CT a log still opens, labels only.
+   CTs cached now: DUB_2, 13, 16, 17, 18, 22, 24, 28, 36, 40. Show log also fetches a missing CT by itself (in the
+   background, ~1 to 10 minutes depending on the network); meanwhile the log shows its labels only.
 
 ## Start
 
@@ -44,10 +45,11 @@ network.
 |---|---|
 | log list | double-click a log to open it; "(CT cached)" marks logs whose CT is local |
 | **Overview** | all 31 logs side by side in 3D, named, bark faint |
-| **Show log** | the selected log: labels at full resolution in the three slice views (on the CT when cached), its surfaces in 3D |
-| **Fetch CT** | copies the selected log's CT from the cluster (VPN) |
+| **Show log** | the selected log: labels at full resolution in the three slice views (on the CT when cached), its surfaces in 3D. Without a cached CT it starts fetching it (not with `OFFLINE=1`) and shows healthy wood faintly so the log's shape is visible; the CT appears in the views when it arrives |
+| **Fetch CT** | copies the selected log's CT from the cluster (VPN) in the background; the list shows the MB copied |
 | **Classes** | a check box per class (2D and 3D), its colour, and its volume in cm³ and % of the log material; in the overview, the sums over all logs. Healthy wood shows only in the slice views |
 | **Outline only** | labels as outlines in the slice views, so the CT shows through |
+| **Slices in 3D** | the three slice planes, with the CT on them, in the 3D view |
 | **Bark** slider | how opaque the bark is in 3D (0 hides it): 10 % in the overview, 25 % for one log |
 | **Largest defect pieces** | for the open log, the 10 largest pieces of rot, crack, insect damage and knot, with their length along the log; double-click one to centre the slice views, the crosshair and the 3D view on it |
 | **Presentation mode** | hides Slicer's menus, toolbars and module panel, full screen; press again to leave |
@@ -55,6 +57,9 @@ network.
 
 The other tab ("Module Panel") is Slicer's own: the Segmentations module lists the classes of the open log, the Data
 module every node.
+
+Each view has an R/A/S axes marker (bottom right) and each slice view a ruler. The log runs along S: the red view
+cuts across it, green (R–S) and yellow (A–S) along it.
 
 ## Mouse and keys (Slicer's own)
 
@@ -95,5 +100,7 @@ module every node.
   ~1.7 GB and one log with its CT ~3 GB; close other programs, or free swap.
 - **"No 3D surfaces"**: run `scripts/slicer_all.sh --prepare` (on a new release, or after a change of
   `slicer/overview_cache.py`).
-- **Fetch CT fails**: the VPN is down; `nmcli connection up fit-vpn`, then press it again.
+- **Fetch CT fails**: the VPN is down; `nmcli connection up fit-vpn`, then press it again. "ssh: undefined symbol:
+  gss_release_buffer" came from an older browse_release.py that ran scp with Slicer's library path (Slicer ships an
+  old libgssapi_krb5); it now runs scp with the environment from before Slicer started.
 - **One log only, without the panel**: `scripts/slicer_review.sh DUB_36` (the newest local release).
