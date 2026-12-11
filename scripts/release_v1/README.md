@@ -12,7 +12,9 @@ the bark/wood seam per log as drawn; both marked in convention masks.
 | `package.py` + `README_v1.md`, `LICENSE.md`, `CITATION.cff`, `CHANGELOG.md` | 5 | the package and its Zenodo set, Croissant metadata |
 | `evaluate.py` | 5, 6 | the standalone official scoring (tested to match `wood-seg bench-eval`) |
 | `baselines.py` | 6 | the baseline table and paired comparisons for the README |
-| `v1_build.sh` | 1-5 | the cluster driver |
+| `v1_build.sh` | 1-5 | the cluster driver (REL, SHA, VERSION required; DOI, DATE once the DOI is reserved) |
+| `check_package.py` | 5 | run before every upload: placeholders, stand-in text, DOI, private details, checksums, splits and stems, Croissant against the README, a flat Zenodo set |
+| `phase1/` | phase 1 | training datasets and folds: `build.sh` (dataset + "bench" folds), `alias.sh` (second id with the stem-grouped CV and scaling folds), `train.sh`, `locs.sh`, `score.sh` (see `splits.py` for the fold layouts) |
 
 `wood-seg bench-eval` gained `--ignore-dir` (convention masks), Bark surface Dice at 4.5 mm and the insect split
 (cambium / wood) for item 3. Label 6 is called *Insect galleries* in the package; the code keeps the key
@@ -33,4 +35,6 @@ the bark/wood seam per log as drawn; both marked in convention masks.
    `package.py ... --docs-only --audit audit.md --baselines baselines.md`.
 6. Baselines: `python baselines.py results/bench/v9 results/bench/hand_v1 baselines.md` once the arms are scored
    (`scripts/benchmark/score.sh` with `GOLD=data/raw/labels_final_v9 GOLD_TAG=v9 HAND_TAG=hand_v1`).
-7. Publishing: ČZU has permitted publication (the author, 2026-11-21). The email draft in `docs/release_v1/` is only for the optional metadata (trees, missing scans).
+7. Before the upload: reserve the DOI on Zenodo, rebuild the documents with `DOI=... DATE=... VERSION=1.0.0`
+   (`v1_docs.sh`, `ZENODO=1`), then `python check_package.py <package>` must print OK.
+8. Publishing: ČZU has permitted publication (the author, 2026-11-21). The email draft in `docs/release_v1/` is only for the optional metadata (trees, missing scans).
