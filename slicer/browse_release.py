@@ -14,6 +14,9 @@ A panel ("Wood defects", a tab beside Slicer's module panel) lists the logs of t
 - **Classes**: a check box per class (shows or hides it in 2D and 3D), its colour, and its volume in the log (or in
   all logs), from the release's ``volumes.csv``.
 - **Outline only**: draws the labels in the slice views as outlines, so the CT stays visible under them.
+- **Partial scan (not labelled)**: the slices at the log's ends where the log enters or leaves the scanner's field of
+  view (label 7) were cut from the labels. They show as a grey wash in the slice views, grey caps on the log in 3D
+  (with a note), and a line per end at the top of the defect list.
 - **Slices in 3D**: shows the three slice planes (with the CT on them) in the 3D view, beside the defect surfaces.
 - Every view carries an R/A/S axes marker, and the slice views a millimetre ruler. Red cuts across the log, green
   and yellow along it.
@@ -42,9 +45,13 @@ NAMES = {1: "Healthy wood", 2: "Knot", 3: "Rot", 4: "Bark", 5: "Crack", 6: "Inse
 COLORS = {1: (0.6392, 0.2196, 0.8314), 2: (0.6824, 0.2353, 0.1137), 3: (0.6000, 0.9490, 0.4196),
           4: (0.1490, 0.4471, 0.5059), 5: (0.8706, 0.5373, 0.3294), 6: (0.2471, 0.0745, 0.8039),
           7: (0.5020, 0.5020, 0.5020)}
-SHOWN = (1, 2, 3, 4, 5, 6)              # classes with a check box (7, the ignored scan ends, is never shown)
+SHOWN = (1, 2, 3, 4, 5, 6)              # classes of the log material, with a check box and a share of the log
+PARTIAL = 7                             # the partial scan at the log's ends, cut from the labels: shown in grey
+PARTIAL_TEXT = "Partial scan (not labelled)"
+PARTIAL_FILL = 0.5                      # its wash in the slice views (it covers whole slices, air included)
+PARTIAL_OPACITY = 0.45                  # its caps in 3D
 MATERIAL = (1, 2, 3, 4, 5, 6)           # what counts as the log for the percentages
-MESH_CLASSES = (2, 3, 4, 5, 6)          # surfaces made by overview_cache.py (no wood: it would hide the rest)
+MESH_CLASSES = (2, 3, 4, 5, 6, 7)       # surfaces made by overview_cache.py (no wood: it would hide the rest)
 MESH_DIR = "meshes_v1"                  # overview_cache.MESH_VERSION
 BARK_OPACITY = 0.25                     # bark in one log's 3D view
 BARK_OVERVIEW = 0.10                    # bark in the overview, where 31 logs' bark would hide the defects
@@ -126,6 +133,11 @@ def defect_text(p):
     return f"{p['name']}: {along:.0f} mm along the log, about {p['approx_cm3']:.1f} cm³ (at S {p['centre_ras'][2]:.0f})"
 
 
+def ends_text(ends):
+    """Lines of the defect list for the partial scan at the log's ends ([[s_from, s_to], ...] in mm)."""
+    return [f"{PARTIAL_TEXT}: {hi - lo:.0f} mm of the log at S {lo:.0f} to {hi:.0f}" for lo, hi in ends]
+
+
 def grid_shifts(bounds, columns=COLUMNS, gap=GAP_MM):
     """Translations that set logs with RAS bounds side by side, rows down along S, as seen from the front.
 
@@ -155,6 +167,7 @@ class Browser:
         self.volumes = read_volumes(self.rel / "volumes.csv")
         self.shots = self.rel.parent.parent / "slicer_screenshots"
         self.segs, self.models = [], []          # models: (class id, model node)
+        self.notes = []                          # 3D notes on the partial scan
         self.current = None                      # the log shown, or None for the overview
         self.presenting = False
         self.auto_fetch = fetch                  # Show log fetches a missing CT (off with OFFLINE=1)
@@ -201,8 +214,24 @@ class Browser:
             grid.addWidget(vl, r, 2)
             self.checks[v], self.vol_labels[v] = cb, vl
         self.checks[1].toolTip = "Healthy wood fills the log: shown in the slice views only"
+        r = len(SHOWN)
+        sw = qt.QLabel()
+        sw.setFixedSize(14, 14)
+        rgb = ",".join(str(int(round(255 * c))) for c in self.colors.get(PARTIAL, COLORS[PARTIAL]))
+        sw.styleSheet = f"background-color: rgb({rgb}); border: 1px dashed #222;"
+        cb = qt.QCheckBox(PARTIAL_TEXT)
+        cb.checked = True
+        cb.toolTip = ("The slices at the log's ends where the log enters or leaves the scanner's field of view: cut "
+                      "from the labels (label 7). Grey wash in the slice views, grey caps in 3D")
+        cb.connect("toggled(bool)", lambda _: self._visibility())
+        vl = qt.QLabel("")
+        vl.alignment = qt.Qt.AlignRight | qt.Qt.AlignVCenter
+        grid.addWidget(sw, r, 0)
+        grid.addWidget(cb, r, 1)
+        grid.addWidget(vl, r, 2)
+        self.checks[PARTIAL], self.vol_labels[PARTIAL] = cb, vl
         self.vol_title = qt.QLabel("")
-        grid.addWidget(self.vol_title, len(SHOWN), 0, 1, 3)
+        grid.addWidget(self.vol_title, len(SHOWN) + 1, 0, 1, 3)
         lay.addWidget(box)
 
         opt = qt.QHBoxLayout()
@@ -283,12 +312,14 @@ class Browser:
             title = f"All {len(self.volumes)} logs: cm³ and % of the material"
         if not vols:
             self.vol_title.text = "(volumes.csv not found: run scripts/slicer_all.sh again)"
-            for v in SHOWN:
+            for v in self.vol_labels:
                 self.vol_labels[v].text = ""
             return
         self.vol_title.text = title
         for v, cm3, pct in class_rows(vols):
             self.vol_labels[v].text = f"{cm3:,.1f}  ({pct:.2f} %)" if pct < 1 else f"{cm3:,.0f}  ({pct:.1f} %)"
+        cut = vols.get(PARTIAL, 0.0)
+        self.vol_labels[PARTIAL].text = f"{cut:,.0f} (scanned, cut)" if cut else "none"
 
     # ---- data -------------------------------------------------------------------------------------------------
     def _meta(self, case):
@@ -380,8 +411,7 @@ class Browser:
 
     # ---- views ------------------------------------------------------------------------------------------------
     def _visibility(self):
-        on = {v: self.checks[v].checked for v in SHOWN}
-        on[7] = False
+        on = {v: self.checks[v].checked for v in self.checks}
         for seg_node in self.segs:
             if not slicer.mrmlScene.IsNodePresent(seg_node):
                 continue
@@ -395,6 +425,8 @@ class Browser:
                     disp.SetSegmentVisibility(sid, on.get(v, False))
                     if v == 1:
                         disp.SetSegmentOpacity2DFill(sid, WOOD_FILL)
+                    elif v == PARTIAL:
+                        disp.SetSegmentOpacity2DFill(sid, PARTIAL_FILL)
         bark = self.bark_opacity.value / 100.0
         for v, model in self.models:
             if not slicer.mrmlScene.IsNodePresent(model):
@@ -403,10 +435,15 @@ class Browser:
             d.SetVisibility(on.get(v, False) and (v != 4 or bark > 0))
             if v == 4:
                 d.SetOpacity(bark)
+            elif v == PARTIAL:
+                d.SetOpacity(PARTIAL_OPACITY)
+        for node in self.notes:
+            if slicer.mrmlScene.IsNodePresent(node):
+                node.GetDisplayNode().SetVisibility(on.get(PARTIAL, False))
 
     def _clear(self):
         slicer.mrmlScene.Clear(0)
-        self.segs, self.models = [], []
+        self.segs, self.models, self.notes = [], [], []
         self.defects.clear()
 
     def _load_models(self, case, transform=None):
@@ -456,6 +493,30 @@ class Browser:
         self._legend()
         index = self._index(case)
         pieces = (index or {}).get("defects", [])
+        ends = (index or {}).get("ends_s", [])
+        b = (index or {}).get("bounds_ras")
+        if ends and b:
+            grey = self.colors.get(PARTIAL, COLORS[PARTIAL])
+            note = slicer.mrmlScene.AddNewNodeByClass("vtkMRMLMarkupsFiducialNode", "partial scan")
+            nd = note.GetDisplayNode()
+            nd.SetTextScale(2.5)
+            nd.SetGlyphScale(0.01)
+            nd.SetOccludedVisibility(True)
+            nd.SetVisibility2D(False)
+            nd.SetSelectedColor(*grey)
+            nd.SetColor(*grey)
+            note.SetLocked(True)
+            nd.SetVisibility(self.checks[PARTIAL].checked)
+            self.notes.append(note)
+            for (lo, hi), text in zip(ends, ends_text(ends)):
+                centre = ((b[0] + b[1]) / 2.0, (b[2] + b[3]) / 2.0, (lo + hi) / 2.0)
+                note.AddControlPoint(vtk.vtkVector3d(b[0] - 15.0, centre[1], centre[2]),
+                                     f"partial scan, not labelled ({hi - lo:.0f} mm)")
+                item = qt.QListWidgetItem(text)
+                item.setData(qt.Qt.UserRole, json.dumps([PARTIAL, *centre]))
+                item.setForeground(qt.QBrush(qt.QColor(*(int(255 * c) for c in grey))))
+                item.setToolTip("Where the log enters or leaves the scanner's field of view: cut from the labels")
+                self.defects.addItem(item)
         rank = {v: i for i, v in enumerate(LIST_ORDER)}
         for p in sorted(pieces, key=lambda p: (rank.get(p["class"], 99), -p["blocks"])):
             item = qt.QListWidgetItem(defect_text(p))

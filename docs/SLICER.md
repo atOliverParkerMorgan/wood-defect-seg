@@ -49,6 +49,7 @@ network.
 | **Fetch CT** | copies the selected log's CT from the cluster (VPN) in the background; the list shows the MB copied |
 | **Classes** | a check box per class (2D and 3D), its colour, and its volume in cm³ and % of the log material; in the overview, the sums over all logs. Healthy wood shows only in the slice views |
 | **Outline only** | labels as outlines in the slice views, so the CT shows through |
+| **Partial scan (not labelled)** | the cut-off ends of the log (label 7): grey in 2D and 3D, with a note in 3D; untick to hide |
 | **Slices in 3D** | the three slice planes, with the CT on them, in the 3D view |
 | **Bark** slider | how opaque the bark is in 3D (0 hides it): 10 % in the overview, 25 % for one log |
 | **Largest defect pieces** | for the open log, the 10 largest pieces of rot, crack, insect damage and knot, with their length along the log; double-click one to centre the slice views, the crosshair and the 3D view on it |
@@ -88,7 +89,10 @@ cuts across it, green (R–S) and yellow (A–S) along it.
   small pieces. The lengths along the log and the class volumes in the legend (from `volumes.csv`) are exact.
 - The defect list comes from the 2 mm copies too. A jump moves to the voxel of that class nearest to the listed
   centre at full resolution, within 4 mm (checked on DUB_14 and DUB_36: 80 of 80 jumps land on their class).
-- Label 7 (the partial scan at the log's ends) is never shown.
+- Label 7 (the partial scan at the log's ends, where the log enters or leaves the scanner's field of view) was cut from
+  the labels: it is not scored and holds no defect labels. It shows as a grey wash in the slice views and grey caps in
+  3D (cut to the log's outline; the label itself fills whole slices, air included), and each end is listed first in
+  the defect list with its length. Its legend row gives its volume; it is not counted in the percentages.
 
 ## When something goes wrong
 

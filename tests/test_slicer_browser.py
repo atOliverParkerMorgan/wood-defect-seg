@@ -118,3 +118,16 @@ def test_plane_fov_fits_the_log_and_keeps_the_view_shape():
     w, h = br.plane_fov(size, coronal, aspect=2.0, margin=1.0)
     assert (w, h) == (pytest.approx(1200.0), pytest.approx(600.0))
     assert w >= 200 and h >= 600
+
+
+def test_scan_ends_and_partial_caps_follow_the_log():
+    arr = np.zeros((20, 12, 12), np.uint8)
+    arr[:, 3:9, 3:9] = 1                          # the log's outline: 6 x 6 voxels
+    arr[:3] = 7                                    # partial scan at both ends, whole slices, air included
+    arr[17:] = 7
+    img = _image(arr, spacing=(2.0, 2.0, 2.0), origin=(0.0, 0.0, 10.0))
+    assert oc.scan_ends(img) == [pytest.approx([9.0, 15.0]), pytest.approx([43.0, 49.0])]
+    cap = oc.mesh_mask(arr, 7)
+    assert cap[0].sum() == 36 and not cap[:, 0, 0].any()        # inside the outline only
+    assert oc.scan_ends(_image(np.ones((5, 4, 4)))) == []
+    assert br.ends_text([[9.0, 15.0]]) == ["Partial scan (not labelled): 6 mm of the log at S 9 to 15"]
