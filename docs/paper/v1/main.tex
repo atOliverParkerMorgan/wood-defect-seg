@@ -9,6 +9,7 @@
 %% The data figures come from scripts/paper/make_figures.py (cluster job; figures/figures.json says which slices).
 %% A result not scored yet prints as a red [pending] (\pending); every other number has a source:
 %%   generated/*.tex             all benchmark numbers (bench-eval per-case counts, summaries recomputed);
+%%                               knots one by one: scripts/value/knot_match.py (~/val/saw/knot_match_{b01,v1});
 %%   package README of v1.0.0-rc2 and metadata/{acquisition,geometry}.csv, conventions.csv (release 2026-12-02);
 %%   docs/release_v1/AUDIT_2026-11-24.md (audit); configs/stems.json; docs/specs/SAWMILL_LAYERS.md (knots, 10a);
 %%   data/annotation/human_review2/pins_2026-12-02.json (drawings and their timestamps);
@@ -610,10 +611,11 @@ NSD at 1\,mm \FinGoldCrackNSD, crack clDice \FinGoldCrackCl, bark NSD at 4.5\,mm
 \FinGoldBarkNSD, insect detection F1 \FinGoldInsectFone. For the four recipes on the earlier
 labels: crack NSD 0.889--0.895, crack clDice 0.861--0.866, bark NSD 0.940--0.960, insect
 detection F1 0.483--0.495. Split by position, their insect Dice is 0.386--0.409 for galleries
-within 5\,mm of the bark and 0.424--0.494 for galleries deeper in the wood. Per knot, b01 found
-93\,\% of the knots of at least 10\,mm across in the 21 gold parts (a gold knot counts as found
-when a predicted knot instance overlaps it), with a mean absolute error of 1.6\,mm in the
-diameter measured across the knot's axis.
+within 5\,mm of the bark and 0.424--0.494 for galleries deeper in the wood. Per knot, the
+baseline on v1.0 found \KnotFoundFin\,\% of the \KnotRefBOne{} knots of at least 10\,mm across in the
+21 gold parts (a gold knot counts as found when a predicted knot instance overlaps it), with a
+mean absolute error of \KnotMaeFin\,mm in the diameter measured across the knot's axis; b01
+found \KnotFoundBOne\,\% with an error of \KnotMaeBOne\,mm.
 
 \textbf{Leakage.} The 31 logs' labels were made with models trained on the gold logs, so the
 official split carries the gold annotators' style into training, though not the gold voxels.

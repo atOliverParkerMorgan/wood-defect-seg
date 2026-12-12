@@ -6,7 +6,8 @@ RESULTS_BENCH_DIR is a copy of the cluster's results/bench/ (v10/, hand_v1/, pha
 scored, phase1/Dataset016_WoodFinal_2026-12-02/). Every summary is recomputed from the per-case counts with the
 current scoring code (`benchmark.summarize`), so the intervals are those of the statistic printed next to them (the
 interval changed on 2026-12-11). A result that does not exist yet prints as \\pending, so the paper always compiles
-and shows what is missing.
+and shows what is missing. RESULTS_BENCH_DIR/knot_match/{b01,fin}/ hold the per-part files of
+scripts/value/knot_match.py (the cluster's ~/val/saw/knot_match_b01 and knot_match_v1).
 
 Writes:
   numbers.tex      \\newcommand macros for every number the text quotes (\\FinOffGoldMean ...)
@@ -225,8 +226,26 @@ def main():
     else:
         N("CvStemsInStem", None)
         N("CvStemsSingle", None)
+
+    # --- knots one by one (scripts/value/knot_match.py on the gold parts): knots of >= 10 mm found, diameter error
+    for tag, sub in (("BOne", "b01"), ("Fin", "fin")):
+        k = knot_match(R / "knot_match" / sub)
+        N(f"KnotFound{tag}", k and k["found"], lambda x: f"{100 * x:.0f}")
+        N(f"KnotRef{tag}", k and k["ref"], str)
+        N(f"KnotMae{tag}", k and k["mae"], lambda x: f"{x:.1f}")
     (a.out / "numbers.tex").write_text(N.text())
     print("wrote", ", ".join(sorted(p.name for p in a.out.iterdir())))
+
+
+def knot_match(d: Path, key: str = "knot_ge10"):
+    """Pooled over the 21 gold parts: the share of reference knots overlapped by a predicted knot instance and the mean
+    absolute error of the diameter across the knot's axis (d_max_mm), weighted by matched knots. None when absent."""
+    km = [json.loads(p.read_text())[key] for p in sorted(d.glob("dub_*.json"))] if d.is_dir() else []
+    if len(km) != 21:
+        return None
+    ref, mat = sum(v["ref"] for v in km), sum(v["matched"] for v in km)
+    err = [(v["errors"]["d_max_mm"]["mae"], v["matched"]) for v in km if v["errors"]["d_max_mm"].get("mae") is not None]
+    return {"ref": ref, "found": mat / max(ref, 1), "mae": sum(e * n for e, n in err) / max(mat, 1)}
 
 
 if __name__ == "__main__":
