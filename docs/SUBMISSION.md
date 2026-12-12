@@ -15,7 +15,7 @@ Cluster chain started 2026-12-12 (code `~/v1/code_7041f1d`, then `~/v1/code_6722
 | 20649 `p1-score-early` | the official fold's scores as soon as it finishes (20644 reuses them) | `results/bench/phase1/Dataset016_WoodFinal_2026-12-02/official_*.json` |
 | 20650 `kmatch-v1` | the official fold knot by knot on the gold parts | `~/val/saw/knot_match_v1/` |
 | 20644 `p1-score` | scores against gold v10 and the hand labels | `results/bench/phase1/Dataset016_WoodFinal_2026-12-02/` |
-| 20647 `v1-model` | the baseline's zip, model card, checksums, smoke prediction | `~/v1/model/` |
+| 20667 `v1-model` (code `~/v1/code_d816a78`) | the baseline's zip, model card, checksums, smoke prediction | `~/v1/model/` |
 | 20648 `v1-docs` | rc2 documents refreshed with the baseline | `~/v1b/oak-ct-defects-v1.0.0-rc2/` |
 
 When 20644 has finished, refresh the paper (the commands in `docs/paper/v1/README.md`) and check that no `[pending]`
