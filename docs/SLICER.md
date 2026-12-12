@@ -18,14 +18,19 @@ largest defects to jump to.
    `data/release/final_labels_<id>/`, checks them against the release's `SHA256SUMS`, and makes the 2 mm copies,
    3D surfaces and defect index in `data/release_overview/<id>/` (~10 minutes once, ~220 MB). Later starts only
    check them.
-4. Fetch the CTs of the logs you want to show on their CT (~500 MB each, into `data/release_ct/`):
+4. Fetch every log's CT before presenting (~500 MB each, ~15 GB for 31 logs, into `data/release_ct/`), so no log
+   waits for its CT during the talk:
 
    ```bash
-   scripts/slicer_review.sh --fetch DUB_36 DUB_14 DUB_4
+   scripts/slicer_review.sh --fetch all              # 4 copies at a time (JOBS=6 for more)
+   scripts/slicer_review.sh --fetch DUB_36 DUB_14    # or only some logs
    ```
 
-   CTs cached now: DUB_2, 13, 16, 17, 18, 22, 24, 28, 36, 40. Show log also fetches a missing CT by itself (in the
-   background, ~1 to 10 minutes depending on the network); meanwhile the log shows its labels only.
+   Over the VPN one copy runs at only ~0.6 MB/s (the link loses packets), so all 31 take an hour or more; copies
+   side by side add up. **Fetch all CTs** in the panel does the same from inside Slicer (two at a time), and the
+   panel's title counts the cached CTs. Show log still fetches a missing CT by itself, ahead of any queue (in the
+   background); meanwhile the log shows its labels only. Loading a cached CT takes a few seconds (it is read from
+   `.nii.gz`; an uncompressed copy would save ~2.5 s a log for 25 GB more, not worth it).
 
 ## Start
 
@@ -43,18 +48,29 @@ network.
 
 | control | what it does |
 |---|---|
-| log list | double-click a log to open it; "(CT cached)" marks logs whose CT is local |
+| title | the release, the number of logs and how many CTs are cached (and being copied) |
+| log list | double-click a log to open it; "(CT cached)" marks logs whose CT is local, also ones another program copied |
 | **Overview** | all 31 logs side by side in 3D, named, bark faint |
 | **Show log** | the selected log: labels at full resolution in the three slice views (on the CT when cached), its surfaces in 3D. Without a cached CT it starts fetching it (not with `OFFLINE=1`) and shows healthy wood faintly so the log's shape is visible; the CT appears in the views when it arrives |
-| **Fetch CT** | copies the selected log's CT from the cluster (VPN) in the background; the list shows the MB copied |
+| **◀ Previous**, **Next ▶** | the log before or after the open one in the list (wrapping round) |
+| **Fetch CT** | copies the selected log's CT from the cluster (VPN) in the background, ahead of any queue; the list shows the MB copied |
+| **Fetch all CTs** | queues every CT not cached yet and copies two at a time in the background; the logs stay usable meanwhile |
 | **Classes** | a check box per class (2D and 3D), its colour, and its volume in cm³ and % of the log material; in the overview, the sums over all logs. Healthy wood shows only in the slice views |
-| **Outline only** | labels as outlines in the slice views, so the CT shows through |
+| **Labels in 2D** slider | how opaque the labels are in the slice views (70 % at start; 100 % hides the CT under them) |
+| **Defects in 3D** slider | how opaque the knot, rot, crack and insect surfaces are in 3D (0 hides them) |
+| **Bark in 3D** slider | how opaque the bark is in 3D (0 hides it): 10 % in the overview, 25 % for one log; each keeps the value last set |
+| **Outline only**, **px outline** | labels as outlines in the slice views, so the CT shows through, and the outlines' width (1 to 6 px) |
+| **CT contrast** | *Release window* (the release's: air and cracks stand out), *Healthy wood* (the log's healthy-wood range, a quarter wider each side: grain, knots and rot stand out), *Automatic* (Slicer's) |
 | **Partial scan (not labelled)** | the cut-off ends of the log (label 7): grey in 2D and 3D, with a note in 3D; untick to hide |
 | **Slices in 3D** | the three slice planes, with the CT on them, in the 3D view |
-| **Bark** slider | how opaque the bark is in 3D (0 hides it): 10 % in the overview, 25 % for one log |
 | **Largest defect pieces** | for the open log, the 10 largest pieces of rot, crack, insect damage and knot, with their length along the log; double-click one to centre the slice views, the crosshair and the 3D view on it |
 | **Presentation mode** | hides Slicer's menus, toolbars and module panel, full screen; press again to leave |
 | **Screenshot** | saves the views as a PNG under `data/slicer_screenshots/` |
+
+Colours: knot orange, crack red, rot green, insect damage magenta, bark teal, the partial scan grey, healthy wood
+purple (shown only without a CT). They are the browser's own (`COLORS` in `slicer/browse_release.py`), chosen to stand
+out on the CT; the release's files store other colours (knot brown-red, crack light orange, insect indigo), which
+`scripts/slicer_review.sh` and Slicer's Segmentations module show.
 
 The other tab ("Module Panel") is Slicer's own: the Segmentations module lists the classes of the open log, the Data
 module every node.
@@ -74,9 +90,10 @@ cuts across it, green (R–S) and yellow (A–S) along it.
 
 1. `scripts/slicer_all.sh`, then **Presentation mode**. The overview: 31 logs, ~19 m of oak; the legend gives the
    totals (knot 2.0 %, rot 0.20 %, crack 0.55 %, insect 0.09 % of the material in release 2026-12-02).
-2. Rotate the grid; move the **Bark** slider to 0 to show only the defects.
-3. Double-click **DUB_36** (the log with the rotten core): the CT in three planes with the labels; tick **Outline
-   only** to show the CT under them.
+2. Rotate the grid; move the **Bark in 3D** slider to 0 to show only the defects.
+3. Double-click **DUB_36** (the log with the rotten core): the CT in three planes with the labels. Pull **Labels in
+   2D** up for strong colours, or tick **Outline only** to show the CT under them; **CT contrast: Healthy wood** shows
+   the grain and the knots. **Next ▶** walks through the logs.
 4. In **Largest defect pieces**, double-click the first Rot line (the decayed core, ~500 mm along the log), then a
    Crack line: the views jump there.
 5. Untick classes one by one to show what each class is; **Screenshot** for the slides.

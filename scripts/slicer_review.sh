@@ -4,6 +4,7 @@
 #   scripts/slicer_review.sh DUB_13          # a log: CT pulled from the cluster on first use
 #   scripts/slicer_review.sh dub_11_part0    # a gold part: CT is already local
 #   scripts/slicer_review.sh --fetch DUB_13 DUB_24 ...   # only pull CTs, don't open Slicer
+#   scripts/slicer_review.sh --fetch all                 # every log's CT (~15 GB for 31 logs), 4 at a time
 #   WOODSEG_RELEASE=data/release/final_labels_2026-11-26 scripts/slicer_review.sh DUB_36   # a release on the cluster only
 #
 # Without WOODSEG_RELEASE the newest release under data/release/ is used. CTs are ~500 MB each and cached in
@@ -38,14 +39,23 @@ fetch() {  # prints the local CT path for case $1
     local remote_ct
     remote_ct=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["ct"])' "$meta")
     echo "pulling $remote_ct ..." >&2
-    scp -q "$HOST:$REMOTE/$remote_ct" "$ct.part"
-    mv "$ct.part" "$ct"
+    # a part file of its own: the Slicer browser may be copying the same CT
+    scp -q -o BatchMode=yes -o ConnectTimeout=15 "$HOST:$REMOTE/$remote_ct" "$ct.review$$.part" \
+      || { rm -f "$ct.review$$.part"; echo "pulling $c failed (VPN?)" >&2; return 1; }
+    if [ -f "$ct" ]; then rm -f "$ct.review$$.part"; else mv "$ct.review$$.part" "$ct"; fi
   fi
   echo "$ct"
 }
 
 if [ "${1:-}" = "--fetch" ]; then
   shift
+  if [ "${1:-}" = "all" ]; then
+    # several copies at once: over the VPN one copy gets ~0.6 MB/s, and more copies add up
+    export -f fetch; export HOST REMOTE REL CACHE
+    ls "$REL"/logs/*.seg.nrrd | sed 's#.*/##; s#\.seg\.nrrd$##' \
+      | xargs -P "${JOBS:-4}" -I{} bash -c 'fetch "$1" >/dev/null && echo "cached $1"' _ {}
+    exit 0
+  fi
   for c in "$@"; do fetch "$c" >/dev/null; echo "cached $c"; done
   exit 0
 fi

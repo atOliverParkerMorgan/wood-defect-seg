@@ -131,3 +131,44 @@ def test_scan_ends_and_partial_caps_follow_the_log():
     assert cap[0].sum() == 36 and not cap[:, 0, 0].any()        # inside the outline only
     assert oc.scan_ends(_image(np.ones((5, 4, 4)))) == []
     assert br.ends_text([[9.0, 15.0]]) == ["Partial scan (not labelled): 6 mm of the log at S 9 to 15"]
+
+
+def test_colours_crack_red_knot_orange_all_distinct():
+    r, g, b = br.COLORS[5]                        # crack: red
+    assert r > 0.8 and g < 0.2 and b < 0.2
+    r, g, b = br.COLORS[2]                        # knot: orange
+    assert r > 0.9 and 0.4 < g < 0.7 and b < 0.15
+    cols = [br.COLORS[v] for v in (*br.SHOWN, br.PARTIAL)]
+    for i in range(len(cols)):
+        for j in range(i + 1, len(cols)):
+            assert sum(abs(x - y) for x, y in zip(cols[i], cols[j])) > 0.3, (i, j)
+    # the defects stand out on a dark CT hole: luminance well above black
+    for v in (2, 3, 5, 6):
+        r, g, b = br.COLORS[v]
+        assert 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.2, v
+
+
+def test_neighbour_wraps_round_the_list():
+    cases = ["DUB_2", "DUB_4", "DUB_6"]
+    assert br.neighbour(cases, "DUB_4", 1) == "DUB_6"
+    assert br.neighbour(cases, "DUB_6", 1) == "DUB_2"
+    assert br.neighbour(cases, "DUB_2", -1) == "DUB_6"
+    assert br.neighbour(cases, None, 1) == "DUB_2" and br.neighbour(cases, None, -1) == "DUB_6"
+    assert br.neighbour([], "DUB_2", 1) is None
+
+
+def test_ct_window_presets():
+    meta = {"window": [-679.0, 3.0], "wood": [-283.0, 192.0]}
+    assert br.ct_window(meta, 0) == [-679.0, 3.0]
+    lo, hi = br.ct_window(meta, 1)                 # the healthy wood's range, a quarter wider each side
+    assert lo == pytest.approx(-283 - 0.25 * 475) and hi == pytest.approx(192 + 0.25 * 475)
+    assert br.ct_window(meta, 2) is None           # automatic
+    assert br.ct_window({"window": [-1, 1]}, 1) == [-1, 1]     # no wood range: the release's window
+    assert br.ct_window({}, 0) is None
+    assert len(br.CONTRAST) == 3
+
+
+def test_part_path_is_per_program(tmp_path):
+    dst = tmp_path / "DUB_2_0000.nii.gz"
+    a, b = br.part_path(dst, "slicer11"), br.part_path(dst, "slicer12")
+    assert a != b and a.parent == dst.parent and a.name.startswith(dst.name) and a.suffix == ".part"

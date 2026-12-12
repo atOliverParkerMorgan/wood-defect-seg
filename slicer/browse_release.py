@@ -8,12 +8,19 @@ A panel ("Wood defects", a tab beside Slicer's module panel) lists the logs of t
 - **Show log** (or double-click a log): its labels at full resolution in the slice views, the CT underneath when it
   is cached locally, and its surfaces in 3D. The panel then lists the log's largest defect pieces; double-click one
   to centre the slice views and the 3D view on it.
-- **Fetch CT**: copies the selected log's CT (~500 MB) from the cluster into the local cache, in the background.
-  Show log on a log without a cached CT starts this by itself, and the CT appears in the open log when it arrives.
-  Without a CT the slice views show the labels with the healthy wood faint, so the log's shape stays visible.
+- **Fetch CT** / **Fetch all CTs**: copy the selected log's CT (~500 MB), or every CT not cached yet (two at a time),
+  from the cluster into the local cache, in the background; the panel counts the cached CTs. Show log on a log
+  without a cached CT starts its copy by itself (ahead of the queue), and the CT appears in the open log when it
+  arrives. Without a CT the slice views show the labels with the healthy wood faint, so the log's shape stays visible.
+- **Previous / Next**: the log before or after the open one in the list.
 - **Classes**: a check box per class (shows or hides it in 2D and 3D), its colour, and its volume in the log (or in
   all logs), from the release's ``volumes.csv``.
-- **Outline only**: draws the labels in the slice views as outlines, so the CT stays visible under them.
+- **Labels in 2D**, **Defects in 3D**, **Bark in 3D**: how opaque the labels are in the slice views, the defect
+  surfaces in 3D and the bark in 3D.
+- **Outline only**: draws the labels in the slice views as outlines (of the chosen width), so the CT stays visible
+  under them.
+- **CT contrast**: the release's window (air and cracks), a window on the log's healthy wood (grain, knots, rot), or
+  Slicer's automatic one.
 - **Partial scan (not labelled)**: the slices at the log's ends where the log enters or leaves the scanner's field of
   view (label 7) were cut from the labels. They show as a grey wash in the slice views, grey caps on the log in 3D
   (with a note), and a line per end at the top of the defect list.
@@ -23,8 +30,10 @@ A panel ("Wood defects", a tab beside Slicer's module panel) lists the logs of t
 - **Presentation mode**: hides Slicer's menus, toolbars and module panel and goes full screen (press again to undo).
 - **Screenshot**: saves the view layout as a PNG under ``data/slicer_screenshots/``.
 
-Class names and colours are the release's. The 3D surfaces come from 2 mm copies in which a block takes the class of
-the defect it holds, so thin cracks and pinholes look thicker in 3D than they are; the slice views are exact.
+Class names are the release's; the colours are this browser's (COLORS: crack red, knot orange, rot green, insect
+damage magenta, bark teal), not the ones stored in the release's files. The 3D surfaces come from 2 mm copies in which
+a block takes the class of the defect it holds, so thin cracks and pinholes look thicker in 3D than they are; the slice
+views are exact.
 """
 import csv
 import json
@@ -42,9 +51,15 @@ except ImportError:  # pragma: no cover - lets the file import outside Slicer
     qt = slicer = vtk = None
 
 NAMES = {1: "Healthy wood", 2: "Knot", 3: "Rot", 4: "Bark", 5: "Crack", 6: "Insect damage", 7: "Ignore (partial scan)"}
-COLORS = {1: (0.6392, 0.2196, 0.8314), 2: (0.6824, 0.2353, 0.1137), 3: (0.6000, 0.9490, 0.4196),
-          4: (0.1490, 0.4471, 0.5059), 5: (0.8706, 0.5373, 0.3294), 6: (0.2471, 0.0745, 0.8039),
-          7: (0.5020, 0.5020, 0.5020)}
+# the browser's colours, set on the loaded labels and surfaces (the release's files store their own): bright enough to
+# stand out on the CT, where cracks and insect holes are dark
+COLORS = {1: (0.6392, 0.2196, 0.8314),   # healthy wood: purple (the release's), only shown without a CT
+          2: (1.0000, 0.5500, 0.0000),   # knot: orange
+          3: (0.6000, 0.9490, 0.4196),   # rot: green (the release's)
+          4: (0.1490, 0.4471, 0.5059),   # bark: teal (the release's)
+          5: (0.9000, 0.0800, 0.0800),   # crack: red
+          6: (1.0000, 0.2500, 0.7500),   # insect damage: magenta (the release's indigo was lost on dark holes)
+          7: (0.5020, 0.5020, 0.5020)}   # partial scan at the ends: grey
 SHOWN = (1, 2, 3, 4, 5, 6)              # classes of the log material, with a check box and a share of the log
 PARTIAL = 7                             # the partial scan at the log's ends, cut from the labels: shown in grey
 PARTIAL_TEXT = "Partial scan (not labelled)"
@@ -55,12 +70,19 @@ MESH_CLASSES = (2, 3, 4, 5, 6, 7)       # surfaces made by overview_cache.py (no
 MESH_DIR = "meshes_v1"                  # overview_cache.MESH_VERSION
 BARK_OPACITY = 0.25                     # bark in one log's 3D view
 BARK_OVERVIEW = 0.10                    # bark in the overview, where 31 logs' bark would hide the defects
+FILL_2D = 0.7                           # labels' fill in the slice views (Slicer's default 0.5 looked faint)
+DEFECTS_3D = 1.0                        # defect surfaces in 3D
+OUTLINE_PX = 2                          # label outlines in the slice views
+CONTRAST = ("Release window", "Healthy wood", "Automatic")
+WOOD_MARGIN = 0.25                      # the wood window: the healthy wood's range, widened by this share each side
 LIST_ORDER = (3, 5, 6, 2)               # defect list: rot, crack, insect, then knots
 COLUMNS = 11
 GAP_MM = 80.0
 MIN_FREE_GB = 2.0
 WOOD_FILL = 0.35                        # healthy wood's fill in the slice views, so labels and CT show through it
 FETCH_POLL_MS = 1000
+MAX_FETCHES = 2                         # CT copies at once (Fetch all CTs queues the rest)
+CACHE_POLL_MS = 5000                    # how often the list looks for CTs cached by another program
 
 
 def host_env(environ, startup=None):
@@ -91,20 +113,35 @@ def plane_fov(size, columns, aspect, margin=1.05):
     return w * margin, h * margin
 
 
-def _header_colors(seg_path):
-    """Segment colours from a release seg.nrrd header ({label value: (r, g, b)}); the table above when unreadable."""
-    try:
-        with open(seg_path, "rb") as f:
-            head = f.read(65536).split(b"\n\n")[0].decode("latin-1")
-        kv = dict(line.split(":=", 1) for line in head.splitlines() if ":=" in line)
-        out = {}
-        for k, v in kv.items():
-            if k.endswith("_LabelValue"):
-                p = k[: -len("_LabelValue")]
-                out[int(v)] = tuple(float(x) for x in kv[p + "_Color"].split())
-        return out or dict(COLORS)
-    except (OSError, KeyError, ValueError):
-        return dict(COLORS)
+def neighbour(cases, case, step):
+    """The log ``step`` places after ``case`` in ``cases`` (wrapping round); the first or last when case is None."""
+    if not cases:
+        return None
+    if case not in cases:
+        return cases[0] if step > 0 else cases[-1]
+    return cases[(cases.index(case) + step) % len(cases)]
+
+
+def ct_window(meta, mode):
+    """(min, max) display window of a log's CT for CONTRAST[mode], from its provenance meta.json; None: automatic.
+
+    0: the release's window (meta "window"). 1: the log's healthy-wood range (meta "wood"), widened by WOOD_MARGIN on
+    each side, so grain, knots and rot show; the release's window when the range is missing."""
+    window = meta.get("window")
+    if mode == 1 and meta.get("wood"):
+        lo, hi = meta["wood"]
+        pad = (hi - lo) * WOOD_MARGIN
+        return [lo - pad, hi + pad]
+    if mode == 2:
+        return None
+    return list(window) if window else None
+
+
+def part_path(dst, tag):
+    """The file a CT is copied into before it is renamed to ``dst``: one per copying program (``tag``), so two copies
+    of the same CT (this browser, another Slicer, scripts/slicer_review.sh) never write into the same file."""
+    dst = Path(dst)
+    return dst.with_name(f"{dst.name}.{tag}.part")
 
 
 def read_volumes(path):
@@ -162,23 +199,41 @@ class Browser:
         self.host, self.remote = host, remote
         self.cases = sorted(p.name[: -len(".seg.nrrd")] for p in (self.rel / "logs").glob("*.seg.nrrd"))
         self.cases.sort(key=lambda c: (int("".join(ch for ch in c.split("_")[-1] if ch.isdigit()) or 0), c))
-        segs = sorted((self.rel / "logs").glob("*.seg.nrrd"))
-        self.colors = _header_colors(segs[0]) if segs else dict(COLORS)
+        self.colors = dict(COLORS)
         self.volumes = read_volumes(self.rel / "volumes.csv")
         self.shots = self.rel.parent.parent / "slicer_screenshots"
         self.segs, self.models = [], []          # models: (class id, model node)
         self.notes = []                          # 3D notes on the partial scan
+        self.ct = None                           # the open log's CT volume node
         self.current = None                      # the log shown, or None for the overview
         self.presenting = False
         self.auto_fetch = fetch                  # Show log fetches a missing CT (off with OFFLINE=1)
         self.fetches = {}                        # case: (process, part file, started)
+        self.queue = []                          # cases waiting for a CT copy (Fetch all CTs)
+        self.bark = {"overview": BARK_OVERVIEW, "log": BARK_OPACITY}   # the bark slider, kept per view
+        self._restoring = False
         self._ui()
 
     # ---- panel ------------------------------------------------------------------------------------------------
+    def _slider(self, grid, r, text, value, tip, slot=None):
+        grid.addWidget(qt.QLabel(text), r, 0)
+        s = qt.QSlider(qt.Qt.Horizontal)
+        s.minimum, s.maximum = 0, 100
+        s.value = int(round(value * 100))
+        s.toolTip = tip
+        s.connect("valueChanged(int)", slot or (lambda _: self._visibility()))
+        grid.addWidget(s, r, 1)
+        lab = qt.QLabel("")
+        lab.setMinimumWidth(36)
+        lab.alignment = qt.Qt.AlignRight | qt.Qt.AlignVCenter
+        grid.addWidget(lab, r, 2)
+        return s, lab
+
     def _ui(self):
         w = qt.QWidget()
         lay = qt.QVBoxLayout(w)
-        lay.addWidget(qt.QLabel(f"<b>{self.rel.name}</b> · {len(self.cases)} logs"))
+        self.title = qt.QLabel("")
+        lay.addWidget(self.title)
         self.list = qt.QListWidget()
         for c in self.cases:
             item = qt.QListWidgetItem(self._list_text(c))
@@ -186,19 +241,25 @@ class Browser:
             self.list.addItem(item)
         self.list.connect("itemDoubleClicked(QListWidgetItem*)", lambda item: self.show_log())
         lay.addWidget(self.list, 2)
-        row = qt.QHBoxLayout()
-        for text, fn, tip in (("Overview", self.overview, "All logs side by side in 3D"),
-                              ("Show log", self.show_log, "The selected log: labels on the CT, and in 3D"),
-                              ("Fetch CT", self.fetch_ct, "Copy the selected log's CT (~500 MB) from the cluster")):
-            b = qt.QPushButton(text)
-            b.toolTip = tip
-            b.connect("clicked()", fn)
-            row.addWidget(b)
-        lay.addLayout(row)
+        for buttons in ((("Overview", self.overview, "All logs side by side in 3D"),
+                         ("Show log", self.show_log, "The selected log: labels on the CT, and in 3D"),
+                         ("◀ Previous", lambda: self.step_log(-1), "The log before the open one"),
+                         ("Next ▶", lambda: self.step_log(1), "The log after the open one")),
+                        (("Fetch CT", self.fetch_ct, "Copy the selected log's CT (~500 MB) from the cluster"),
+                         ("Fetch all CTs", self.fetch_all,
+                          "Copy every CT not cached yet (~500 MB each, two at a time) from the cluster, so no log "
+                          "waits for its CT"))):
+            row = qt.QHBoxLayout()
+            for text, fn, tip in buttons:
+                b = qt.QPushButton(text)
+                b.toolTip = tip
+                b.connect("clicked()", fn)
+                row.addWidget(b)
+            lay.addLayout(row)
 
         box = qt.QGroupBox("Classes")
         grid = qt.QGridLayout(box)
-        self.checks, self.vol_labels = {}, {}
+        self.checks, self.vol_labels, self.swatches = {}, {}, {}
         for r, v in enumerate(SHOWN):
             sw = qt.QLabel()
             sw.setFixedSize(14, 14)
@@ -234,23 +295,40 @@ class Browser:
         grid.addWidget(self.vol_title, len(SHOWN) + 1, 0, 1, 3)
         lay.addWidget(box)
 
-        opt = qt.QHBoxLayout()
+        box = qt.QGroupBox("Display")
+        grid = qt.QGridLayout(box)
+        self.fill_2d, self.fill_2d_label = self._slider(
+            grid, 0, "Labels in 2D", FILL_2D, "How opaque the labels are in the slice views (100 % hides the CT under "
+            "them; Outline only shows it)")
+        self.defects_3d, self.defects_3d_label = self._slider(
+            grid, 1, "Defects in 3D", DEFECTS_3D, "How opaque the knot, rot, crack and insect surfaces are in 3D")
+        self.bark_opacity, self.bark_label = self._slider(
+            grid, 2, "Bark in 3D", BARK_OVERVIEW, "How opaque the bark is in 3D (0 hides it); kept separately "
+            "for the overview and for single logs", self._bark_moved)
         self.outline = qt.QCheckBox("Outline only")
         self.outline.toolTip = "Labels as outlines in the slice views, the CT visible under them"
         self.outline.connect("toggled(bool)", lambda _: self._visibility())
-        opt.addWidget(self.outline)
+        grid.addWidget(self.outline, 3, 0)
+        self.outline_px = qt.QSpinBox()
+        self.outline_px.minimum, self.outline_px.maximum = 1, 6
+        self.outline_px.value = OUTLINE_PX
+        self.outline_px.suffix = " px outline"
+        self.outline_px.toolTip = "Width of the label outlines in the slice views"
+        self.outline_px.connect("valueChanged(int)", lambda _: self._visibility())
+        grid.addWidget(self.outline_px, 3, 1)
+        grid.addWidget(qt.QLabel("CT contrast"), 4, 0)
+        self.contrast = qt.QComboBox()
+        for text in CONTRAST:
+            self.contrast.addItem(text)
+        self.contrast.toolTip = ("Release window: air and cracks stand out. Healthy wood: the window spans the log's "
+                                 "healthy wood, so grain, knots and rot stand out. Automatic: Slicer's own")
+        self.contrast.connect("currentIndexChanged(int)", lambda _: self._apply_contrast())
+        grid.addWidget(self.contrast, 4, 1, 1, 2)
         self.planes = qt.QCheckBox("Slices in 3D")
         self.planes.toolTip = "Show the three slice planes, with the CT on them, in the 3D view"
         self.planes.connect("toggled(bool)", lambda _: self._planes())
-        opt.addWidget(self.planes)
-        opt.addWidget(qt.QLabel("Bark"))
-        self.bark_opacity = qt.QSlider(qt.Qt.Horizontal)
-        self.bark_opacity.minimum, self.bark_opacity.maximum = 0, 100
-        self.bark_opacity.value = int(BARK_OPACITY * 100)
-        self.bark_opacity.toolTip = "How opaque the bark is in 3D"
-        self.bark_opacity.connect("valueChanged(int)", lambda _: self._visibility())
-        opt.addWidget(self.bark_opacity)
-        lay.addLayout(opt)
+        grid.addWidget(self.planes, 5, 0, 1, 3)
+        lay.addWidget(box)
 
         lay.addWidget(qt.QLabel("Largest defect pieces (double-click to go there):"))
         self.defects = qt.QListWidget()
@@ -275,7 +353,10 @@ class Browser:
         mw = slicer.util.mainWindow()
         dock = qt.QDockWidget("Wood defects")
         dock.objectName = "WoodDefectsDock"
-        dock.setWidget(w)
+        scroll = qt.QScrollArea()                # the panel stays usable on a small screen
+        scroll.widgetResizable = True
+        scroll.setWidget(w)
+        dock.setWidget(scroll)
         mw.addDockWidget(qt.Qt.LeftDockWidgetArea, dock)
         panel = mw.findChild(qt.QDockWidget, "PanelDockWidget")
         if panel is not None:
@@ -284,6 +365,41 @@ class Browser:
         qt.QTimer.singleShot(0, dock.raise_)
         self.dock = dock
         self._legend()
+        self._refresh_cache()
+        self._visibility()
+        self._cache_timer = qt.QTimer()            # CTs cached by another program show up in the list
+        self._cache_timer.setInterval(CACHE_POLL_MS)
+        self._cache_timer.connect("timeout()", self._refresh_cache)
+        self._cache_timer.start()
+
+    def _mode(self):
+        return "overview" if self.current is None else "log"
+
+    def _bark_moved(self, value):
+        if not self._restoring:
+            self.bark[self._mode()] = value / 100.0
+        self._visibility()
+
+    def _restore_bark(self):
+        """The bark slider at the value last chosen for this view (overview or a single log)."""
+        self._restoring = True
+        try:
+            self.bark_opacity.value = int(round(self.bark[self._mode()] * 100))
+        finally:
+            self._restoring = False
+
+    def _cached(self):
+        return [c for c in self.cases if self._ct_path(c).exists()]
+
+    def _refresh_cache(self):
+        """The title's count of cached CTs and the list's marks (also for CTs another program copied)."""
+        n = len(self._cached())
+        self.title.text = (f"<b>{self.rel.name}</b> · {len(self.cases)} logs · CTs cached: {n} of {len(self.cases)}"
+                           + (f" · copying {len(self.fetches)}, {len(self.queue)} queued"
+                              if self.fetches or self.queue else ""))
+        for c in self.cases:
+            if c not in self.fetches and c not in self.queue:
+                self._set_list_text(c)
 
     def _list_text(self, case):
         return case + ("   (CT cached)" if self._ct_path(case).exists() else "")
@@ -334,28 +450,69 @@ class Browser:
         return self.ct_cache / f"{case}_0000.nii.gz"
 
     def fetch_ct(self, case=None):
-        """Copy a log's CT from the cluster in the background; it is added to the open log when it arrives."""
+        """Copy a log's CT from the cluster in the background, ahead of any queue; it is added to the open log when it
+        arrives."""
         case = case or self._selected()
         if case is None:
             return
-        dst = self._ct_path(case)
-        if dst.exists():
-            self._say(f"{case}: CT already cached ({dst}).")
+        if self._ct_path(case).exists():
+            self._say(f"{case}: CT already cached ({self._ct_path(case)}).")
             return
         if case in self.fetches:
             self._say(f"{case}: the CT is already being copied.")
             return
-        free = shutil.disk_usage(self.ct_cache.parent if self.ct_cache.parent.exists() else Path.home()).free / 1e9
+        if case in self.queue:
+            self.queue.remove(case)
+        if self._start_fetch(case):
+            self._say(f"{case}: copying the CT from the cluster (~500 MB, VPN) in the background ...")
+
+    def fetch_all(self):
+        """Queue every CT not cached yet; MAX_FETCHES are copied at once, in the background."""
+        missing = [c for c in self.cases
+                   if not self._ct_path(c).exists() and c not in self.fetches and c not in self.queue]
+        if not missing and not self.queue and not self.fetches:
+            self._say(f"All {len(self.cases)} CTs are cached in {self.ct_cache}.")
+            return
+        free = self._free_gb()
+        need = 0.6 * len(missing) + MIN_FREE_GB
+        if free < need:
+            self._say(f"Only {free:.1f} GB free; the {len(missing)} missing CTs need ~{0.6 * len(missing):.0f} GB "
+                      f"(and {MIN_FREE_GB} GB is kept free). Copying as many as fit.")
+        self.queue.extend(missing)
+        for c in missing:
+            self._set_list_text(c, "(CT queued)")
+        self._start_queued()
+        self._refresh_cache()
+        self._say(f"Copying {len(self.fetches) + len(self.queue)} CTs from the cluster in the background, "
+                  f"{MAX_FETCHES} at a time (~500 MB each). Logs stay usable meanwhile.")
+
+    def _free_gb(self):
+        return shutil.disk_usage(self.ct_cache.parent if self.ct_cache.parent.exists() else Path.home()).free / 1e9
+
+    def _start_queued(self):
+        while self.queue and len(self.fetches) < MAX_FETCHES:
+            case = self.queue.pop(0)
+            if self._ct_path(case).exists() or case in self.fetches:
+                self._set_list_text(case)
+                continue
+            if not self._start_fetch(case):          # no room or no CT named: the rest would fail the same way
+                for c in self.queue:
+                    self._set_list_text(c)
+                self.queue.clear()
+
+    def _start_fetch(self, case):
+        """Start copying one CT into its own part file; False (with a message) when it cannot start."""
+        free = self._free_gb()
         if free < MIN_FREE_GB:
             self._say(f"Only {free:.1f} GB free: not fetching (needs ~0.5 GB, keeps {MIN_FREE_GB} GB free). "
                       f"Delete CTs from {self.ct_cache} to make room.")
-            return
+            return False
         ct = self._meta(case).get("ct")
         if not ct:
             self._say(f"{case}: the release's provenance does not name the CT.")
-            return
+            return False
         self.ct_cache.mkdir(parents=True, exist_ok=True)
-        part = dst.with_name(dst.name + ".part")
+        part = part_path(self._ct_path(case), f"slicer{os.getpid()}")
         part.unlink(missing_ok=True)
         startup = None
         try:
@@ -368,13 +525,13 @@ class Browser:
                                 env=host_env(os.environ, startup), stdin=subprocess.DEVNULL,
                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
         self.fetches[case] = (proc, part, time.time())
-        self._set_list_text(case)
-        self._say(f"{case}: copying the CT from the cluster (~500 MB, VPN) in the background ...")
+        self._set_list_text(case, "(fetching CT)")
         if not hasattr(self, "_fetch_timer"):
             self._fetch_timer = qt.QTimer()
             self._fetch_timer.setInterval(FETCH_POLL_MS)
             self._fetch_timer.connect("timeout()", self._poll_fetches)
         self._fetch_timer.start()
+        return True
 
     def _poll_fetches(self):
         for case, (proc, part, t0) in list(self.fetches.items()):
@@ -389,17 +546,28 @@ class Browser:
             if proc.returncode or not part.exists():
                 part.unlink(missing_ok=True)
                 self._set_list_text(case)
+                for c in self.queue:                 # the VPN or the cluster is down: the rest would fail too
+                    self._set_list_text(c)
+                dropped, self.queue = len(self.queue), []
                 self._say(f"{case}: copying the CT failed ({err[:300] or f'exit {proc.returncode}'}). "
-                          "Is the VPN up? Press Fetch CT to try again.")
+                          "Is the VPN up? Press Fetch CT (or Fetch all CTs) to try again"
+                          + (f"; {dropped} queued copies dropped." if dropped else "."))
                 continue
-            part.replace(self._ct_path(case))
+            if self._ct_path(case).exists():         # another program cached it meanwhile
+                part.unlink(missing_ok=True)
+            else:
+                part.replace(self._ct_path(case))
             self._set_list_text(case)
-            if case == self.current:
+            if case == self.current and self.ct is None:
                 self._add_ct(case)
                 self._say(f"{case}: CT added; the slice views show the labels on it (Outline only shows the CT "
                           "under them).")
-            else:
-                self._say(f"{case}: CT cached. Press Show log.")
+            elif case != self.current:
+                left = len(self.fetches) + len(self.queue)
+                self._say(f"{case}: CT cached" + (f"; {left} more being copied." if left else
+                                                  ". All copies done."))
+        self._start_queued()
+        self._refresh_cache()
         if not self.fetches:
             self._fetch_timer.stop()
 
@@ -412,6 +580,9 @@ class Browser:
     # ---- views ------------------------------------------------------------------------------------------------
     def _visibility(self):
         on = {v: self.checks[v].checked for v in self.checks}
+        fill, defects, bark = (s.value / 100.0 for s in (self.fill_2d, self.defects_3d, self.bark_opacity))
+        for label, value in ((self.fill_2d_label, fill), (self.defects_3d_label, defects), (self.bark_label, bark)):
+            label.text = f"{value:.0%}"
         for seg_node in self.segs:
             if not slicer.mrmlScene.IsNodePresent(seg_node):
                 continue
@@ -419,6 +590,8 @@ class Browser:
             disp = seg_node.GetDisplayNode()
             disp.SetVisibility2DFill(not self.outline.checked)
             disp.SetVisibility2DOutline(True)
+            disp.SetOpacity2DFill(fill)
+            disp.SetSliceIntersectionThickness(self.outline_px.value)
             for v, name in NAMES.items():
                 sid = seg.GetSegmentIdBySegmentName(name)
                 if sid:
@@ -427,16 +600,13 @@ class Browser:
                         disp.SetSegmentOpacity2DFill(sid, WOOD_FILL)
                     elif v == PARTIAL:
                         disp.SetSegmentOpacity2DFill(sid, PARTIAL_FILL)
-        bark = self.bark_opacity.value / 100.0
         for v, model in self.models:
             if not slicer.mrmlScene.IsNodePresent(model):
                 continue
             d = model.GetDisplayNode()
-            d.SetVisibility(on.get(v, False) and (v != 4 or bark > 0))
-            if v == 4:
-                d.SetOpacity(bark)
-            elif v == PARTIAL:
-                d.SetOpacity(PARTIAL_OPACITY)
+            opacity = bark if v == 4 else PARTIAL_OPACITY if v == PARTIAL else defects
+            d.SetVisibility(on.get(v, False) and opacity > 0)
+            d.SetOpacity(opacity)
         for node in self.notes:
             if slicer.mrmlScene.IsNodePresent(node):
                 node.GetDisplayNode().SetVisibility(on.get(PARTIAL, False))
@@ -444,7 +614,16 @@ class Browser:
     def _clear(self):
         slicer.mrmlScene.Clear(0)
         self.segs, self.models, self.notes = [], [], []
+        self.ct = None
         self.defects.clear()
+
+    def _color_segments(self, seg_node):
+        """The browser's colours on the loaded labels (the release's file stores its own)."""
+        seg = seg_node.GetSegmentation()
+        for v, name in NAMES.items():
+            sid = seg.GetSegmentIdBySegmentName(name)
+            if sid:
+                seg.GetSegment(sid).SetColor(*self.colors.get(v, COLORS[v]))
 
     def _load_models(self, case, transform=None):
         """The log's class surfaces as model nodes (3D only), optionally under a transform. False if none exist."""
@@ -471,6 +650,15 @@ class Browser:
     def _meshes_missing(self):
         return [c for c in self.cases if not (self.ov / MESH_DIR / f"{c}.done").exists()]
 
+    def step_log(self, step):
+        """Open the log ``step`` places after the open (or selected) one in the list."""
+        item = self.list.currentItem()
+        case = neighbour(self.cases, self.current or (item.data(qt.Qt.UserRole) if item else None), step)
+        if case is None:
+            return
+        self.list.setCurrentRow(self.cases.index(case))
+        self.show_log()
+
     def show_log(self):
         case = self._selected()
         if case is None:
@@ -480,6 +668,7 @@ class Browser:
         self._say(f"{case}: loading the labels ...")
         seg = slicer.util.loadSegmentation(str(self.rel / "logs" / f"{case}.seg.nrrd"))
         seg.SetName(f"{case} labels")
+        self._color_segments(seg)
         # full resolution in the slice views; 3D from the precomputed surfaces (surfaces of a whole log at full
         # resolution take more memory than a laptop has)
         seg.GetDisplayNode().SetVisibility3D(False)
@@ -488,7 +677,7 @@ class Browser:
         has_ct = ct_path.exists()
         self.checks[1].checked = not has_ct          # without a CT the faint healthy wood shows the log's shape
         has3d = self._load_models(case)
-        self.bark_opacity.value = int(BARK_OPACITY * 100)
+        self._restore_bark()
         self._visibility()
         self._legend()
         index = self._index(case)
@@ -552,19 +741,29 @@ class Browser:
                 self.status.text = msg
 
     def _add_ct(self, case):
-        """Load the log's cached CT under its labels in the slice views, windowed as in the release."""
+        """Load the log's cached CT under its labels in the slice views, with the chosen contrast."""
+        self._say(f"{case}: loading the CT ...")
         ct = slicer.util.loadVolume(str(self._ct_path(case)))
         ct.SetName(f"{case} CT")
-        window = self._meta(case).get("window")
-        if window:
-            d = ct.GetDisplayNode()
-            d.SetAutoWindowLevel(False)
-            d.SetWindowLevelMinMax(*window)
+        self.ct = ct
+        self._apply_contrast()
         if self.segs:
             self.segs[0].SetReferenceImageGeometryParameterFromVolumeNode(ct)
         self.checks[1].checked = False               # the CT shows the wood now
         slicer.util.setSliceViewerLayers(background=ct, fit=True)
         self._planes()
+
+    def _apply_contrast(self):
+        """The CT's display window from CT contrast: the release's, the log's healthy wood, or automatic."""
+        if self.ct is None or not slicer.mrmlScene.IsNodePresent(self.ct) or self.current is None:
+            return
+        d = self.ct.GetDisplayNode()
+        window = ct_window(self._meta(self.current), self.contrast.currentIndex)
+        if window:
+            d.SetAutoWindowLevel(False)
+            d.SetWindowLevelMinMax(*window)
+        else:
+            d.SetAutoWindowLevel(True)
 
     def _fit_slices_to_labels(self):
         """Centre the slice views on the log and fit it whole (resetSliceViews fits only to a volume)."""
@@ -628,7 +827,7 @@ class Browser:
                 t.SetMatrixTransformToParent(m)
                 self._load_models(case, t)
                 names.AddControlPoint(vtk.vtkVector3d(*top), case)
-            self.bark_opacity.value = int(BARK_OVERVIEW * 100)
+            self._restore_bark()
             self._visibility()
         self._legend()
         slicer.app.layoutManager().setLayout(slicer.vtkMRMLLayoutNode.SlicerLayoutOneUp3DView)

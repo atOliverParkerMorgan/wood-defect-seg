@@ -11,8 +11,8 @@
 # First use pulls the release's labels (~140 MB for 31 logs), volumes.csv and README into
 # data/release/final_labels_<id>/ (checked against the release's SHA256SUMS on every start) and makes 2 mm copies,
 # 3D surfaces and a defect index in data/release_overview/<id>/ with Slicer's own Python (~10 minutes once). A log's
-# CT (~500 MB) is copied only when asked, from the panel, into data/release_ct/ (shared with
-# scripts/slicer_review.sh). The VPN to the cluster is brought up when needed; without the cluster the newest release
+# CT (~500 MB) is copied into data/release_ct/ (shared with scripts/slicer_review.sh) when the log is opened, or for
+# all logs before a talk with `scripts/slicer_review.sh --fetch all` or Fetch all CTs in the panel. The VPN to the cluster is brought up when needed; without the cluster the newest release
 # already on this machine opens as it is. How to use the panel: docs/SLICER.md.
 set -euo pipefail
 
