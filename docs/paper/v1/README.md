@@ -15,7 +15,7 @@ When the cluster's scoring job has written `results/bench/phase1/Dataset016_Wood
     rsync -a cluster:wood-defect-seg/results/bench/{v10,hand_v1,phase1} RESULTS/
     rsync -a cluster:val/saw/knot_match_b01/ RESULTS/knot_match/b01/; rsync -a cluster:val/saw/knot_match_v1/ RESULTS/knot_match/fin/
     PYTHONPATH=src python scripts/paper/make_tables.py RESULTS --out docs/paper/v1/generated
-    PYTHONPATH=src python scripts/paper/make_plots.py  RESULTS --out docs/paper/v1/generated
+    PYTHONPATH=src python scripts/paper/make_plots.py  RESULTS --out docs/paper/v1/generated     # --png: previews
     python scripts/paper/check_tex.py docs/paper/v1/main.tex
 
 A result that does not exist yet is printed as a red **[pending]**; author-only items are red **[TODO: ...]**.

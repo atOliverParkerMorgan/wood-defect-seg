@@ -1,12 +1,13 @@
 """The paper's result charts, from the same bench-eval files as make_tables.py (no volumes needed).
 
-    PYTHONPATH=src python scripts/paper/make_plots.py RESULTS_BENCH_DIR [--out docs/paper/v1/generated]
+    PYTHONPATH=src python scripts/paper/make_plots.py RESULTS_BENCH_DIR [--out docs/paper/v1/generated] [--png]
 
 fig_scaling.pdf  mean Dice over classes 1-6 against the number of training logs, against gold v10 and against the
                  hand labels (two panels, one scale each); every run a point, the line through the mean per size
 fig_paired.pdf   per-log paired differences in mean Dice for the questions of the paired table, against both
                  references; the band is the claim rule's +-0.01
-A series whose runs are not scored yet is left out of the chart (the tables show it as pending).
+A series whose runs are not scored yet is left out of the chart (the tables show it as pending). The PDFs carry no
+creation date, so regenerating unchanged results leaves them unchanged; --png also writes previews.
 """
 from __future__ import annotations
 
@@ -25,8 +26,10 @@ from make_tables import FINAL, load, mean  # noqa: E402
 
 from wood_seg.evaluation import benchmark as bm  # noqa: E402
 
-# reference palette (dataviz skill), slots 1-3, validated all-pairs in light mode; series are also direct-labelled
+# reference palette (dataviz skill), slots 1-3, validated all-pairs in light mode; a legend and marker shapes name the
+# series, so colour is never the only cue
 BLUE, ORANGE, AQUA = "#257de0", "#f47230", "#00b894"
+PREVIEW = False
 TEXT, MUTED, GRID = "#191919", "#666666", "#e3e3e3"
 SIZES = [("4s0", 4), ("4s1", 4), ("8s0", 8), ("8s1", 8), ("16s0", 16)]
 
@@ -86,8 +89,9 @@ def scaling(R: Path, out: Path):
     h, lab = axs[0].get_legend_handles_labels()
     fig.legend(h, lab, loc="lower center", ncol=3, fontsize=6.5, frameon=False)
     fig.tight_layout(rect=(0, 0.08, 1, 1))
-    fig.savefig(out, dpi=300)
-    fig.savefig(out.with_suffix(".png"), dpi=150)
+    fig.savefig(out, dpi=300, metadata={"CreationDate": None})       # no date: an unchanged chart is an unchanged file
+    if PREVIEW:
+        fig.savefig(out.with_suffix(".png"), dpi=150)
     plt.close(fig)
 
 
@@ -135,8 +139,9 @@ def paired(R: Path, out: Path):
         a.grid(axis="x", color=GRID, lw=0.5)
     axs[0].set_yticks(range(len(rows)), [r[0] for r in rows][::-1], fontsize=7)
     fig.tight_layout()
-    fig.savefig(out, dpi=300)
-    fig.savefig(out.with_suffix(".png"), dpi=150)
+    fig.savefig(out, dpi=300, metadata={"CreationDate": None})       # no date: an unchanged chart is an unchanged file
+    if PREVIEW:
+        fig.savefig(out.with_suffix(".png"), dpi=150)
     plt.close(fig)
 
 
@@ -144,7 +149,10 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("results", type=Path)
     ap.add_argument("--out", type=Path, default=Path("docs/paper/v1/generated"))
+    ap.add_argument("--png", action="store_true", help="also write PNG previews")
     a = ap.parse_args()
+    global PREVIEW
+    PREVIEW = a.png
     a.out.mkdir(parents=True, exist_ok=True)
     scaling(a.results, a.out / "fig_scaling.pdf")
     paired(a.results, a.out / "fig_paired.pdf")
