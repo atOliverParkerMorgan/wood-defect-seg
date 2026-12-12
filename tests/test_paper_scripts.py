@@ -101,3 +101,45 @@ def test_check_tex_finds_planted_errors(tmp_path, bad, msg):
     r = _check(tmp_path, bad)
     assert r.returncode == 1
     assert msg in r.stdout, r.stdout
+
+
+@pytest.fixture(scope="module")
+def mf():
+    pytest.importorskip("matplotlib")
+    pytest.importorskip("nibabel")
+    return _load("make_figures")
+
+
+def test_variety_prefers_every_defect_class_and_skips_the_ignore_label(mf):
+    import numpy as np
+    lab = np.ones((20, 20, 16), np.uint8, order="F")
+    lab[:, :, 0][:12, :12] = 5              # slice 0: a large crack only
+    for i, c in enumerate((2, 3, 5, 6)):     # slice 4: ten voxels of every defect class
+        lab[:, :, 4][i, :10] = c
+    lab[:, :, 8][:, :] = 6
+    lab[:, :, 8][0, 0] = 7                  # slice 8: insect everywhere, but the scan end
+    sc = mf.variety_scores(lab, 2)
+    assert sc[8] == 0
+    assert sc.argmax() == 4
+    assert mf.slice_scores(lab, 2).argmax() == 0   # the volume rule of the other figures picks the big crack
+
+
+def test_fig_pred_one_row_per_log(mf, tmp_path, monkeypatch):
+    import nibabel as nib
+    import numpy as np
+    monkeypatch.chdir(tmp_path)
+    for d in ("data/raw/images", "data/raw/labels", "gold", "pred"):
+        (tmp_path / d).mkdir(parents=True)
+    aff = np.diag([0.4, 0.4, 0.6, 1])
+    for log, n in (("dub_1", 1), ("dub_3", 3), ("dub_11", 2)):
+        for k in range(2):
+            lab = np.ones((24, 24, 40), np.uint8)
+            lab[2:2 + n * (k + 1), 2, 12] = 5   # sampled slices are every 4th
+            lab[5, 5:5 + n, 12] = 6
+            part = f"{log}_part{k}"
+            nib.save(nib.Nifti1Image(lab.astype(np.int16) * 300, aff), f"data/raw/images/{part}_0000.nii.gz")
+            for d in ("data/raw/labels", "gold", "pred"):
+                nib.save(nib.Nifti1Image(lab, aff), f"{d}/{part}.nii.gz")
+    rows = mf.fig_pred(Path("gold"), Path("pred"), tmp_path / "fig_pred.pdf", rows=2)
+    assert (tmp_path / "fig_pred.pdf").stat().st_size > 0
+    assert [r["part"] for r in rows] == ["dub_3_part1", "dub_11_part1"]   # the two richest logs, their richer part
