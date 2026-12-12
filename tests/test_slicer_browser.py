@@ -172,3 +172,26 @@ def test_part_path_is_per_program(tmp_path):
     dst = tmp_path / "DUB_2_0000.nii.gz"
     a, b = br.part_path(dst, "slicer11"), br.part_path(dst, "slicer12")
     assert a != b and a.parent == dst.parent and a.name.startswith(dst.name) and a.suffix == ".part"
+
+
+def test_compare_layout_puts_the_ct_alone_above_the_labelled_views():
+    import xml.etree.ElementTree as ET
+    root = ET.fromstring(br.compare_layout_xml())
+    rows = [[v for v in item.iter("view")] for item in root.findall("./item")]
+    assert len(rows) == 2 and all(len(r) == 3 for r in rows)
+    tags = [[v.get("singletontag") for v in r] for r in rows]
+    assert tags == [["CTRed", "CTGreen", "CTYellow"], ["Red", "Green", "Yellow"]]
+    orient = [[v.find("./property[@name='orientation']").text for v in r] for r in rows]
+    assert orient[0] == orient[1] == ["Axial", "Coronal", "Sagittal"]
+
+
+def test_union_bounds_skips_empty_ones():
+    assert br.union_bounds([[0, 1, 0, 2, -5, 0], [-1, 0.5, 1, 3, -2, 4], [1, -1, 1, -1, 1, -1]]) == [-1, 1, 0, 3, -5, 4]
+    assert br.union_bounds([[1, -1, 1, -1, 1, -1]]) is None and br.union_bounds([]) is None
+
+
+def test_view_direction_turns_from_the_front():
+    assert br.view_direction(0, 0) == pytest.approx((0.0, 1.0, 0.0))          # anterior
+    x, y, z = br.view_direction(-30, 15)
+    assert x < 0 < y and z == pytest.approx(np.sin(np.radians(15)))
+    assert x * x + y * y + z * z == pytest.approx(1.0)

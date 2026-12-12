@@ -25,6 +25,10 @@ A panel ("Wood defects", a tab beside Slicer's module panel) lists the logs of t
   view (label 7) were cut from the labels. They show as a grey wash in the slice views, grey caps on the log in 3D
   (with a note), and a line per end at the top of the defect list.
 - **Slices in 3D**: shows the three slice planes (with the CT on them) in the 3D view, beside the defect surfaces.
+- **Compare with the CT**: six slice views, the CT alone in the top row and the same slices with the labels in the
+  bottom row; each pair moves, scrolls and zooms together.
+- **Axes in 3D**: x, y and z axes with millimetre ticks around the open log (x = R, y = A, z = S along the log: the
+  numbers of the slice views' headers and of the defect list).
 - Every view carries an R/A/S axes marker, and the slice views a millimetre ruler. Red cuts across the log, green
   and yellow along it.
 - **Presentation mode**: hides Slicer's menus, toolbars and module panel and goes full screen (press again to undo).
@@ -83,6 +87,44 @@ WOOD_FILL = 0.35                        # healthy wood's fill in the slice views
 FETCH_POLL_MS = 1000
 MAX_FETCHES = 2                         # CT copies at once (Fetch all CTs queues the rest)
 CACHE_POLL_MS = 5000                    # how often the list looks for CTs cached by another program
+COMPARE_LAYOUT = 9301                   # this browser's compare layout (Slicer's own layout ids are far lower)
+PLANES = (("Red", "Axial", "#F34A33"), ("Green", "Coronal", "#6EB04B"), ("Yellow", "Sagittal", "#EDD54C"))
+CT_ONLY = "CT"                          # the compare layout's views of the CT alone: CTRed, CTGreen, CTYellow
+AXIS_TITLES = ("x = R", "y = A", "z = S, along the log")
+AXIS_COLOR = (0.12, 0.12, 0.12)         # dark on the 3D view's light background
+AXIS_TEXT = 7.0                         # size of the axes' numbers and titles (VTK's default 10 crowds the numbers)
+LOG_VIEW = (-30.0, 15.0)                # a single log in 3D: turned and tilted from the front, so x, y and z all show
+LOG_ZOOM = 0.85                         # ... and a little smaller, so the axes' titles fit in the 3D view
+
+
+def view_direction(azimuth, elevation):
+    """Unit vector (R, A, S) from the focal point to the camera: the front (A) turned by azimuth degrees about S
+    (toward R for positive) and raised by elevation degrees."""
+    import math
+    az, el = math.radians(azimuth), math.radians(elevation)
+    return (math.cos(el) * math.sin(az), math.cos(el) * math.cos(az), math.sin(el))
+
+
+def compare_layout_xml():
+    """A Slicer layout of six slice views: the CT alone in the top row (CTRed, CTGreen, CTYellow), the same planes with
+    the labels in the bottom row (Red, Green, Yellow)."""
+    def view(tag, orientation, label, color):
+        return (f'<item><view class="vtkMRMLSliceNode" singletontag="{tag}">'
+                f'<property name="orientation" action="default">{orientation}</property>'
+                f'<property name="viewlabel" action="default">{label}</property>'
+                f'<property name="viewcolor" action="default">{color}</property></view></item>')
+    row = '<item><layout type="horizontal">{}</layout></item>'
+    top = "".join(view(CT_ONLY + name, o, f"{name[0]} CT", c) for name, o, c in PLANES)
+    bottom = "".join(view(name, o, name[0], c) for name, o, c in PLANES)
+    return f'<layout type="vertical">{row.format(top)}{row.format(bottom)}</layout>'
+
+
+def union_bounds(bounds):
+    """[r0, r1, a0, a1, s0, s1] around all the given bounds (empty ones, min above max, skipped); None if none."""
+    ok = [b for b in bounds if b and b[0] <= b[1]]
+    if not ok:
+        return None
+    return [(min if k % 2 == 0 else max)(b[k] for b in ok) for k in range(6)]
 
 
 def host_env(environ, startup=None):
@@ -212,6 +254,9 @@ class Browser:
         self.queue = []                          # cases waiting for a CT copy (Fetch all CTs)
         self.bark = {"overview": BARK_OVERVIEW, "log": BARK_OPACITY}   # the bark slider, kept per view
         self._restoring = False
+        self.axes_actor = None                   # x, y, z axes around the open log in 3D
+        self._paired = {}                        # (labelled view, CT view) node ids: (nodes, observer tags)
+        self._syncing = False
         self._ui()
 
     # ---- panel ------------------------------------------------------------------------------------------------
@@ -327,7 +372,18 @@ class Browser:
         self.planes = qt.QCheckBox("Slices in 3D")
         self.planes.toolTip = "Show the three slice planes, with the CT on them, in the 3D view"
         self.planes.connect("toggled(bool)", lambda _: self._planes())
-        grid.addWidget(self.planes, 5, 0, 1, 3)
+        grid.addWidget(self.planes, 5, 0)
+        self.axes = qt.QCheckBox("Axes in 3D")
+        self.axes.checked = True
+        self.axes.toolTip = ("x, y and z axes with millimetre ticks around the open log in the 3D view (x = R, y = A, "
+                             "z = S along the log, as in the slice views' headers)")
+        self.axes.connect("toggled(bool)", lambda _: self._axes_3d())
+        grid.addWidget(self.axes, 5, 1, 1, 2)
+        self.compare = qt.QCheckBox("Compare with the CT")
+        self.compare.toolTip = ("Six slice views: the CT alone in the top row, the same slices with the labels in the "
+                                "bottom row; each pair moves, scrolls and zooms together")
+        self.compare.connect("toggled(bool)", lambda _: self._compare_toggled())
+        grid.addWidget(self.compare, 6, 0, 1, 3)
         lay.addWidget(box)
 
         lay.addWidget(qt.QLabel("Largest defect pieces (double-click to go there):"))
@@ -612,6 +668,7 @@ class Browser:
                 node.GetDisplayNode().SetVisibility(on.get(PARTIAL, False))
 
     def _clear(self):
+        self._remove_axes()
         slicer.mrmlScene.Clear(0)
         self.segs, self.models, self.notes = [], [], []
         self.ct = None
@@ -672,6 +729,7 @@ class Browser:
         # full resolution in the slice views; 3D from the precomputed surfaces (surfaces of a whole log at full
         # resolution take more memory than a laptop has)
         seg.GetDisplayNode().SetVisibility3D(False)
+        self._labels_in_label_views(seg)
         self.segs.append(seg)
         ct_path = self._ct_path(case)
         has_ct = ct_path.exists()
@@ -713,15 +771,14 @@ class Browser:
             rgb = self.colors.get(p["class"], COLORS[p["class"]])
             item.setForeground(qt.QBrush(qt.QColor(*(int(255 * c) for c in rgb))))
             self.defects.addItem(item)
-        slicer.app.layoutManager().setLayout(slicer.vtkMRMLLayoutNode.SlicerLayoutFourUpView)
-        slicer.app.processEvents()                   # the slice views get their size before they are fitted
-        self._decorate_views()
+        self._set_layout()
         if has_ct:
             self._add_ct(case)
         else:
             self._fit_slices_to_labels()
         self._planes()
-        self._reset_3d()
+        self._axes_3d()
+        self._reset_3d(turn=LOG_VIEW, zoom=LOG_ZOOM)
         notes = []
         if not has_ct:
             if case in self.fetches:
@@ -733,7 +790,9 @@ class Browser:
         if not has3d:
             notes.append("no 3D surfaces (run scripts/slicer_all.sh --prepare)")
         self._say(f"{case}: labels at full resolution in the slice views (red across the log, green and yellow "
-                  "along it), surfaces from the 2 mm copy in 3D" + (f"; {', '.join(notes)}" if notes else "") + ".")
+                  "along it)" + (", the CT alone above them" if self.compare.checked else
+                                 ", surfaces from the 2 mm copy in 3D")
+                  + (f"; {', '.join(notes)}" if notes else "") + ".")
         if not has_ct and self.auto_fetch and case not in self.fetches:
             msg = self.status.text
             self.fetch_ct(case)
@@ -790,14 +849,140 @@ class Browser:
         """An R/A/S axes marker in every view and a millimetre ruler in the slice views."""
         for vn in slicer.util.getNodesByClass("vtkMRMLAbstractViewNode"):
             vn.SetOrientationMarkerType(slicer.vtkMRMLAbstractViewNode.OrientationMarkerTypeAxes)
-            vn.SetOrientationMarkerSize(slicer.vtkMRMLAbstractViewNode.OrientationMarkerSizeSmall)
+            vn.SetOrientationMarkerSize(slicer.vtkMRMLAbstractViewNode.OrientationMarkerSizeMedium)
             if vn.IsA("vtkMRMLSliceNode"):
                 vn.SetRulerType(slicer.vtkMRMLAbstractViewNode.RulerTypeThin)
 
     def _planes(self):
         on = self.current is not None and self.planes.checked
         for node in slicer.util.getNodesByClass("vtkMRMLSliceNode"):
-            node.SetSliceVisible(on)
+            node.SetSliceVisible(on and node.GetLayoutName() in [name for name, _, _ in PLANES])
+
+    def _set_layout(self):
+        """The overview: the 3D view alone. A log: three slice views and 3D, or with Compare with the CT, the CT alone
+        above the same slices with the labels."""
+        lm = slicer.app.layoutManager()
+        if self.current is None:
+            lm.setLayout(slicer.vtkMRMLLayoutNode.SlicerLayoutOneUp3DView)
+        elif self.compare.checked:
+            ln = lm.layoutLogic().GetLayoutNode()
+            if not ln.IsLayoutDescription(COMPARE_LAYOUT):
+                ln.AddLayoutDescription(COMPARE_LAYOUT, compare_layout_xml())
+            lm.setLayout(COMPARE_LAYOUT)
+        else:
+            lm.setLayout(slicer.vtkMRMLLayoutNode.SlicerLayoutFourUpView)
+        slicer.app.processEvents()                   # the views get their size before they are fitted
+        self._decorate_views()
+        self._pair_views()
+        if self.ct is not None and slicer.mrmlScene.IsNodePresent(self.ct):
+            slicer.util.setSliceViewerLayers(background=self.ct, fit=False)   # the CT views made just now too
+        self._planes()
+
+    def _compare_toggled(self):
+        if self.current is None:
+            self._say("Compare with the CT works on one log: open a log (Show log) and the CT shows above its labels.")
+            return
+        self._set_layout()
+        self._say(f"{self.current}: the CT alone in the top row, the same slices with the labels below; each pair "
+                  "moves together (scroll, zoom, pan, or double-click a defect)." if self.compare.checked else
+                  f"{self.current}: three slice views with the labels, and 3D.")
+
+    def _labels_in_label_views(self, seg_node):
+        """The labels in the views Red, Green and Yellow (and 3D) only, so the compare layout's top row shows the CT
+        alone."""
+        d = seg_node.GetDisplayNode()
+        d.RemoveAllViewNodeIDs()
+        for name, _, _ in PLANES:
+            d.AddViewNodeID(f"vtkMRMLSliceNode{name}")
+        for vn in slicer.util.getNodesByClass("vtkMRMLViewNode"):
+            d.AddViewNodeID(vn.GetID())
+
+    def _pair_views(self):
+        """Each CT view of the compare layout and its labelled partner follow each other: plane, slice, pan, zoom."""
+        lm = slicer.app.layoutManager()
+        for name, _, _ in PLANES:
+            a, b = lm.sliceWidget(name), lm.sliceWidget(CT_ONLY + name)
+            if a is None or b is None:               # the compare layout was not shown yet
+                continue
+            na, nb = a.mrmlSliceNode(), b.mrmlSliceNode()
+            key = (na.GetID(), nb.GetID())
+            if key in self._paired and self._paired[key][0] == (na, nb):
+                continue
+            tags = (na.AddObserver(vtk.vtkCommand.ModifiedEvent, lambda src, _e, dst=nb: self._follow(src, dst)),
+                    nb.AddObserver(vtk.vtkCommand.ModifiedEvent, lambda src, _e, dst=na: self._follow(src, dst)))
+            self._paired[key] = ((na, nb), tags)
+            self._follow(na, nb)
+
+    def _follow(self, src, dst):
+        """Give slice view dst the plane, position and zoom of src."""
+        if self._syncing:
+            return
+        m, n = src.GetSliceToRAS(), dst.GetSliceToRAS()
+        same = all(abs(m.GetElement(i, j) - n.GetElement(i, j)) < 1e-6 for i in range(4) for j in range(4))
+        fov_s, fov_d = src.GetFieldOfView(), dst.GetFieldOfView()
+        if same and all(abs(fov_s[k] - fov_d[k]) < 1e-6 for k in range(3)):
+            return
+        self._syncing = True
+        try:
+            was = dst.StartModify()
+            n.DeepCopy(m)
+            dst.SetFieldOfView(*fov_s)
+            dst.UpdateMatrices()
+            dst.EndModify(was)
+        finally:
+            self._syncing = False
+
+    def _renderer(self):
+        return slicer.app.layoutManager().threeDWidget(0).threeDView().renderWindow().GetRenderers().GetFirstRenderer()
+
+    def _remove_axes(self):
+        if self.axes_actor is not None:
+            self._renderer().RemoveActor(self.axes_actor)
+            self.axes_actor = None
+
+    def _axes_3d(self):
+        """x, y and z axes with millimetre ticks around the open log in the 3D view (none in the overview). The numbers
+        are Slicer's RAS coordinates, as in the slice views' headers and the defect list."""
+        self._remove_axes()
+        bounds = []
+        for v, model in self.models:
+            if v in (4, PARTIAL) and slicer.mrmlScene.IsNodePresent(model):     # the bark and the ends: the log's outline
+                b = [0.0] * 6
+                model.GetRASBounds(b)
+                bounds.append(b)
+        b = union_bounds(bounds)
+        view = slicer.app.layoutManager().threeDWidget(0).threeDView()
+        if self.current is None or b is None or not self.axes.checked:
+            view.forceRender()
+            return
+        ren = self._renderer()
+        a = vtk.vtkCubeAxesActor()
+        a.SetBounds(b)
+        a.SetCamera(ren.GetActiveCamera())
+        a.SetXTitle(AXIS_TITLES[0])
+        a.SetYTitle(AXIS_TITLES[1])
+        a.SetZTitle(AXIS_TITLES[2])
+        a.SetXUnits("mm")
+        a.SetYUnits("mm")
+        a.SetZUnits("mm")
+        a.SetXLabelFormat("%.0f")
+        a.SetYLabelFormat("%.0f")
+        a.SetZLabelFormat("%.0f")
+        a.SetLabelScaling(False, 0, 0, 0)
+        a.SetScreenSize(AXIS_TEXT)
+        a.SetFlyModeToOuterEdges()
+        a.SetTickLocationToOutside()
+        a.XAxisMinorTickVisibilityOff()
+        a.YAxisMinorTickVisibilityOff()
+        a.ZAxisMinorTickVisibilityOff()
+        for i in range(3):
+            a.GetTitleTextProperty(i).SetColor(*AXIS_COLOR)
+            a.GetLabelTextProperty(i).SetColor(*AXIS_COLOR)
+        for prop in (a.GetXAxesLinesProperty(), a.GetYAxesLinesProperty(), a.GetZAxesLinesProperty()):
+            prop.SetColor(*AXIS_COLOR)
+        ren.AddActor(a)
+        self.axes_actor = a
+        view.forceRender()
 
     def overview(self):
         missing = self._meshes_missing()
@@ -830,9 +1015,7 @@ class Browser:
             self._restore_bark()
             self._visibility()
         self._legend()
-        slicer.app.layoutManager().setLayout(slicer.vtkMRMLLayoutNode.SlicerLayoutOneUp3DView)
-        self._decorate_views()
-        self._planes()
+        self._set_layout()
         self._reset_3d(front=True, zoom=1.6)
         self._say(f"Overview of {len(cases)} logs: knots, rot, cracks and insect damage, the bark see-through. "
                   "Rotate with the left mouse button, zoom with the wheel or right button, pan with the middle "
@@ -885,7 +1068,7 @@ class Browser:
             cam.SetFocalPoint(r, a, s)
         self._say(f"Centred on {item.text()}")
 
-    def _reset_3d(self, front=False, zoom=1.0):
+    def _reset_3d(self, front=False, zoom=1.0, turn=None):
         widget = slicer.app.layoutManager().threeDWidget(0)
         vn = widget.mrmlViewNode()
         vn.SetBoxVisible(False)
@@ -895,7 +1078,16 @@ class Browser:
         if front:
             view.lookFromAxis(5)                # ctkAxesWidget.Anterior: the grid faces the viewer
         view.resetFocalPoint()
-        view.resetCamera()
+        cam = slicer.modules.cameras.logic().GetViewActiveCameraNode(vn) if turn else None
+        if cam is not None:                     # through the camera node: Slicer overwrites a change of its vtkCamera
+            f = cam.GetFocalPoint()
+            d = view_direction(*turn)
+            cam.SetPosition(*(f[k] + 1000.0 * d[k] for k in range(3)))
+            cam.SetViewUp(0.0, 0.0, 1.0)
+        try:
+            view.resetCamera(cam is None, True, True)   # Slicer's resetCamera resets the rotation unless told not to
+        except TypeError:                               # a Slicer without those arguments
+            view.resetCamera()
         if zoom != 1.0:
             cam = view.renderWindow().GetRenderers().GetFirstRenderer().GetActiveCamera()
             cam.Zoom(zoom)

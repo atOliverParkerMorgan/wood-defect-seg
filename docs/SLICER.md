@@ -63,6 +63,8 @@ network.
 | **CT contrast** | *Release window* (the release's: air and cracks stand out), *Healthy wood* (the log's healthy-wood range, a quarter wider each side: grain, knots and rot stand out), *Automatic* (Slicer's) |
 | **Partial scan (not labelled)** | the cut-off ends of the log (label 7): grey in 2D and 3D, with a note in 3D; untick to hide |
 | **Slices in 3D** | the three slice planes, with the CT on them, in the 3D view |
+| **Axes in 3D** | x, y and z axes with millimetre ticks around the open log in 3D (on at start; not in the overview) |
+| **Compare with the CT** | six slice views: the CT alone in the top row, the same slices with the labels in the bottom row. Each pair moves, scrolls and zooms together, and a double-click in the defect list moves all six. Untick for the three slice views and 3D again |
 | **Largest defect pieces** | for the open log, the 10 largest pieces of rot, crack, insect damage and knot, with their length along the log; double-click one to centre the slice views, the crosshair and the 3D view on it |
 | **Presentation mode** | hides Slicer's menus, toolbars and module panel, full screen; press again to leave |
 | **Screenshot** | saves the views as a PNG under `data/slicer_screenshots/` |
@@ -76,7 +78,9 @@ The other tab ("Module Panel") is Slicer's own: the Segmentations module lists t
 module every node.
 
 Each view has an R/A/S axes marker (bottom right) and each slice view a ruler. The log runs along S: the red view
-cuts across it, green (R–S) and yellow (A–S) along it.
+cuts across it, green (R–S) and yellow (A–S) along it. The axes around a log in 3D are x = R, y = A and z = S (along
+the log), numbered in Slicer's RAS millimetres: the same numbers as the slice views' headers ("S: -318 mm") and the
+defect list ("at S -318"). A log opens in 3D turned 30° from the front and tilted 15°, so all three axes show.
 
 ## Mouse and keys (Slicer's own)
 
@@ -93,7 +97,8 @@ cuts across it, green (R–S) and yellow (A–S) along it.
 2. Rotate the grid; move the **Bark in 3D** slider to 0 to show only the defects.
 3. Double-click **DUB_36** (the log with the rotten core): the CT in three planes with the labels. Pull **Labels in
    2D** up for strong colours, or tick **Outline only** to show the CT under them; **CT contrast: Healthy wood** shows
-   the grain and the knots. **Next ▶** walks through the logs.
+   the grain and the knots. Tick **Compare with the CT** to set the CT alone above the labelled slices. **Next ▶**
+   walks through the logs.
 4. In **Largest defect pieces**, double-click the first Rot line (the decayed core, ~500 mm along the log), then a
    Crack line: the views jump there.
 5. Untick classes one by one to show what each class is; **Screenshot** for the slides.
