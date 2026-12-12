@@ -7,8 +7,12 @@
 # model is never mistaken for an earlier one. A fold counts only when validation/summary.json exists and its
 # predictions are exactly the fold's validation cases.
 #   CODE=~/v1/code_<sha> DID=16 ALIAS_DID=17 sbatch scripts/release_v1/phase1/score.sh
-# Whole logs need ~40 GB per worker at peak: the cpu partition ran out of memory on 2026-11-24, so this runs on the
-# single amd node; never start a second job of yours there while it runs.
+# The gold parts are scored first, the whole logs (cv_stems) last. Whole logs need ~40 GB per worker at peak (the cpu
+# partition ran out of memory on 2026-11-24 with 8 workers; job 19414 on amd peaked at 68 GB), so by default this runs
+# on the single amd node; never start a second job of yours there while it runs. The gold parts need ~10 GB at 8
+# workers, so they fit the cpu partition, and so do the whole logs with one worker:
+#   sbatch --partition=cpu --mem=56G ... LOGS=0 score.sh                       # gold parts only
+#   sbatch --partition=cpu --mem=60G ... PARTS=0 SCORE_WORKERS_LOGS=1 score.sh  # whole logs only, one at a time
 #SBATCH --job-name=p1-score
 #SBATCH --partition=amd
 #SBATCH --exclusive
@@ -27,6 +31,8 @@ export nnUNet_raw=$D/nnUNet_raw nnUNet_preprocessed=$D/nnUNet_preprocessed nnUNe
 GOLD=${GOLD:-$(python -m wood_seg.versions gold-dir)}
 HAND=${HAND:-data/raw/labels}
 W=${SCORE_WORKERS:-8}
+WL=${SCORE_WORKERS_LOGS:-$W}
+PARTS=${PARTS:-1} LOGS=${LOGS:-1}
 T=${TRAINER_DIR:-PretrainedTrainer_300ep__ptPlans__nnFoundationCNN____Spacing__0.65_0.40_0.65___Norm__Z__3d_fullres}
 name_of() { (cd "$nnUNet_preprocessed" && ls -d $(printf "Dataset%03d_*" "$1") | head -1); }
 NAME=$(name_of "$DID")
@@ -50,18 +56,22 @@ ev() {
     [ "$want" = "$have" ] || { echo "SKIP $out: fold $k predicted [$have], its validation set is [$want]"; rm -rf "$tmp"; return; }
     ln -sf "$d"/validation/*.nii.gz "$tmp/"
   done
-  wood-seg bench-eval --pred-dir "$tmp" --gold-dir "$ref" --out "$out" --workers "$W" > /dev/null \
+  wood-seg bench-eval --pred-dir "$tmp" --gold-dir "$ref" --out "$out" --workers "${EVW:-$W}" > /dev/null \
     && echo "scored $out ($(ls "$tmp" | wc -l) cases)" || echo "FAILED $out"
   rm -rf "$tmp"
 }
 both() { local n=$1 ds=$2; shift 2; ev "$O/${n}_gold.json" "$GOLD" "$ds" "$@"; ev "$O/${n}_hand.json" "$HAND" "$ds" "$@"; }
 
-both lolo "$NAME" 0 1 2 3 4
-both official "$NAME" 5
-both official_nostem "$NAME" 6
-if [ -n "${ALIAS_DID:-}" ]; then
-  A=$(name_of "$ALIAS_DID")
-  ev "$O/cv_stems_labels.json" "$nnUNet_raw/$A/labelsTr" "$A" 0 1 2 3 4
-  i=5; for n in 4s0 4s1 8s0 8s1 16s0; do both "scale_$n" "$A" $i; i=$((i + 1)); done
+[ -n "${ALIAS_DID:-}" ] && A=$(name_of "$ALIAS_DID")
+if [ "$PARTS" = 1 ]; then  # the 21 gold parts
+  both official "$NAME" 5
+  both official_nostem "$NAME" 6
+  both lolo "$NAME" 0 1 2 3 4
+  if [ -n "${A:-}" ]; then
+    i=5; for n in 4s0 4s1 8s0 8s1 16s0; do both "scale_$n" "$A" $i; i=$((i + 1)); done
+  fi
+fi
+if [ "$LOGS" = 1 ] && [ -n "${A:-}" ]; then  # whole logs, against their own labels
+  EVW=$WL ev "$O/cv_stems_labels.json" "$nnUNet_raw/$A/labelsTr" "$A" 0 1 2 3 4
 fi
 echo "== done $(date)"
