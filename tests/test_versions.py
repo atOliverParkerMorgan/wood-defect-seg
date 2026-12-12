@@ -71,6 +71,11 @@ def test_package_version_matches_pyproject():
     assert m and m.group(1) == __version__
 
 
+def test_citation_cff_names_the_package_version():
+    m = re.search(r'^version: "([^"]+)"', (REPO / "CITATION.cff").read_text(), re.M)
+    assert m and m.group(1) == __version__, "bump CITATION.cff with pyproject.toml"
+
+
 def test_versions_md_shows_the_registry():
     """Regenerate with `wood-seg versions --markdown` when this fails."""
     doc = (REPO / "docs" / "VERSIONS.md").read_text()

@@ -76,7 +76,8 @@ uploads `~/v1/model/`. Then **you** review both drafts on Zenodo and press Publi
 1. Refresh the numbers (section 1), fill the TODOs, upload `docs/paper/v1/` to Overleaf and compile.
 2. arXiv does not run BibTeX: download the `.bbl` from Overleaf and include it with `main.tex` and the figures.
 3. Category: cs.CV (cross-list eess.IV). Licence: CC BY 4.0.
-4. Put the arXiv number and the DOI into the README front page, `CITATION.cff` and the slides.
+4. Put the arXiv number and the DOIs into the README front page, the repository's `CITATION.cff` (under
+   `references`; it cites the code, MIT) and the slides.
 
 ## 5. Slides (dthub account, https://claude.ai/artifact/KMWsrYEwMDdeYZsVK9J72H)
 
