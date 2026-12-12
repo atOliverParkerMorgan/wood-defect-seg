@@ -1,6 +1,11 @@
 """Dataset v1.0, item 6: the baseline results for the README and the thesis (docs/NEXT_PHASE.md, 1.1).
 
-    python baselines.py RESULTS_GOLD_DIR RESULTS_HAND_DIR OUT.md     (results/bench/v10, results/bench/hand_v1)
+    python baselines.py RESULTS_GOLD_DIR RESULTS_HAND_DIR OUT.md [FINAL_DIR]
+        (results/bench/v10, results/bench/hand_v1, results/bench/phase1/Dataset016_WoodFinal_2026-12-02)
+
+FINAL_DIR, when given, holds the phase-1 scores of the model trained on the released labels (scripts/release_v1/phase1
+score.sh: official_gold.json / official_hand.json, and official_nostem_* without the test log dub_1's stem-mates);
+they are added as arms, with the paired questions "labels of this release vs 2026-11-18" and "stem-mates left out".
 
 The official split's arms (Dataset012 fold 5: train on the 31 logs, test on the 21 gold parts): one table against
 gold v9 (the benchmark's number) and one against the CVAT hand labels (read Knot, Rot and wood galleries there), then
@@ -22,17 +27,31 @@ ARMS = {"d12_b05_pretrained_official": "b05 nnFoundationCNN fine-tune (300 ep)",
         "d12_b01_resenc_wood_official": "b01 ResEnc-L + wood recipe (1000 ep)",
         "d12_b02_resenc_vanilla_official": "b02 ResEnc-L, plain nnU-Net (1000 ep)",
         "d11_e02_baseline": "earlier: student on 2026-09 pseudo-labels (5 folds)",
-        "d2_e02_baseline": "earlier: teacher on the gold only (5 folds)"}
+        "d2_e02_baseline": "earlier: teacher on the gold only (5 folds)",
+        "final": "**baseline: b05 recipe on this release's labels**",
+        "final_nostem": "baseline without DUB_10/DUB_19 (stem-mates of the test log dub_1)"}
+FINAL_FILES = {"final": "official", "final_nostem": "official_nostem"}
 QUESTIONS = [("d12_b05c_scratch_official", "d12_b05_pretrained_official", "pretraining (b05 - b05c)"),
              ("d12_b02_resenc_vanilla_official", "d12_b05c_scratch_official", "192³ patch + z-score vs 224×128×224 + CT norm (b05c - b02)"),
              ("d12_b02_resenc_vanilla_official", "d12_b01_resenc_wood_official", "the wood recipe (b01 - b02)"),
              ("d2_e02_baseline", "d12_b02_resenc_vanilla_official", "training on the 31 labelled logs vs on the 4 other gold logs (b02 - teacher)"),
-             ("d11_e02_baseline", "d12_b05_pretrained_official", "new labels + pretraining vs the earlier student (b05 - d11)")]
+             ("d11_e02_baseline", "d12_b05_pretrained_official", "new labels + pretraining vs the earlier student (b05 - d11)"),
+             ("d12_b05_pretrained_official", "final", "labels of this release vs of 2026-11-18, same recipe (baseline - b05)"),
+             ("final", "final_nostem", "without the test log's stem-mates DUB_10/DUB_19 (fold 6 - fold 5)")]
 CLAIM_MIN, CLAIM_LOGS = 0.01, 4
 
 
-def load(d: Path) -> dict:
-    return {p.stem: json.loads(p.read_text()) for p in sorted(Path(d).glob("*.json")) if p.stem in ARMS}
+def load(d: Path, final: Path = None, ref: str = "gold") -> dict:
+    out = {p.stem: json.loads(p.read_text()) for p in sorted(Path(d).glob("*.json")) if p.stem in ARMS}
+    if final is not None:
+        for k, stem in FINAL_FILES.items():
+            p = Path(final) / f"{stem}_{ref}.json"
+            if p.exists():
+                out[k] = json.loads(p.read_text())
+    for r in out.values():               # summaries with the current scoring code (the interval changed 2026-12-11)
+        if "cases" in r:
+            r["summary"] = bm.summarize(r["cases"])
+    return out
 
 
 def verdict(p: dict) -> str:
@@ -64,12 +83,14 @@ def section(title: str, res: dict, note: str) -> list:
 
 def main():
     gold, hand, out = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
-    g, h = load(gold), load(hand)
+    final = Path(sys.argv[4]) if len(sys.argv) > 4 and Path(sys.argv[4]).is_dir() else None
+    g, h = load(gold, final, "gold"), load(hand, final, "hand")
     lines = ["## Baselines", "",
              f"Official split (train on the 31 logs, test on the 21 gold parts of 5 logs). Dice per class over the logs "
              f"that have it, mean over classes 1-6 with a bootstrap interval over the 5 logs. An effect needs at least "
-             f"{CLAIM_MIN} mean Dice and the same sign on {CLAIM_LOGS} of 5 logs. The earlier models were trained on "
-             f"older labels and gold logs (5-fold, held-out parts), so they are references, not arms.", ""]
+             f"{CLAIM_MIN} mean Dice and the same sign on {CLAIM_LOGS} of 5 logs. b01-b05c were trained on the labels "
+             f"of 2026-11-18; the baseline on this release's labels. The earlier models were trained on older labels "
+             f"and gold logs (5-fold, held-out parts), so they are references, not arms.", ""]
     tag = gold.name.replace("labels_final_", "")
     lines += section(f"Against gold {tag}", g, "Bark, healthy wood and crack width partly follow the labelling rules here.")
     lines += section("Against the hand labels (CVAT)", h, "Knot, rot and the galleries in the wood are the independent "
