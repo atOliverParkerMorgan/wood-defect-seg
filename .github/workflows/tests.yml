@@ -1,0 +1,28 @@
+# Unit tests on every push and pull request. They need neither the CT volumes nor a GPU: the light dependencies
+# below are enough (torch and nnU-Net are left out, so tests/test_losses.py and the end-to-end smoke test are not run;
+# a few tests skip themselves when a data file is missing). The same list and command as the README's "Unit tests
+# without Poetry or a GPU".
+name: tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: .github/workflows/tests.yml
+      - name: Install the light dependencies
+        run: pip install numpy scipy scikit-image scikit-learn matplotlib nibabel SimpleITK pynrrd pydicom PyYAML "typer>=0.16" pytest pillow joblib
+      - name: Run the tests
+        run: PYTHONPATH=src python -m pytest tests -q --ignore=tests/test_smoke_pipeline.py --ignore=tests/test_losses.py

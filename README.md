@@ -108,6 +108,9 @@ PYTHONPATH=src /tmp/venv/bin/python -m pytest tests -q \
     --ignore=tests/test_smoke_pipeline.py --ignore=tests/test_losses.py
 ```
 
+GitHub Actions runs the same on every push and pull request
+([`.github/workflows/tests.yml`](.github/workflows/tests.yml)).
+
 On ClusterFIT, read [docs/CLUSTER.md](docs/CLUSTER.md) and the partition table in
 [CLAUDE.md](CLAUDE.md) first: heavy work goes through `sbatch`, never the login node.
 

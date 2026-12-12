@@ -43,6 +43,8 @@ is left.
    addresses (gmail and the work address), the work address in `pyproject.toml:5` and `docs/AGENT_NOTES.md:355`, the
    cluster user name, and claude.ai artifact ids (the pages stay private unless shared). Change `pyproject.toml` and the
    note first if the work address should not be public; rewriting the commit authors needs a history rewrite.
+   `final-prep` adds `.github/workflows/tests.yml`: the unit tests on every push (about 4 minutes; free on a public
+   repository, counted against the account's Actions minutes while it is private).
 5. **Merges** into master: `final-prep` (release scripts), `paper-v1` (paper), `slicer-partial-scan` (Slicer).
 
 ## 3. Zenodo (commands, on the cluster)
