@@ -770,8 +770,10 @@ convention decided. Bark is also scored with NSD at a 4.5\,mm boundary tolerance
 inner-bark offset. Label 7 is never scored; crop it off before training if the loss does not
 handle an ignore label.
 
-\textbf{Whole-log inference.} nnU-Net~2.9's streaming predictor predicts a whole log at
-13.5\,GB peak RAM instead of 39\,GB, with 0.99998 voxel agreement.
+\textbf{Whole-log inference.} The streaming predictor of nnU-Net~2.9.0 (installed from its
+GitHub repository; 2.8.1 was the last release on PyPI) predicts a whole log at 13.5\,GB peak RAM
+instead of 39\,GB, with 0.99998 voxel agreement. The baseline's model card names the nnU-Net
+commit it was tested with.
 
 \textbf{Industrial resolution.} Downsampled to $1\times1\times10$\,mm, the resolution of
 industrial log CT~\cite{vacek2024ctlog,gergel2026oak}, the labels keep 96\,\% of the knot
