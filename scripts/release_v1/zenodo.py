@@ -8,6 +8,11 @@ public and permanent, so it stays the author's click on the record's page.
                                                                  with the same MD5, so it can be re-run after a break
     python zenodo.py metadata PACKAGE_DIR [--sandbox]          -> refresh the draft's metadata from the rebuilt package
     python zenodo.py status [--sandbox]                        -> the draft's files and links
+    python zenodo.py model MODEL_DIR --package PACKAGE_DIR [--sandbox]
+                                                               -> the baseline model's own draft (a record has one licence:
+                                                                  the model is CC BY-SA 4.0, the data CC BY 4.0), linked
+                                                                  to the dataset's DOI from the package's CITATION.cff, and
+                                                                  MODEL_DIR's files uploaded (resumable like `upload`)
 
 The draft's id is kept in zenodo_state.json next to the package (never the token). Standard library only, so it runs
 on the cluster's login node too (uploading is network work, not compute; the Zenodo set is ~17.5 GB).
@@ -64,19 +69,26 @@ def cff(package: Path) -> dict:
             "keywords": [k.strip()[2:].strip() for k in kw.group(1).splitlines() if k.strip()] if kw else []}
 
 
-def description(package: Path) -> str:
-    """The README's opening (title to the first second-level heading) as simple HTML paragraphs."""
-    text = (package / "README.md").read_text()
+def description(package: Path, doc: str = "README.md",
+                tail: str = "Full datasheet: README.md in the record. Code: the repository linked below.") -> str:
+    """The document's opening (title to the first second-level heading) as simple HTML paragraphs."""
+    text = (package / doc).read_text()
     head = text.split("\n## ", 1)[0]
     paras = [p.strip() for p in re.split(r"\n\s*\n", head) if p.strip() and not p.startswith("# ")]
+    def inline(t: str) -> str:
+        t = html.escape(t)
+        t = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", t)
+        t = re.sub(r"(?<!\*)\*([^*\s][^*]*?)\*(?!\*)", r"<em>\1</em>", t)
+        return re.sub(r"`(.+?)`", r"<code>\1</code>", t)
+
     out = []
     for p in paras:
-        p = html.escape(" ".join(line.strip() for line in p.splitlines()))
-        p = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", p)
-        p = re.sub(r"(?<!\*)\*([^*\s][^*]*?)\*(?!\*)", r"<em>\1</em>", p)
-        p = re.sub(r"`(.+?)`", r"<code>\1</code>", p)
-        out.append(f"<p>{p}</p>")
-    out.append("<p>Full datasheet: README.md in the record. Code: the repository linked below.</p>")
+        if p.startswith("- "):                     # a bullet list: items start with "- ", continuation lines do not
+            items = [" ".join(x.split()) for x in re.split(r"(?m)^- ", p) if x.strip()]
+            out.append("<ul>" + "".join(f"<li>{inline(x)}</li>" for x in items) + "</ul>")
+        else:
+            out.append(f"<p>{inline(' '.join(line.strip() for line in p.splitlines()))}</p>")
+    out.append(f"<p>{tail}</p>")
     return "\n".join(out)
 
 
@@ -94,6 +106,45 @@ def metadata(package: Path, reserve: bool = False) -> dict:
     elif c["doi"]:
         md["doi"] = c["doi"]
     return md
+
+
+NNFOUNDATION = "arXiv:2609.26924"     # the nnFoundation paper; the model is fine-tuned from its CNN checkpoint
+
+
+def model_metadata(model: Path, package: Path) -> dict:
+    """The model record: title and opening from MODEL_CARD.md, version, keywords, repository and the dataset's DOI from
+    the package's CITATION.cff (so the dataset's DOI must be reserved and the package rebuilt with it first)."""
+    c = cff(package)
+    if not c["doi"]:
+        raise SystemExit(f"{package}/CITATION.cff has no DOI: reserve the dataset's record and rebuild the package "
+                         "documents with its DOI first")
+    card = (model / "MODEL_CARD.md").read_text()
+    title = re.search(r"^# (.+)$", card, re.M).group(1).strip()
+    rel = [{"identifier": c["doi"], "relation": "isDerivedFrom", "resource_type": "dataset", "scheme": "doi"},
+           {"identifier": NNFOUNDATION, "relation": "references", "resource_type": "publication-preprint",
+            "scheme": "arxiv"}]
+    if c["repo"] and not c["repo"].startswith("{"):
+        rel.append({"identifier": c["repo"], "relation": "isSupplementedBy", "resource_type": "software",
+                    "scheme": "url"})
+    return {"upload_type": "software", "title": title + (f" (v{c['version']})" if c["version"] else ""),
+            "description": description(model, "MODEL_CARD.md", "Scores, use and limits: MODEL_CARD.md in the record. "
+                                       "Data: the dataset record linked below."),
+            "creators": [{"name": "Morgan, Oliver Parker", "affiliation": AFFILIATION}],
+            "access_right": "open", "license": "cc-by-sa-4.0",
+            "keywords": c["keywords"] + ["nnU-Net", "segmentation model"], "version": c["version"],
+            "related_identifiers": rel}
+
+
+def reserve_model(cl: Client, model: Path, package: Path, sandbox: bool) -> dict:
+    """A draft for the model (once; a re-run finds it in zenodo_state.json next to MODEL_DIR)."""
+    rec, where = load_state(model, sandbox)
+    if rec.get("id"):
+        return rec
+    d = cl.call("POST", "/deposit/depositions", {"metadata": model_metadata(model, package)})
+    rec = {"id": d["id"], "bucket": d["links"]["bucket"], "html": d["links"]["html"]}
+    save_state(where, rec)
+    print(f"model draft {rec['id']}\n  {rec['html']}")
+    return rec
 
 
 def md5(p: Path) -> str:
@@ -168,15 +219,22 @@ def upload(cl: Client, zdir: Path, sandbox: bool, out=print) -> list:
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("cmd", choices=["reserve", "upload", "metadata", "status"])
+    ap.add_argument("cmd", choices=["reserve", "upload", "metadata", "status", "model"])
     ap.add_argument("path", type=Path, nargs="?", default=Path("."))
+    ap.add_argument("--package", type=Path, help="model: the dataset package (its CITATION.cff holds the dataset DOI)")
     ap.add_argument("--sandbox", action="store_true", help="sandbox.zenodo.org (its own token) for a dry run")
     a = ap.parse_args(argv)
     token = os.environ.get("ZENODO_TOKEN")
     if not token:
         raise SystemExit("set ZENODO_TOKEN (a personal access token with deposit:write)")
     cl = Client(token, a.sandbox)
-    if a.cmd == "reserve":
+    if a.cmd == "model":
+        if not a.package:
+            raise SystemExit("model needs --package PACKAGE_DIR (the dataset package, rebuilt with its DOI)")
+        model_metadata(a.path, a.package)          # fails before any call when the package has no DOI yet
+        reserve_model(cl, a.path, a.package, a.sandbox)
+        upload(cl, a.path, a.sandbox)
+    elif a.cmd == "reserve":
         reserve(cl, a.path, a.sandbox)
     elif a.cmd == "upload":
         upload(cl, a.path, a.sandbox)

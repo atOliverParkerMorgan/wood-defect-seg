@@ -50,21 +50,26 @@ is left.
 
 ## 3. Zenodo (commands, on the cluster)
 
+`zenodo.py` keys each draft by the folder it was reserved on, so the order matters: build the v1.0.0 package, reserve
+on it, rebuild its documents with the DOI, upload. It never publishes.
+
     export ZENODO_TOKEN=...                       # never in a file or the shell history of a shared machine
     cd ~/wood-defect-seg && C=~/v1/code_<sha>
-    python3 $C/scripts/release_v1/zenodo.py reserve ~/v1b/oak-ct-defects-v1.0.0-rc2      # -> draft + reserved DOI
-    # the package for upload is v1.0.0: build its documents with the DOI (docs only, ZENODO=1 writes the flat set)
-    CODE=$C OUT=~/v1b REL=data/release/final_labels_2026-12-02 SHA=ba83dcd VERSION=1.0.0 AUDIT=~/v1b/audit.md \
-      DOI=<reserved DOI> DATE=<publication date> ZENODO=1 FULL=1 \
-      FINAL_DIR=results/bench/phase1/Dataset016_WoodFinal_2026-12-02 sbatch $C/scripts/release_v1/v1_docs.sh
-    python3 $C/scripts/release_v1/check_package.py ~/v1b/oak-ct-defects-v1.0.0                  # must print OK
-    python3 $C/scripts/release_v1/zenodo.py upload ~/v1b/oak-ct-defects-v1.0.0.zenodo           # re-runnable
-    python3 $C/scripts/release_v1/zenodo.py metadata ~/v1b/oak-ct-defects-v1.0.0
+    V="CODE=$C OUT=$HOME/v1b REL=data/release/final_labels_2026-12-02 SHA=ba83dcd VERSION=1.0.0 AUDIT=$HOME/v1b/audit.md \
+       FINAL_DIR=results/bench/phase1/Dataset016_WoodFinal_2026-12-02 ZENODO=1"
+    env $V FULL=1 sbatch --time=04:00:00 $C/scripts/release_v1/v1_docs.sh  # 1. volumes, documents, tars (about an hour)
+    python3 $C/scripts/release_v1/zenodo.py reserve ~/v1b/oak-ct-defects-v1.0.0          # 2. draft + reserved DOI
+    env $V DOI=<reserved DOI> DATE=<publication date> sbatch $C/scripts/release_v1/v1_docs.sh   # 3. documents only
+    python3 $C/scripts/release_v1/check_package.py ~/v1b/oak-ct-defects-v1.0.0          # must print OK
+    python3 $C/scripts/release_v1/zenodo.py upload ~/v1b/oak-ct-defects-v1.0.0.zenodo   # 4. re-runnable
+    python3 $C/scripts/release_v1/zenodo.py metadata ~/v1b/oak-ct-defects-v1.0.0        # title and DOI from the rebuild
+    python3 $C/scripts/release_v1/zenodo.py model ~/v1/model --package ~/v1b/oak-ct-defects-v1.0.0   # 5. the model
 
-`reserve` keys its draft by the package folder name: reserve on the folder you will upload (rename rc2 to
-`oak-ct-defects-v1.0.0` first, or reserve after the v1.0.0 build). `FULL=1` rewrites the volumes too (about an hour on
-`cpu`); `ZENODO=1` writes the tars. Check the quota first (`du -sh ~`, about 18 GB more). Then **you** review the draft
-on Zenodo and press Publish. The model zip (`~/v1/model/`: zip, MODEL_CARD.md, SHA256SUMS) needs its own record: a Zenodo record has one licence, and the model is CC BY-SA 4.0 while the data is CC BY 4.0. Make it by hand on zenodo.org (resource type software), linked to the dataset's DOI.
+Step 3 rewrites only the documents and keeps the tars (the volumes did not change). Check the quota first (`du -sh ~`,
+about 18 GB more for the tars). The model needs its own record because a Zenodo record has one licence: the model is
+CC BY-SA 4.0 (fine-tuned from nnFoundationCNN), the data CC BY 4.0. `model` makes a software record from `MODEL_CARD.md`
+with the dataset's DOI (`isDerivedFrom`), the repository and nnFoundation's arXiv paper as related identifiers, and
+uploads `~/v1/model/`. Then **you** review both drafts on Zenodo and press Publish, the dataset first.
 
 ## 4. Paper and arXiv
 

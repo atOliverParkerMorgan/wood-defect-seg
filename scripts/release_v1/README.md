@@ -14,7 +14,7 @@ the bark/wood seam per log as drawn; both marked in convention masks.
 | `baselines.py` | 6 | the baseline table and paired comparisons for the README |
 | `v1_build.sh` | 1-5 | the cluster driver (REL, SHA, VERSION required; DOI, DATE once the DOI is reserved) |
 | `check_package.py` | 5 | run before every upload: placeholders, stand-in text, DOI, private details, checksums, splits and stems, Croissant against the README, a flat Zenodo set |
-| `zenodo.py` | 5 | a DRAFT Zenodo record: reserve the DOI with the package's metadata, resumable upload of the Zenodo set, metadata refresh; never publishes |
+| `zenodo.py` | 5, 6 | DRAFT Zenodo records: reserve the DOI with the package's metadata, resumable upload of the Zenodo set, metadata refresh; the model's own record (`model`, CC BY-SA 4.0, linked to the dataset's DOI); never publishes |
 | `export_model.sh` | 6 | the baseline trained on the release (Dataset016 fold 5): nnU-Net zip, model card with its scores, checksums, a smoke prediction from the zip with nnU-Net 2.9 |
 | `phase1/` | phase 1 | training datasets and folds: `build.sh` (dataset + "bench" folds), `alias.sh` (second id with the stem-grouped CV and scaling folds), `train.sh`, `locs.sh`, `score.sh` (see `splits.py` for the fold layouts) |
 
@@ -41,5 +41,8 @@ the bark/wood seam per log as drawn; both marked in convention masks.
    the package's metadata; `--sandbox` for a dry run on sandbox.zenodo.org), rebuild the documents with
    `DOI=... DATE=... VERSION=1.0.0` (`v1_docs.sh`, `ZENODO=1`), then `python check_package.py <package>` must print
    OK. Then `python zenodo.py upload <package>.zenodo` (re-runnable; skips files already uploaded) and
-   `python zenodo.py metadata <package>`. The script never publishes: check the draft on Zenodo and press Publish.
+   `python zenodo.py metadata <package>`. Reserve on the folder you upload (the draft is keyed by its name): build
+   the v1.0.0 package first. The model: `python zenodo.py model ~/v1/model --package <package>` (its own record,
+   since the licence differs). The script never publishes: check the drafts on Zenodo and press Publish.
+   The full command sequence is in `docs/SUBMISSION.md`.
 8. Publishing: ČZU has permitted publication (the author, 2026-11-21). The email draft in `docs/release_v1/` is only for the optional metadata (trees, missing scans).
