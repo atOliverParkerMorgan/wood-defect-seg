@@ -10,13 +10,15 @@ Cluster chain started 2026-12-12 (code `~/v1/code_7041f1d`, then `~/v1/code_6722
 | job | what | writes |
 |---|---|---|
 | 20641 `p1-build` | Dataset016_WoodFinal (31 logs of release 2026-12-02 + 21 gold v10 parts), alias Dataset017_WoodFinalCV | `data/nnUNet_*/Dataset01[67]_*` |
-| 20642 `p1-locs` | foreground sampling locations | `.../fg_sampling/` |
+| 20660 `p1-locs-cpu` | foreground sampling locations (done 03:38; it replaced 20642, which waited for the amd node and is held: `scancel 20642`) | `.../fg_sampling/` |
 | 20643 `p1-train` | 12 runs of the baseline recipe: 16:5 official, 16:6 official without DUB_10/19, 17:0-4 CV by stem, 17:5-9 scaling | `nnUNet_results/Dataset01[67]_*` |
+| 20649 `p1-score-early` | the official fold's scores as soon as it finishes (20644 reuses them) | `results/bench/phase1/Dataset016_WoodFinal_2026-12-02/official_*.json` |
+| 20650 `kmatch-v1` | the official fold knot by knot on the gold parts | `~/val/saw/knot_match_v1/` |
 | 20644 `p1-score` | scores against gold v10 and the hand labels | `results/bench/phase1/Dataset016_WoodFinal_2026-12-02/` |
 | 20647 `v1-model` | the baseline's zip, model card, checksums, smoke prediction | `~/v1/model/` |
 | 20648 `v1-docs` | rc2 documents refreshed with the baseline | `~/v1b/oak-ct-defects-v1.0.0-rc2/` |
 
-When 20644 has finished, refresh the paper (`docs/paper/v1/README.md`, two commands) and check that no `[pending]`
+When 20644 has finished, refresh the paper (the commands in `docs/paper/v1/README.md`) and check that no `[pending]`
 is left.
 
 ## 2. Author-only items (you)
