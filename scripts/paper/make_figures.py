@@ -5,6 +5,9 @@
 
 fig_logs.pdf   one row per log: CT cross-section | its labels | the labels on a plane along the log (true mm scale)
 fig_gold.pdf   one gold part: CT | the hand labels | gold v10 (the same labels after the conventions)
+fig_pred.pdf   (with --pred) one row per test log: CT | hand labels | gold v10 | a model's prediction, on the gold
+               part and slice with the most defect voxels of that log; the logs with the most such voxels first
+    PYTHONPATH=src python scripts/paper/make_figures.py OUT_DIR --figs pred --pred <fold_5>/validation [--rows 3]
 
 A slice is chosen where the log holds the most defect voxels (knot, rot, crack, insect) inside the scored range; the
 plane along the log goes through the centre of the cross-section's material. Colours are those of the release's
@@ -53,8 +56,8 @@ def bbox(mask: np.ndarray, pad: int = 6):
     return tuple(slice(int(a), int(b)) for a, b in zip(lo, hi))
 
 
-def best_slice(lab: np.ndarray, axis: int) -> int:
-    """The slice with the most defect voxels, among slices that have no ignore label."""
+def slice_scores(lab: np.ndarray, axis: int) -> np.ndarray:
+    """Per slice (every 4th): defect voxels, rot, crack and insect counted 4 times; 0 where a slice has the ignore label."""
     n = lab.shape[axis]
     score = np.zeros(n)
     for z in range(0, n, 4):
@@ -62,7 +65,12 @@ def best_slice(lab: np.ndarray, axis: int) -> int:
         if (s == 7).any():
             continue
         score[z] = np.isin(s, DEFECT).sum() + 3 * np.isin(s, (3, 5, 6)).sum()
-    return int(score.argmax())
+    return score
+
+
+def best_slice(lab: np.ndarray, axis: int) -> int:
+    """The slice with the most defect voxels, among slices that have no ignore label."""
+    return int(slice_scores(lab, axis).argmax())
 
 
 def load(path: Path, dtype):
@@ -159,6 +167,53 @@ def fig_gold(gold: Path, part: str, out: Path):
     return {"part": part, "z": z}
 
 
+def fig_pred(gold: Path, pred: Path, out: Path, rows: int = 3, label: str = "Baseline prediction"):
+    """CT | hand labels | gold v10 | prediction for the `rows` test logs with the most defect voxels on one slice."""
+    best = {}
+    for p in sorted(gold.glob("*.nii.gz")):
+        part = p.name[: -len(".nii.gz")]
+        if not (pred / p.name).exists():
+            continue
+        g, zooms = load(p, np.uint8)
+        axis = volumes.infer_log_axis(g.shape, zooms)
+        sc = slice_scores(g, axis)
+        log = part.rsplit("_part", 1)[0]
+        if log not in best or sc.max() > best[log][0]:
+            best[log] = (float(sc.max()), part, int(sc.argmax()), axis)
+        del g
+    picked = sorted(best.values(), reverse=True)[:rows]
+    fig, axs = plt.subplots(len(picked), 4, figsize=(7.2, 1.95 * len(picked) + 0.4), squeeze=False)
+    info = []
+    for i, (_, part, z, axis) in enumerate(picked):
+        ct, zooms = load(Path("data/raw/images") / f"{part}_0000.nii.gz", np.int16)
+        vols = [load(Path("data/raw/labels") / f"{part}.nii.gz", np.uint8)[0],
+                load(gold / f"{part}.nii.gz", np.uint8)[0], load(pred / f"{part}.nii.gz", np.uint8)[0]]
+        inpl = [a for a in range(3) if a != axis]
+        c2 = np.asarray(slice_of(ct, axis, z))
+        l2 = [np.asarray(slice_of(v, axis, z)) for v in vols]
+        sl = bbox(np.any([(v > 0) & (v != 7) for v in l2], axis=0))
+        c2, l2 = c2[sl], [v[sl] for v in l2]
+        h, w = c2.shape
+        ext = [0, w * zooms[inpl[1]], h * zooms[inpl[0]], 0]
+        for j, img in enumerate([gray(c2)] + [overlay(c2, v) for v in l2]):
+            a = axs[i, j]
+            a.imshow(img, cmap="gray", extent=ext, interpolation="nearest", vmin=0, vmax=1)
+            a.set_xticks([]), a.set_yticks([])
+            if i == 0:
+                a.set_title(["CT", "Hand labels", "Gold v10", label][j], fontsize=8)
+        axs[i, 0].set_ylabel(part.replace("_part", ", part "), fontsize=8)
+        info.append({"part": part, "z": z})
+        del ct, vols
+    handles = [plt.Rectangle((0, 0), 1, 1, color=COL[k]) for k in range(1, 7)]
+    fig.legend(handles, NAMES[:6], loc="lower center", ncol=6, fontsize=7, frameon=False)
+    fig.subplots_adjust(left=0.04, right=0.99, top=0.95, bottom=0.4 / (1.95 * len(picked) + 0.4) + 0.02,
+                        wspace=0.03, hspace=0.06)
+    fig.savefig(out, dpi=300)
+    fig.savefig(out.with_suffix(".png"), dpi=150)
+    plt.close(fig)
+    return info
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("out", type=Path)
@@ -166,11 +221,22 @@ def main():
     ap.add_argument("--gold", type=Path, default=Path("data/raw/labels_final_v10"))
     ap.add_argument("--logs", nargs="+", default=["DUB_36", "DUB_16", "DUB_13"])
     ap.add_argument("--part", default="dub_37_part2")
+    ap.add_argument("--pred", type=Path, help="a model's predictions of the gold parts (fold 5's validation folder)")
+    ap.add_argument("--pred-label", default="Baseline prediction")
+    ap.add_argument("--rows", type=int, default=3)
+    ap.add_argument("--figs", nargs="+", choices=["logs", "gold", "pred"], default=["logs", "gold", "pred"])
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
-    info = {"logs": fig_logs(a.release, a.logs, a.out / "fig_logs.pdf"),
-            "gold": fig_gold(a.gold, a.part, a.out / "fig_gold.pdf")}
-    (a.out / "figures.json").write_text(json.dumps(info, indent=1))
+    rec = a.out / "figures.json"
+    info = json.loads(rec.read_text()) if rec.exists() else {}
+    if "logs" in a.figs:
+        info["logs"] = fig_logs(a.release, a.logs, a.out / "fig_logs.pdf")
+    if "gold" in a.figs:
+        info["gold"] = fig_gold(a.gold, a.part, a.out / "fig_gold.pdf")
+    if "pred" in a.figs and a.pred:
+        info["pred"] = {"from": str(a.pred), "rows": fig_pred(a.gold, a.pred, a.out / "fig_pred.pdf", a.rows,
+                                                             a.pred_label)}
+    rec.write_text(json.dumps(info, indent=1))
     print(info)
 
 
