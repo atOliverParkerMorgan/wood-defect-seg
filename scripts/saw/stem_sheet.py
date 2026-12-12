@@ -13,7 +13,6 @@ import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage as ndi
 
-from wood_seg.analysis import stem_match as sm
 
 PX = 300        # panel size
 HALF_MM = 175.0  # half the field of view

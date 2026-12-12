@@ -16,7 +16,6 @@ from sapwood_feasibility import paths  # noqa: E402
 
 from wood_seg.analysis import knots  # noqa: E402
 from wood_seg.annotation import volumes  # noqa: E402
-from wood_seg.annotation.bark.pipeline import slice_of  # noqa: E402
 
 MIN_MM3 = 20.0
 CRACK_ELONG = 4.0          # a section at least this many times as long as wide, and

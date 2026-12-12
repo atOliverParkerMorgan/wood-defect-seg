@@ -24,7 +24,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "value"))
 from pith_check import pith_choice  # noqa: E402
 from sapwood_feasibility import _release, paths  # noqa: E402
 
-from wood_seg.analysis import knots as K  # noqa: E402
 from wood_seg.analysis import sawing as S  # noqa: E402
 from wood_seg.annotation import volumes  # noqa: E402
 from wood_seg.annotation.bark.pipeline import slice_of  # noqa: E402
