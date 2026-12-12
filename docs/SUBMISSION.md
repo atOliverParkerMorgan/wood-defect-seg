@@ -56,7 +56,7 @@ is left.
 `reserve` keys its draft by the package folder name: reserve on the folder you will upload (rename rc2 to
 `oak-ct-defects-v1.0.0` first, or reserve after the v1.0.0 build). `FULL=1` rewrites the volumes too (about an hour on
 `cpu`); `ZENODO=1` writes the tars. Check the quota first (`du -sh ~`, about 18 GB more). Then **you** review the draft
-on Zenodo and press Publish. The model zip (`~/v1/model/`: zip, MODEL_CARD.md, SHA256SUMS) needs its own record: a Zenodo record has one licence, and the model is CC BY-SA 4.0 while the data is CC BY 4.0. Make it by hand on zenodo.org (upload type "model" or "software"), linked to the dataset's DOI.
+on Zenodo and press Publish. The model zip (`~/v1/model/`: zip, MODEL_CARD.md, SHA256SUMS) needs its own record: a Zenodo record has one licence, and the model is CC BY-SA 4.0 while the data is CC BY 4.0. Make it by hand on zenodo.org (resource type software), linked to the dataset's DOI.
 
 ## 4. Paper and arXiv
 
