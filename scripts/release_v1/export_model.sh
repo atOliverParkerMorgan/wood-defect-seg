@@ -1,7 +1,8 @@
 #!/bin/bash
 # Dataset v1.0: package the baseline model trained on the release's labels (Dataset016, the b05 recipe
 # PretrainedTrainer_300ep, fold 5 = the official split) for download, with a model card and checksums, and prove the
-# zip works: install it into an empty results folder and predict one gold part with nnU-Net 2.9's streaming predictor.
+# zip works: install it into an empty results folder and predict one gold part with nnU-Net 2.9's streaming predictor
+# (~/venvs/nnunet-29: GitHub master, 2.9.0 is not on PyPI; the model card names its commit).
 #   CODE=~/v1/code_<sha> sbatch scripts/release_v1/export_model.sh        (after p1-score; OUT defaults to ~/v1/model)
 # The weights are fine-tuned from nnFoundationCNN (CC BY-SA 4.0), so the model is CC BY-SA 4.0 (the labels stay CC BY:
 # no model fine-tuned from it made labels).
@@ -35,10 +36,17 @@ cp "$RES/fold_$FOLD/progress.png" "$OUT/training_progress.png" 2>/dev/null || tr
 echo "== model card $(date)"
 cd ~/wood-defect-seg
 SCORES=results/bench/phase1/${NAME_D}_2026-12-02
-python3 - "$OUT" "$NAME" "$SCORES" "$PL" "$TR" "$FOLD" "$NAME_D" <<'EOF'
+# the nnU-Net the smoke test below predicts with: 2.9.0 was not on PyPI on 2026-12-12 (2.8.1 was), so the card names the
+# GitHub commit of ~/venvs/nnunet-29
+N29=$(~/venvs/nnunet-29/bin/python -c "import glob, json, os, nnunetv2
+f = glob.glob(os.path.dirname(nnunetv2.__file__) + '/../nnunetv2-*.dist-info/direct_url.json')
+print(json.load(open(f[0])).get('vcs_info', {}).get('commit_id', '') if f else '')")
+python3 - "$OUT" "$NAME" "$SCORES" "$PL" "$TR" "$FOLD" "$NAME_D" "$N29" <<'EOF'
 import json, sys
 from pathlib import Path
-out, name, scores, pl, tr, fold, ds = sys.argv[1:]
+out, name, scores, pl, tr, fold, ds, n29 = sys.argv[1:]
+pip = (f'pip install "nnunetv2 @ git+https://github.com/MIC-DKFZ/nnUNet.git@{n29}"   # the version this zip was tested with'
+       if n29 else 'pip install "nnunetv2>=2.9"')
 def summ(ref):
     p = Path(scores) / f"official_{ref}.json"
     if not p.exists():
@@ -79,10 +87,11 @@ differences under about 0.01 are inside the noise.
 
 ## Use
 
-Needs nnU-Net 2.9 or later (the checkpoints are safetensors; the standard predictor of earlier versions fails on this
-trainer). Whole logs fit in about 14 GB of host RAM with the streaming predictor:
+Needs nnU-Net 2.9 or later (the checkpoints are safetensors). It was tested with 2.9.0 from GitHub, which was not on
+PyPI when this model was made (2.8.1 was the last release there). Whole logs fit in about 14 GB of host RAM with the
+streaming predictor:
 
-    pip install "nnunetv2>=2.9"
+    {pip}
     export nnUNet_results=$PWD/results
     nnUNetv2_install_pretrained_model_from_zip {name}.zip
     nnUNetv2_predict_streaming -i CT_DIR -o OUT_DIR -d {ds} -c 3d_fullres -f {fold} -tr {tr} -p {pl}

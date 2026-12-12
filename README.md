@@ -35,9 +35,11 @@ for **31 whole logs without hand painting**.
   README); [docs/SUBMISSION.md](docs/SUBMISSION.md) lists what is left before publication.
 - **Baseline model** `oak-ct-defects-v1.0-baseline.zip`: nnFoundationCNN (ResEnc-L) fine-tuned for 300 epochs on the
   31 logs, validated on the gold parts; model card, scores and checksums beside it
-  ([`export_model.sh`](scripts/release_v1/export_model.sh)). It needs nnU-Net 2.9 or later:
+  ([`export_model.sh`](scripts/release_v1/export_model.sh)). It needs nnU-Net 2.9, which was not on PyPI on
+  2026-12-12 (the model card names the commit it was tested with):
 
   ```bash
+  pip install "nnunetv2 @ git+https://github.com/MIC-DKFZ/nnUNet.git@ced6fd741e14310626b44bd11d9b6512fe04275c"
   nnUNetv2_install_pretrained_model_from_zip oak-ct-defects-v1.0-baseline.zip
   nnUNetv2_predict_streaming -i CT_DIR -o OUT_DIR -d 16 -c 3d_fullres -f 5 -tr PretrainedTrainer_300ep \
       -p ptPlans__nnFoundationCNN____Spacing__0.65_0.40_0.65___Norm__Z      # CT_DIR: <case>_0000.nii.gz
