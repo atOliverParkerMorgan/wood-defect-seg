@@ -4,6 +4,12 @@ Voxel segmentation of internal defects (knots, rot, cracks, insect damage) in CT
 logs, with an **nnU-Net v2** pipeline and a labelling procedure that produced full voxel labels
 for **31 whole logs without hand painting**.
 
+![Three of the 31 logs: a CT cross-section, its labels, and the labels on a plane along the log](docs/images/logs.jpg)
+
+*Three of the 31 logs (release 2026-12-02): the CT cross-section with the most defect voxels, its labels, and the
+labels on a plane along the log. Grey: the partly scanned ends, not scored. (`scripts/paper/make_figures.py`, the
+paper's Figure 1.)*
+
 ## What this repository produced
 
 | | |
