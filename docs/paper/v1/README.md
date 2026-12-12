@@ -25,5 +25,10 @@ A result that does not exist yet is printed as a red **[pending]**; author-only 
 
     sbatch: PYTHONPATH=<code>/src python scripts/paper/make_figures.py OUT [--logs DUB_36 DUB_16 DUB_13] [--part dub_37_part2]
 
+The baseline's predictions (`fig_pred.pdf`, after its fold has finished; about 20 s on the cpu partition):
+
+    PYTHONPATH=<code>/src python scripts/paper/make_figures.py OUT --figs pred \
+        --pred data/nnUNet_results/Dataset016_WoodFinal/<trainer>__<plans>__3d_fullres/fold_5/validation
+
 `figures/figures.json` records the slices shown; `figures/paper_facts.json` the gold geometry and the label changes
 between releases quoted in the text.
