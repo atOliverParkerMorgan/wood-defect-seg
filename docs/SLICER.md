@@ -2,7 +2,8 @@
 
 `scripts/slicer_all.sh` opens a label release in 3D Slicer with a panel for presenting and browsing it: every log's
 defects side by side in 3D, any log at full resolution on its CT, the volume of each class, and a list of each log's
-largest defects to jump to.
+largest defects to jump to. `scripts/slicer_edit.sh DUB_36` opens a log in **edit mode**, to fix its labels by hand
+([Editing labels](#editing-labels)).
 
 ## Before the first start (once per machine and release)
 
@@ -49,10 +50,11 @@ network.
 | control | what it does |
 |---|---|
 | title | the release, the number of logs and how many CTs are cached (and being copied) |
-| log list | double-click a log to open it; "(CT cached)" marks logs whose CT is local, also ones another program copied |
+| log list | double-click a log to open it; "(CT cached)" marks logs whose CT is local, also ones another program copied; "✎ edited" logs with your saved edits |
 | **Overview** | all 31 logs side by side in 3D, named, bark faint |
 | **Show log** | the selected log: labels at full resolution in the three slice views (on the CT when cached), its surfaces in 3D. Without a cached CT it starts fetching it (not with `OFFLINE=1`) and shows healthy wood faintly so the log's shape is visible; the CT appears in the views when it arrives |
-| **◀ Previous**, **Next ▶** | the log before or after the open one in the list (wrapping round) |
+| **✎ Edit labels** | the selected log in edit mode ([Editing labels](#editing-labels)); a log without a cached CT opens as with Show log and switches to edit mode when its CT arrives |
+| **◀ Previous**, **Next ▶** | the log before or after the open one in the list (wrapping round); in edit mode the next log opens in edit mode |
 | **Fetch CT** | copies the selected log's CT from the cluster (VPN) in the background, ahead of any queue; the list shows the MB copied |
 | **Fetch all CTs** | queues every CT not cached yet and copies two at a time in the background; the logs stay usable meanwhile |
 | **Classes** | a check box per class (2D and 3D), its colour, and its volume in cm³ and % of the log material; in the overview, the sums over all logs. Healthy wood shows only in the slice views |
@@ -89,6 +91,67 @@ defect list ("at S -318"). A log opens in 3D turned 30° from the front and tilt
 - Slice views: wheel or arrow keys step through slices, Shift + move puts the crosshair there in all views,
   right drag zooms, middle drag pans, the pin's "Fit" resets.
 - Window/level of the CT: left drag in a slice view with the window/level tool (toolbar), or the Volumes module.
+
+## Editing labels
+
+```bash
+scripts/slicer_edit.sh DUB_36              # fetches the CT first if it is not cached
+OFFLINE=1 scripts/slicer_edit.sh DUB_36    # without the cluster (CT already cached)
+```
+
+or **✎ Edit labels** in the panel. The log opens on its CT with the release's labels and your earlier edits, in three
+large slice views side by side (red across the log, green and yellow along it; no 3D view). **Compare with the CT**
+still sets the CT alone above the labelled views. The "Edit labels" group holds everything else.
+
+**1. Choose the class to give**: a coloured button or a key, the class id: **0** air (Background), **1** healthy wood
+(= no defect), **2** knot, **3** rot, **4** bark, **5** crack, **6** insect damage. Choosing a class shows it in the
+views. The partial scan at the ends (label 7) cannot be given or changed.
+
+**2. Choose a tool**: a button or a key (the mouse may be anywhere; not while typing in a field).
+
+| key | tool | use it for |
+|---|---|---|
+| **P** | Paint | a round brush; **Shift + wheel** or **+/-** sets its size; "Sphere brush" paints a ball, so one stroke reaches neighbouring slices |
+| **D** | Draw | click the corners of an outline, double-click (or right-click) to fill it: an area of rot, bark that should be wood |
+| **L** | Level tracing | move over the CT: the outline of one grey follows the mouse; click to fill it (a knot, a hole) |
+| **C** | Click a piece | click a piece of one class: all of it takes the chosen class. A crack that is insect damage: **6**, **C**, click it. A false knot speck: **1**, **C**, click it. "this slice only" limits it to the clicked plane; pieces larger than the limit (50 cm³ at start) are left alone, as healthy wood and the air are one piece each |
+| **Esc** | none | move around without changing anything |
+
+**3. Limit what a tool may change** (optional):
+
+- **Change only**: any voxel, the log (not the air round it), the air only, or one class only. *Crack only* with
+  insect damage (**6**) and Paint turns only crack voxels into insect damage, whatever else the brush covers.
+- **Grey**: the CT range a tool may change. *Darker than the wood* paints only the dark voxels under the brush, so
+  painting crack (**5**) along a crack gives exactly its gap; *Brighter than the wood* only dense voxels (knots).
+  The ranges come from the log's healthy wood (median and interquartile range in the release's `meta.json`) and are
+  shown on the slider below, which can be moved (*Custom range*).
+
+**Keys while editing**: **Ctrl+Z** / **Ctrl+Y** (or Ctrl+Shift+Z) undo / redo (4 steps); **Ctrl+S** saves; hold
+**Space** to hide the labels and see the CT; **Ctrl+W** is blocked (it would close the log). The wheel, arrows and
+mouse buttons move through the views as in the browser.
+
+**Saving.** Ctrl+S or **Save**; also by itself every 3 minutes, when another log opens (Previous/Next, the list,
+Done editing, Overview) and when Slicer closes (then without Slicer's own questions). A save compares the labels
+with the release and writes every voxel whose class differs into `data/annotation/slicer_edits/<log>.npz`, with a
+readable `<log>.json` beside it (what changed into what, where, and each session's time, release and **Note**). The
+release's files are never written. Saving takes 1-2 s on the longest log.
+
+**Your edits on this log** lists the edits by place (largest first: "Crack → Insect damage: 0.85 cm³, 23 mm along the
+log (at S -517)"). Double-click one to go there; **Revert selected** puts the release's labels back there (Ctrl+Z
+brings the edit back, and the next save keeps it again). **Done editing** saves and shows the log as the browser
+does; a log with saved edits always shows them, in the browser too (the status line says so).
+
+**What happens to the edits.** They are the author's word, voxel by voxel: the label build applies them last, after
+every rule, the review pins and Claude's edits (`wood_seg.annotation.slicer_edits`, in `cli._background_step`), so a
+rebuild keeps them and no rule changes them. A store holds every edit made on that log whatever the release, and a
+release built with them looks the same in the editor. Before a rebuild, send them to the cluster:
+
+```bash
+scripts/annotation_sync.sh push-slicer-edits
+```
+
+Painting a voxel back to the class it had in the release removes its edit. Edits on the partial scan are put back at
+the next save. Memory: the longest log (DUB_36) takes ~2.8 GB in edit mode and up to ~4.5 GB with all 4 undo steps.
 
 ## A demo in five minutes
 

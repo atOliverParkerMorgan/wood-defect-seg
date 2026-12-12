@@ -578,3 +578,31 @@ home `~/rv13/` (code dirs `code_l` .. `code_n`; scripts `scripts/review2/r10/`).
   on its plane (fills take the connected tissue around them); deleting it turned 600 voxels beside #100's line at
   z897-903 to wood. `pin_regress.py` finds such losses; check them against a build that keeps the pin
   (`~/rv13/d36_with116`) before calling them regressions.
+
+## The Slicer edit mode (2026-12-12): the author fixes labels by hand
+
+`scripts/slicer_edit.sh DUB_36` (docs/SLICER.md, "Editing labels"; `slicer/edit_labels.py`,
+`slicer/wood_effects/RelabelPieceEffect.py`, `wood_seg.annotation.slicer_edits`). The author's edits are exact voxels in
+`data/annotation/slicer_edits/<log>.npz` (+ `.json` summary), applied **last** in `cli._background_step` (after the
+pins, Claude's edits and `reconcile.after_pins`); push them with `annotation_sync.sh push-slicer-edits` before a
+rebuild, and check `background.json` "slicer_edits" (changed, partial, skipped) after it. They are not pins: never
+reinterpret them, and a new rule cannot change them. Read the `.json` (changes, regions, session notes) to learn what
+the author fixed and look for the same error on other logs.
+
+Slicer facts found while building it (5.12):
+
+- The release's seg.nrrd loads as **one shared layer whose label values are the class ids**, over exactly the CT's
+  grid; `arrayFromSegmentInternalBinaryLabelmap` is a view (k, j, i) equal to SimpleITK's array of the file. After an
+  in-place write call `image.Modified()` and every segment's `Modified()`, or the views do not redraw and undo breaks.
+  An undo swaps the buffer: never keep the array across edits.
+- A scripted Segment Editor effect is imported as a module **named after its folder**: a file in `slicer/` would
+  replace Slicer's own `slicer` module. The class name must be the file name.
+- The editor's "editable area" set on the node before its masking combo is filled is reset to Everywhere; set it
+  after the widget is set up, and again on each class change (`_apply_masks`).
+- Slicer binds Ctrl+S (Save Data), Ctrl+Z/Y (scene undo), Ctrl+W (close scene). An app-level event filter that
+  accepts the ShortcutOverride event takes a key from them; QShortcuts with the same keys would be ambiguous.
+- **A Python event filter left installed crashes Slicer at exit** (exit code 1, "exit abnormally"): remove it on
+  `aboutToQuit`. The main window's close goes through Slicer's own questions ("save modified data?" would write
+  into the release; after "are you sure?" -> No the scene was gone): the editor saves, ignores the close and quits.
+- Undo/redo does not fire `SourceRepresentationModified`: mark the log unsaved on undo/redo too.
+- Memory on DUB_36: 2.8 GB open, +0.42 GB per undo step (each holds a copy of the labels), 4 steps kept.

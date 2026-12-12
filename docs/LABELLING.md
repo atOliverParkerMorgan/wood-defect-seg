@@ -2,7 +2,9 @@
 
 > **Historical.** The 31 unannotated logs were labelled by the `wood-seg annotate` pipeline
 > instead (`docs/AGENTIC_ANNOTATION.md`). This page remains the way to predict a single log and
-> to look at or correct a case in 3D Slicer.
+> to look at or correct a case in 3D Slicer. To fix the labels of a **release** by hand, use
+> `scripts/slicer_edit.sh DUB_36` ([SLICER.md, Editing labels](SLICER.md#editing-labels)): its edits are kept as exact
+> voxels that the label build applies last, so a rebuild keeps them.
 
 This is the standard operating procedure for turning the trained model into corrected
 ground truth for the ~34 unannotated logs. It replaces the old CVAT round-trip entirely.

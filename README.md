@@ -27,7 +27,8 @@ for **31 whole logs without hand painting**.
   8 logs), insect/crack contact where the author's decisions set the class, 18 of the 31 logs come
   from 7 shared stems ([`configs/stems.json`](configs/stems.json); split by stem to avoid leakage).
 
-Show it: [docs/SLICER.md](docs/SLICER.md) (`scripts/slicer_all.sh`: all logs in 3D Slicer, for presenting).
+Show it: [docs/SLICER.md](docs/SLICER.md) (`scripts/slicer_all.sh`: all logs in 3D Slicer, for presenting;
+`scripts/slicer_edit.sh DUB_36`: fix a log's labels by hand, kept through rebuilds).
 Docs: how the labels were built [docs/AGENTIC_ANNOTATION.md](docs/AGENTIC_ANNOTATION.md),
 [docs/DEFECT_ANNOTATION_GUIDE.md](docs/DEFECT_ANNOTATION_GUIDE.md); lessons and environment
 [docs/AGENT_NOTES.md](docs/AGENT_NOTES.md); cluster [docs/CLUSTER.md](docs/CLUSTER.md).

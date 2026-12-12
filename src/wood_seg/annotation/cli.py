@@ -714,6 +714,13 @@ def _background_step(case_dir: Path, meta: dict, labels, before, layer, spare_in
     out, stats["after_pins"] = reconcile_mod.after_pins(out, ct, meta["zooms"], float(background.air_threshold(ct)),
                                                         keep=pinned)
     del pinned
+    from wood_seg.annotation import slicer_edits
+
+    hand = slicer_edits.load(meta["case"])
+    if hand is not None:
+        # 2026-12-12: the author's own edits in 3D Slicer (scripts/slicer_edit.sh), exact voxels in the release's
+        # x, y, z; last, so no rule changes them (label 7, set after this step, still wins on the scan ends)
+        out, stats["slicer_edits"] = slicer_edits.apply(out, hand)
     wood = out == volumes.LABEL_WOOD
     rng = scan_range.load_doc(case_dir)
     if rng is not None:

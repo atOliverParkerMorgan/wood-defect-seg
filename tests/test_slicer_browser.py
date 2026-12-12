@@ -195,3 +195,37 @@ def test_view_direction_turns_from_the_front():
     x, y, z = br.view_direction(-30, 15)
     assert x < 0 < y and z == pytest.approx(np.sin(np.radians(15)))
     assert x * x + y * y + z * z == pytest.approx(1.0)
+
+
+el = _load("edit_labels")
+
+
+def test_edit_keys_are_class_ids_tools_and_ctrl_commands():
+    assert el.key_action(ord("0")) == ("class", 0) and el.key_action(ord("6")) == ("class", 6)
+    assert el.key_action(ord("7")) is None                           # no class 7 to give: the partial scan
+    assert el.key_action(ord("P")) == ("tool", "Paint") and el.key_action(ord("C")) == ("tool", el.EFFECT_PIECE)
+    assert el.key_action(el.KEY_ESCAPE) == ("tool", None) and el.key_action(el.KEY_SPACE) == ("space",)
+    assert el.key_action(ord("Z"), ctrl=True) == ("undo",)
+    assert el.key_action(ord("Z"), ctrl=True, shift=True) == ("redo",) == el.key_action(ord("Y"), ctrl=True)
+    assert el.key_action(ord("S"), ctrl=True) == ("save",) and el.key_action(ord("W"), ctrl=True) == ("block",)
+    assert el.key_action(ord("P"), ctrl=True) is None                # Ctrl + other keys stay Slicer's
+    assert el.key_action(ord("1"), shift=True) is None and el.key_action(ord("1"), alt=True) is None
+    assert el.key_action(ord("R")) is None and el.key_action(ord("F")) is None   # the slice views' own keys
+
+
+def test_grey_ranges_from_the_logs_healthy_wood():
+    wood, ct = [-286.0, 203.0], (-1024.0, 3071.0)
+    assert el.grey_range("dark", wood, ct) == (-1024.0, -489.0)
+    assert el.grey_range("wood", wood, ct) == (-489.0, -83.0)
+    assert el.grey_range("bright", wood, ct) == (-184.5, 3071.0)
+    assert el.grey_range(None, wood, ct) is None and el.grey_range("dark", None, ct) is None
+
+
+def test_every_class_has_a_segment_and_only_choice():
+    assert set(el.SEGMENT) == set(range(7)) and el.SEGMENT[3] == "Segment_3"
+    assert [c for _, mode, c in el.ONLY if mode == el.INSIDE_ONE] == [1, 2, 3, 4, 5, 6]
+
+
+def test_edit_layout_has_the_three_slice_views():
+    xml = br.edit_layout_xml()
+    assert all(f'singletontag="{n}"' in xml for n in ("Red", "Green", "Yellow")) and "vtkMRMLViewNode" not in xml

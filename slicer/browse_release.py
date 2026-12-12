@@ -13,6 +13,11 @@ A panel ("Wood defects", a tab beside Slicer's module panel) lists the logs of t
   without a cached CT starts its copy by itself (ahead of the queue), and the CT appears in the open log when it
   arrives. Without a CT the slice views show the labels with the healthy wood faint, so the log's shape stays visible.
 - **Previous / Next**: the log before or after the open one in the list.
+- **Edit labels**: the selected log in edit mode (``slicer/edit_labels.py``; also ``scripts/slicer_edit.sh``): three
+  large slice views on the CT, a class palette, Paint, Draw, Level tracing and a tool that relabels a whole piece with
+  one click; the edits are saved as exact voxels into ``data/annotation/slicer_edits/`` (never into the release),
+  which the label build applies last. A log with saved edits shows them in the browser too, and is marked ✎ in the
+  list.
 - **Classes**: a check box per class (shows or hides it in 2D and 3D), its colour, and its volume in the log (or in
   all logs), from the release's ``volumes.csv``.
 - **Labels in 2D**, **Defects in 3D**, **Bark in 3D**: how opaque the labels are in the slice views, the defect
@@ -88,6 +93,7 @@ FETCH_POLL_MS = 1000
 MAX_FETCHES = 2                         # CT copies at once (Fetch all CTs queues the rest)
 CACHE_POLL_MS = 5000                    # how often the list looks for CTs cached by another program
 COMPARE_LAYOUT = 9301                   # this browser's compare layout (Slicer's own layout ids are far lower)
+EDIT_LAYOUT = 9302                      # edit mode: the three slice views side by side
 PLANES = (("Red", "Axial", "#F34A33"), ("Green", "Coronal", "#6EB04B"), ("Yellow", "Sagittal", "#EDD54C"))
 CT_ONLY = "CT"                          # the compare layout's views of the CT alone: CTRed, CTGreen, CTYellow
 AXIS_TITLES = ("x = R", "y = A", "z = S, along the log")
@@ -234,8 +240,9 @@ def grid_shifts(bounds, columns=COLUMNS, gap=GAP_MM):
 
 
 class Browser:
-    def __init__(self, rel_dir, overview_dir, ct_cache, host, remote, fetch=True):
+    def __init__(self, rel_dir, overview_dir, ct_cache, host, remote, fetch=True, root=None):
         self.rel = Path(rel_dir)
+        self.root = Path(root) if root else self.rel.parents[2]      # the repo: data/release/final_labels_<id>
         self.ov = Path(overview_dir)
         self.ct_cache = Path(ct_cache)
         self.host, self.remote = host, remote
@@ -257,7 +264,13 @@ class Browser:
         self.axes_actor = None                   # x, y, z axes around the open log in 3D
         self._paired = {}                        # (labelled view, CT view) node ids: (nodes, observer tags)
         self._syncing = False
+        self.editing = False                     # the open log is in edit mode (slicer/edit_labels.py)
+        self.pending_edit = None                 # a log to edit once its CT has arrived
+        self.editor = None
         self._ui()
+        self.editor = load_editor(self, self.root)
+        for c in self.cases:
+            self._set_list_text(c)
 
     # ---- panel ------------------------------------------------------------------------------------------------
     def _slider(self, grid, r, text, value, tip, slot=None):
@@ -284,11 +297,14 @@ class Browser:
             item = qt.QListWidgetItem(self._list_text(c))
             item.setData(qt.Qt.UserRole, c)
             self.list.addItem(item)
-        self.list.connect("itemDoubleClicked(QListWidgetItem*)", lambda item: self.show_log())
+        self.list.connect("itemDoubleClicked(QListWidgetItem*)", lambda item: self.show_log(edit=self.editing))
         lay.addWidget(self.list, 2)
         for buttons in ((("Overview", self.overview, "All logs side by side in 3D"),
                          ("Show log", self.show_log, "The selected log: labels on the CT, and in 3D"),
-                         ("◀ Previous", lambda: self.step_log(-1), "The log before the open one"),
+                         ("✎ Edit labels", lambda: self.show_log(edit=True),
+                          "The selected log in edit mode: paint, draw or click pieces to give them a class, on the "
+                          "CT; saved as exact voxels, which the label build applies last")),
+                        (("◀ Previous", lambda: self.step_log(-1), "The log before the open one"),
                          ("Next ▶", lambda: self.step_log(1), "The log after the open one")),
                         (("Fetch CT", self.fetch_ct, "Copy the selected log's CT (~500 MB) from the cluster"),
                          ("Fetch all CTs", self.fetch_all,
@@ -301,6 +317,7 @@ class Browser:
                 b.connect("clicked()", fn)
                 row.addWidget(b)
             lay.addLayout(row)
+        self.panel, self.edit_slot = lay, lay.count()     # the editor's group goes here (slicer/edit_labels.py)
 
         box = qt.QGroupBox("Classes")
         grid = qt.QGridLayout(box)
@@ -458,7 +475,8 @@ class Browser:
                 self._set_list_text(c)
 
     def _list_text(self, case):
-        return case + ("   (CT cached)" if self._ct_path(case).exists() else "")
+        edited = self.editor is not None and self.editor.edits_exist(case)
+        return case + ("   (CT cached)" if self._ct_path(case).exists() else "") + ("   ✎ edited" if edited else "")
 
     def _say(self, text):
         self.status.text = text
@@ -614,7 +632,11 @@ class Browser:
             else:
                 part.replace(self._ct_path(case))
             self._set_list_text(case)
-            if case == self.current and self.ct is None:
+            if case == self.current and self.ct is None and case == self.pending_edit:
+                self.pending_edit = None
+                self.list.setCurrentRow(self.cases.index(case))
+                self.show_log(edit=True)
+            elif case == self.current and self.ct is None:
                 self._add_ct(case)
                 self._say(f"{case}: CT added; the slice views show the labels on it (Outline only shows the CT "
                           "under them).")
@@ -651,11 +673,16 @@ class Browser:
             for v, name in NAMES.items():
                 sid = seg.GetSegmentIdBySegmentName(name)
                 if sid:
-                    disp.SetSegmentVisibility(sid, on.get(v, False))
-                    if v == 1:
-                        disp.SetSegmentOpacity2DFill(sid, WOOD_FILL)
-                    elif v == PARTIAL:
-                        disp.SetSegmentOpacity2DFill(sid, PARTIAL_FILL)
+                    fill = WOOD_FILL if v == 1 else PARTIAL_FILL if v == PARTIAL else 1.0
+                    if self.editing:
+                        # the Segment Editor asks before painting a hidden class: hide by opacity instead
+                        disp.SetSegmentVisibility(sid, True)
+                        disp.SetSegmentOpacity2DFill(sid, fill if on.get(v, False) else 0.0)
+                        disp.SetSegmentOpacity2DOutline(sid, 1.0 if on.get(v, False) else 0.0)
+                    else:
+                        disp.SetSegmentVisibility(sid, on.get(v, False))
+                        disp.SetSegmentOpacity2DFill(sid, fill)
+                        disp.SetSegmentOpacity2DOutline(sid, 1.0)
         for v, model in self.models:
             if not slicer.mrmlScene.IsNodePresent(model):
                 continue
@@ -714,14 +741,34 @@ class Browser:
         if case is None:
             return
         self.list.setCurrentRow(self.cases.index(case))
-        self.show_log()
+        self.show_log(edit=self.editing)
 
-    def show_log(self):
+    def leave_edit(self):
+        """Done editing: save, and show the open log as the browser does (with the saved edits)."""
+        if self.current is None or not self.editing:
+            return
+        self.list.setCurrentRow(self.cases.index(self.current))
+        self.show_log(edit=False)
+
+    def show_log(self, edit=False):
         case = self._selected()
         if case is None:
             return
+        if self.editor is not None and not self.editor.detach():      # saves the open log's edits
+            return
+        if edit and not self._ct_path(case).exists():
+            if self.auto_fetch or case in self.fetches:
+                self.pending_edit = case             # opened as in the browser; edit mode once the CT is here
+            else:
+                self._say(f"{case}: editing needs its CT; press Fetch CT (OFFLINE is set, so it is not fetched by "
+                          "itself).")
+                return
+            edit = False
+        elif not edit:
+            self.pending_edit = None
         self._clear()
         self.current = case
+        self.editing = bool(edit)
         self._say(f"{case}: loading the labels ...")
         seg = slicer.util.loadSegmentation(str(self.rel / "logs" / f"{case}.seg.nrrd"))
         seg.SetName(f"{case} labels")
@@ -734,7 +781,9 @@ class Browser:
         ct_path = self._ct_path(case)
         has_ct = ct_path.exists()
         self.checks[1].checked = not has_ct          # without a CT the faint healthy wood shows the log's shape
-        has3d = self._load_models(case)
+        # edit mode: no 3D (its surfaces are the release's, not the edits, and the slice views get the room)
+        has3d = False if edit else self._load_models(case)
+        shown_edits = 0 if edit or self.editor is None else self.editor.apply_saved(case, seg)
         self._restore_bark()
         self._visibility()
         self._legend()
@@ -777,9 +826,20 @@ class Browser:
         else:
             self._fit_slices_to_labels()
         self._planes()
+        if edit:
+            n = self.editor.attach(case, seg, self.ct)
+            self._say(f"{case}: edit mode, the release's labels on the CT" +
+                      (f" with your saved edits ({n} voxels)" if n else "") +
+                      ". Choose a class (0-6) and a tool (P paint, D draw, L level tracing, C click a piece); "
+                      "Ctrl+S saves, Done editing goes back.")
+            return
         self._axes_3d()
         self._reset_3d(turn=LOG_VIEW, zoom=LOG_ZOOM)
         notes = []
+        if shown_edits:
+            notes.append(f"with your Slicer edits ({shown_edits} voxels; the release does not have them yet)")
+        if case == self.pending_edit:
+            notes.append("edit mode opens when the CT is here")
         if not has_ct:
             if case in self.fetches:
                 notes.append("its CT is being copied and appears when it arrives")
@@ -864,6 +924,11 @@ class Browser:
         lm = slicer.app.layoutManager()
         if self.current is None:
             lm.setLayout(slicer.vtkMRMLLayoutNode.SlicerLayoutOneUp3DView)
+        elif self.editing and not self.compare.checked:
+            ln = lm.layoutLogic().GetLayoutNode()
+            if not ln.IsLayoutDescription(EDIT_LAYOUT):
+                ln.AddLayoutDescription(EDIT_LAYOUT, edit_layout_xml())
+            lm.setLayout(EDIT_LAYOUT)
         elif self.compare.checked:
             ln = lm.layoutLogic().GetLayoutNode()
             if not ln.IsLayoutDescription(COMPARE_LAYOUT):
@@ -944,6 +1009,8 @@ class Browser:
         """x, y and z axes with millimetre ticks around the open log in the 3D view (none in the overview). The numbers
         are Slicer's RAS coordinates, as in the slice views' headers and the defect list."""
         self._remove_axes()
+        if self.editing or slicer.app.layoutManager().threeDWidget(0) is None:
+            return
         bounds = []
         for v, model in self.models:
             if v in (4, PARTIAL) and slicer.mrmlScene.IsNodePresent(model):     # the bark and the ends: the log's outline
@@ -985,6 +1052,9 @@ class Browser:
         view.forceRender()
 
     def overview(self):
+        if self.editor is not None and not self.editor.detach():      # saves the open log's edits
+            return
+        self.editing = False
         missing = self._meshes_missing()
         if missing:
             self._say(f"No 3D surfaces for {', '.join(missing[:5])}{' ...' if len(missing) > 5 else ''}: "
@@ -1063,13 +1133,15 @@ class Browser:
             cross.SetCrosshairRAS(r, a, s)
             cross.SetCrosshairMode(slicer.vtkMRMLCrosshairNode.ShowSmallBasic)
         view = slicer.app.layoutManager().threeDWidget(0)
-        cam = slicer.modules.cameras.logic().GetViewActiveCameraNode(view.mrmlViewNode())
+        cam = slicer.modules.cameras.logic().GetViewActiveCameraNode(view.mrmlViewNode()) if view else None
         if cam is not None:
             cam.SetFocalPoint(r, a, s)
         self._say(f"Centred on {item.text()}")
 
     def _reset_3d(self, front=False, zoom=1.0, turn=None):
         widget = slicer.app.layoutManager().threeDWidget(0)
+        if widget is None:
+            return
         vn = widget.mrmlViewNode()
         vn.SetBoxVisible(False)
         vn.SetAxisLabelsVisible(False)
@@ -1125,11 +1197,32 @@ class Browser:
         self._say(f"Saved {path}")
 
 
+def load_editor(browser, root):
+    """The edit mode (slicer/edit_labels.py), loaded from the repo by its path."""
+    import importlib.util
+    path = Path(root) / "slicer" / "edit_labels.py"
+    spec = importlib.util.spec_from_file_location("wood_edit_labels", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.LabelEditor(browser, root)
+
+
+def edit_layout_xml():
+    """Edit mode: the three slice views side by side, the cross-section twice as wide (no 3D view)."""
+    items = []
+    for (name, orientation, color), size in zip(PLANES, (500, 250, 250)):
+        items.append(f'<item splitSize="{size}"><view class="vtkMRMLSliceNode" singletontag="{name}">'
+                     f'<property name="orientation" action="default">{orientation}</property>'
+                     f'<property name="viewlabel" action="default">{name[0]}</property>'
+                     f'<property name="viewcolor" action="default">{color}</property></view></item>')
+    return f'<layout type="horizontal" split="true">{"".join(items)}</layout>'
+
+
 def browse_release(rel_dir, overview_dir, ct_cache, host="cluster.in.fit.cvut.cz", remote="wood-defect-seg",
-                   start="overview", fetch=True):
+                   start="overview", fetch=True, root=None, edit=False):
     if slicer is None:
         raise RuntimeError("This script must be run inside 3D Slicer.")
-    b = Browser(rel_dir, overview_dir, ct_cache, host, remote, fetch)
+    b = Browser(rel_dir, overview_dir, ct_cache, host, remote, fetch, root)
     slicer.modules.woodBrowser = b                      # keep it alive (and reachable from the Python console)
     if start == "overview":
         b.overview()
@@ -1137,5 +1230,5 @@ def browse_release(rel_dir, overview_dir, ct_cache, host="cluster.in.fit.cvut.cz
         for i in range(b.list.count):
             if b.list.item(i).data(qt.Qt.UserRole) == start:
                 b.list.setCurrentRow(i)
-        b.show_log()
+        b.show_log(edit=edit)
     return b
