@@ -40,9 +40,11 @@ for **31 whole logs without hand painting**.
 
   ```bash
   pip install "nnunetv2 @ git+https://github.com/MIC-DKFZ/nnUNet.git@ced6fd741e14310626b44bd11d9b6512fe04275c"
+  export nnUNet_results=$PWD/results                  # where the zip is installed
   nnUNetv2_install_pretrained_model_from_zip oak-ct-defects-v1.0-baseline.zip
-  nnUNetv2_predict_streaming -i CT_DIR -o OUT_DIR -d 16 -c 3d_fullres -f 5 -tr PretrainedTrainer_300ep \
-      -p ptPlans__nnFoundationCNN____Spacing__0.65_0.40_0.65___Norm__Z      # CT_DIR: <case>_0000.nii.gz
+  nnUNetv2_predict_streaming -i CT_DIR -o OUT_DIR -d Dataset016_WoodFinal -c 3d_fullres -f 5 \
+      -tr PretrainedTrainer_300ep -p ptPlans__nnFoundationCNN____Spacing__0.65_0.40_0.65___Norm__Z
+  # CT_DIR holds <case>_0000.nii.gz (the dataset's ct.nii.gz, renamed); about 14 GB of RAM per whole log
   ```
 
 - **Paper**: [docs/paper/v1/](docs/paper/v1/) (`main.tex`; every number and table comes from the scores through
