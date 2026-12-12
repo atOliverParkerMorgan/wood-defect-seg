@@ -1,12 +1,10 @@
 %% Bibliography for docs/paper/v1/main.tex (data descriptor + benchmark, 2026-12-10).
 %%
-%% Entries marked "from the September draft" are copied unchanged from
-%% docs/thesis/dataset_paper/refs.bib, with its "% verify:" notes.
-%% New entries come from the reference list of docs/NEXT_PHASE.md (2026-11-20), where each is
-%% marked checked at the primary source or not. That list gives journal, volume, article
-%% number and DOI, but not always the title or the author list: those fields are marked
-%% "% verify:" here and must be checked before submission. No DOI below is invented: each is
-%% either in the September bib or in NEXT_PHASE.md, or left out.
+%% Sources: the September draft (docs/thesis/dataset_paper/refs.bib) and the reference list of
+%% docs/NEXT_PHASE.md (2026-11-20). On 2026-12-12 every entry with a DOI was checked against its
+%% Crossref record (title, authors and their order, venue, volume, pages), the arXiv and ICLR
+%% entries against arXiv and the ML Anthology; each entry's comment says where. No DOI below is
+%% invented. Still marked "% verify:": the two ČSN standards (the edition consulted).
 
 %% ---- Standards (from the September draft) ----------------------------------------
 
@@ -94,13 +92,17 @@
   doi     = {10.1016/j.dib.2024.110474}
 }
 
-  % From the September draft. verify: author list, exact title, publication form
-  % (technical report or conference paper), and issuing institution (Lule\aa{} University
-  % of Technology). This entry exists in the bachelor thesis's own .bib -- copy it from there.
-@misc{grundberg1995ssb,
-  author = {Grundberg, Stig and Gr{\"o}nlund, Anders},
-  title  = {The Swedish Stem Bank},
-  year   = {1995},
+  % Checked 2026-12-12 against the reference list of a Scandinavian Journal of Forest Research
+  % article (doi:10.1080/02827589709355386): the stem bank's manual, the usual citation for the
+  % Swedish Stem Bank. No catalogue record or full text was found; the authors' initials as cited.
+@techreport{grundberg1995ssb,
+  author      = {Gr{\"o}nlund, A. and Bj{\"o}rklund, L. and Grundberg, S. and Berggren, G.},
+  title       = {Manual f{\"o}r furustambank},
+  institution = {Lule{\aa} University of Technology},
+  type        = {Teknisk rapport},
+  number      = {1995:19 T},
+  year        = {1995},
+  note        = {In Swedish}
 }
 
   % Checked on Crossref 2026-12-12 (version 2 of the article).
@@ -115,8 +117,7 @@
   doi     = {10.12688/f1000research.52903.2}
 }
 
-  % From the September draft. Bibliographic fields agree across Crossref and Semantic
-  % Scholar. The publisher page itself was not reachable.
+  % Checked on Crossref 2026-12-12 (published online 2026-04-24).
 @article{hossain2026knotsegnet3d,
   author  = {Hossain, Mohammad Jaber and Vest{\o}l, Geir Isak and Broman, Olof
              and Reichert, Thomas and Tomic, Oliver and Olofsson, Linus},
@@ -130,7 +131,7 @@
   doi     = {10.1007/s00226-026-01771-w}
 }
 
-  % From the September draft. Only the qualitative findings are cited in the text.
+  % Checked on Crossref 2026-12-12. Only the qualitative findings are cited in the text.
 @article{xie2024segmentation,
   author  = {Xie, Guangqiang and Wang, Lihai and Williams, Roger A. and Li, Yaoxiang
              and Zhang, Ping and Gu, Sheng},
@@ -172,11 +173,12 @@
   doi     = {10.1111/nph.18387}
 }
 
-  % NEXT_PHASE.md: checked (Hooper et al. 2021, ICLR). verify: title and author list.
+  % Checked on the ML Anthology record 2026-12-12 (ICLR 2021, OpenReview; no DOI).
 @inproceedings{hooper2021cut,
-  author    = {Hooper, Sarah M. and others},
-  title     = {Cut out the annotator, keep the cutout: better segmentation with weak
-               supervision},
+  author    = {Hooper, Sarah and Wornow, Michael and Seah, Ying Hang and Kellman, Peter and Xue, Hui
+               and Sala, Frederic and Langlotz, Curtis and R{\'e}, Christopher},
+  title     = {Cut Out the Annotator, Keep the Cutout: Better Segmentation with Weak
+               Supervision},
   booktitle = {International Conference on Learning Representations (ICLR)},
   year      = {2021}
 }
@@ -235,6 +237,7 @@
 
 %% ---- Segmentation frameworks (from the September draft, except nnFoundation) -----
 
+  % Checked on Crossref 2026-12-12.
 @article{isensee2021nnunet,
   author  = {Isensee, Fabian and Jaeger, Paul F. and Kohl, Simon A. A. and Petersen, Jens
              and Maier-Hein, Klaus H.},
@@ -248,7 +251,7 @@
   doi     = {10.1038/s41592-020-01008-z}
 }
 
-  % verify: LNCS volume number and the author order. Pages and DOI are confirmed.
+  % Checked on Crossref 2026-12-12 (author order); LNCS volume from the MICCAI 2024 paper page.
 @inproceedings{isensee2024revisited,
   author    = {Isensee, Fabian and Wald, Tassilo and Ulrich, Constantin and Baumgartner, Michael
                and Roy, Saikat and Maier-Hein, Klaus H. and Jaeger, Paul F.},
@@ -256,6 +259,7 @@
                Segmentation},
   booktitle = {Medical Image Computing and Computer Assisted Intervention (MICCAI 2024)},
   series    = {Lecture Notes in Computer Science},
+  volume    = {15009},
   pages     = {488--498},
   publisher = {Springer},
   year      = {2024},
@@ -272,10 +276,11 @@
   note   = {arXiv:2609.26924}
 }
 
-  % From the September draft. Crossref deposits 2022; the Springer imprint date is 2023.
-  % verify: the full author list; only the first three are established.
+  % Checked on Crossref 2026-12-12 (authors); LNCS 13816 is the FLARE 2022 volume. Crossref
+  % deposits 2022; the Springer imprint date is 2023.
 @inproceedings{huang2022revisiting,
-  author    = {Huang, Ziyan and Wang, Haoyu and Ye, Jin and others},
+  author    = {Huang, Ziyan and Wang, Haoyu and Ye, Jin and Niu, Jingqi and Tu, Can and Yang, Yuncheng
+               and Du, Shiyi and Deng, Zhongying and Gu, Lixu and He, Junjun},
   title     = {Revisiting nnU-Net for Iterative Pseudo Labeling and Efficient Sliding
                Window Inference},
   booktitle = {Fast and Low-Resource Semi-supervised Abdominal Organ Segmentation
@@ -290,9 +295,12 @@
 
 %% ---- Losses (from the September draft) ------------------------------------------
 
-  % verify: LNCS volume number and the full author list; only the first three are established.
+  % Checked on Crossref 2026-12-12 (authors, pages). The book is ECCV 2024 Part LXXVII (print ISBN
+  % 978-3-031-72979-9); its LNCS volume number was not confirmed, so it is left out.
 @inproceedings{kirchhoff2024skeletonrecall,
-  author    = {Kirchhoff, Yannick and Rokuss, Maximilian R. and Roy, Saikat and others},
+  author    = {Kirchhoff, Yannick and Rokuss, Maximilian R. and Roy, Saikat and Kovacs, Balint
+               and Ulrich, Constantin and Wald, Tassilo and Zenk, Maximilian and Vollmuth, Philipp
+               and Kleesiek, Jens and Isensee, Fabian and Maier-Hein, Klaus},
   title     = {Skeleton Recall Loss for Connectivity Conserving and Resource Efficient
                Segmentation of Thin Tubular Structures},
   booktitle = {Computer Vision -- ECCV 2024},
@@ -303,6 +311,7 @@
   doi       = {10.1007/978-3-031-72980-5_13}
 }
 
+  % Checked on Crossref 2026-12-12.
 @article{kervadec2021boundary,
   author  = {Kervadec, Hoel and Bouchtiba, Jihene and Desrosiers, Christian and Granger, Eric
              and Dolz, Jose and Ben Ayed, Ismail},
@@ -314,6 +323,7 @@
   doi     = {10.1016/j.media.2020.101851}
 }
 
+  % Checked on Crossref 2026-12-12.
 @inproceedings{abraham2019novel,
   author    = {Abraham, Nabila and Khan, Naimul Mefraz},
   title     = {A Novel Focal Tversky Loss Function With Improved Attention U-Net for Lesion
@@ -327,7 +337,7 @@
 
 %% ---- Metrics ---------------------------------------------------------------------
 
-  % From the September draft. verify: a large consortium author list.
+  % Checked on Crossref 2026-12-12: 73 authors, the first two given here.
 @article{maierhein2024metrics,
   author  = {Maier-Hein, Lena and Reinke, Annika and others},
   title   = {Metrics reloaded: recommendations for image analysis validation},
@@ -339,7 +349,7 @@
   doi     = {10.1038/s41592-023-02151-z}
 }
 
-  % From the September draft. verify: the full author list; only the first three are established.
+  % Checked on Crossref 2026-12-12: 29 authors, the first three given here.
 @article{nikolov2021clinically,
   author  = {Nikolov, Stanislav and Blackwell, Sam and Zverovitch, Alexei and others},
   title   = {Clinically Applicable Segmentation of Head and Neck Anatomy for Radiotherapy:
