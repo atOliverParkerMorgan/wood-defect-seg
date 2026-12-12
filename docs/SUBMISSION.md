@@ -34,7 +34,8 @@ is left.
    runs `python scripts/release_v1/audit_analyze.py ~/v1/audit/key.json ANSWERS_DIR docs/release_v1/AUDIT_<date>`;
    its `repeat` block is the intra-rater agreement for the paper's audit section (`key.json` stays private).
 2. **Paper TODOs** (`grep -n TODO docs/paper/v1/main.tex`): who labelled and reviewed the gold parts, whether a ČZU
-   expert checked labels, the DOI, the repository.
+   expert checked labels, the DOI, the repository. In `refs.bib`, the edition (Czech adoption year) of ČSN EN 1310 and
+   1311 that you consulted; every other entry was checked against Crossref, arXiv or the ML Anthology on 2026-12-12.
 3. **Zenodo token**: zenodo.org > Applications > Personal access tokens, scope `deposit:write`. A sandbox token
    (sandbox.zenodo.org) for a dry run is optional.
 4. **GitHub**: make `atOliverParkerMorgan/wood-defect-seg` public (Settings > General > Danger zone). A scan of the
