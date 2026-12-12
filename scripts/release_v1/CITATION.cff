@@ -8,7 +8,8 @@ authors:
     given-names: Oliver Parker
     affiliation: "Faculty of Information Technology, Czech Technical University in Prague"
 license: CC-BY-4.0
-keywords:
+repository-code: "{REPO_URL}"
+{CFF_EXTRA}keywords:
   - computed tomography
   - wood defects
   - oak

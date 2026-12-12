@@ -8,10 +8,15 @@ A panel ("Wood defects", a tab beside Slicer's module panel) lists the logs of t
 - **Show log** (or double-click a log): its labels at full resolution in the slice views, the CT underneath when it
   is cached locally, and its surfaces in 3D. The panel then lists the log's largest defect pieces; double-click one
   to centre the slice views and the 3D view on it.
-- **Fetch CT**: copies the selected log's CT (~500 MB) from the cluster into the local cache first.
+- **Fetch CT**: copies the selected log's CT (~500 MB) from the cluster into the local cache, in the background.
+  Show log on a log without a cached CT starts this by itself, and the CT appears in the open log when it arrives.
+  Without a CT the slice views show the labels with the healthy wood faint, so the log's shape stays visible.
 - **Classes**: a check box per class (shows or hides it in 2D and 3D), its colour, and its volume in the log (or in
   all logs), from the release's ``volumes.csv``.
 - **Outline only**: draws the labels in the slice views as outlines, so the CT stays visible under them.
+- **Slices in 3D**: shows the three slice planes (with the CT on them) in the 3D view, beside the defect surfaces.
+- Every view carries an R/A/S axes marker, and the slice views a millimetre ruler. Red cuts across the log, green
+  and yellow along it.
 - **Presentation mode**: hides Slicer's menus, toolbars and module panel and goes full screen (press again to undo).
 - **Screenshot**: saves the view layout as a PNG under ``data/slicer_screenshots/``.
 
@@ -20,6 +25,7 @@ the defect it holds, so thin cracks and pinholes look thicker in 3D than they ar
 """
 import csv
 import json
+import os
 import shutil
 import subprocess
 import time
@@ -46,6 +52,36 @@ LIST_ORDER = (3, 5, 6, 2)               # defect list: rot, crack, insect, then 
 COLUMNS = 11
 GAP_MM = 80.0
 MIN_FREE_GB = 2.0
+WOOD_FILL = 0.35                        # healthy wood's fill in the slice views, so labels and CT show through it
+FETCH_POLL_MS = 1000
+
+
+def host_env(environ, startup=None):
+    """The environment for programs of the host system (ssh, scp, nmcli) started from inside Slicer.
+
+    Slicer's launcher puts its own libraries first on LD_LIBRARY_PATH; its libgssapi_krb5.so.2 is older than the
+    one the system's ssh is linked against, so ssh started with Slicer's environment fails ("undefined symbol:
+    gss_release_buffer"). ``startup`` is the environment from before the launcher (slicer.util.startupEnvironment);
+    without it the launcher's path variables are dropped."""
+    if startup:
+        env = dict(startup)
+    else:
+        env = {k: v for k, v in environ.items()
+               if k not in ("LD_LIBRARY_PATH", "PYTHONHOME", "PYTHONPATH", "PYTHONNOUSERSITE", "QT_PLUGIN_PATH")}
+    env.setdefault("HOME", environ.get("HOME", ""))
+    env["PATH"] = env.get("PATH") or "/usr/local/bin:/usr/bin:/bin"
+    return env
+
+
+def plane_fov(size, columns, aspect, margin=1.05):
+    """Field of view (width, height) in mm that shows a box of ``size`` (R, A, S extent) in a slice view.
+
+    ``columns`` holds the slice's in-plane x and y axes in RAS (the first two columns of SliceToRAS); ``aspect`` is
+    the view's width / height in pixels. The box fits whole, the view's shape kept."""
+    w = sum(abs(columns[0][k]) * size[k] for k in range(3))
+    h = sum(abs(columns[1][k]) * size[k] for k in range(3))
+    w, h = max(w, h * aspect), max(h, w / aspect)
+    return w * margin, h * margin
 
 
 def _header_colors(seg_path):
@@ -107,7 +143,7 @@ def grid_shifts(bounds, columns=COLUMNS, gap=GAP_MM):
 
 
 class Browser:
-    def __init__(self, rel_dir, overview_dir, ct_cache, host, remote):
+    def __init__(self, rel_dir, overview_dir, ct_cache, host, remote, fetch=True):
         self.rel = Path(rel_dir)
         self.ov = Path(overview_dir)
         self.ct_cache = Path(ct_cache)
@@ -121,6 +157,8 @@ class Browser:
         self.segs, self.models = [], []          # models: (class id, model node)
         self.current = None                      # the log shown, or None for the overview
         self.presenting = False
+        self.auto_fetch = fetch                  # Show log fetches a missing CT (off with OFFLINE=1)
+        self.fetches = {}                        # case: (process, part file, started)
         self._ui()
 
     # ---- panel ------------------------------------------------------------------------------------------------
@@ -172,6 +210,10 @@ class Browser:
         self.outline.toolTip = "Labels as outlines in the slice views, the CT visible under them"
         self.outline.connect("toggled(bool)", lambda _: self._visibility())
         opt.addWidget(self.outline)
+        self.planes = qt.QCheckBox("Slices in 3D")
+        self.planes.toolTip = "Show the three slice planes, with the CT on them, in the 3D view"
+        self.planes.connect("toggled(bool)", lambda _: self._planes())
+        opt.addWidget(self.planes)
         opt.addWidget(qt.QLabel("Bark"))
         self.bark_opacity = qt.QSlider(qt.Qt.Horizontal)
         self.bark_opacity.minimum, self.bark_opacity.maximum = 0, 100
@@ -260,13 +302,17 @@ class Browser:
     def _ct_path(self, case):
         return self.ct_cache / f"{case}_0000.nii.gz"
 
-    def fetch_ct(self):
-        case = self._selected()
+    def fetch_ct(self, case=None):
+        """Copy a log's CT from the cluster in the background; it is added to the open log when it arrives."""
+        case = case or self._selected()
         if case is None:
             return
         dst = self._ct_path(case)
         if dst.exists():
             self._say(f"{case}: CT already cached ({dst}).")
+            return
+        if case in self.fetches:
+            self._say(f"{case}: the CT is already being copied.")
             return
         free = shutil.disk_usage(self.ct_cache.parent if self.ct_cache.parent.exists() else Path.home()).free / 1e9
         if free < MIN_FREE_GB:
@@ -278,17 +324,59 @@ class Browser:
             self._say(f"{case}: the release's provenance does not name the CT.")
             return
         self.ct_cache.mkdir(parents=True, exist_ok=True)
-        self._say(f"{case}: copying the CT from the cluster (VPN needed) ...")
-        subprocess.run(["nmcli", "connection", "up", "fit-vpn"], capture_output=True)
         part = dst.with_name(dst.name + ".part")
-        r = subprocess.run(["scp", "-q", f"{self.host}:{self.remote}/{ct}", str(part)], capture_output=True, text=True)
-        if r.returncode:
-            part.unlink(missing_ok=True)
-            self._say(f"{case}: copy failed: {r.stderr.strip()[:300]}")
-            return
-        part.replace(dst)
-        self.list.currentItem().setText(self._list_text(case))
-        self._say(f"{case}: CT cached. Press Show log.")
+        part.unlink(missing_ok=True)
+        startup = None
+        try:
+            startup = slicer.util.startupEnvironment()
+        except Exception:                        # older Slicer: host_env drops the launcher's paths instead
+            pass
+        script = ('command -v nmcli >/dev/null && nmcli connection up fit-vpn >/dev/null 2>&1; '
+                  'exec scp -q -o BatchMode=yes -o ConnectTimeout=15 "$1" "$2"')
+        proc = subprocess.Popen(["bash", "-c", script, "fetch", f"{self.host}:{self.remote}/{ct}", str(part)],
+                                env=host_env(os.environ, startup), stdin=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        self.fetches[case] = (proc, part, time.time())
+        self._set_list_text(case)
+        self._say(f"{case}: copying the CT from the cluster (~500 MB, VPN) in the background ...")
+        if not hasattr(self, "_fetch_timer"):
+            self._fetch_timer = qt.QTimer()
+            self._fetch_timer.setInterval(FETCH_POLL_MS)
+            self._fetch_timer.connect("timeout()", self._poll_fetches)
+        self._fetch_timer.start()
+
+    def _poll_fetches(self):
+        for case, (proc, part, t0) in list(self.fetches.items()):
+            if proc.poll() is None:
+                mb = part.stat().st_size / 1e6 if part.exists() else 0.0
+                self._set_list_text(case, f"(fetching CT: {mb:.0f} MB)")
+                if case == self.current:
+                    self.status.text = f"{case}: copying the CT, {mb:.0f} MB of ~500 MB ({time.time() - t0:.0f} s)"
+                continue
+            del self.fetches[case]
+            err = (proc.stderr.read() if proc.stderr else "").strip()
+            if proc.returncode or not part.exists():
+                part.unlink(missing_ok=True)
+                self._set_list_text(case)
+                self._say(f"{case}: copying the CT failed ({err[:300] or f'exit {proc.returncode}'}). "
+                          "Is the VPN up? Press Fetch CT to try again.")
+                continue
+            part.replace(self._ct_path(case))
+            self._set_list_text(case)
+            if case == self.current:
+                self._add_ct(case)
+                self._say(f"{case}: CT added; the slice views show the labels on it (Outline only shows the CT "
+                          "under them).")
+            else:
+                self._say(f"{case}: CT cached. Press Show log.")
+        if not self.fetches:
+            self._fetch_timer.stop()
+
+    def _set_list_text(self, case, extra=None):
+        for i in range(self.list.count):
+            item = self.list.item(i)
+            if item.data(qt.Qt.UserRole) == case:
+                item.setText(f"{case}   {extra}" if extra else self._list_text(case))
 
     # ---- views ------------------------------------------------------------------------------------------------
     def _visibility(self):
@@ -305,6 +393,8 @@ class Browser:
                 sid = seg.GetSegmentIdBySegmentName(name)
                 if sid:
                     disp.SetSegmentVisibility(sid, on.get(v, False))
+                    if v == 1:
+                        disp.SetSegmentOpacity2DFill(sid, WOOD_FILL)
         bark = self.bark_opacity.value / 100.0
         for v, model in self.models:
             if not slicer.mrmlScene.IsNodePresent(model):
@@ -358,15 +448,8 @@ class Browser:
         seg.GetDisplayNode().SetVisibility3D(False)
         self.segs.append(seg)
         ct_path = self._ct_path(case)
-        if ct_path.exists():
-            ct = slicer.util.loadVolume(str(ct_path))
-            window = self._meta(case).get("window")
-            if window:
-                d = ct.GetDisplayNode()
-                d.SetAutoWindowLevel(False)
-                d.SetWindowLevelMinMax(*window)
-            seg.SetReferenceImageGeometryParameterFromVolumeNode(ct)
-            slicer.util.setSliceViewerLayers(background=ct, fit=True)
+        has_ct = ct_path.exists()
+        self.checks[1].checked = not has_ct          # without a CT the faint healthy wood shows the log's shape
         has3d = self._load_models(case)
         self.bark_opacity.value = int(BARK_OPACITY * 100)
         self._visibility()
@@ -381,15 +464,80 @@ class Browser:
             item.setForeground(qt.QBrush(qt.QColor(*(int(255 * c) for c in rgb))))
             self.defects.addItem(item)
         slicer.app.layoutManager().setLayout(slicer.vtkMRMLLayoutNode.SlicerLayoutFourUpView)
-        slicer.util.resetSliceViews()
+        slicer.app.processEvents()                   # the slice views get their size before they are fitted
+        self._decorate_views()
+        if has_ct:
+            self._add_ct(case)
+        else:
+            self._fit_slices_to_labels()
+        self._planes()
         self._reset_3d()
         notes = []
-        if not ct_path.exists():
-            notes.append("no CT cached (Fetch CT to see it)")
+        if not has_ct:
+            if case in self.fetches:
+                notes.append("its CT is being copied and appears when it arrives")
+            elif self.auto_fetch:
+                notes.append("fetching its CT, it appears when it arrives")
+            else:
+                notes.append("no CT cached (Fetch CT to see it)")
         if not has3d:
             notes.append("no 3D surfaces (run scripts/slicer_all.sh --prepare)")
-        self._say(f"{case}: labels at full resolution in the slice views, surfaces from the 2 mm copy in 3D"
-                  + (f"; {', '.join(notes)}" if notes else "") + ".")
+        self._say(f"{case}: labels at full resolution in the slice views (red across the log, green and yellow "
+                  "along it), surfaces from the 2 mm copy in 3D" + (f"; {', '.join(notes)}" if notes else "") + ".")
+        if not has_ct and self.auto_fetch and case not in self.fetches:
+            msg = self.status.text
+            self.fetch_ct(case)
+            if case in self.fetches:
+                self.status.text = msg
+
+    def _add_ct(self, case):
+        """Load the log's cached CT under its labels in the slice views, windowed as in the release."""
+        ct = slicer.util.loadVolume(str(self._ct_path(case)))
+        ct.SetName(f"{case} CT")
+        window = self._meta(case).get("window")
+        if window:
+            d = ct.GetDisplayNode()
+            d.SetAutoWindowLevel(False)
+            d.SetWindowLevelMinMax(*window)
+        if self.segs:
+            self.segs[0].SetReferenceImageGeometryParameterFromVolumeNode(ct)
+        self.checks[1].checked = False               # the CT shows the wood now
+        slicer.util.setSliceViewerLayers(background=ct, fit=True)
+        self._planes()
+
+    def _fit_slices_to_labels(self):
+        """Centre the slice views on the log and fit it whole (resetSliceViews fits only to a volume)."""
+        if not self.segs:
+            return
+        b = [0.0] * 6
+        self.segs[0].GetRASBounds(b)
+        if b[1] <= b[0]:
+            return
+        centre = [(b[2 * k] + b[2 * k + 1]) / 2.0 for k in range(3)]
+        size = [b[2 * k + 1] - b[2 * k] for k in range(3)]
+        slicer.vtkMRMLSliceNode.JumpAllSlices(slicer.mrmlScene, *centre, slicer.vtkMRMLSliceNode.CenteredJumpSlice)
+        lm = slicer.app.layoutManager()
+        for name in lm.sliceViewNames():
+            node = lm.sliceWidget(name).mrmlSliceNode()
+            m = node.GetSliceToRAS()
+            cols = [[m.GetElement(r, c) for r in range(3)] for c in (0, 1)]
+            dims = node.GetDimensions()
+            fov = node.GetFieldOfView()
+            w, h = plane_fov(size, cols, dims[0] / max(dims[1], 1))
+            node.SetFieldOfView(w, h, fov[2])
+
+    def _decorate_views(self):
+        """An R/A/S axes marker in every view and a millimetre ruler in the slice views."""
+        for vn in slicer.util.getNodesByClass("vtkMRMLAbstractViewNode"):
+            vn.SetOrientationMarkerType(slicer.vtkMRMLAbstractViewNode.OrientationMarkerTypeAxes)
+            vn.SetOrientationMarkerSize(slicer.vtkMRMLAbstractViewNode.OrientationMarkerSizeSmall)
+            if vn.IsA("vtkMRMLSliceNode"):
+                vn.SetRulerType(slicer.vtkMRMLAbstractViewNode.RulerTypeThin)
+
+    def _planes(self):
+        on = self.current is not None and self.planes.checked
+        for node in slicer.util.getNodesByClass("vtkMRMLSliceNode"):
+            node.SetSliceVisible(on)
 
     def overview(self):
         missing = self._meshes_missing()
@@ -423,6 +571,8 @@ class Browser:
             self._visibility()
         self._legend()
         slicer.app.layoutManager().setLayout(slicer.vtkMRMLLayoutNode.SlicerLayoutOneUp3DView)
+        self._decorate_views()
+        self._planes()
         self._reset_3d(front=True, zoom=1.6)
         self._say(f"Overview of {len(cases)} logs: knots, rot, cracks and insect damage, the bark see-through. "
                   "Rotate with the left mouse button, zoom with the wheel or right button, pan with the middle "
@@ -524,10 +674,10 @@ class Browser:
 
 
 def browse_release(rel_dir, overview_dir, ct_cache, host="cluster.in.fit.cvut.cz", remote="wood-defect-seg",
-                   start="overview"):
+                   start="overview", fetch=True):
     if slicer is None:
         raise RuntimeError("This script must be run inside 3D Slicer.")
-    b = Browser(rel_dir, overview_dir, ct_cache, host, remote)
+    b = Browser(rel_dir, overview_dir, ct_cache, host, remote, fetch)
     slicer.modules.woodBrowser = b                      # keep it alive (and reachable from the Python console)
     if start == "overview":
         b.overview()

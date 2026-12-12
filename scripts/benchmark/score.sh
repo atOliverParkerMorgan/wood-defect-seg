@@ -37,8 +37,8 @@ score() {  # out dir, gold dir, name, fold dirs...
   local out=$1 gold=$2 name=$3; shift 3
   mkdir -p "$out"
   [ -s "$out/$name.json" ] && { echo "have $out/$name"; return; }
-  local d; for d in "$@"; do  # nnU-Net writes validation/summary.json last: without it the fold is still predicting
-    if [ -d "$d/validation" ] && [ ! -s "$d/validation/summary.json" ]; then echo "incomplete $d: $name not scored"; return; fi
+  local d; for d in "$@"; do  # nnU-Net writes validation/summary.json last: without it the fold is still training or predicting
+    if [ ! -s "$d/validation/summary.json" ]; then echo "incomplete $d: $name not scored"; return; fi
   done
   local tmp; tmp=$(mktemp -d)
   for d in "$@"; do for f in "$d"/validation/*.nii.gz; do [ -e "$f" ] && ln -sf "$PWD/$f" "$tmp/"; done; done

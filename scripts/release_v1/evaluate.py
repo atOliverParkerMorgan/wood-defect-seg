@@ -1,21 +1,24 @@
 #!/usr/bin/env python3
 """Official evaluation script of the oak-log CT defect dataset (v1.0). Needs only numpy, scipy and nibabel.
 
-    python evaluate.py --pred PRED_DIR --ref REF_DIR [--split splits.json --set test] [--ignore-dir convention_masks]
-                       [--out results.json]
+    python evaluate.py --pred PRED_DIR --ref gold --split splits.json --set test [--out results.json]
+    python evaluate.py --pred PRED_DIR --ref logs --split splits.json --set cv_stems --fold 0 --ignore-dir logs
 
-PRED_DIR and REF_DIR hold <case>.nii.gz label volumes on the same grid (labels 0-6; 7 in a reference = not scored).
+PRED_DIR holds one <case>.nii.gz per case (e.g. dub_1_part0.nii.gz, DUB_10.nii.gz), labels 0-6, on the grid of the
+case's CT. REF_DIR is the package's gold/ or logs/ folder (<case>/labels.nii.gz) or a flat folder of <case>.nii.gz;
+label 7 in a reference is not scored. With --split, every case of the set must have a prediction (--allow-missing
+scores only those present and says which are missing).
 Scores per case and class, pooled over the cases of one log (a log's parts are one sample), then averaged over logs:
 
   Dice              per class 1-6 over the logs whose reference has the class
   NSD@1mm           normalised surface Dice at 1 mm (Bark also at 4.5 mm, the largest per-log inner-bark offset)
   insect detection  recall / precision / F1 over 26-connected components of at least 5 voxels (any overlap)
   insect split      Dice of label 6 within 5 mm of the reference's bark or the log's outside ("cambium") and deeper
-  95 % CI           percentile bootstrap over logs (2,000 resamples) of the mean over classes
+  95 % CI           percentile bootstrap over logs (2,000 resamples), recomputing the same statistic per resample
 
---ignore-dir: masks <case>.nii.gz whose non-zero voxels are left out of every count (the release's convention masks:
-voxels decided by a per-log ruling, docs/conventions.csv). This script reproduces `wood-seg bench-eval`
-(src/wood_seg/evaluation/benchmark.py) except for clDice, which needs scikit-image.
+--ignore-dir: the package's logs/ folder (<case>/convention_mask.nii.gz) or a flat folder of <case>.nii.gz masks;
+non-zero voxels are left out of every count (voxels decided by a per-log convention, conventions.csv). The scores
+match the code repository's `wood-seg bench-eval` except for clDice, which needs scikit-image.
 """
 from __future__ import annotations
 
@@ -34,6 +37,14 @@ from scipy import ndimage as ndi
 CLASSES = {1: "Healthy wood", 2: "Knot", 3: "Rot", 4: "Bark", 5: "Crack", 6: "Insect galleries"}
 S26 = np.ones((3, 3, 3), bool)
 NSD_MM, BARK_TOL_MM, CAMBIUM_MM, MIN_VOX = 1.0, 4.5, 5.0, 5
+
+
+def volume(folder: Path, case: str, name: str):
+    """<folder>/<case>.nii.gz (flat) or <folder>/<case>/<name>.nii.gz (the package's layout), else None."""
+    for p in (folder / f"{case}.nii.gz", folder / case / f"{name}.nii.gz"):
+        if p.exists():
+            return p
+    return None
 
 
 def log_of(case: str) -> str:
@@ -144,6 +155,23 @@ def bootstrap(v, n=2000, seed=0):
     return [m[int(0.025 * n)], m[int(0.975 * n) - 1]]
 
 
+def bootstrap_stat(names, stat, n=2000, seed=0):
+    """Percentile interval of stat(resampled names): the statistic is recomputed on every resample, so the interval
+    belongs to the reported estimate (a resample without a class leaves that class out of its mean)."""
+    if len(names) < 2:
+        return [math.nan, math.nan]
+    rng = random.Random(seed)
+    m = sorted(v for v in (stat([rng.choice(names) for _ in names]) for _ in range(n)) if math.isfinite(v))
+    if not m:
+        return [math.nan, math.nan]
+    return [m[int(0.025 * (len(m) - 1))], m[int(0.975 * (len(m) - 1))]]
+
+
+def class_mean(per_log, names):
+    """Mean over classes 1-6 of each class's mean over the logs (of names) whose reference has it."""
+    return mean([mean([per_log[lg][c]["dice"] for lg in names if per_log[lg][c]["present"]]) for c in CLASSES.values()])
+
+
 def summarize(cases):
     logs = {}
     for case, s in cases.items():
@@ -179,39 +207,63 @@ def summarize(cases):
         if cname in CLASSES.values():
             out["classes"][cname]["nsd1"] = mean([per_log[lg][cname]["nsd1"] for lg in names if per_log[lg][cname]["present"]])
     out["classes"]["Bark"]["nsd_4.5mm"] = mean([per_log[lg]["Bark"]["nsd_tol"] for lg in names])
-    per_log_mean = [mean([per_log[lg][c]["dice"] for c in CLASSES.values() if per_log[lg][c]["present"]]) for lg in names]
-    out["mean_dice"] = mean([out["classes"][c]["dice"] for c in CLASSES.values()])
-    out["mean_dice_ci95"] = bootstrap(per_log_mean)
+    out["mean_dice"] = class_mean(per_log, names)
+    out["mean_dice_ci95"] = bootstrap_stat(names, lambda ns: class_mean(per_log, ns))
     pooled = {k: sum(per_log[lg]["insect_detection"][k] for lg in names) for k in ("gold", "found", "pred", "true")}
     out["insect_detection"] = rates(pooled)
     return out
 
 
+def split_cases(split: dict, name: str, fold):
+    """The cases (or logs) of one set of splits.json: "test"/"train", or a fold of a fold list."""
+    if name not in split:
+        raise SystemExit(f"splits.json has no set {name!r}: {', '.join(k for k in split if not k.startswith('_'))}")
+    v = split[name]
+    if v and isinstance(v[0], dict):
+        if fold is None:
+            raise SystemExit(f"{name} is a list of folds: give --fold 0..{len(v) - 1}")
+        return set(v[fold]["test"])
+    return set(v)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--pred", type=Path, required=True)
-    ap.add_argument("--ref", type=Path, required=True)
-    ap.add_argument("--split", type=Path, help="splits.json; with --set, score only those cases")
+    ap.add_argument("--ref", type=Path, required=True, help="the package's gold/ or logs/, or a flat folder")
+    ap.add_argument("--split", type=Path, help="splits.json; with --set (and --fold), score exactly those cases")
     ap.add_argument("--set", default="test")
-    ap.add_argument("--ignore-dir", type=Path)
+    ap.add_argument("--fold", type=int, help="the fold of a fold list (lolo_gold, cv_stems, cv_logs)")
+    ap.add_argument("--allow-missing", action="store_true", help="score the cases present when predictions are missing")
+    ap.add_argument("--ignore-dir", type=Path, help="the package's logs/ (convention masks) or a flat folder")
     ap.add_argument("--out", type=Path)
     a = ap.parse_args()
-    cases = sorted(p.name[:-7] for p in a.pred.glob("*.nii.gz") if (a.ref / p.name).exists())
     if a.split:
-        want = set(json.loads(a.split.read_text())[a.set])
-        cases = [c for c in cases if c in want or log_of(c) in want]
+        want = split_cases(json.loads(a.split.read_text()), a.set, a.fold)
+        refs = sorted({p.name[:-7] if p.is_file() else p.name for p in a.ref.iterdir()
+                       if p.name.endswith(".nii.gz") or (p / "labels.nii.gz").exists()})
+        cases = [c for c in refs if c in want or log_of(c) in want]
+        missing = [c for c in cases if volume(a.pred, c, "labels") is None]
+        if missing:
+            msg = f"{len(missing)} of {len(cases)} cases have no prediction in {a.pred}: {', '.join(missing)}"
+            if not a.allow_missing:
+                raise SystemExit(msg + " (--allow-missing scores the others)")
+            print("WARNING: " + msg, flush=True)
+            cases = [c for c in cases if c not in missing]
+    else:
+        cases = sorted(p.name[:-7] for p in a.pred.glob("*.nii.gz") if volume(a.ref, p.name[:-7], "labels"))
     if not cases:
-        raise SystemExit("no prediction has a reference volume of the same name")
+        raise SystemExit(f"no case has both a prediction in {a.pred} and a reference in {a.ref}")
     scored = {}
     for c in cases:
-        r = nib.load(str(a.ref / f"{c}.nii.gz"))
+        r = nib.load(str(volume(a.ref, c, "labels")))
         ref = np.asarray(r.dataobj, np.uint8)
-        pred = np.asarray(nib.load(str(a.pred / f"{c}.nii.gz")).dataobj, np.uint8)
+        pred = np.asarray(nib.load(str(volume(a.pred, c, "labels"))).dataobj, np.uint8)
         if pred.shape != ref.shape:
             raise SystemExit(f"{c}: prediction {pred.shape} and reference {ref.shape} differ")
         ign = None
-        if a.ignore_dir and (a.ignore_dir / f"{c}.nii.gz").exists():
-            ign = np.asarray(nib.load(str(a.ignore_dir / f"{c}.nii.gz")).dataobj) != 0
+        m = volume(a.ignore_dir, c, "convention_mask") if a.ignore_dir else None
+        if m is not None:
+            ign = np.asarray(nib.load(str(m)).dataobj) != 0
         scored[c] = score_case(pred, ref, tuple(float(z) for z in r.header.get_zooms()[:3]), ign)
         print(f"scored {c}", flush=True)
     res = summarize(scored)

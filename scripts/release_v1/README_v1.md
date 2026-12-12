@@ -2,7 +2,7 @@
 
 X-ray CT volumes of 36 oak (*Quercus*) log sections with voxel labels in seven classes: 31 whole logs labelled by a
 documented semi-automatic pipeline under the author's review, and 21 hand-labelled parts of 5 further logs that form
-the test set. Built from label release `{RELEASE}` (code commit `{CODE_COMMIT}`).
+the test set. Built from label release `{RELEASE}` (code commit `{CODE_COMMIT}`). {DOI_LINE}Code: {REPO_URL}.
 
 This README follows the *Datasheets for Datasets* questions (Gebru et al., 2021). `croissant.json` carries the same
 facts as machine-readable metadata, including the Responsible-AI fields.
@@ -13,18 +13,38 @@ facts as machine-readable metadata, including the Responsible-AI fields.
 |---|---|
 | `logs/<log>/ct.nii.gz` | CT of a whole log section, int16 (scanner units, HU-like), NIfTI |
 | `logs/<log>/labels.nii.gz` | labels 0-7 (table below) on the CT's grid |
-| `logs/<log>/convention_mask.nii.gz` | voxels decided by a per-log convention (bit 1 inner bark, bit 2 bark/wood seam) |
+| `logs/<log>/convention_mask.nii.gz` | voxels decided by a per-log convention: `value & 1` inner-bark band, `value & 2` bark/wood seam |
 | `gold/<part>/ct.nii.gz`, `labels.nii.gz` | the 21 hand-labelled parts (gold v10: the hand labels passed through the same conventions) |
 | `gold/<part>/labels_hand.nii.gz` | the original CVAT hand labels, untouched by any rule |
-| `splits.json` | the official split, leave-one-gold-log-out folds, 5-fold cross-validation over the logs |
+| `splits.json` | the official split, leave-one-gold-log-out folds, 5-fold cross-validation grouped by tree (`cv_stems`) |
 | `evaluate.py` | the official scoring (numpy, scipy, nibabel) |
 | `conventions.csv` | the conventions and the number of review drawings per log |
 | `metadata/acquisition.csv`, `metadata/geometry.csv` | scanner settings per scan; length, diameter and spacing per log |
+| `metadata/stems.json` | which logs were cut from one tree (7 stems hold 18 of the 31 logs, matched by their end faces) |
 | `volumes.csv` | class volumes per log and part, cm³ |
 | `LABELLING.md` | the full labelling conventions and how each step made the labels |
 | `provenance/` | per-log records of every pipeline step and review drawing |
 
-{N_LOGS} logs and {N_PARTS} gold parts. Log sections are {LENGTHS} long and about 32 cm across.
+{N_LOGS} logs and {N_PARTS} gold parts. Log sections are {LENGTHS} long and about {MEDIAN_DIAMETER} across (median
+diameter).
+
+## Download and loading
+
+On Zenodo the package comes as tars (`logs_ct.tar`, `logs_labels.tar`, `gold.tar`, `provenance.tar`,
+`metadata.tar`) and the top-level files. Extract every tar into one folder to get the layout above, then check it
+with `sha256sum -c SHA256SUMS`.
+
+```python
+import nibabel as nib, numpy as np
+ct = nib.load("logs/DUB_10/ct.nii.gz")
+img = np.asarray(ct.dataobj)                                   # int16, scanner units
+lab = np.asarray(nib.load("logs/DUB_10/labels.nii.gz").dataobj, np.uint8)
+spacing_mm = ct.header.get_zooms()[:3]                          # per array axis
+```
+
+Labels share the CT's grid and affine. Which array axis runs along the log is `log_axis` in
+`metadata/geometry.csv`. Voxels labelled 7 (partial scan at the log's ends) are not scored; leave them out of
+training as well (nnU-Net: declare 7 as the `ignore` label).
 
 ## Labels
 
@@ -52,18 +72,20 @@ Logs are sawn by fixed patterns, and the defects inside them (knots, cracks, rot
 after sawing. CT shows them beforehand. No public CT dataset of logs had voxel labels for internal defects, and none
 for a hardwood. The nearest public set, TreeTrace_spruce (Longuetaud et al. 2023), has 100 spruce logs with labels made
 automatically by the scanner's software at 1.1 × 5 mm, without rot, cracks or insect damage. This dataset adds oak,
-sub-millimetre voxels, internal defects, and labels checked by hand. It was made for a master's thesis at the Faculty
+sub-millimetre voxels, internal defects, and labels reviewed by the author on every log and measured by a blind audit. It was made for a master's thesis at the Faculty
 of Information Technology, Czech Technical University in Prague, and the VýLeT 2026 programme.
 
 ## Collection
 
 - Scans of oak log sections provided by the Czech University of Life Sciences Prague (ČZU).
 - The 31 log scans in `logs/` were taken on a Siemens SOMATOM Scope (medical CT) on 28-29 June 2022: 130 kV, B60s
-  kernel, 0.75 mm slices, 22-48 mA (`metadata/acquisition.csv`). Acquisition records of the 5 gold logs are not part
+  kernel, 0.75 mm slices, 22-71 mA (`metadata/acquisition.csv`). Acquisition records of the 5 gold logs are not part
   of this release.
 - Voxels: 0.58-0.83 mm in-plane, 0.40 mm along the log on most logs (0.43-0.74 mm on DUB_2/4/6/9/10).
 - 40 logs were scanned. DUB_32's archive is truncated, and DUB_7/33/38 were not in the working copy; they are absent.
-- Not yet known: whether several sections come from one tree. If they do, a later version groups the folds by tree.
+- Several sections come from one tree: 7 stems hold 18 of the 31 logs (`metadata/stems.json`, matched by their end
+  faces and checked by eye). Cross-validate with `cv_stems`, which never splits a stem. The gold log dub_1 shares a
+  stem with the training logs DUB_10 and DUB_19, so the official split has one such overlap.
 
 ## Labelling
 
@@ -81,13 +103,13 @@ the pipeline's rules; knot, rot and insect galleries are the annotators' own.
 2. rules computed from the CT fix each class: bark as a layer solved in a polar frame, cracks redrawn from the CT at
    one voxel of margin, air inside the log assigned to the defect around it, rot against crack by the tissue around
    the air, insect galleries as enclosed holes;
-3. the author reviewed every log on a web page (cross-sections and 16 radial planes) over ten rounds. 1,471 sparse
+3. the author reviewed every log on a web page (cross-sections and 16 radial planes) over {N_ROUNDS} rounds. {N_DRAWINGS} sparse
    drawings (clicks, lines and filled areas, about 9 h of drawing) were read against the CT rather than painted:
    an area changes only the voxels of its class that the CT supports. Repeated patterns became rules or per-log
    rulings, checked on drawings held out of the fit.
 
-`LABELLING.md` gives every convention with its date; `provenance/<log>/` records each step. Of 16,621 drawing
-records, 95.1 % hold in the final labels.
+`LABELLING.md` gives every convention with its date; `provenance/<log>/` records each step. Of {N_RECORDS} drawing
+records, {RECORDS_HELD} hold in the final labels.
 
 **Conventions that differ per log.** On 8 logs the author drew the inner bark as bark, so the bark/wood line lies
 1.75-4.5 mm deeper there. The thin air seam between attached bark and the wood is labelled where the author drew it:
@@ -108,10 +130,19 @@ agreeing with themselves; the audit above does not, because the author named eac
 
 - **official**: train on the 31 logs, test on the 21 gold parts;
 - **lolo_gold**: five folds, each holding out one gold log;
-- **cv_logs**: five folds over the 31 logs, scored against their own labels (agreement with the pipeline labels, not
-  hand ground truth).
+- **cv_stems**: five folds over the 31 logs that never split a tree (`metadata/stems.json`), scored against their own
+  labels (agreement with the pipeline labels, not hand ground truth);
+- **cv_logs**: the earlier random five folds, kept to compare with earlier results; it puts logs of one tree on both
+  sides, so its scores are optimistic.
 
-Score with `python evaluate.py --pred PRED --ref gold-labels --split splits.json --set test`. Results are per log
+Name each prediction `<case>.nii.gz` (`dub_1_part0.nii.gz`, `DUB_10.nii.gz`) in one folder, on the CT's grid, then:
+
+```
+python evaluate.py --pred PRED --ref gold --split splits.json --set test             # official
+python evaluate.py --pred PRED --ref logs --split splits.json --set cv_stems --fold 0 --ignore-dir logs
+```
+
+Every case of the set must have a prediction. Results are per log
 (a log's parts pooled), averaged over logs, with a bootstrap interval over the 5 test logs. With 5 test logs, a
 difference of about 1 Dice point is inside the interval: compare models log by log.
 
@@ -137,9 +168,9 @@ annotators' style into training. It does not carry the gold voxels.
 
 ## Distribution and licence
 
-See `LICENSE.md`. Cite with `CITATION.cff`. Code: the `wood-defect-seg` repository (commit above).
+See `LICENSE.md`. Cite with `CITATION.cff`. Code: {REPO_URL} (commit above).
 
 ## Maintenance
 
 Versions follow semantic versioning: corrections are v1.x and listed in `CHANGELOG.md`. Report problems as issues on
-the code repository.
+{REPO_URL}.

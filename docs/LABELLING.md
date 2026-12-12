@@ -29,13 +29,13 @@ This writes, in `predictions/DUB_7/`:
 Either drag `DUB_7_0000.nii.gz` and `DUB_7.seg.nrrd` onto the Slicer window, or use the
 console helper (View ▸ Python Console):
 ```python
-exec(open(r"C:\Users\olive\vscode\wood-defect-seg\slicer\load_prediction.py").read())
-load_case(r"C:\Users\olive\vscode\wood-defect-seg\predictions\DUB_7", "DUB_7")
+exec(open(r"C:\path\to\wood-defect-seg\slicer\load_prediction.py").read())
+load_case(r"C:\path\to\wood-defect-seg\predictions\DUB_7", "DUB_7")
 ```
 The seven classes appear as named segments (Rot, Knot, Crack, …) in the correct colours.
 To open the next case in the same Slicer session, clear the scene first:
 `slicer.mrmlScene.Clear(0)`. A downloaded review case (folder with `_input/` and the
-`.seg.nrrd`) loads the same way: `load_case(r"C:\Users\olive\Downloads\review\DUB_14", "DUB_14")`.
+`.seg.nrrd`) loads the same way: `load_case(r"C:\path\to\review\DUB_14", "DUB_14")`.
 
 ## 3. Correct
 Use **Segment Editor**: Paint / Erase / Scissors / Islands, scrolling through slices.
@@ -46,7 +46,7 @@ focus there. Nothing else is required; the geometry already matches the CT.
 Recommended (geometry-safe): **Segmentations** module ▸ *Export to files* ▸ format **NIfTI**,
 save as `DUB_7.nii.gz`. Or, in the Python console after correcting:
 ```python
-export_correction(r"C:\Users\olive\vscode\wood-defect-seg\data\raw\labels\DUB_7.nii.gz")
+export_correction(r"C:\path\to\wood-defect-seg\data\raw\labels\DUB_7.nii.gz")
 ```
 Saving the edited `.seg.nrrd` also works — `wood-seg prepare` reads both.
 

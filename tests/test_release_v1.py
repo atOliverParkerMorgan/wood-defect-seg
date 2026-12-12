@@ -133,3 +133,61 @@ def test_convention_mask_inner_bark_band_and_seam(tmp_path):
     m2 = np.asarray(nib.load(str(tmp_path / "m" / "DUB_16.nii.gz")).dataobj)
     seam = (m2 & cv.SEAM) > 0
     assert seam.any() and not (seam & (L2 != 6)).any() and s2["seam_cm3"] > 0 and s2["inner_bark_band_cm3"] == 0
+
+
+def _package(tmp_path, cases):
+    """A package-shaped gold/ folder (<part>/labels.nii.gz) and a flat prediction folder."""
+    import nibabel as nib
+    gold, pred = tmp_path / "gold", tmp_path / "pred"
+    pred.mkdir()
+    for i, c in enumerate(cases):
+        p, g = _log(i)
+        (gold / c).mkdir(parents=True)
+        aff = np.diag([0.8, 0.8, 0.5, 1.0])
+        nib.save(nib.Nifti1Image(g, aff), str(gold / c / "labels.nii.gz"))
+        nib.save(nib.Nifti1Image(p, aff), str(pred / f"{c}.nii.gz"))
+    return gold, pred
+
+
+def _run_eval(*args):
+    import subprocess
+    import sys
+    return subprocess.run([sys.executable, str(R / "evaluate.py"), *map(str, args)], capture_output=True, text=True)
+
+
+def test_evaluate_cli_reads_the_package_layout_and_refuses_missing_predictions(tmp_path):
+    import json
+    cases = ["a_part0", "a_part1", "b_part0"]
+    gold, pred = _package(tmp_path, cases)
+    split = tmp_path / "splits.json"
+    split.write_text(json.dumps({"test": cases, "cv_stems": [{"fold": 0, "test": ["a"], "train": ["b"]}]}))
+    out = tmp_path / "r.json"
+    r = _run_eval("--pred", pred, "--ref", gold, "--split", split, "--set", "test", "--out", out)
+    assert r.returncode == 0, r.stderr
+    assert json.loads(out.read_text())["summary"]["logs"] == ["a", "b"]
+    r = _run_eval("--pred", pred, "--ref", gold, "--split", split, "--set", "cv_stems")
+    assert r.returncode != 0 and "--fold" in r.stderr
+    r = _run_eval("--pred", pred, "--ref", gold, "--split", split, "--set", "cv_stems", "--fold", "0", "--out", out)
+    assert r.returncode == 0, r.stderr
+    assert sorted(json.loads(out.read_text())["cases"]) == ["a_part0", "a_part1"]
+    (pred / "b_part0.nii.gz").unlink()
+    r = _run_eval("--pred", pred, "--ref", gold, "--split", split, "--set", "test")
+    assert r.returncode != 0 and "b_part0" in r.stderr
+    r = _run_eval("--pred", pred, "--ref", gold, "--split", split, "--set", "test", "--allow-missing")
+    assert r.returncode == 0 and "WARNING" in r.stdout
+
+
+def test_mean_dice_interval_belongs_to_the_estimate():
+    """5 logs, every class 0.9, Rot present on one log only at 0.1: the class mean is 0.767; the interval of the
+    per-log mean (0.84-0.9) used to be printed next to it."""
+    ev = _mod("evaluate")
+    per_log = {}
+    for i in range(5):
+        row = {c: {"dice": 0.9, "present": True} for c in ev.CLASSES.values()}
+        row["Rot"] = {"dice": 0.1, "present": i == 0}
+        per_log[f"L{i}"] = row
+    names = sorted(per_log)
+    est = ev.class_mean(per_log, names)
+    lo, hi = ev.bootstrap_stat(names, lambda ns: ev.class_mean(per_log, ns))
+    assert math.isclose(est, (0.9 * 5 + 0.1) / 6)
+    assert lo <= est <= hi

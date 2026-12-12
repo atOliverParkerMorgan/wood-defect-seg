@@ -71,6 +71,8 @@ ls "$REL"/logs/*.seg.nrrd >/dev/null 2>&1 || { echo "no labels in $REL"; exit 1;
 
 [ "$START" = "--prepare" ] && { echo "ready: $REL, $OV"; exit 0; }
 
+# Show log fetches a missing CT by itself, unless OFFLINE
+FETCH=True; [ -n "${OFFLINE:-}" ] && FETCH=False
 # one line: Slicer rejects --python-code containing newlines
 exec "$SLICER" --no-splash --python-code \
-  "exec(open(r'$ROOT/slicer/browse_release.py').read()); browse_release(r'$ROOT/$REL', r'$ROOT/$OV', r'$ROOT/data/release_ct', r'$HOST', r'$REMOTE', r'$START')"
+  "exec(open(r'$ROOT/slicer/browse_release.py').read()); browse_release(r'$ROOT/$REL', r'$ROOT/$OV', r'$ROOT/data/release_ct', r'$HOST', r'$REMOTE', r'$START', fetch=$FETCH)"

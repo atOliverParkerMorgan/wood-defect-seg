@@ -1,7 +1,10 @@
 #!/bin/bash
 # Dataset v1.0 (docs/NEXT_PHASE.md, items 1-5) from a finished label release, on one exclusive cpu node:
 # convention masks and table, log geometry, the blind point audit's sample and images, the package (+ Zenodo set).
-#   REL=data/release/final_labels_2026-11-20 SHA=<commit> CODE=~/v1/code sbatch scripts/release_v1/v1_build.sh
+#   REL=data/release/final_labels_<date> SHA=<commit> VERSION=1.0.0 CODE=~/v1/code [DOI=10.5281/zenodo.N DATE=YYYY-MM-DD] \
+#     sbatch scripts/release_v1/v1_build.sh
+# REL, SHA and VERSION are required (stale defaults once shipped the wrong release's text). An existing blind-audit
+# sample ($OUT/audit/key.json) is never redrawn: its answers refer to it.
 # Copy metadata/acquisition.csv (scripts/release_v1/metadata.py dicom, from the scans' zips) to $OUT first.
 #SBATCH --job-name=v1-build
 #SBATCH --partition=cpu
@@ -14,9 +17,8 @@ set -uo pipefail
 export PATH="$HOME/.local/bin:$PATH"
 cd ~/wood-defect-seg
 CODE=${CODE:-$HOME/v1/code}
-REL=${REL:-data/release/final_labels_2026-11-20}
 OUT=${OUT:-$HOME/v1}
-VERSION=${VERSION:-1.0.0-rc1}
+: "${REL:?set REL=data/release/final_labels_<date>}" "${SHA:?set SHA=<code commit>}" "${VERSION:?set VERSION=1.0.0}"
 export WOODSEG_DATA_ROOT=$PWD/data OMP_NUM_THREADS=4 MPLBACKEND=Agg PYTHONPATH=$CODE/src
 PY=$(poetry env info -p)/bin/python
 R=$CODE/scripts/release_v1
@@ -29,11 +31,16 @@ echo "== table $(date)"
 "$PY" "$R/conventions.py" table "$OUT/conventions.csv" "$OUT/masks" "$REL/logs" || exit 1
 echo "== geometry $(date)"
 "$PY" "$R/metadata.py" geometry "$OUT/geometry.csv" "$REL"/logs/*.nii.gz > "$OUT/geometry.log" || exit 1
-echo "== audit sample $(date)"
-"$PY" "$R/audit_sample.py" "$OUT/audit" --logs-dir "$REL/logs" --gold-dir "$REL/gold" || exit 1
-cp "$OUT/conventions.notes.json" "$OUT/audit/conventions.json"
+if [ -e "$OUT/audit/key.json" ]; then
+  echo "== audit sample kept ($OUT/audit/key.json exists)"
+else
+  echo "== audit sample $(date)"
+  "$PY" "$R/audit_sample.py" "$OUT/audit" --logs-dir "$REL/logs" --gold-dir "$REL/gold" || exit 1
+  cp "$OUT/conventions.notes.json" "$OUT/audit/conventions.json"
+fi
 echo "== package $(date)"
 "$PY" "$R/package.py" "$OUT/oak-ct-defects-v$VERSION" --release "$REL" --version "$VERSION" --masks "$OUT/masks" \
   --conventions "$OUT/conventions.csv" --acquisition "$OUT/acquisition.csv" --geometry "$OUT/geometry.csv" \
-  ${GOLD_DIR:+--gold-dir "$GOLD_DIR"} --code-commit "${SHA:-}" --zenodo || exit 1
+  ${GOLD_DIR:+--gold-dir "$GOLD_DIR"} --code-commit "$SHA" ${DOI:+--doi "$DOI"} ${DATE:+--date "$DATE"} --zenodo || exit 1
+"$PY" "$R/check_package.py" "$OUT/oak-ct-defects-v$VERSION" || echo "== check_package found problems (above)"
 echo "== done $(date)"
