@@ -478,9 +478,9 @@ agree at $\kappa$ 0.76 at the same points. At 20 points that gold v9 labels inse
 hand annotators labelled bark (galleries in the inner bark), the author named insect 13
 times.
 
-The audit is on release 2026-11-20. The three rounds since changed
-\todo{cm$^3$ changed 2026-11-20 $\to$ 2026-12-02, from paper\_facts.json} of the
-1{,}159\,L, so the audit describes v1.0 up to that share. A repeat of 100 points measures the
+The audit is on release 2026-11-20. The three rounds since changed 342\,cm$^3$ of the
+1{,}159\,L (0.03\,\%), most of it healthy wood that became knot (138\,cm$^3$) or bark
+(82\,cm$^3$), so the audit describes v1.0 up to that share. A repeat of 100 points measures the
 author's consistency \todo{intra-rater agreement of the repeat round (open on the audit page
 since 5 December; about 5 minutes)}. The audit has one rater, the same person who drew the
 corrections.
@@ -519,7 +519,9 @@ screen (Section~\ref{sec.notmatter}).
 nnFoundationCNN~\cite{ulrich2026nnfoundation} and fine-tuned for 300 epochs on the released
 labels (patch $192^3$, z-score input, spacing $0.65\times0.40\times0.65$\,mm, one A100 GPU,
 about 12\,h). We chose this recipe because it was as good as every alternative on the earlier
-labels (below) and three times cheaper than training from scratch. We trained it once on
+labels (below) and three times cheaper than training from scratch. The earlier labels of
+2026-11-18 differ from v1.0 in 3.2\,L (0.27\,\% of the material), 2.3\,L of it healthy wood that
+became bark when review round 7 added the inner bark on the logs where the author drew it. We trained it once on
 the official split and once without DUB\_10 and DUB\_19, the stem-mates of the test log dub\_1.
 
 \textbf{Recipes on the earlier labels.} Before v1.0, four recipes were trained on the official
