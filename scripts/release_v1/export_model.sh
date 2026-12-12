@@ -6,11 +6,14 @@
 #   CODE=~/v1/code_<sha> sbatch scripts/release_v1/export_model.sh        (after p1-score; OUT defaults to ~/v1/model)
 # The weights are fine-tuned from nnFoundationCNN (CC BY-SA 4.0), so the model is CC BY-SA 4.0 (the labels stay CC BY:
 # no model fine-tuned from it made labels).
+# Nodes 021-026 (P100, V100) are excluded: nnunet-29's torch 2.14.1+cu130 has no kernels below compute capability 7.5
+# (checked on node 024, 2026-12-12); 038 has a faulty GPU. On 2026-12-12 it ran with --partition=gpu2,gpu --time=00:15:00
+# (the b05 trial took 4:48).
 #SBATCH --job-name=v1-model
 #SBATCH --partition=gpu
 #SBATCH --gres=gpu:1
 #SBATCH --exclusive
-#SBATCH --exclude=cf-prod-node-038
+#SBATCH --exclude=cf-prod-node-[021-026,038]
 #SBATCH --time=03:00:00
 #SBATCH --cpus-per-task=12
 #SBATCH --mem=60G
@@ -97,6 +100,10 @@ streaming predictor:
     nnUNetv2_predict_streaming -i CT_DIR -o OUT_DIR -d {ds} -c 3d_fullres -f {fold} -tr {tr} -p {pl}
 
 CT_DIR holds `<case>_0000.nii.gz` files (the dataset's `ct.nii.gz`, renamed).
+
+The PyTorch build it was tested with (2.14.1+cu130, the CUDA 13 wheels) has no kernels for GPUs below compute capability
+7.5 (V100, P100); on those, install a CUDA 12.6 build of torch first
+(`pip install torch --index-url https://download.pytorch.org/whl/cu126`).
 
 ## Limits
 

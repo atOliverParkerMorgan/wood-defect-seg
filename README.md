@@ -45,6 +45,7 @@ for **31 whole logs without hand painting**.
   nnUNetv2_predict_streaming -i CT_DIR -o OUT_DIR -d Dataset016_WoodFinal -c 3d_fullres -f 5 \
       -tr PretrainedTrainer_300ep -p ptPlans__nnFoundationCNN____Spacing__0.65_0.40_0.65___Norm__Z
   # CT_DIR holds <case>_0000.nii.gz (the dataset's ct.nii.gz, renamed); about 14 GB of RAM per whole log
+  # V100/P100 (compute capability < 7.5): install torch from https://download.pytorch.org/whl/cu126 first
   ```
 
 - **Paper**: [docs/paper/v1/](docs/paper/v1/) (`main.tex`; every number and table comes from the scores through
