@@ -171,3 +171,15 @@ def test_model_draft_is_made_once_and_uploaded_without_publishing(model):
                                                                      "oak-ct-defects-v1.0-baseline.zip"]
     assert json.loads((m.parent / "zenodo_state.json").read_text())["model"]["id"] == 42
     assert not any("publish" in url for _, url in fake.calls)
+
+
+def test_status_needs_a_draft_and_finds_it_from_inside_the_package(pkg, monkeypatch):
+    p, z = pkg
+    with pytest.raises(SystemExit, match="no draft for oak-ct-defects-v1.0.0"):
+        zen.draft(p, False)
+    zen.reserve(zen.Client("tok", http=FakeZenodo()), p, False)
+    monkeypatch.chdir(p)
+    assert zen.draft(Path(".").resolve(), False)["id"] == 42          # main() resolves "." to the package's name
+    assert zen.draft(z, False)["id"] == 42                            # the .zenodo set shares the package's draft
+    with pytest.raises(SystemExit, match="no draft"):
+        zen.draft(p, True)                                            # the sandbox has none

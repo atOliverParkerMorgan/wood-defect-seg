@@ -7,7 +7,8 @@ public and permanent, so it stays the author's click on the record's page.
     python zenodo.py upload PACKAGE_DIR.zenodo [--sandbox]    -> uploads the flat Zenodo set; skips files already there
                                                                  with the same MD5, so it can be re-run after a break
     python zenodo.py metadata PACKAGE_DIR [--sandbox]          -> refresh the draft's metadata from the rebuilt package
-    python zenodo.py status [--sandbox]                        -> the draft's files and links
+    python zenodo.py status PACKAGE_DIR [--sandbox]            -> the draft's files and links (PACKAGE_DIR defaults to
+                                                                  the current folder)
     python zenodo.py model MODEL_DIR --package PACKAGE_DIR [--sandbox]
                                                                -> the baseline model's own draft (a record has one licence:
                                                                   the model is CC BY-SA 4.0, the data CC BY 4.0), linked
@@ -155,7 +156,7 @@ def md5(p: Path) -> str:
     return h.hexdigest()
 
 
-def state_path(package: Path) -> Path:
+def state_path(package: Path) -> tuple:
     name = package.name[: -len(".zenodo")] if package.name.endswith(".zenodo") else package.name
     return package.parent / "zenodo_state.json", name
 
@@ -165,6 +166,14 @@ def load_state(package: Path, sandbox: bool) -> dict:
     s = json.loads(p.read_text()) if p.exists() else {}
     key = f"{name}{'@sandbox' if sandbox else ''}"
     return s.get(key, {}), (p, s, key)
+
+
+def draft(path: Path, sandbox: bool) -> dict:
+    """The draft recorded for PATH (a package, its .zenodo set or a model folder), or a clear stop when there is none."""
+    rec, (p, _, key) = load_state(path, sandbox)
+    if not rec.get("id"):
+        raise SystemExit(f"no draft for {key or path} in {p}: run `reserve` on the package (or `model`) first")
+    return rec
 
 
 def save_state(where, rec: dict):
@@ -188,9 +197,7 @@ def reserve(cl: Client, package: Path, sandbox: bool) -> dict:
 
 
 def upload(cl: Client, zdir: Path, sandbox: bool, out=print) -> list:
-    rec, _ = load_state(zdir, sandbox)
-    if not rec.get("id"):
-        raise SystemExit("no draft yet: run `reserve` on the package first")
+    rec = draft(zdir, sandbox)
     have = {f["filename"]: f.get("checksum", "").replace("md5:", "") for f in
             cl.call("GET", f"/deposit/depositions/{rec['id']}/files")}
     files = sorted(p for p in zdir.iterdir() if p.is_file())
@@ -224,6 +231,7 @@ def main(argv=None):
     ap.add_argument("--package", type=Path, help="model: the dataset package (its CITATION.cff holds the dataset DOI)")
     ap.add_argument("--sandbox", action="store_true", help="sandbox.zenodo.org (its own token) for a dry run")
     a = ap.parse_args(argv)
+    a.path = a.path.resolve()              # "." becomes the folder's own name, which keys its draft in the state file
     token = os.environ.get("ZENODO_TOKEN")
     if not token:
         raise SystemExit("set ZENODO_TOKEN (a personal access token with deposit:write)")
@@ -239,14 +247,14 @@ def main(argv=None):
     elif a.cmd == "upload":
         upload(cl, a.path, a.sandbox)
     elif a.cmd == "metadata":
-        rec, _ = load_state(a.path, a.sandbox)
+        rec = draft(a.path, a.sandbox)
         md = metadata(a.path)
         md.pop("doi", None)          # the reserved DOI stays the draft's own
         md["prereserve_doi"] = True
         cl.call("PUT", f"/deposit/depositions/{rec['id']}", {"metadata": md})
         print(f"metadata of draft {rec['id']} refreshed from {a.path}")
     else:
-        rec, _ = load_state(a.path, a.sandbox)
+        rec = draft(a.path, a.sandbox)
         d = cl.call("GET", f"/deposit/depositions/{rec['id']}")
         print(json.dumps({"state": d.get("state"), "submitted": d.get("submitted"), "doi": rec.get("doi"),
                           "html": d["links"].get("html"), "files": [f["filename"] for f in d.get("files", [])]},
