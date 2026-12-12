@@ -17,7 +17,7 @@ Cluster chain started 2026-12-12 (code `~/v1/code_7041f1d`, then `~/v1/code_6722
 | 20676 `p1-score-parts` (cpu) | the other gold-part scores (without the stem-mates, scaling) against gold v10 and the hand labels | `results/bench/phase1/Dataset016_WoodFinal_2026-12-02/` |
 | 20677 `p1-score-cv` (cpu, one worker) | the stem-grouped CV, whole logs against their own labels | `.../cv_stems_labels.json` |
 | 20644 `p1-score` (amd) | fallback: scores whatever the cpu jobs left (it skips existing files) | same folder |
-| 20667 `v1-model` (code `~/v1/code_d816a78`, after 20675) | the baseline's zip, model card, checksums, smoke prediction | `~/v1/model/` |
+| 20679 `v1-model` (code `~/v1/code_17b9f2c`, after 20675; gpu2 or gpu, never the P100/V100 nodes) | the baseline's zip, model card, checksums, smoke prediction | `~/v1/model/` |
 | 20648 `v1-docs` (after 20676) | rc2 documents refreshed with the baseline | `~/v1b/oak-ct-defects-v1.0.0-rc2/` |
 
 The two jobs after the scoring were tried beforehand. `export_model.sh` on b05 (Dataset012 fold 5, gpu2, 4:48): the
