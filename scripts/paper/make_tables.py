@@ -70,7 +70,9 @@ def f3(x) -> str:
 
 
 def sgn(x) -> str:
-    return f"{x:+.3f}".replace("+", "$+$").replace("-", "$-$") if math.isfinite(x) else "--"
+    if not math.isfinite(x):
+        return "--"
+    return f"{round(x, 3) + 0.0:+.3f}".replace("+", "$+$").replace("-", "$-$")     # + 0.0: no "-0.000"
 
 
 def cls(r, c, key="dice") -> float:
