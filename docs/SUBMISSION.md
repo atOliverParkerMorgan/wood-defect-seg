@@ -18,6 +18,11 @@ Cluster chain started 2026-12-12 (code `~/v1/code_7041f1d`, then `~/v1/code_6722
 | 20667 `v1-model` (code `~/v1/code_d816a78`) | the baseline's zip, model card, checksums, smoke prediction | `~/v1/model/` |
 | 20648 `v1-docs` | rc2 documents refreshed with the baseline | `~/v1b/oak-ct-defects-v1.0.0-rc2/` |
 
+The two jobs after the scoring were tried beforehand. `export_model.sh` on b05 (Dataset012 fold 5, gpu2, 4:48): the
+zip installed into an empty results folder predicted dub_3_part0 with nnU-Net 2.9.0's streaming predictor at 0.99998
+voxel agreement with the fold's own validation output. `baselines.py` with stand-in final scores wrote the baseline
+rows and the two paired questions.
+
 When 20644 has finished, refresh the paper (the commands in `docs/paper/v1/README.md`) and check that no `[pending]`
 is left.
 
