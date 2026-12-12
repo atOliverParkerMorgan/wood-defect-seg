@@ -6,7 +6,8 @@
 fig_logs.pdf   one row per log: CT cross-section | its labels | the labels on a plane along the log (true mm scale)
 fig_gold.pdf   one gold part: CT | the hand labels | gold v10 (the same labels after the conventions)
 fig_pred.pdf   (with --pred) one row per test log: CT | hand labels | gold v10 | a model's prediction, on the gold
-               part and slice with the most defect voxels of that log; the logs with the most such voxels first
+               part and slice of that log that show the most defect classes in gold v10 (sum over knot, rot, crack
+               and insect of log(1 + voxels)); the logs with the highest such score
     PYTHONPATH=src python scripts/paper/make_figures.py OUT_DIR --figs pred --pred <fold_5>/validation [--rows 3]
 
 A slice is chosen where the log holds the most defect voxels (knot, rot, crack, insect) inside the scored range; the
@@ -65,6 +66,19 @@ def slice_scores(lab: np.ndarray, axis: int) -> np.ndarray:
         if (s == 7).any():
             continue
         score[z] = np.isin(s, DEFECT).sum() + 3 * np.isin(s, (3, 5, 6)).sum()
+    return score
+
+
+def variety_scores(lab: np.ndarray, axis: int) -> np.ndarray:
+    """Per slice (every 4th): sum over knot, rot, crack and insect of log(1 + voxels), so a slice that shows every defect
+    class beats one full of a single class; 0 where a slice has the ignore label."""
+    n = lab.shape[axis]
+    score = np.zeros(n)
+    for z in range(0, n, 4):
+        s = np.asarray(slice_of(lab, axis, z))
+        if (s == 7).any():
+            continue
+        score[z] = sum(np.log1p(np.count_nonzero(s == c)) for c in DEFECT)
     return score
 
 
@@ -168,7 +182,8 @@ def fig_gold(gold: Path, part: str, out: Path):
 
 
 def fig_pred(gold: Path, pred: Path, out: Path, rows: int = 3, label: str = "Baseline prediction"):
-    """CT | hand labels | gold v10 | prediction for the `rows` test logs with the most defect voxels on one slice."""
+    """CT | hand labels | gold v10 | prediction: per test log the gold part and slice that show the most defect classes
+    (variety_scores), the `rows` logs with the highest score."""
     best = {}
     for p in sorted(gold.glob("*.nii.gz")):
         part = p.name[: -len(".nii.gz")]
@@ -176,7 +191,7 @@ def fig_pred(gold: Path, pred: Path, out: Path, rows: int = 3, label: str = "Bas
             continue
         g, zooms = load(p, np.uint8)
         axis = volumes.infer_log_axis(g.shape, zooms)
-        sc = slice_scores(g, axis)
+        sc = variety_scores(g, axis)
         log = part.rsplit("_part", 1)[0]
         if log not in best or sc.max() > best[log][0]:
             best[log] = (float(sc.max()), part, int(sc.argmax()), axis)
