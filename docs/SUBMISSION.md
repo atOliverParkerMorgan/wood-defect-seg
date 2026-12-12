@@ -1,0 +1,74 @@
+# Submission checklist (dataset v1.0, paper, code)
+
+Written 2026-12-12 for the VýLeT deliverable (Zenodo + arXiv + public GitHub). Items marked **you** need the author's
+accounts or judgement; everything else is a command. State of each item: see the git log and `docs/VERSIONS.md`.
+
+## 1. Results that are still computing (no action)
+
+Cluster chain started 2026-12-12 (code `~/v1/code_7041f1d`, then `~/v1/code_6722c18`):
+
+| job | what | writes |
+|---|---|---|
+| 20641 `p1-build` | Dataset016_WoodFinal (31 logs of release 2026-12-02 + 21 gold v10 parts), alias Dataset017_WoodFinalCV | `data/nnUNet_*/Dataset01[67]_*` |
+| 20642 `p1-locs` | foreground sampling locations | `.../fg_sampling/` |
+| 20643 `p1-train` | 12 runs of the baseline recipe: 16:5 official, 16:6 official without DUB_10/19, 17:0-4 CV by stem, 17:5-9 scaling | `nnUNet_results/Dataset01[67]_*` |
+| 20644 `p1-score` | scores against gold v10 and the hand labels | `results/bench/phase1/Dataset016_WoodFinal_2026-12-02/` |
+| 20647 `v1-model` | the baseline's zip, model card, checksums, smoke prediction | `~/v1/model/` |
+| 20648 `v1-docs` | rc2 documents refreshed with the baseline | `~/v1b/oak-ct-defects-v1.0.0-rc2/` |
+
+When 20644 has finished, refresh the paper (`docs/paper/v1/README.md`, two commands) and check that no `[pending]`
+is left.
+
+## 2. Author-only items (you)
+
+1. **Audit repeat round** (about 5 minutes): the repeat of 100 points is open on the audit page
+   (https://claude.ai/artifact/UcfdqhXTtnFEgzpdeYxPzv, gmail account). Then a session on that account exports the
+   page's `answers` collection (round 1 is in doc `meta/round1`, the repeat round lands as `<pid>-r2`) to a folder and
+   runs `python scripts/release_v1/audit_analyze.py ~/v1/audit/key.json ANSWERS_DIR docs/release_v1/AUDIT_<date>`;
+   its `repeat` block is the intra-rater agreement for the paper's audit section (`key.json` stays private).
+2. **Paper TODOs** (`grep -n TODO docs/paper/v1/main.tex`): who labelled and reviewed the gold parts, whether a ČZU
+   expert checked labels, the DOI, the repository.
+3. **Zenodo token**: zenodo.org > Applications > Personal access tokens, scope `deposit:write`. A sandbox token
+   (sandbox.zenodo.org) for a dry run is optional.
+4. **GitHub**: make `atOliverParkerMorgan/wood-defect-seg` public (Settings > General > Danger zone), after a last
+   look for anything private (`git log -p | grep -i -E "password|token|@gmail"` is a start).
+5. **Merges** into master: `final-prep` (release scripts), `paper-v1` (paper), `slicer-partial-scan` (Slicer).
+
+## 3. Zenodo (commands, on the cluster)
+
+    export ZENODO_TOKEN=...                       # never in a file or the shell history of a shared machine
+    cd ~/wood-defect-seg && C=~/v1/code_<sha>
+    python3 $C/scripts/release_v1/zenodo.py reserve ~/v1b/oak-ct-defects-v1.0.0-rc2      # -> draft + reserved DOI
+    # the package for upload is v1.0.0: build its documents with the DOI (docs only, ZENODO=1 writes the flat set)
+    CODE=$C OUT=~/v1b REL=data/release/final_labels_2026-12-02 SHA=ba83dcd VERSION=1.0.0 AUDIT=~/v1b/audit.md \
+      DOI=<reserved DOI> DATE=<publication date> ZENODO=1 FULL=1 \
+      FINAL_DIR=results/bench/phase1/Dataset016_WoodFinal_2026-12-02 sbatch $C/scripts/release_v1/v1_docs.sh
+    python3 $C/scripts/release_v1/check_package.py ~/v1b/oak-ct-defects-v1.0.0                  # must print OK
+    python3 $C/scripts/release_v1/zenodo.py upload ~/v1b/oak-ct-defects-v1.0.0.zenodo           # re-runnable
+    python3 $C/scripts/release_v1/zenodo.py metadata ~/v1b/oak-ct-defects-v1.0.0
+
+`reserve` keys its draft by the package folder name: reserve on the folder you will upload (rename rc2 to
+`oak-ct-defects-v1.0.0` first, or reserve after the v1.0.0 build). `FULL=1` rewrites the volumes too (about an hour on
+`cpu`); `ZENODO=1` writes the tars. Check the quota first (`du -sh ~`, about 18 GB more). Then **you** review the draft
+on Zenodo and press Publish. The model zip (`~/v1/model/`) can go into the same record or its own (CC BY-SA 4.0).
+
+## 4. Paper and arXiv
+
+1. Refresh the numbers (section 1), fill the TODOs, upload `docs/paper/v1/` to Overleaf and compile.
+2. arXiv does not run BibTeX: download the `.bbl` from Overleaf and include it with `main.tex` and the figures.
+3. Category: cs.CV (cross-list eess.IV). Licence: CC BY 4.0.
+4. Put the arXiv number and the DOI into the README front page, `CITATION.cff` and the slides.
+
+## 5. Slides (dthub account, https://claude.ai/artifact/KMWsrYEwMDdeYZsVK9J72H)
+
+Changes the paper of 2026-12-12 makes necessary (the deck is on the other account, so a session there must edit it):
+
+- Benchmark slide: the headline model is now the baseline trained on v1.0 (Dataset016 fold 5), not b05 on the labels
+  of 2026-11-18; quote its mean against gold v10 and against the hand labels.
+- Scaling slide: against the hand labels the curve is flat from 8 logs (0.738 to 0.741). The rise against gold v10
+  after 8 logs is the conventions (galleries at the cambium).
+- Label-quality slide: the reviewed labels score higher against gold v10 (+0.028, 4/1 logs) but lower against the hand
+  labels (-0.019, 0/5 logs), both almost all insect: the reviews changed what counts as a gallery.
+- Data slide: the stem finding with its effect on cross-validation (stem-grouped vs random folds).
+- Related work: Gergeľ 2026 (oak, 2-D, 1 x 1 x 10 mm, no public data) and Vacek 2024 (91 logs, 7 species, CT.LOG,
+  data on request) are the closest oak work; VoroCrack3d is concrete, not wood.
