@@ -12,18 +12,24 @@ Cluster chain started 2026-12-12 (code `~/v1/code_7041f1d`, then `~/v1/code_6722
 | 20641 `p1-build` | Dataset016_WoodFinal (31 logs of release 2026-12-02 + 21 gold v10 parts), alias Dataset017_WoodFinalCV | `data/nnUNet_*/Dataset01[67]_*` |
 | 20660 `p1-locs-cpu` | foreground sampling locations (done 03:38; it replaced 20642, which waited for the amd node and is held: `scancel 20642`) | `.../fg_sampling/` |
 | 20643 `p1-train` | 12 runs of the baseline recipe: 16:5 official, 16:6 official without DUB_10/19, 17:0-4 CV by stem, 17:5-9 scaling | `nnUNet_results/Dataset01[67]_*` |
-| 20649 `p1-score-early` | the official fold's scores as soon as it finishes (20644 reuses them) | `results/bench/phase1/Dataset016_WoodFinal_2026-12-02/official_*.json` |
+| 20675 `p1-score-early` (code `~/v1/code_1244bd6`, cpu) | the official fold's scores as soon as it finishes | `results/bench/phase1/Dataset016_WoodFinal_2026-12-02/official_*.json` |
 | 20650 `kmatch-v1` | the official fold knot by knot on the gold parts | `~/val/saw/knot_match_v1/` |
-| 20644 `p1-score` | scores against gold v10 and the hand labels | `results/bench/phase1/Dataset016_WoodFinal_2026-12-02/` |
-| 20667 `v1-model` (code `~/v1/code_d816a78`) | the baseline's zip, model card, checksums, smoke prediction | `~/v1/model/` |
-| 20648 `v1-docs` | rc2 documents refreshed with the baseline | `~/v1b/oak-ct-defects-v1.0.0-rc2/` |
+| 20676 `p1-score-parts` (cpu) | the other gold-part scores (without the stem-mates, scaling) against gold v10 and the hand labels | `results/bench/phase1/Dataset016_WoodFinal_2026-12-02/` |
+| 20677 `p1-score-cv` (cpu, one worker) | the stem-grouped CV, whole logs against their own labels | `.../cv_stems_labels.json` |
+| 20644 `p1-score` (amd) | fallback: scores whatever the cpu jobs left (it skips existing files) | same folder |
+| 20667 `v1-model` (code `~/v1/code_d816a78`, after 20675) | the baseline's zip, model card, checksums, smoke prediction | `~/v1/model/` |
+| 20648 `v1-docs` (after 20676) | rc2 documents refreshed with the baseline | `~/v1b/oak-ct-defects-v1.0.0-rc2/` |
 
 The two jobs after the scoring were tried beforehand. `export_model.sh` on b05 (Dataset012 fold 5, gpu2, 4:48): the
 zip installed into an empty results folder predicted dub_3_part0 with nnU-Net 2.9.0's streaming predictor at 0.99998
 voxel agreement with the fold's own validation output. `baselines.py` with stand-in final scores wrote the baseline
 rows and the two paired questions.
 
-When 20644 has finished, refresh the paper (the commands in `docs/paper/v1/README.md`) and check that no `[pending]`
+The scores were first queued on the single amd node (job 20649), which another user's jobs hold until about
+Monday; on 2026-12-12 they moved to the cpu partition: the gold parts need about 10 GB, and the whole logs fit
+with one worker (`score.sh` `PARTS=0`/`LOGS=0`, `SCORE_WORKERS_LOGS`).
+
+When 20676 and 20677 have finished, refresh the paper (the commands in `docs/paper/v1/README.md`) and check that no `[pending]`
 is left.
 
 ## 2. Author-only items (you)
