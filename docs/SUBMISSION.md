@@ -91,6 +91,9 @@ Changes the paper of 2026-12-12 makes necessary (the deck is on the other accoun
 
 - Benchmark slide: the headline model is now the baseline trained on v1.0 (Dataset016 fold 5), not b05 on the labels
   of 2026-11-18; quote its mean against gold v10 and against the hand labels.
+- Prediction slide (new): `~/v1/figpred_final/fig_pred.png` on the cluster, the paper's figure of the baseline on three
+  test logs (CT | hand labels | gold v10 | prediction; slices chosen by a rule, not by hand).
+- Title or data slide: `docs/images/logs.jpg` (three logs, CT and labels, the README's picture).
 - Scaling slide: against the hand labels the curve is flat from 8 logs (0.738 to 0.741). The rise against gold v10
   after 8 logs is the conventions (galleries at the cambium).
 - Label-quality slide: the reviewed labels score higher against gold v10 (+0.028, 4/1 logs) but lower against the hand
