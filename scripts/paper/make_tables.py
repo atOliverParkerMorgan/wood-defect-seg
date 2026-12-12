@@ -1,0 +1,233 @@
+"""The paper's benchmark tables and numbers, generated from the bench-eval result files (docs/paper/v1/generated/).
+
+    PYTHONPATH=src python scripts/paper/make_tables.py RESULTS_BENCH_DIR [--out docs/paper/v1/generated]
+
+RESULTS_BENCH_DIR is a copy of the cluster's results/bench/ (v10/, hand_v1/, phase1/ and, once the final runs are
+scored, phase1/Dataset016_WoodFinal_2026-12-02/). Every summary is recomputed from the per-case counts with the
+current scoring code (`benchmark.summarize`), so the intervals are those of the statistic printed next to them (the
+interval changed on 2026-12-11). A result that does not exist yet prints as \\pending, so the paper always compiles
+and shows what is missing.
+
+Writes:
+  numbers.tex      \\newcommand macros for every number the text quotes (\\FinOffGoldMean ...)
+  tab_bench.tex    rows of the official-split table (arms on the 2026-11-18 labels, the final model on v1.0)
+  tab_paired.tex   rows of the paired comparisons
+  tab_scaling.tex  rows of the scaling / label-quality table
+  tab_cv.tex       rows of the cross-validation table (stem-grouped folds on v1.0; the earlier random folds)
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+from pathlib import Path
+
+from wood_seg.evaluation import benchmark as bm
+
+CLS = list(bm.CLASSES.values())          # Healthy wood, Knot, Rot, Bark, Crack, Insect damage
+FINAL = "phase1/Dataset016_WoodFinal_2026-12-02"
+PEND = r"\pending"
+
+# official-split models: key -> (label, gold file, hand file)
+ARMS = [
+    ("teacher", "Teacher (gold logs only)", "v10/d2_e02_baseline.json", "hand_v1/d2_e02_baseline.json"),
+    ("student", "Student (2026-09 pseudo-labels)", "v10/d11_e02_baseline.json", "hand_v1/d11_e02_baseline.json"),
+    ("b01", "b01 ResEnc-L + wood recipe", "v10/d12_b01_resenc_wood_official.json", "hand_v1/d12_b01_resenc_wood_official.json"),
+    ("b02", "b02 ResEnc-L, plain", "v10/d12_b02_resenc_vanilla_official.json", "hand_v1/d12_b02_resenc_vanilla_official.json"),
+    ("b05", "b05 nnFoundationCNN fine-tune", "v10/d12_b05_pretrained_official.json", "hand_v1/d12_b05_pretrained_official.json"),
+    ("b05c", "b05c same network, from scratch", "v10/d12_b05c_scratch_official.json", "hand_v1/d12_b05c_scratch_official.json"),
+    ("fin", r"\textbf{Final: b05 recipe on v1.0}", f"{FINAL}/official_gold.json", f"{FINAL}/official_hand.json"),
+    ("finns", r"Final, without dub\_1's stem-mates", f"{FINAL}/official_nostem_gold.json", f"{FINAL}/official_nostem_hand.json"),
+]
+# (base, other, question): other - base
+PAIRS = [
+    ("b05c", "b05", r"Pretraining (b05 $-$ b05c)"),
+    ("b02", "b05c", r"$192^3$ patch, z-score vs $224{\times}128{\times}224$, CT norm.\ (b05c $-$ b02)"),
+    ("b02", "b01", r"Wood recipe (b01 $-$ b02)"),
+    ("teacher", "b02", r"31 labelled logs vs 4 gold logs (b02 $-$ teacher)"),
+    ("student", "b05", r"New labels + pretraining vs student (b05 $-$ student)"),
+    ("abl", "b05", r"Review rounds 1--6: labels 2026-11-18 vs 2026-10-13 (b05 $-$ ablation)"),
+    ("b05", "fin", r"Review rounds 7--10: labels v1.0 vs 2026-11-18 (final $-$ b05)"),
+    ("fin", "finns", r"Without dub\_1's stem-mates DUB\_10/19 (fold 6 $-$ fold 5)"),
+]
+SCALE_OLD = [("4 (seed 0)", "scale_4s0"), ("4 (seed 1)", "scale_4s1"), ("8 (seed 0)", "scale_8s0"),
+             ("8 (seed 1)", "scale_8s1"), ("16 (seed 0)", "scale_16s0")]
+
+
+def load(root: Path, rel: str):
+    p = root / rel
+    if not p.exists():
+        return None
+    d = json.loads(p.read_text())
+    d["summary"] = bm.summarize(d["cases"])
+    d["gold_dir"] = Path(str(d.get("gold_dir", ""))).name      # compare by folder name, not by path spelling
+    return d
+
+
+def f3(x) -> str:
+    return f"{x:.3f}" if isinstance(x, (int, float)) and math.isfinite(x) else "--"
+
+
+def sgn(x) -> str:
+    return f"{x:+.3f}".replace("+", "$+$").replace("-", "$-$") if math.isfinite(x) else "--"
+
+
+def cls(r, c, key="dice") -> float:
+    return r["summary"]["mean_present"][c][key] if r else math.nan
+
+
+def mean(r) -> float:
+    return r["summary"]["mean_dice_1_6_present"] if r else math.nan
+
+
+def ci(r) -> str:
+    a, b = r["summary"]["ci95_mean_dice_1_6"]
+    return f"{f3(a)}--{f3(b)}"
+
+
+def f1(r) -> float:
+    return r["summary"]["insect_detection_pooled"]["f1"]
+
+
+def row(label, r, n_extra=0) -> str:
+    if r is None:
+        return " & ".join([label] + [PEND] * (8 + n_extra)) + r" \\"
+    return " & ".join([label] + [f3(cls(r, c)) for c in CLS] + [f3(mean(r)), ci(r)]) + r" \\"
+
+
+def claim(p) -> bool:
+    m = p["mean_1_6"]
+    same = m["better"] if m["mean"] > 0 else m["worse"]
+    return abs(m["mean"]) >= 0.01 and same >= min(4, len(p["logs"]))
+
+
+def paired_cell(a, b) -> str:
+    if a is None or b is None:
+        return f"{PEND} & {PEND}"
+    p = bm.paired(a, b)
+    m = p["mean_1_6"]
+    star = r"$^\ast$" if claim(p) else ""
+    return f"{sgn(m['mean'])} [{sgn(m['ci95'][0])}, {sgn(m['ci95'][1])}]{star} & {m['better']}/{m['worse']}"
+
+
+class Numbers:
+    def __init__(self):
+        self.lines = []
+
+    def __call__(self, name, value, fmt=f3):
+        self.lines.append(rf"\newcommand{{\{name}}}{{{fmt(value) if value is not None else PEND}}}")
+
+    def text(self):
+        return "% generated by scripts/paper/make_tables.py: do not edit\n" + "\n".join(self.lines) + "\n"
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("results", type=Path)
+    ap.add_argument("--out", type=Path, default=Path("docs/paper/v1/generated"))
+    a = ap.parse_args()
+    R = a.results
+    a.out.mkdir(parents=True, exist_ok=True)
+    gold = {k: load(R, g) for k, _, g, _ in ARMS}
+    hand = {k: load(R, h) for k, _, _, h in ARMS}
+    gold["abl"], hand["abl"] = load(R, "phase1/labels1013_v10.json"), load(R, "phase1/labels1013_hand.json")
+    N = Numbers()
+
+    # --- official split table
+    out = [r"\multicolumn{9}{@{}l}{\emph{Against gold v10}} \\"]
+    out += [row(lab, gold[k]) for k, lab, _, _ in ARMS]
+    out += [r"\midrule", r"\multicolumn{9}{@{}l}{\emph{Against the hand labels}} \\"]
+    out += [row(lab, hand[k]) for k, lab, _, _ in ARMS]
+    (a.out / "tab_bench.tex").write_text("\n".join(out) + "\n")
+
+    # --- paired comparisons
+    out = []
+    for base, other, q in PAIRS:
+        out.append(f"{q} & {paired_cell(gold[base], gold[other])} & {paired_cell(hand[base], hand[other])}" + r" \\")
+    (a.out / "tab_paired.tex").write_text("\n".join(out) + "\n")
+    for base, other, name in [("b05", "fin", "Rounds"), ("fin", "finns", "Stem"), ("abl", "b05", "Review"),
+                              ("teacher", "b02", "Logs")]:
+        for ref, res in (("Gold", gold), ("Hand", hand)):
+            if res[base] and res[other]:
+                p = bm.paired(res[base], res[other])
+                N(f"Pair{name}{ref}", p["mean_1_6"]["mean"], sgn)
+                N(f"Pair{name}{ref}Logs", f"{p['mean_1_6']['better']}/{p['mean_1_6']['worse']}", str)
+                for c, short in zip(CLS, ["Wood", "Knot", "Rot", "Bark", "Crack", "Insect"]):
+                    N(f"Pair{name}{ref}{short}", p["classes"][c]["mean"], sgn)
+            else:
+                N(f"Pair{name}{ref}", None)
+                N(f"Pair{name}{ref}Logs", None)
+                for short in ("Wood", "Knot", "Rot", "Bark", "Crack", "Insect"):
+                    N(f"Pair{name}{ref}{short}", None)
+    if gold["fin"] and gold["finns"]:
+        pl = bm.paired(gold["fin"], gold["finns"])["mean_1_6"]
+        N("StemDubOneGold", pl["diff"].get("dub_1", math.nan), sgn)
+    else:
+        N("StemDubOneGold", None)
+
+    # --- numbers for the text: arms and final
+    for k in ("b01", "b02", "b05", "b05c", "fin", "finns", "teacher", "student"):
+        tag = {"fin": "Fin", "finns": "FinNs", "teacher": "Teacher", "student": "Student", "b01": "BOne",
+               "b02": "BTwo", "b05": "BFive", "b05c": "BFiveC"}[k]
+        for ref, res in (("Gold", gold), ("Hand", hand)):
+            r = res[k]
+            N(f"{tag}{ref}Mean", mean(r) if r else None)
+            N(f"{tag}{ref}CI", ci(r) if r else None, str)
+            for c, short in zip(CLS, ["Wood", "Knot", "Rot", "Bark", "Crack", "Insect"]):
+                N(f"{tag}{ref}{short}", cls(r, c) if r else None)
+            N(f"{tag}{ref}InsectFone", f1(r) if r else None)
+            N(f"{tag}{ref}CrackNSD", cls(r, "Crack", "nsd1") if r else None)
+            N(f"{tag}{ref}CrackCl", cls(r, "Crack", "cldice") if r else None)
+            N(f"{tag}{ref}BarkNSD", r["summary"]["bark_nsd_tol"] if r else None)
+
+    # --- scaling and label-quality ablation (old runs: Dataset015, labels 2026-11-18; new: Dataset017, v1.0)
+    def srow(label, g, h):
+        if g is None:
+            return " & ".join([label] + [PEND] * 10) + r" \\"
+        return " & ".join([label, f3(mean(g)), ci(g)] + [f3(cls(g, c)) for c in ("Knot", "Rot", "Crack", "Insect damage")]
+                          + ([f3(mean(h))] + [f3(cls(h, c)) for c in ("Knot", "Rot", "Insect damage")] if h else [PEND] * 4)) + r" \\"
+    out = [r"\multicolumn{11}{@{}l}{\emph{Labels of v1.0 (release 2026-12-02), subsets drawn one stem at a time}} \\"]
+    for lab, n in SCALE_OLD:
+        out.append(srow(lab, load(R, f"{FINAL}/{n}_gold.json"), load(R, f"{FINAL}/{n}_hand.json")))
+    out.append(srow("31 (final)", gold["fin"], hand["fin"]))
+    out += [r"\midrule", r"\multicolumn{11}{@{}l}{\emph{Labels of 2026-11-18, random subsets}} \\"]
+    for lab, n in SCALE_OLD:
+        out.append(srow(lab, load(R, f"phase1/{n}_v10.json"), load(R, f"phase1/{n}_hand.json")))
+    out.append(srow("31 (b05)", gold["b05"], hand["b05"]))
+    out.append(srow("31, labels of 2026-10-13", gold["abl"], hand["abl"]))
+    (a.out / "tab_scaling.tex").write_text("\n".join(out) + "\n")
+    for lab, n in SCALE_OLD:
+        g = load(R, f"{FINAL}/{n}_gold.json")
+        N("Scale" + n.split("_")[1].replace("4", "Four").replace("8", "Eight").replace("16", "Sixteen")
+          .replace("s0", "A").replace("s1", "B"), mean(g) if g else None)
+
+    # --- cross-validation over the 31 logs
+    def cvrow(label, r):
+        if r is None:
+            return " & ".join([label] + [PEND] * 9) + r" \\"
+        return " & ".join([label] + [f3(cls(r, c)) for c in CLS] + [f3(mean(r)), ci(r), f3(f1(r))]) + r" \\"
+    cvs = load(R, f"{FINAL}/cv_stems_labels.json")
+    cvl = load(R, "phase1/cv_logs.json")
+    (a.out / "tab_cv.tex").write_text("\n".join([
+        cvrow(r"Folds grouped by stem, labels v1.0", cvs),
+        cvrow(r"Random folds (16 of 31 logs leak a stem-mate), labels 2026-11-18", cvl)]) + "\n")
+    N("CvStemsMean", mean(cvs) if cvs else None)
+    N("CvStemsCI", ci(cvs) if cvs else None, str)
+    N("CvLogsMean", mean(cvl) if cvl else None)
+    if cvs:
+        # the logs that have a stem-mate (configs/stems.json) against those that have none
+        stems = json.loads((Path(__file__).resolve().parents[2] / "configs/stems.json").read_text())["stems"]
+        mates = {c for cs in stems.values() for c in cs}
+        pl = cvs["summary"]["per_log"]
+        lm = {lg: bm._mean([pl[lg][c]["dice"] for c in CLS if pl[lg][c]["present"]]) for lg in pl}
+        N("CvStemsInStem", bm._mean([v for k, v in lm.items() if k in mates]))
+        N("CvStemsSingle", bm._mean([v for k, v in lm.items() if k not in mates]))
+    else:
+        N("CvStemsInStem", None)
+        N("CvStemsSingle", None)
+    (a.out / "numbers.tex").write_text(N.text())
+    print("wrote", ", ".join(sorted(p.name for p in a.out.iterdir())))
+
+
+if __name__ == "__main__":
+    main()
