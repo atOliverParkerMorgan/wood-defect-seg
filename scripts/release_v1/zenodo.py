@@ -1,0 +1,199 @@
+"""Dataset v1.0: a Zenodo record for the package, as a DRAFT. This script never publishes: publishing makes the record
+public and permanent, so it stays the author's click on the record's page.
+
+    export ZENODO_TOKEN=...        (zenodo.org > Applications > Personal access tokens, scopes deposit:write)
+    python zenodo.py reserve PACKAGE_DIR [--sandbox]          -> a draft with the package's metadata and a reserved DOI
+    # rebuild the documents with that DOI (v1_docs.sh DOI=... DATE=... VERSION=1.0.0 ZENODO=1), check_package.py OK
+    python zenodo.py upload PACKAGE_DIR.zenodo [--sandbox]    -> uploads the flat Zenodo set; skips files already there
+                                                                 with the same MD5, so it can be re-run after a break
+    python zenodo.py metadata PACKAGE_DIR [--sandbox]          -> refresh the draft's metadata from the rebuilt package
+    python zenodo.py status [--sandbox]                        -> the draft's files and links
+
+The draft's id is kept in zenodo_state.json next to the package (never the token). Standard library only, so it runs
+on the cluster's login node too (uploading is network work, not compute; the Zenodo set is ~17.5 GB).
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import html
+import json
+import os
+import re
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Callable, Optional
+
+HOSTS = {False: "https://zenodo.org", True: "https://sandbox.zenodo.org"}
+AFFILIATION = "Faculty of Information Technology, Czech Technical University in Prague"
+
+
+def _http(method: str, url: str, token: str, body=None, headers: Optional[dict] = None, length: Optional[int] = None):
+    h = {"Authorization": f"Bearer {token}", **(headers or {})}
+    if isinstance(body, (dict, list)):
+        body = json.dumps(body).encode()
+        h["Content-Type"] = "application/json"
+    if length is not None:
+        h["Content-Length"] = str(length)
+    req = urllib.request.Request(url, data=body, method=method, headers=h)
+    try:
+        with urllib.request.urlopen(req, timeout=600) as r:
+            data = r.read()
+            return r.status, (json.loads(data) if data else {})
+    except urllib.error.HTTPError as e:
+        raise SystemExit(f"{method} {url}: HTTP {e.code}: {e.read().decode(errors='replace')[:2000]}")
+
+
+class Client:
+    def __init__(self, token: str, sandbox: bool = False, http: Callable = _http):
+        self.base, self.token, self.http = HOSTS[sandbox] + "/api", token, http
+
+    def call(self, method, path, body=None, **kw):
+        url = path if path.startswith("http") else self.base + path
+        return self.http(method, url, self.token, body, **kw)[1]
+
+
+def cff(package: Path) -> dict:
+    """The few CITATION.cff fields the record needs (a flat reader: the file is our own template)."""
+    text = (package / "CITATION.cff").read_text()
+    get = lambda k: (re.search(rf'^{k}:\s*"?([^"\n]*)"?\s*$', text, re.M) or [None, ""])[1]  # noqa: E731
+    kw = re.search(r"^keywords:\n((?:\s+- .*\n?)+)", text, re.M)
+    return {"title": get("title"), "version": get("version"), "repo": get("repository-code"), "doi": get("doi"),
+            "keywords": [k.strip()[2:].strip() for k in kw.group(1).splitlines() if k.strip()] if kw else []}
+
+
+def description(package: Path) -> str:
+    """The README's opening (title to the first second-level heading) as simple HTML paragraphs."""
+    text = (package / "README.md").read_text()
+    head = text.split("\n## ", 1)[0]
+    paras = [p.strip() for p in re.split(r"\n\s*\n", head) if p.strip() and not p.startswith("# ")]
+    out = []
+    for p in paras:
+        p = html.escape(" ".join(line.strip() for line in p.splitlines()))
+        p = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", p)
+        p = re.sub(r"(?<!\*)\*([^*\s][^*]*?)\*(?!\*)", r"<em>\1</em>", p)
+        p = re.sub(r"`(.+?)`", r"<code>\1</code>", p)
+        out.append(f"<p>{p}</p>")
+    out.append("<p>Full datasheet: README.md in the record. Code: the repository linked below.</p>")
+    return "\n".join(out)
+
+
+def metadata(package: Path, reserve: bool = False) -> dict:
+    c = cff(package)
+    title = c["title"] + (f" (v{c['version']})" if c["version"] else "")
+    md = {"upload_type": "dataset", "title": title, "description": description(package),
+          "creators": [{"name": "Morgan, Oliver Parker", "affiliation": AFFILIATION}],
+          "access_right": "open", "license": "cc-by-4.0", "keywords": c["keywords"], "version": c["version"]}
+    if c["repo"] and not c["repo"].startswith("{"):
+        md["related_identifiers"] = [{"identifier": c["repo"], "relation": "isSupplementedBy",
+                                      "resource_type": "software", "scheme": "url"}]
+    if reserve:
+        md["prereserve_doi"] = True
+    elif c["doi"]:
+        md["doi"] = c["doi"]
+    return md
+
+
+def md5(p: Path) -> str:
+    h = hashlib.md5()
+    with open(p, "rb") as f:
+        for b in iter(lambda: f.read(1 << 22), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+def state_path(package: Path) -> Path:
+    name = package.name[: -len(".zenodo")] if package.name.endswith(".zenodo") else package.name
+    return package.parent / "zenodo_state.json", name
+
+
+def load_state(package: Path, sandbox: bool) -> dict:
+    p, name = state_path(package)
+    s = json.loads(p.read_text()) if p.exists() else {}
+    key = f"{name}{'@sandbox' if sandbox else ''}"
+    return s.get(key, {}), (p, s, key)
+
+
+def save_state(where, rec: dict):
+    p, s, key = where
+    s[key] = rec
+    p.write_text(json.dumps(s, indent=1))
+
+
+def reserve(cl: Client, package: Path, sandbox: bool) -> dict:
+    rec, where = load_state(package, sandbox)
+    if rec.get("id"):
+        raise SystemExit(f"a draft exists already: {rec['html']} (id {rec['id']}, DOI {rec['doi']}); "
+                         "delete zenodo_state.json's entry only if that draft was discarded on Zenodo")
+    d = cl.call("POST", "/deposit/depositions", {"metadata": metadata(package, reserve=True)})
+    rec = {"id": d["id"], "doi": d["metadata"]["prereserve_doi"]["doi"], "bucket": d["links"]["bucket"],
+           "html": d["links"]["html"]}
+    save_state(where, rec)
+    print(f"draft {rec['id']} with reserved DOI {rec['doi']}\n  {rec['html']}\n"
+          f"Next: rebuild the package documents with DOI={rec['doi']} (v1_docs.sh), check_package.py, then upload.")
+    return rec
+
+
+def upload(cl: Client, zdir: Path, sandbox: bool, out=print) -> list:
+    rec, _ = load_state(zdir, sandbox)
+    if not rec.get("id"):
+        raise SystemExit("no draft yet: run `reserve` on the package first")
+    have = {f["filename"]: f.get("checksum", "").replace("md5:", "") for f in
+            cl.call("GET", f"/deposit/depositions/{rec['id']}/files")}
+    files = sorted(p for p in zdir.iterdir() if p.is_file())
+    if any(p.is_dir() for p in zdir.iterdir()):
+        raise SystemExit(f"{zdir} has folders: Zenodo keeps flat file names (build it with package.py --zenodo)")
+    done = []
+    for p in files:
+        m = md5(p)
+        if have.get(p.name) == m:
+            out(f"have {p.name}")
+            continue
+        out(f"upload {p.name} ({p.stat().st_size / 1e9:.2f} GB)")
+        with open(p, "rb") as f:
+            r = cl.call("PUT", f"{rec['bucket']}/{p.name}", f, headers={"Content-Type": "application/octet-stream"},
+                        length=p.stat().st_size)
+        got = str(r.get("checksum", "")).replace("md5:", "")
+        if got and got != m:
+            raise SystemExit(f"{p.name}: Zenodo's checksum {got} is not the file's {m}; upload it again")
+        done.append(p.name)
+    extra = sorted(set(have) - {p.name for p in files})
+    if extra:
+        out(f"on the draft but not in {zdir.name}: {extra} (delete them on the record's page if they are stale)")
+    out(f"uploaded {len(done)}, kept {len(files) - len(done)}. NOT published: review and publish at {rec['html']}")
+    return done
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("cmd", choices=["reserve", "upload", "metadata", "status"])
+    ap.add_argument("path", type=Path, nargs="?", default=Path("."))
+    ap.add_argument("--sandbox", action="store_true", help="sandbox.zenodo.org (its own token) for a dry run")
+    a = ap.parse_args(argv)
+    token = os.environ.get("ZENODO_TOKEN")
+    if not token:
+        raise SystemExit("set ZENODO_TOKEN (a personal access token with deposit:write)")
+    cl = Client(token, a.sandbox)
+    if a.cmd == "reserve":
+        reserve(cl, a.path, a.sandbox)
+    elif a.cmd == "upload":
+        upload(cl, a.path, a.sandbox)
+    elif a.cmd == "metadata":
+        rec, _ = load_state(a.path, a.sandbox)
+        md = metadata(a.path)
+        md.pop("doi", None)          # the reserved DOI stays the draft's own
+        md["prereserve_doi"] = True
+        cl.call("PUT", f"/deposit/depositions/{rec['id']}", {"metadata": md})
+        print(f"metadata of draft {rec['id']} refreshed from {a.path}")
+    else:
+        rec, _ = load_state(a.path, a.sandbox)
+        d = cl.call("GET", f"/deposit/depositions/{rec['id']}")
+        print(json.dumps({"state": d.get("state"), "submitted": d.get("submitted"), "doi": rec.get("doi"),
+                          "html": d["links"].get("html"), "files": [f["filename"] for f in d.get("files", [])]},
+                         indent=1))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

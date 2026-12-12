@@ -14,6 +14,8 @@ the bark/wood seam per log as drawn; both marked in convention masks.
 | `baselines.py` | 6 | the baseline table and paired comparisons for the README |
 | `v1_build.sh` | 1-5 | the cluster driver (REL, SHA, VERSION required; DOI, DATE once the DOI is reserved) |
 | `check_package.py` | 5 | run before every upload: placeholders, stand-in text, DOI, private details, checksums, splits and stems, Croissant against the README, a flat Zenodo set |
+| `zenodo.py` | 5 | a DRAFT Zenodo record: reserve the DOI with the package's metadata, resumable upload of the Zenodo set, metadata refresh; never publishes |
+| `export_model.sh` | 6 | the baseline trained on the release (Dataset016 fold 5): nnU-Net zip, model card with its scores, checksums, a smoke prediction from the zip with nnU-Net 2.9 |
 | `phase1/` | phase 1 | training datasets and folds: `build.sh` (dataset + "bench" folds), `alias.sh` (second id with the stem-grouped CV and scaling folds), `train.sh`, `locs.sh`, `score.sh` (see `splits.py` for the fold layouts) |
 
 `wood-seg bench-eval` gained `--ignore-dir` (convention masks), Bark surface Dice at 4.5 mm and the insect split
@@ -35,6 +37,9 @@ the bark/wood seam per log as drawn; both marked in convention masks.
    `package.py ... --docs-only --audit audit.md --baselines baselines.md`.
 6. Baselines: `python baselines.py results/bench/v9 results/bench/hand_v1 baselines.md` once the arms are scored
    (`scripts/benchmark/score.sh` with `GOLD=data/raw/labels_final_v9 GOLD_TAG=v9 HAND_TAG=hand_v1`).
-7. Before the upload: reserve the DOI on Zenodo, rebuild the documents with `DOI=... DATE=... VERSION=1.0.0`
-   (`v1_docs.sh`, `ZENODO=1`), then `python check_package.py <package>` must print OK.
+7. Before the upload: reserve the DOI on Zenodo (`ZENODO_TOKEN=... python zenodo.py reserve <package>`: a draft with
+   the package's metadata; `--sandbox` for a dry run on sandbox.zenodo.org), rebuild the documents with
+   `DOI=... DATE=... VERSION=1.0.0` (`v1_docs.sh`, `ZENODO=1`), then `python check_package.py <package>` must print
+   OK. Then `python zenodo.py upload <package>.zenodo` (re-runnable; skips files already uploaded) and
+   `python zenodo.py metadata <package>`. The script never publishes: check the draft on Zenodo and press Publish.
 8. Publishing: ČZU has permitted publication (the author, 2026-11-21). The email draft in `docs/release_v1/` is only for the optional metadata (trees, missing scans).
