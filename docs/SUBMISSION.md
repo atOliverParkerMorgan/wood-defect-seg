@@ -30,8 +30,12 @@ is left.
    expert checked labels, the DOI, the repository.
 3. **Zenodo token**: zenodo.org > Applications > Personal access tokens, scope `deposit:write`. A sandbox token
    (sandbox.zenodo.org) for a dry run is optional.
-4. **GitHub**: make `atOliverParkerMorgan/wood-defect-seg` public (Settings > General > Danger zone), after a last
-   look for anything private (`git log -p | grep -i -E "password|token|@gmail"` is a start).
+4. **GitHub**: make `atOliverParkerMorgan/wood-defect-seg` public (Settings > General > Danger zone). A scan of the
+   whole history on 2026-12-12 found no keys, tokens or passwords (only placeholders such as `<your Z.ai key>`; the
+   once-tracked `.claude/settings.local.json` holds none). What becomes public: the commit authors' two email
+   addresses (gmail and the work address), the work address in `pyproject.toml:5` and `docs/AGENT_NOTES.md:355`, the
+   cluster user name, and claude.ai artifact ids (the pages stay private unless shared). Change `pyproject.toml` and the
+   note first if the work address should not be public; rewriting the commit authors needs a history rewrite.
 5. **Merges** into master: `final-prep` (release scripts), `paper-v1` (paper), `slicer-partial-scan` (Slicer).
 
 ## 3. Zenodo (commands, on the cluster)
