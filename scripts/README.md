@@ -49,6 +49,13 @@ variables it takes, and the partition table in `CLAUDE.md` before changing `--ti
 | `submit_nninteractive_server.sh`, `nninteractive_tunnel.sh` | nnInteractive server on a GPU node, and the laptop tunnel for 3D Slicer |
 | `slicer_review.sh` | open a case of a release in 3D Slicer |
 
+## Dataset v1.0 and the paper
+
+| folder | what it does |
+|---|---|
+| `release_v1/` | builds, checks and uploads the dataset package (conventions, audit, metadata, Croissant, `check_package.py`, `zenodo.py`), trains and scores the benchmark on the release (`phase1/`), exports the baseline model (`export_model.sh`); the order is in `release_v1/README.md` |
+| `paper/` | the paper's numbers, tables and figures from the scores (`make_tables.py`, `make_plots.py`; `make_figures.py` on the cluster) and a static LaTeX check (`check_tex.py`); see `docs/paper/v1/README.md` |
+
 ## Runs that built releases (kept for provenance)
 
 | folder | run |

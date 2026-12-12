@@ -27,6 +27,25 @@ for **31 whole logs without hand painting**.
   8 logs), insect/crack contact where the author's decisions set the class, 18 of the 31 logs come
   from 7 shared stems ([`configs/stems.json`](configs/stems.json); split by stem to avoid leakage).
 
+## Dataset v1.0, baseline model, paper
+
+- **Dataset** `oak-ct-defects` v1.0: the CT and labels of the 31 logs (release 2026-12-02), the 21 gold parts
+  (gold v10) with their hand labels, the convention masks, per-log geometry, the stems and the audit, on Zenodo (DOI
+  when it is published). [`scripts/release_v1/`](scripts/release_v1/) builds and checks it (the order is in its
+  README); [docs/SUBMISSION.md](docs/SUBMISSION.md) lists what is left before publication.
+- **Baseline model** `oak-ct-defects-v1.0-baseline.zip`: nnFoundationCNN (ResEnc-L) fine-tuned for 300 epochs on the
+  31 logs, validated on the gold parts; model card, scores and checksums beside it
+  ([`export_model.sh`](scripts/release_v1/export_model.sh)). It needs nnU-Net 2.9 or later:
+
+  ```bash
+  nnUNetv2_install_pretrained_model_from_zip oak-ct-defects-v1.0-baseline.zip
+  nnUNetv2_predict_streaming -i CT_DIR -o OUT_DIR -d 16 -c 3d_fullres -f 5 -tr PretrainedTrainer_300ep \
+      -p ptPlans__nnFoundationCNN____Spacing__0.65_0.40_0.65___Norm__Z      # CT_DIR: <case>_0000.nii.gz
+  ```
+
+- **Paper**: [docs/paper/v1/](docs/paper/v1/) (`main.tex`; every number and table comes from the scores through
+  `scripts/paper/make_tables.py`, see its README).
+
 Show it: [docs/SLICER.md](docs/SLICER.md) (`scripts/slicer_all.sh`: all logs in 3D Slicer, for presenting).
 Docs: how the labels were built [docs/AGENTIC_ANNOTATION.md](docs/AGENTIC_ANNOTATION.md),
 [docs/DEFECT_ANNOTATION_GUIDE.md](docs/DEFECT_ANNOTATION_GUIDE.md); lessons and environment
