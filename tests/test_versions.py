@@ -47,6 +47,11 @@ def test_finished_releases_have_their_readme_in_the_repo():
         assert (REPO / r["readme"]).exists(), r["readme"]
 
 
+def _shallow() -> bool:
+    got = subprocess.run(["git", "-C", str(REPO), "rev-parse", "--is-shallow-repository"], capture_output=True, text=True)
+    return got.stdout.strip() == "true"
+
+
 def test_release_commits_exist_in_git():
     try:
         ok = subprocess.run(["git", "-C", str(REPO), "rev-parse", "--git-dir"], capture_output=True).returncode == 0
@@ -56,7 +61,7 @@ def test_release_commits_exist_in_git():
         pytest.skip("not a git checkout")
     for r in versions.registry()["releases"]:
         got = subprocess.run(["git", "-C", str(REPO), "cat-file", "-e", r["commit"] + "^{commit}"], capture_output=True)
-        if got.returncode and (REPO / ".git").is_file():
+        if got.returncode and ((REPO / ".git").is_file() or _shallow()):
             pytest.skip("a worktree or shallow clone without the full history")
         assert got.returncode == 0, r["id"]
 
