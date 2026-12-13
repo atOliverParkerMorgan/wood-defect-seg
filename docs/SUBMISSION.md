@@ -12,12 +12,12 @@ Cluster chain started 2026-12-12 (code `~/v1/code_7041f1d`, then `~/v1/code_6722
 | 20641 `p1-build` | Dataset016_WoodFinal (31 logs of release 2026-12-02 + 21 gold v10 parts), alias Dataset017_WoodFinalCV | `data/nnUNet_*/Dataset01[67]_*` |
 | 20660 `p1-locs-cpu` | foreground sampling locations (done 03:38; it replaced 20642, which waited for the amd node and is held: `scancel 20642`) | `.../fg_sampling/` |
 | 20643 `p1-train` | 12 runs of the baseline recipe: 16:5 official, 16:6 official without DUB_10/19, 17:0-4 CV by stem, 17:5-9 scaling | `nnUNet_results/Dataset01[67]_*` |
-| 20675 `p1-score-early` (code `~/v1/code_1244bd6`, cpu) | the official fold's scores as soon as it finishes | `results/bench/phase1/Dataset016_WoodFinal_2026-12-02/official_*.json` |
+| 20675 `p1-score-early` (code `~/v1/code_1244bd6`, cpu; done 21:48, 25 min) | the official fold's scores as soon as it finishes | `results/bench/phase1/Dataset016_WoodFinal_2026-12-02/official_*.json` |
 | 20650 `kmatch-v1` | the official fold knot by knot on the gold parts | `~/val/saw/knot_match_v1/` |
 | 20676 `p1-score-parts` (cpu) | the other gold-part scores (without the stem-mates, scaling) against gold v10 and the hand labels | `results/bench/phase1/Dataset016_WoodFinal_2026-12-02/` |
 | 20677 `p1-score-cv` (cpu, one worker) | the stem-grouped CV, whole logs against their own labels | `.../cv_stems_labels.json` |
 | 20644 `p1-score` (amd) | fallback: scores whatever the cpu jobs left (it skips existing files) | same folder |
-| 20679 `v1-model` (code `~/v1/code_17b9f2c`, after 20675; gpu2 or gpu, never the P100/V100 nodes) | the baseline's zip, model card, checksums, smoke prediction | `~/v1/model/` |
+| 20679 `v1-model` (code `~/v1/code_17b9f2c`, after 20675; gpu2 or gpu, never the P100/V100 nodes; done, smoke 0.99998) | the baseline's zip, model card, checksums, smoke prediction | `~/v1/model/` |
 | 20648 `v1-docs` (after 20676) | rc2 documents refreshed with the baseline | `~/v1b/oak-ct-defects-v1.0.0-rc2/` |
 
 The two jobs after the scoring were tried beforehand. `export_model.sh` on b05 (Dataset012 fold 5, gpu2, 4:48): the
@@ -90,7 +90,10 @@ uploads `~/v1/model/`. Then **you** review both drafts on Zenodo and press Publi
 Changes the paper of 2026-12-12 makes necessary (the deck is on the other account, so a session there must edit it):
 
 - Benchmark slide: the headline model is now the baseline trained on v1.0 (Dataset016 fold 5), not b05 on the labels
-  of 2026-11-18; quote its mean against gold v10 and against the hand labels.
+  of 2026-11-18: mean Dice 0.780 [0.717-0.843] against gold v10 and 0.741 [0.682-0.795] against the hand labels
+  (per class vs gold v10: wood 0.983, knot 0.825, rot 0.785, bark 0.808, crack 0.818, insect 0.461). Against b05 the
+  review rounds 7-10 change it by -0.004 (gold v10, 0/5 logs better) and +0.000 (hand): no claimable change. Per knot:
+  93 % of the 201 knots of >= 10 mm found, diameter error 1.6 mm. Training: 17.3 h on one L40 (about 12.5 h on an A100).
 - Prediction slide (new): `~/v1/figpred_final/fig_pred.png` on the cluster, the paper's figure of the baseline on three
   test logs (CT | hand labels | gold v10 | prediction; slices chosen by a rule, not by hand).
 - Title or data slide: `docs/images/logs.jpg` (three logs, CT and labels, the README's picture).

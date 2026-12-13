@@ -40,7 +40,8 @@ paper's Figure 1.)*
   when it is published). [`scripts/release_v1/`](scripts/release_v1/) builds and checks it (the order is in its
   README); [docs/SUBMISSION.md](docs/SUBMISSION.md) lists what is left before publication.
 - **Baseline model** `oak-ct-defects-v1.0-baseline.zip`: nnFoundationCNN (ResEnc-L) fine-tuned for 300 epochs on the
-  31 logs, validated on the gold parts; model card, scores and checksums beside it
+  31 logs, validated on the gold parts: mean Dice 0.780 against gold v10 and 0.741 against the hand labels (classes
+  1-6, 5 test logs); model card, scores and checksums beside it
   ([`export_model.sh`](scripts/release_v1/export_model.sh)). It needs nnU-Net 2.9, which was not on PyPI on
   2026-12-12 (the model card names the commit it was tested with):
 
