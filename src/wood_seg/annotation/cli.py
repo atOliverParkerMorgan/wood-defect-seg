@@ -710,6 +710,11 @@ def _background_step(case_dir: Path, meta: dict, labels, before, layer, spare_in
             out, meta["zooms"], int(meta["axis"]), ct, float(background.air_threshold(ct)), rz_air, pinned)
     from wood_seg.annotation import reconcile as reconcile_mod
 
+    # round 11 (2026-12-13): crack pieces confined to a few millimetres along the log are galleries cut across (the
+    # README's convention), never a pinned voxel nor one of the author's crack decisions
+    out, stats["cut_across"] = reconcile_mod.galleries_cut_across(out, meta["zooms"], int(meta["axis"]), keep=pinned,
+                                                                  spare=spare_crack, ct=ct,
+                                                                  thr=float(background.air_threshold(ct)))
     # round 9: what the pins left behind (crack remnants beside a pinned gallery, knot fragments), never a pinned voxel
     out, stats["after_pins"] = reconcile_mod.after_pins(out, ct, meta["zooms"], float(background.air_threshold(ct)),
                                                         keep=pinned)
