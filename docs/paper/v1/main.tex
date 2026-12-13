@@ -52,9 +52,10 @@
 
 \title{A voxel-labelled X-ray CT dataset of oak logs with internal defects, labelled from
 sparse review drawings, and a benchmark\tnoteref{t1}}
-\tnotetext[t1]{Carried out under the mentorship of David Kramný as part of the VýLeT 2026
-(Výzkumné léto na FIT) student research programme at the Faculty of Information Technology,
-Czech Technical University in Prague.}
+\tnotetext[t1]{Carried out under the mentorship of David Kramný (Faculty of Information
+Technology, Czech Technical University in Prague) as part of the VýLeT 2026 (Výzkumné léto na
+FIT) student research programme at the Faculty of Information Technology, Czech Technical
+University in Prague.}
 
 \author[fit]{Oliver Parker Morgan}
 \ead{morgaoli@fit.cvut.cz}
@@ -638,8 +639,9 @@ an error of \KnotMaeBOne\,mm.
 \textbf{Leakage.} The 31 logs' labels were made with models trained on the gold logs, so the
 official split carries the gold annotators' style into training, though not the gold voxels.
 The test log dub\_1 comes from the same stem as the training logs DUB\_10 and DUB\_19. Without
-them, the baseline changes by \PairStemGold{} against gold v10 (on dub\_1 alone:
-\StemDubOneGold).
+them, the baseline changes by \PairStemGold{} against gold v10 (logs better/worse
+\PairStemGoldLogs; on dub\_1 alone: \StemDubOneGold) and by \PairStemHand{} against the hand
+labels: the stem-mates in training do not inflate the official score.
 
 \subsection{Cross-validation over the 31 logs}
 \label{sec.cv}
@@ -853,6 +855,7 @@ models and loss configuration.
 
 \section*{Acknowledgements}
 
+This work was supported by the Student Summer Research Program 2026 of FIT CTU in Prague.
 The author thanks the Czech University of Life Sciences Prague for the CT scans and the
 permission to publish them, Ing.\ Miroslav Sedlecký, Ph.D.\ for his guidance on the defect
 taxonomy, \todo{the gold annotators, if not the author}, and the Faculty of Information
