@@ -518,8 +518,8 @@ screen (Section~\ref{sec.notmatter}).
 
 \textbf{Baseline.} The baseline is nnU-Net's residual-encoder network initialised from
 nnFoundationCNN~\cite{ulrich2026nnfoundation} and fine-tuned for 300 epochs on the released
-labels (patch $192^3$, z-score input, spacing $0.65\times0.40\times0.65$\,mm, one A100 GPU,
-about 12\,h). We chose this recipe because it was as good as every alternative on the earlier
+labels (patch $192^3$, z-score input, spacing $0.65\times0.40\times0.65$\,mm, one GPU:
+the 300 epochs took 17.3\,h on an NVIDIA L40 and about 12.5\,h on an A100). We chose this recipe because it was as good as every alternative on the earlier
 labels (below) and three times cheaper than training from scratch. The earlier labels of
 2026-11-18 differ from v1.0 in 3.2\,L (0.27\,\% of the material), 2.3\,L of it healthy wood that
 became bark when review round 7 added the inner bark on the logs where the author drew it. We trained it once on
@@ -585,12 +585,29 @@ band is the claim rule's $\pm0.01$.}
 \label{fig.paired}
 \end{figure*}
 
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_pred.pdf}
+\caption{The baseline on v1.0 on three of the five test logs, one cross-section each: CT, hand
+labels, gold v10 and the prediction. The section was chosen by a fixed rule, not by eye: among
+every fourth slice of a log's gold parts without the ignore label, the one with the most varied
+defects in gold v10 (the sum over knot, rot, crack and insect of $\log(1+n)$, $n$ the class's
+voxels); the three logs with the highest score are shown. The model follows the large cracks,
+knots and rot, but misses most of the fine drying cracks on dub\_5 (bottom).}
+\label{fig.pred}
+\end{figure*}
+
 \textbf{Results.} Tables~\ref{tab.bench} and~\ref{tab.paired} and Figure~\ref{fig.paired}
 give the scores. The baseline trained on v1.0 reaches \FinGoldMean{} [\FinGoldCI] against gold
 v10 and \FinHandMean{} [\FinHandCI] against the hand labels. Against the same recipe on the
 labels of 2026-11-18 (b05), the four review rounds since (7--10) change the mean by \PairRoundsGold{}
 against gold v10 (logs better/worse \PairRoundsGoldLogs) and by \PairRoundsHand{} against the
-hand labels (\PairRoundsHandLogs).
+hand labels (\PairRoundsHandLogs). Neither meets the claim rule. Against gold v10 all five logs
+move the same way, but by less than a repeat of one configuration moved, and the loss sits in
+bark (\PairRoundsGoldBark) and crack (\PairRoundsGoldCrack). The rounds changed 0.27\,\% of the
+material: they matter for the labels at the places they fixed, not for the mean Dice of a
+model trained on all of them. Figure~\ref{fig.pred} shows the baseline's predictions
+on three test logs.
 
 The four recipes lie within 0.003 mean Dice of each other against gold v10 (0.783--0.786) and
 within 0.005 against the hand labels (0.740--0.745). Pretraining, the larger patch with
@@ -614,8 +631,9 @@ detection F1 0.483--0.495. Split by position, their insect Dice is 0.386--0.409 
 within 5\,mm of the bark and 0.424--0.494 for galleries deeper in the wood. Per knot, the
 baseline on v1.0 found \KnotFoundFin\,\% of the \KnotRefBOne{} knots of at least 10\,mm across in the
 21 gold parts (a gold knot counts as found when a predicted knot instance overlaps it), with a
-mean absolute error of \KnotMaeFin\,mm in the diameter measured across the knot's axis; b01
-found \KnotFoundBOne\,\% with an error of \KnotMaeBOne\,mm.
+mean absolute error of \KnotMaeFin\,mm in the diameter measured across the knot's axis. b01,
+trained on the earlier labels with the wood recipe, found the same share (\KnotFoundBOne\,\%) with
+an error of \KnotMaeBOne\,mm.
 
 \textbf{Leakage.} The 31 logs' labels were made with models trained on the gold logs, so the
 official split carries the gold annotators' style into training, though not the gold voxels.
