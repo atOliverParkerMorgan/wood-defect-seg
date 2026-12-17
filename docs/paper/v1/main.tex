@@ -649,7 +649,8 @@ labels: the stem-mates in training do not inflate the official score.
 Five-fold cross-validation over the 31 logs with the baseline's recipe, folds grouped by stem,
 each held-out log scored against its own labels, gives a mean Dice of \CvStemsMean{}
 [\CvStemsCI] (Table~\ref{tab.cv}). The logs with a stem-mate in the data score
-\CvStemsInStem{} on average and the others \CvStemsSingle. Earlier random folds over the logs,
+\CvStemsInStem{} on average and the others \CvStemsSingle: once folds keep stems together, a
+stem-mate elsewhere in the data does not raise a log's score. Earlier random folds over the logs,
 on the labels of 2026-11-18, gave \CvLogsMean; 16 of their 31 held-out logs had a section of
 the same stem in training. Both numbers measure agreement with the procedure's own labels, not
 with hand truth, so they are an upper reference for what a model learns of the conventions.
@@ -714,7 +715,8 @@ Against the hand labels the curve is flat from 8 logs on (0.738 at 8, 0.741 at 3
 against gold v10 after 8 logs is therefore in what the conventions add, above all the
 galleries at the cambium, and not in what the hand annotators marked.
 On v1.0 the 4-log draws reach \ScaleFourA{} and \ScaleFourB, the 8-log draws \ScaleEightA{}
-and \ScaleEightB, and 16 logs \ScaleSixteenA{} against gold v10.
+and \ScaleEightB, and 16 logs \ScaleSixteenA{} against gold v10, within 0.002 of the 31-log
+baseline: on this test set the curve flattens between 16 and 31 logs.
 
 \subsection{Label-quality ablation}
 \label{sec.ablation}
