@@ -2,7 +2,7 @@
 
 ``make_synthetic_dataset`` writes a handful of small anisotropic volumes containing all
 seven classes. ``run_smoke`` drives the full pipeline on them —
-prepare -> plan -> train (1 epoch, CPU) -> predict -> Slicer export — and asserts a valid
+prepare -> plan -> train (1 epoch) -> predict -> Slicer export — and asserts a valid
 ``.seg.nrrd`` is produced, proving the nnU-Net wiring end-to-end.
 """
 from __future__ import annotations
@@ -84,6 +84,15 @@ def _run(cmd):
     subprocess.run([str(c) for c in cmd], check=True, env=os.environ.copy())
 
 
+def _device() -> str:
+    """One device for training and prediction: WOODSEG_SMOKE_DEVICE, else a GPU when there is one (a minute; ~25 on a CPU)."""
+    if os.environ.get("WOODSEG_SMOKE_DEVICE"):
+        return os.environ["WOODSEG_SMOKE_DEVICE"]
+    import torch
+
+    return "cuda" if torch.cuda.is_available() else "cpu"
+
+
 def _write_smoke_configs(cfg_dir: Path) -> None:
     """A temp config dir that forces a 1-epoch run; class map falls back to defaults."""
     cfg_dir.mkdir(parents=True, exist_ok=True)
@@ -130,12 +139,14 @@ def run_smoke() -> dict:
 
     register_trainer()
     os.environ["nnUNet_compile"] = "0"
+    device = _device()
     _run(["nnUNetv2_train", config.DATASET_ID, "3d_fullres", "0",
-          "-tr", "nnUNetTrainerWoodDefect", "-p", "nnUNetPlans", "-device", "cpu"])
+          "-tr", "nnUNetTrainerWoodDefect", "-p", "nnUNetPlans", "-device", device])
 
     test_ct = sorted(raw_images.glob("*.nii.gz"))[0]
     res = predict_log(test_ct, root / "pred", configuration="3d_fullres", fold="0",
-                      plans="nnUNetPlans", do_postprocess=True, export_slicer=True)
+                      plans="nnUNetPlans", do_postprocess=True, export_slicer=True,
+                      device=device)
 
     slicer_out = res.get("slicer")
     assert slicer_out and Path(slicer_out).exists(), "Slicer export missing"

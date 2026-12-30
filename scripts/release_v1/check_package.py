@@ -115,7 +115,13 @@ def check(pkg: Path, zenodo: Path | None, draft: bool, hashes: bool) -> list[str
         if stems_p.exists():
             stem = {c: s for s, cs in json.loads(stems_p.read_text())["stems"].items() for c in cs}
             train_stems = {stem[c] for c in sp.get("train", []) if c in stem}
-            leak = {log_of(c) for c in sp.get("test", []) if stem.get(log_of(c)) in train_stems} - DISCLOSED_OVERLAP
+            disclosed = set(DISCLOSED_OVERLAP)
+            ids_p = pkg / "metadata" / "log_ids.csv"
+            if ids_p.exists():                   # a renumbered package: the disclosed log under its public name
+                import csv
+                with open(ids_p) as f:
+                    disclosed |= {r["log"] for r in csv.DictReader(f) if r["scan_id"] in DISCLOSED_OVERLAP}
+            leak = {log_of(c) for c in sp.get("test", []) if stem.get(log_of(c)) in train_stems} - disclosed
             for c in sorted(leak):
                 bad.append(f"splits.json official: test log {c} shares stem {stem[c]} with training logs (undisclosed)")
             for f in sp.get("cv_stems", []):

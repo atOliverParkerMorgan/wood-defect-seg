@@ -1,0 +1,5 @@
+import numpy as np, taper15
+n, L = 160, 120; x, y = np.mgrid[:n, :n]; r = np.hypot(x - 80, y - 80); lab = np.zeros((n, n, L), np.uint8); lab[r < 70] = 1; lab[(r >= 62) & (r < 70)] = 4; old = lab.copy(); sec = (x > 80) & (abs(y - 80) < 30); old[(r >= 54) & (r < 62) & sec, 60] = 4
+p = np.argwhere((r >= 54) & (r < 55) & sec); P = np.c_[p, np.full(len(p), 60), np.full(len(p), 4)]; new = taper15.taper(lab, old, P, (.8, .8)); T = [(new[80:, 80, k] == 4).sum() for k in range(L)]; print(T)
+assert (new[:, :, 60] == 4).sum() >= (old[:, :, 60] == 4).sum() * .97 and T[60] == 16 and abs(np.diff(T)).max() <= 1 and T[5] == 8 and (new[p[:, 0], p[:, 1], 60] == 4).all() and ((new == 4) | (new == lab)).all()
+new2 = taper15.taper(old * 0 + np.where(r < 70, 4, 0)[..., None].astype(np.uint8) * 0 + lab, np.where((r >= 62) & (r < 66) & sec, 1, lab[:, :, 60])[..., None].repeat(L, 2).astype(np.uint8), np.c_[p * 0 + np.argwhere((r >= 65) & (r < 66) & sec)[:len(p)], np.full(len(p), 60), np.full(len(p), 1)], (.8, .8)); assert (new2[:, :, 60] == 1).sum() > (lab[:, :, 60] == 1).sum(); print("PASSED")

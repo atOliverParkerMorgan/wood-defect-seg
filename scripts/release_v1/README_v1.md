@@ -20,6 +20,7 @@ facts as machine-readable metadata, including the Responsible-AI fields.
 | `evaluate.py` | the official scoring (numpy, scipy, nibabel) |
 | `conventions.csv` | the conventions and the number of review drawings per log |
 | `metadata/acquisition.csv`, `metadata/geometry.csv` | scanner settings per scan; length, diameter and spacing per log |
+| `metadata/log_ids.csv` | each log's public number, scan id (DUB_n, dub_n) and stem |
 | `metadata/stems.json` | which logs were cut from one tree (7 stems hold 18 of the 31 logs, matched by their end faces) |
 | `volumes.csv` | class volumes per log and part, cm³ |
 | `LABELLING.md` | the full labelling conventions and how each step made the labels |
@@ -82,7 +83,10 @@ of Information Technology, Czech Technical University in Prague, and the VýLeT 
   kernel, 0.75 mm slices, 22-71 mA (`metadata/acquisition.csv`). Acquisition records of the 5 gold logs are not part
   of this release.
 - Voxels: 0.58-0.83 mm in-plane, 0.40 mm along the log on most logs (0.43-0.74 mm on DUB_2/4/6/9/10).
-- 40 logs were scanned. DUB_32's archive is truncated, and DUB_7/33/38 were not in the working copy; they are absent.
+- 40 logs were scanned. Scan 32's archive is truncated, and scans 7, 33 and 38 were not in the working copy; they are absent.
+- Logs are numbered log_01-log_31 (whole logs, in scan order) and log_32-log_36 (the logs with gold parts).
+  `metadata/log_ids.csv` gives each log's scan id (DUB_n, dub_n), the name the labelling records and earlier
+  releases use, and its stem.
 - Several sections come from one tree: 7 stems hold 18 of the 31 logs (`metadata/stems.json`, matched by their end
   faces and checked by eye). Cross-validate with `cv_stems`, which never splits a stem. The gold log dub_1 shares a
   stem with the training logs DUB_10 and DUB_19, so the official split has one such overlap.

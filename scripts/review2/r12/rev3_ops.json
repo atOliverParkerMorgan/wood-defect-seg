@@ -1,0 +1,4 @@
+[
+ {"case": "DUB_23", "id": "liftgap1440", "op": "relabel", "z": [1440, 1508], "a": [258, 284], "d": [0, 14], "from": [5, 6], "ct_lt": -600, "to": 0, "why": "review C11: the gap under a lifting bark plate is magenta on z1448-1464 and z1504, red on z1472-1496; on DUB_23 a lifting-bark gap is Background"},
+ {"case": "DUB_23", "id": "liftgap1440b", "op": "to_neighbours", "z": [1440, 1508], "a": [258, 284], "d": [0, 14], "from": [5, 6], "ct_gt": -600, "why": "review C11: the rest of that label on tissue"}
+]

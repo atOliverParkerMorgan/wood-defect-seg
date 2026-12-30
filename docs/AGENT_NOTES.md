@@ -606,3 +606,21 @@ Slicer facts found while building it (5.12):
   into the release; after "are you sure?" -> No the scene was gone): the editor saves, ignores the close and quits.
 - Undo/redo does not fire `SourceRepresentationModified`: mark the log unsaved on undo/redo too.
 - Memory on DUB_36: 2.8 GB open, +0.42 GB per undo step (each holds a copy of the labels), 4 steps kept.
+
+## Rounds 12 to 15 (2026-12-17 to 2026-12-24): voxel edits on top of the round-11 builds
+
+- The rounds are exact voxel lists in `configs/edits.json` (`"op": "voxels", "stage": "final"`, files in `configs/edits/`). A
+  voxel changes only while it has the class the list expects, so a stale list cannot overwrite a later decision.
+- Round 13 is documented in `scripts/review2/r13/README.md`: what was found, what each automatic fix did wrong at first,
+  and what is left to the author. Read it before writing another automatic label fix. Round 14 (`scripts/review2/r14/`) corrected
+  four logs in small boxes from the reviewers' notes. Check the author's pins of a place before calling its label wrong.
+- **Run `scripts/review2/r14/pins_held.py` before every release.** It compares every point the author pinned or drew in two label sets. Rounds 12 and 13
+  had overwritten whole drawn defects (DUB_13, 27, 28, 35) without anyone noticing. **Then look at every lost place in the CT** (`scripts/review2/r15/lost15.py`,
+  `lost_sheet15.py`): round 14 passed over "bark edges that moved a little", and round 15 found that the CT agreed with the author at nearly all of them.
+- Round 15 (`scripts/review2/r15/README.md`) looked at all 31 logs. The unrolled bark map (`barkmap15.py`) shows false patches and slits at once. Bark or Wood cannot be
+  told by grey alone on every log: a dried rim looks like bark on bare wood, porous bark looks like dry sapwood. View random places of a rule, weighted by volume, on each kind of log.
+- Never let two of your jobs share the `amd` node, and look at the queue before you submit.
+- The order matters: verdicts, fixes, one class per cavity, hand decisions, and the frame-to-frame smoothing always last.
+- The author asked for "flawless" labels. No check here can show that. State the audited precision (2026-11-20) and
+  say that rounds 12 to 15 were checked by AI review sessions only.
+- To compare a rebuild with the reviewed state: `scripts/review2/r13/rebuild13.sh` (every log must print SAME).

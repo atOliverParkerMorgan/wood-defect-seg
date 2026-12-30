@@ -54,3 +54,6 @@ wandb/
 docs/thesis/*.exe
 docs/thesis/*.msi
 .claude/settings.local.json
+
+# round-12 voxel edits read by the build (configs/edits.json op "voxels"), small
+!configs/edits/*.npz

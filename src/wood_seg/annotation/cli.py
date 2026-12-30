@@ -719,6 +719,18 @@ def _background_step(case_dir: Path, meta: dict, labels, before, layer, spare_in
     out, stats["after_pins"] = reconcile_mod.after_pins(out, ct, meta["zooms"], float(background.air_threshold(ct)),
                                                         keep=pinned)
     del pinned
+    fin = edits_mod.load(meta["case"], stage="final") if int(meta["axis"]) == 2 else []
+    if fin:
+        # round 12 (2026-12-17): Claude's edits the author asked for after drawing their pins (DUB_36: "the middle part
+        # should be basically all rot not crack"), after every rule and the clean-up, so nothing re-decides them; may
+        # change a pinned voxel (the edit's "asked" quotes the request); the author's Slicer edits still come after
+        out, frecs = edits_mod.apply(out, ct, fin, meta["zooms"], keep=None)
+        stats["edits_final"] = {"n": len(frecs), "voxels": sum(r["voxels"] for r in frecs),
+                                "stale": sum(r.get("stale", 0) for r in frecs),
+                                "skipped": [r["id"] for r in frecs if r["skipped"]]}
+        _dump(case_dir / "edits_final.json", {"edits": frecs}, indent=1)
+    else:
+        (case_dir / "edits_final.json").unlink(missing_ok=True)
     from wood_seg.annotation import slicer_edits
 
     hand = slicer_edits.load(meta["case"])
