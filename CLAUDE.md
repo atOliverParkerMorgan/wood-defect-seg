@@ -55,6 +55,9 @@ gold array on `amd` lost 19 of 21 tasks this way.
 `p100_16` (16GB) · `v100_32` (32GB) · `a100_40` (40GB) · `a100_80` (80GB) · `mi210` (64GB,
 AMD/ROCm — not usable with this project's CUDA-only PyTorch build)
 
+`~/venvs/nnunet-29` (torch 2.14.1+cu130) has no kernels for `p100_16`/`v100_32` (compute capability < 7.5;
+"no kernel image is available" on node 024, 2026-12-12): its jobs need `--exclude=cf-prod-node-[021-026,038]`.
+
 ## Practical implications for this repo
 
 - **nnU-Net prediction OOM** ("Segmentation export worker died... insufficient CPU RAM"):

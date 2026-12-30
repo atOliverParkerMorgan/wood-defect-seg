@@ -1,0 +1,371 @@
+[
+ {
+  "case": "DUB_16",
+  "id": "seam1176",
+  "op": "relabel",
+  "z": [
+   1176,
+   1230
+  ],
+  "a": [
+   318,
+   352
+  ],
+  "d": [
+   0,
+   14
+  ],
+  "from": [
+   5
+  ],
+  "to": 6,
+  "why": "review A2: the seam on DUB_16 is Insect; a red block z1178-1225"
+ },
+ {
+  "case": "DUB_13",
+  "id": "specks1390",
+  "op": "to_neighbours",
+  "z": [
+   1385,
+   1428
+  ],
+  "a": [
+   133,
+   163
+  ],
+  "d": [
+   0,
+   14
+  ],
+  "from": [
+   5,
+   6
+  ],
+  "ct_gt": -500,
+  "why": "review B11: crack/insect specks on solid bark and wood"
+ },
+ {
+  "case": "DUB_13",
+  "id": "bowl1506",
+  "op": "relabel",
+  "z": [
+   1506,
+   1532
+  ],
+  "a": [
+   160,
+   173
+  ],
+  "d": [
+   0,
+   12
+  ],
+  "from": [
+   2
+  ],
+  "to": 4,
+  "why": "review B12: a bark-filled bowl labelled Knot"
+ },
+ {
+  "case": "DUB_13",
+  "id": "seamA1506",
+  "op": "relabel",
+  "z": [
+   1506,
+   1528
+  ],
+  "a": [
+   167.5,
+   178
+  ],
+  "d": [
+   3,
+   16
+  ],
+  "from": [
+   5
+  ],
+  "to": 0,
+  "why": "review B12: the bark/wood seam under the bowl is Background on DUB_13"
+ },
+ {
+  "case": "DUB_13",
+  "id": "seamB1506",
+  "op": "relabel",
+  "z": [
+   1506,
+   1528
+  ],
+  "a": [
+   160,
+   164.8
+  ],
+  "d": [
+   3,
+   16
+  ],
+  "from": [
+   5
+  ],
+  "to": 0,
+  "why": "review B12"
+ },
+ {
+  "case": "DUB_18",
+  "id": "galA1100",
+  "op": "relabel",
+  "z": [
+   1094,
+   1114
+  ],
+  "a": [
+   122,
+   133.5
+  ],
+  "d": [
+   6,
+   24
+  ],
+  "from": [
+   5
+  ],
+  "to": 6,
+  "why": "review A11: a branched circumferential gallery, half red half magenta"
+ },
+ {
+  "case": "DUB_18",
+  "id": "galB1100",
+  "op": "relabel",
+  "z": [
+   1094,
+   1114
+  ],
+  "a": [
+   137,
+   168
+  ],
+  "d": [
+   6,
+   24
+  ],
+  "from": [
+   5
+  ],
+  "to": 6,
+  "why": "review A11"
+ },
+ {
+  "case": "DUB_17",
+  "id": "seam1373",
+  "op": "relabel",
+  "z": [
+   1355,
+   1402
+  ],
+  "a": [
+   137,
+   162
+  ],
+  "d": [
+   2,
+   15
+  ],
+  "from": [
+   5
+  ],
+  "to": 6,
+  "why": "review A9: the seam on DUB_17 is Insect; red over 15 deg beside the radial crack"
+ },
+ {
+  "case": "DUB_4",
+  "id": "check336",
+  "op": "relabel",
+  "z": [
+   446,
+   505
+  ],
+  "a": [
+   335.8,
+   337.2
+  ],
+  "d": [
+   9,
+   35
+  ],
+  "from": [
+   1,
+   6
+  ],
+  "ct_lt": -700,
+  "to": 5,
+  "why": "review E4: the radial check at 336 deg is an open gap from ~10 mm on every slice, red only from 20-25 mm on z450-495 with insect specks on it"
+ },
+ {
+  "case": "DUB_22",
+  "id": "crack1192",
+  "op": "relabel",
+  "z": [
+   1188,
+   1242
+  ],
+  "a": [
+   210.3,
+   214.3
+  ],
+  "d": [
+   3,
+   40
+  ],
+  "from": [
+   6
+  ],
+  "to": 5,
+  "why": "review C0: the main radial crack at 212 deg is Insect on z1192-1238 only, Crack on every slice around"
+ },
+ {
+  "case": "DUB_36",
+  "id": "seamA",
+  "op": "shallow",
+  "z": [
+   1240,
+   1410
+  ],
+  "a": [
+   84.5,
+   100.5
+  ],
+  "from": [
+   5
+  ],
+  "dmax": 15,
+  "why": "review C4: the gap/seam under the bark at 82-100 deg is red on some slices only; DUB_36's seam is Background"
+ },
+ {
+  "case": "DUB_36",
+  "id": "seamB",
+  "op": "shallow",
+  "z": [
+   1262,
+   1322
+  ],
+  "a": [
+   149,
+   190
+  ],
+  "from": [
+   5
+  ],
+  "dmax": 15,
+  "why": "review C5"
+ },
+ {
+  "case": "DUB_36",
+  "id": "seamAll",
+  "op": "shallow",
+  "z": [
+   120,
+   1495
+  ],
+  "from": [
+   5
+  ],
+  "dmax": 12,
+  "why": "review C6: further red-on-seam spots (z841, z1014, z1482); tangential crack pieces against the bark no deeper than 12 mm"
+ },
+ {
+  "case": "DUB_34",
+  "id": "seam70",
+  "op": "shallow",
+  "z": [
+   70,
+   240
+  ],
+  "a": [
+   265,
+   345
+  ],
+  "from": [
+   5
+  ],
+  "dmax": 16,
+  "why": "review D14: the seam under the bark is Crack at some angles only; DUB_34's seam is Background"
+ },
+ {
+  "case": "DUB_21",
+  "id": "seamA",
+  "op": "relabel",
+  "z": [
+   60,
+   135
+  ],
+  "a": [
+   166,
+   181
+  ],
+  "d": [
+   2,
+   15
+  ],
+  "from": [
+   6
+  ],
+  "to": 5,
+  "near": {
+   "cls": [
+    4
+   ],
+   "r": 3
+  },
+  "why": "review C15: the seam on DUB_21 is Crack; magenta on some slices"
+ },
+ {
+  "case": "DUB_21",
+  "id": "seamB",
+  "op": "relabel",
+  "z": [
+   160,
+   195
+  ],
+  "a": [
+   85,
+   110
+  ],
+  "d": [
+   2,
+   15
+  ],
+  "from": [
+   6
+  ],
+  "to": 5,
+  "near": {
+   "cls": [
+    4
+   ],
+   "r": 3
+  },
+  "why": "review C15"
+ },
+ {
+  "case": "DUB_28",
+  "id": "white1203",
+  "op": "relabel",
+  "z": [
+   1203,
+   1218
+  ],
+  "a": [
+   270.5,
+   283.5
+  ],
+  "d": [
+   0,
+   35
+  ],
+  "from": [
+   4
+  ],
+  "to": 1,
+  "why": "review D7: bark block over bright white wood (no plate texture) at a branch junction"
+ }
+]

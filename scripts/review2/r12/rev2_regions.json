@@ -1,0 +1,156 @@
+[
+ {
+  "case": "DUB_16",
+  "id": "deep541",
+  "z": [
+   541,
+   557
+  ],
+  "a": [
+   52,
+   84
+  ],
+  "mode": "depth",
+  "why": "review A0: bark 10-12 mm deep on z542-552 only, CT the same sapwood band as z538/z562 (3 mm bark)"
+ },
+ {
+  "case": "DUB_16",
+  "id": "bare120",
+  "z": [
+   118,
+   182
+  ],
+  "a": [
+   30,
+   95
+  ],
+  "mode": "clear",
+  "why": "review A1: bark band z120-180 stops at z182 while the CT surface (dark sapwood band, no plates) continues bare"
+ },
+ {
+  "case": "DUB_19",
+  "id": "bare145",
+  "z": [
+   140,
+   200
+  ],
+  "a": [
+   38,
+   63
+  ],
+  "mode": "clear",
+  "why": "review B0: bark block z156-172 at 44-55 deg on bare wood, rays to the surface"
+ },
+ {
+  "case": "DUB_13",
+  "id": "bare190",
+  "z": [
+   185,
+   225
+  ],
+  "a": [
+   250,
+   268
+  ],
+  "mode": "clear",
+  "why": "review B13: thin bark switching on z192-212 on bare wood"
+ },
+ {
+  "case": "DUB_4",
+  "id": "isl710",
+  "z": [
+   700,
+   746
+  ],
+  "a": [
+   354,
+   372
+  ],
+  "mode": "clear",
+  "why": "review E2: a floating bark island 3-15 mm deep in bare wood at z705-743"
+ },
+ {
+  "case": "DUB_30",
+  "id": "bare730",
+  "z": [
+   730,
+   790
+  ],
+  "a": [
+   286,
+   317
+  ],
+  "mode": "clear",
+  "why": "review C18: bark strips on bare wood at z733-741 and z765"
+ },
+ {
+  "case": "DUB_24",
+  "id": "band412",
+  "z": [
+   380,
+   470
+  ],
+  "a": [
+   158,
+   192
+  ],
+  "mode": "both",
+  "why": "review D0: a thin bark band switches on at z412, CT the same on both sides"
+ },
+ {
+  "case": "DUB_24",
+  "id": "flick160",
+  "z": [
+   150,
+   245
+  ],
+  "a": [
+   86,
+   122
+  ],
+  "mode": "clear",
+  "why": "review D1: thin bark patches flicker on a bare surface"
+ },
+ {
+  "case": "DUB_24",
+  "id": "gap1430",
+  "z": [
+   1415,
+   1445
+  ],
+  "a": [
+   130,
+   150
+  ],
+  "mode": "both",
+  "why": "review D2: a bark gap with vertical edges at z1424-1438"
+ },
+ {
+  "case": "DUB_20",
+  "id": "sliversA",
+  "z": [
+   165,
+   295
+  ],
+  "a": [
+   323,
+   352
+  ],
+  "mode": "clear",
+  "why": "review D16: narrow radial bark slivers on bare wood"
+ },
+ {
+  "case": "DUB_20",
+  "id": "sliversB",
+  "z": [
+   250,
+   295
+  ],
+  "a": [
+   300,
+   309
+  ],
+  "mode": "clear",
+  "why": "review D16"
+ }
+]

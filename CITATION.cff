@@ -1,0 +1,21 @@
+# The code's citation (GitHub shows it as "Cite this repository"). The dataset has its own CITATION.cff inside the
+# package (scripts/release_v1/CITATION.cff). When the dataset's DOI and the paper's arXiv number exist, add them under
+# references (see docs/SUBMISSION.md, section 4). The version follows pyproject.toml (tests/test_versions.py).
+cff-version: 1.2.0
+message: "If you use this code, please cite it as below. For the data, cite the dataset (see the README)."
+type: software
+title: "wood-defect-seg: segmentation and labelling of internal defects in oak-log CT"
+version: "0.9.0"
+authors:
+  - family-names: Morgan
+    given-names: Oliver Parker
+    affiliation: "Faculty of Information Technology, Czech Technical University in Prague"
+license: MIT
+repository-code: "https://github.com/atOliverParkerMorgan/wood-defect-seg"
+keywords:
+  - computed tomography
+  - wood defects
+  - oak
+  - 3D segmentation
+  - nnU-Net
+  - label quality

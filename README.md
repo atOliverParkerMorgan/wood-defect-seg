@@ -4,6 +4,12 @@ Voxel segmentation of internal defects (knots, rot, cracks, insect damage) in CT
 logs, with an **nnU-Net v2** pipeline and a labelling procedure that produced full voxel labels
 for **31 whole logs without hand painting**.
 
+![Three of the 31 logs: a CT cross-section, its labels, and the labels on a plane along the log](docs/images/logs.jpg)
+
+*Three of the 31 logs (release 2026-12-02): the CT cross-section with the most defect voxels, its labels, and the
+labels on a plane along the log. Grey: the partly scanned ends, not scored. (`scripts/paper/make_figures.py`, the
+paper's Figure 1.)*
+
 ## What this repository produced
 
 | | |
@@ -26,6 +32,31 @@ for **31 whole logs without hand painting**.
 - *Known limits* (listed in the release README): two bark-edge conventions (inner bark included on
   8 logs), insect/crack contact where the author's decisions set the class, 18 of the 31 logs come
   from 7 shared stems ([`configs/stems.json`](configs/stems.json); split by stem to avoid leakage).
+
+## Dataset v1.0, baseline model, paper
+
+- **Dataset** `oak-ct-defects` v1.0: the CT and labels of the 31 logs (release 2026-12-24, with the benchmark labels of
+  2026-12-02 beside them), the 21 gold parts (gold v10) with their hand labels, the convention masks, per-log geometry, the
+  stems and the audit, on Zenodo: [10.5281/zenodo.25773471](https://doi.org/10.5281/zenodo.25773471). [`scripts/release_v1/`](scripts/release_v1/) builds and checks it (the order is in its
+  README); [docs/SUBMISSION.md](docs/SUBMISSION.md) lists what is left before publication.
+- **Baseline model** `oak-ct-defects-v1.0-baseline.zip` ([10.5281/zenodo.25773545](https://doi.org/10.5281/zenodo.25773545)): nnFoundationCNN (ResEnc-L) fine-tuned for 300 epochs on the
+  31 logs, validated on the gold parts: mean Dice 0.780 against gold v10 and 0.741 against the hand labels (classes
+  1-6, 5 test logs); model card, scores and checksums beside it
+  ([`export_model.sh`](scripts/release_v1/export_model.sh)). It needs nnU-Net 2.9, which was not on PyPI on
+  2026-12-12 (the model card names the commit it was tested with):
+
+  ```bash
+  pip install "nnunetv2 @ git+https://github.com/MIC-DKFZ/nnUNet.git@ced6fd741e14310626b44bd11d9b6512fe04275c"
+  export nnUNet_results=$PWD/results                  # where the zip is installed
+  nnUNetv2_install_pretrained_model_from_zip oak-ct-defects-v1.0-baseline.zip
+  nnUNetv2_predict_streaming -i CT_DIR -o OUT_DIR -d Dataset016_WoodFinal -c 3d_fullres -f 5 \
+      -tr PretrainedTrainer_300ep -p ptPlans__nnFoundationCNN____Spacing__0.65_0.40_0.65___Norm__Z
+  # CT_DIR holds <case>_0000.nii.gz (the dataset's ct.nii.gz, renamed); about 14 GB of RAM per whole log
+  # V100/P100 (compute capability < 7.5): install torch from https://download.pytorch.org/whl/cu126 first
+  ```
+
+- **Paper**: [docs/paper/v1/](docs/paper/v1/) (`main.tex`; every number and table comes from the scores through
+  `scripts/paper/make_tables.py`, see its README).
 
 Show it: [docs/SLICER.md](docs/SLICER.md) (`scripts/slicer_all.sh`: all logs in 3D Slicer, for presenting;
 `scripts/slicer_edit.sh DUB_36`: fix a log's labels by hand, kept through rebuilds).
@@ -87,6 +118,9 @@ python -m venv /tmp/venv && /tmp/venv/bin/pip install numpy scipy scikit-image s
 PYTHONPATH=src /tmp/venv/bin/python -m pytest tests -q \
     --ignore=tests/test_smoke_pipeline.py --ignore=tests/test_losses.py
 ```
+
+GitHub Actions runs the same on every push and pull request
+([`.github/workflows/tests.yml`](.github/workflows/tests.yml)).
 
 On ClusterFIT, read [docs/CLUSTER.md](docs/CLUSTER.md) and the partition table in
 [CLAUDE.md](CLAUDE.md) first: heavy work goes through `sbatch`, never the login node.

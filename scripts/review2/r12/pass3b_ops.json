@@ -1,0 +1,5 @@
+[
+ {"case": "DUB_23", "id": "seamline1440", "op": "shallow", "z": [1380, 1508], "a": [270, 360], "from": [6], "dmax": 16, "line_only": 2.5, "why": "pass 3 E3: the thin bark/wood seam (Background on DUB_23) is lined with magenta on the last ~130 slices only; thin lines along the rim only, compact gallery blobs kept"},
+ {"case": "DUB_23", "id": "seamline1500a", "op": "shallow", "z": [1480, 1508], "a": [0, 60], "from": [6], "dmax": 16, "line_only": 2.5, "why": "pass 3 E3"},
+ {"case": "DUB_23", "id": "seamline1500b", "op": "shallow", "z": [1480, 1508], "a": [110, 165], "from": [6], "dmax": 16, "line_only": 2.5, "why": "pass 3 E3"}
+]

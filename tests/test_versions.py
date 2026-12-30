@@ -47,6 +47,11 @@ def test_finished_releases_have_their_readme_in_the_repo():
         assert (REPO / r["readme"]).exists(), r["readme"]
 
 
+def _shallow() -> bool:
+    got = subprocess.run(["git", "-C", str(REPO), "rev-parse", "--is-shallow-repository"], capture_output=True, text=True)
+    return got.stdout.strip() == "true"
+
+
 def test_release_commits_exist_in_git():
     try:
         ok = subprocess.run(["git", "-C", str(REPO), "rev-parse", "--git-dir"], capture_output=True).returncode == 0
@@ -56,7 +61,7 @@ def test_release_commits_exist_in_git():
         pytest.skip("not a git checkout")
     for r in versions.registry()["releases"]:
         got = subprocess.run(["git", "-C", str(REPO), "cat-file", "-e", r["commit"] + "^{commit}"], capture_output=True)
-        if got.returncode and (REPO / ".git").is_file():
+        if got.returncode and ((REPO / ".git").is_file() or _shallow()):
             pytest.skip("a worktree or shallow clone without the full history")
         assert got.returncode == 0, r["id"]
 
@@ -64,6 +69,11 @@ def test_release_commits_exist_in_git():
 def test_package_version_matches_pyproject():
     m = re.search(r'^version = "([^"]+)"', (REPO / "pyproject.toml").read_text(), re.M)
     assert m and m.group(1) == __version__
+
+
+def test_citation_cff_names_the_package_version():
+    m = re.search(r'^version: "([^"]+)"', (REPO / "CITATION.cff").read_text(), re.M)
+    assert m and m.group(1) == __version__, "bump CITATION.cff with pyproject.toml"
 
 
 def test_versions_md_shows_the_registry():

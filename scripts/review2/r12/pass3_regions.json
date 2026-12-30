@@ -1,0 +1,5 @@
+[
+ {"case": "DUB_16", "id": "bare540", "z": [538, 660], "a": [53, 98], "mode": "clear", "why": "pass 3 D1: bare stretch at 50-100 deg (rays to the surface, no seam) ends at a straight edge at z540 while the CT does not change; bark labelled on z540-720 over the same bare wood"},
+ {"case": "DUB_16", "id": "bare660", "z": [660, 725], "a": [58, 86], "mode": "clear", "why": "pass 3 D1: the bare stretch narrows to ~58-86 deg by z660-720 (bark with a seam beyond)"},
+ {"case": "DUB_20", "id": "stripes130", "z": [95, 170], "a": [328, 358], "mode": "clear", "why": "pass 3 B3: thin isolated bark stripes (329, 345, 351 deg) on bare wood whose rays run to the surface"}
+]

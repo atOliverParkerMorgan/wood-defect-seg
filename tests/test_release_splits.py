@@ -107,8 +107,8 @@ def test_package_with_doi_passes_the_final_check(tmp_path):
 
 def test_check_catches_a_changed_volume_and_a_leftover_placeholder(tmp_path):
     out, _ = _build(tmp_path)
-    (out / "logs" / "DUB_2" / "labels.nii.gz").write_bytes(b"changed")
+    (out / "logs" / "log_01" / "labels.nii.gz").write_bytes(b"changed")
     (out / "LICENSE.md").write_text((out / "LICENSE.md").read_text() + "\n{SOMETHING}\n")
     r = _check(out, "--draft")
     assert r.returncode == 1
-    assert "DUB_2/labels.nii.gz: checksum differs" in r.stdout and "{SOMETHING}" in r.stdout
+    assert "log_01/labels.nii.gz: checksum differs" in r.stdout and "{SOMETHING}" in r.stdout

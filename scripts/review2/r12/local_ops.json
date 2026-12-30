@@ -1,0 +1,275 @@
+[
+ {
+  "case": "DUB_36",
+  "id": "knothole",
+  "op": "hull_fill",
+  "box": [
+   380,
+   460,
+   205,
+   285,
+   1020,
+   1080
+  ],
+  "ref": [
+   2,
+   3
+  ],
+  "from": [
+   0
+  ],
+  "to": 3
+ },
+ {
+  "case": "DUB_19",
+  "id": "phantomknot",
+  "op": "relabel",
+  "box": [
+   295,
+   350,
+   295,
+   350,
+   518,
+   566
+  ],
+  "from": [
+   2
+  ],
+  "to": 1
+ },
+ {
+  "case": "DUB_13",
+  "id": "mouth",
+  "op": "air_to",
+  "box": [
+   290,
+   392,
+   330,
+   395,
+   1380,
+   1534
+  ],
+  "from": [
+   0,
+   1
+  ],
+  "thr": -600,
+  "close": 8,
+  "connect": 5,
+  "to": 5
+ },
+ {
+  "case": "DUB_13",
+  "id": "rotbark",
+  "op": "relabel",
+  "box": [
+   355,
+   405,
+   55,
+   115,
+   462,
+   508
+  ],
+  "from": [
+   3
+  ],
+  "to": 4
+ },
+ {
+  "case": "DUB_16",
+  "id": "crack",
+  "op": "air_to",
+  "box": [
+   50,
+   100,
+   254,
+   264,
+   1015,
+   1055
+  ],
+  "from": [
+   0,
+   1
+  ],
+  "thr": -700,
+  "close": 3,
+  "connect": 5,
+  "to": 5
+ },
+ {
+  "case": "DUB_28",
+  "id": "insectair",
+  "op": "relabel",
+  "box": [
+   95,
+   150,
+   230,
+   350,
+   1505,
+   1552
+  ],
+  "from": [
+   6
+  ],
+  "ct_lt": -800,
+  "to": 0
+ },
+ {
+  "case": "DUB_28",
+  "id": "insectbark",
+  "op": "relabel",
+  "box": [
+   95,
+   150,
+   230,
+   350,
+   1505,
+   1552
+  ],
+  "from": [
+   6
+  ],
+  "to": 4
+ },
+ {
+  "case": "DUB_9",
+  "id": "ignore",
+  "op": "slices",
+  "z": [
+   0,
+   20
+  ],
+  "to": 7
+ },
+ {
+  "case": "DUB_10",
+  "id": "ignore",
+  "op": "slices",
+  "z": [
+   0,
+   31
+  ],
+  "to": 7
+ },
+ {
+  "case": "DUB_40",
+  "id": "tunnel",
+  "op": "relabel",
+  "box": [
+   195,
+   295,
+   95,
+   175,
+   388,
+   410
+  ],
+  "from": [
+   5
+  ],
+  "to": 6
+ },
+ {
+  "case": "DUB_18",
+  "id": "tunnel",
+  "op": "relabel",
+  "box": [
+   110,
+   215,
+   140,
+   262,
+   985,
+   1010
+  ],
+  "from": [
+   5
+  ],
+  "to": 6
+ },
+ {
+  "case": "DUB_4",
+  "id": "channel",
+  "op": "relabel",
+  "box": [
+   50,
+   70,
+   340,
+   365,
+   1055,
+   1122
+  ],
+  "from": [
+   3,
+   5
+  ],
+  "to": 6
+ },
+ {
+  "case": "DUB_8",
+  "id": "knothole",
+  "op": "close_fill",
+  "box": [
+   35,
+   120,
+   235,
+   340,
+   150,
+   262
+  ],
+  "ref": [
+   2,
+   3
+  ],
+  "from": [
+   1,
+   0
+  ],
+  "r": 5,
+  "to": 2,
+  "why": "finding: surface knot x55-95 y250-325 has an unlabelled notch flickering on/off z165-250"
+ },
+ {
+  "case": "DUB_17",
+  "id": "checkline",
+  "op": "touch_to",
+  "box": [
+   365,
+   428,
+   340,
+   398,
+   960,
+   1050
+  ],
+  "from": [
+   6
+  ],
+  "to": 5,
+  "why": "finding: one straight check (a line in the section, 70+ slices along the log) Insect to z1012, Crack from z1013"
+ },
+ {
+  "case": "DUB_36",
+  "id": "liftgap",
+  "op": "relabel",
+  "box": [
+   255,
+   352,
+   372,
+   466,
+   1018,
+   1084
+  ],
+  "from": [
+   5
+  ],
+  "to": 0,
+  "why": "the gap under a lifting bark plate was Crack on z1026-1040 and z1075, Background on z1047-1068; DUB_36 is not a seam log: the gap is Background",
+  "outside": {
+   "cls": [
+    1,
+    2,
+    3,
+    6
+   ],
+   "r": 4
+  }
+ }
+]

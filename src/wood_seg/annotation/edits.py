@@ -21,6 +21,17 @@ wood, knot, rot, bark, crack, insect), an optional CT window "ct": [lo, hi] (onl
   the outline interpolated from the two (signed distances blended by position); "z_pad" more slices beyond the first
   and last frame (default 0). Restricted, as every op, to "from" and "ct".
 
+- "voxels" (round 12, 2026-12-17): an exact list of voxels, "file" (an .npz beside this file under configs/, or an
+  absolute path) with arrays x, y, z, "to" (the class per voxel) and "was" (its class in the build the list was made on).
+  A voxel changes only while it still has its "was" class; one the build now gives another class is counted as "stale"
+  and left alone, so a list made on one build cannot write over what a later rule decided. "from" and "ct" still apply.
+
+Stages: an edit without "stage" runs where the module doc above says, never on a pinned voxel. An edit with
+"stage": "final" runs later, after the clean-up that follows the pins and before the author's own Slicer edits
+(`cli._background_step`), and may change a voxel a pin set: only for a correction the author asked for after drawing
+that pin, quoted in its "asked" field (DUB_36 round 12: "the middle part should be basically all rot not crack" over
+the star fissure #139 drew as Crack). `load(case, stage="final")` returns these; the default returns the others.
+
 Label 7 (the scan ends) is never changed. Each edit's record says how many voxels it changed, from which classes, and
 why it was skipped if it was. Edits whose id is in the file's "undone" list (the author's Undo on the review page,
 copied there before a rebuild) are not applied.
@@ -29,7 +40,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import List, Optional, Sequence, Tuple
 
 import numpy as np
 from scipy import ndimage as ndi
@@ -47,14 +58,53 @@ def _cls(v) -> int:
     return int(v) if isinstance(v, (int, np.integer)) or str(v).isdigit() else NAMES[str(v)]
 
 
-def load(case: str, path: Path = EDITS) -> List[dict]:
-    """The edits of *case*, in file order, without those the author undid (the file's "undone" ids)."""
+def load(case: str, path: Path = EDITS, stage: Optional[str] = None) -> List[dict]:
+    """The edits of *case* of *stage* (None: those without a stage), in file order, without those the author undid (the
+    file's "undone" ids)."""
     p = Path(path)
     if not p.exists():
         return []
     doc = json.loads(p.read_text())
     undone = set(doc.get("undone", []))
-    return [e for e in doc.get("edits", []) if e.get("case") == case and e.get("id") not in undone]
+    return [e for e in doc.get("edits", []) if e.get("case") == case and e.get("id") not in undone
+            and e.get("stage") == stage]
+
+
+def _voxel_file(e: dict) -> Path:
+    f = Path(e["file"])
+    return f if f.is_absolute() else EDITS.parent / f
+
+
+def _apply_voxels(labels: np.ndarray, ct: Optional[np.ndarray], e: dict, keep: Optional[np.ndarray],
+                  rec: dict) -> dict:
+    with np.load(_voxel_file(e)) as d:
+        x, y, z = (d[k].astype(np.int64) for k in ("x", "y", "z"))
+        to = d["to"].astype(np.uint8) if "to" in d.files else np.full(x.size, _cls(e["to"]), np.uint8)
+        was = d["was"].astype(np.uint8) if "was" in d.files else None
+    ok = (x < labels.shape[0]) & (y < labels.shape[1]) & (z < labels.shape[2])
+    x, y, z, to = x[ok], y[ok], z[ok], to[ok]
+    if was is not None:
+        was = was[ok]
+    cur = labels[x, y, z]
+    frm = tuple(_cls(c) for c in e.get("from", range(0, 7)))
+    sel = (cur != 7) & (cur != to) & np.isin(cur, frm)
+    if was is not None:
+        rec["stale"] = int((sel & (cur != was)).sum())
+        sel &= cur == was
+    if e.get("ct") is not None and ct is not None:
+        lo, hi = e["ct"]
+        v = np.asarray(ct[x, y, z], np.float32)
+        sel &= (v >= float(lo)) & (v <= float(hi))
+    if keep is not None:
+        sel &= ~np.asarray(keep[x, y, z], bool)
+    if sel.any():
+        cl, n = np.unique(cur[sel], return_counts=True)
+        rec["from"] = {int(c): int(k) for c, k in zip(cl, n)}
+        rec["voxels"] = int(sel.sum())
+        tl, tn = np.unique(to[sel], return_counts=True)
+        rec["to"] = {int(c): int(k) for c, k in zip(tl, tn)} if tl.size > 1 else int(tl[0])
+        labels[x[sel], y[sel], z[sel]] = to[sel]
+    return rec
 
 
 def _box(e: dict, shape) -> Tuple[slice, ...]:
@@ -128,6 +178,9 @@ def _window(e: dict, ct: Optional[np.ndarray], b) -> Optional[np.ndarray]:
 def apply_one(labels: np.ndarray, ct: Optional[np.ndarray], e: dict, zooms: Sequence[float],
               keep: Optional[np.ndarray] = None) -> dict:
     """Apply edit *e* to *labels* in place, never on *keep*; its record."""
+    if e["op"] == "voxels":
+        return _apply_voxels(labels, ct, e, keep, {"id": e.get("id"), "op": "voxels", "to": e.get("to"), "voxels": 0,
+                                                    "from": {}, "skipped": None, "stale": 0})
     to = _cls(e["to"])
     frm = tuple(_cls(c) for c in e.get("from", TISSUE))
     rec = {"id": e.get("id"), "op": e["op"], "to": to, "voxels": 0, "from": {}, "skipped": None}

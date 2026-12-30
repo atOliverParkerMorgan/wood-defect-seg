@@ -140,3 +140,47 @@ def test_fill_holes_counts_the_class_already_there():
     lab[9, 10:20, 10] = 0; lab[20, 10:20, 10] = 0       # air around so the island is closed
     out, _ = edits.apply(lab, ct, [e], Z)
     assert out[14, 15, 10] == 4
+
+
+def _voxfile(tmp_path, xyz, to, was):
+    xyz = np.asarray(xyz)
+    p = tmp_path / "v.npz"
+    np.savez_compressed(p, x=xyz[:, 0], y=xyz[:, 1], z=xyz[:, 2], to=np.asarray(to, np.uint8),
+                        was=np.asarray(was, np.uint8))
+    return p
+
+
+def test_voxels_op_changes_exactly_the_listed_voxels_that_still_hold_their_class(tmp_path):
+    # round 12 (DUB_36): exact voxel lists computed on a build; a voxel the build gives another class is stale, unchanged
+    lab = _vol()
+    lab[3, 3, 3] = 5
+    lab[4, 4, 4] = 5
+    lab[5, 5, 5] = 2                                     # was 5 when the list was made: stale now
+    f = _voxfile(tmp_path, [[3, 3, 3], [4, 4, 4], [5, 5, 5]], [3, 3, 3], [5, 5, 5])
+    out, recs = edits.apply(lab, None, [{"id": "v", "case": "X", "op": "voxels", "file": str(f)}], Z)
+    assert out[3, 3, 3] == 3 and out[4, 4, 4] == 3 and out[5, 5, 5] == 2
+    assert recs[0]["voxels"] == 2 and recs[0]["stale"] == 1 and recs[0]["from"] == {5: 2}
+
+
+def test_voxels_op_never_touches_label_7(tmp_path):
+    lab = _vol()
+    lab[2, 2, 2] = 7
+    f = _voxfile(tmp_path, [[2, 2, 2]], [6], [7])
+    out, recs = edits.apply(lab, None, [{"id": "v", "case": "X", "op": "voxels", "file": str(f)}], Z)
+    assert out[2, 2, 2] == 7 and recs[0]["voxels"] == 0
+
+
+def test_final_stage_is_loaded_apart_and_may_change_pinned_voxels(tmp_path):
+    doc = {"edits": [{"id": "a", "case": "X", "op": "box", "box": [[0, 1], [0, 1], [5, 6]], "to": 3},
+                     {"id": "b", "case": "X", "op": "box", "box": [[0, 1], [0, 1], [5, 6]], "to": 3, "stage": "final"}]}
+    p = tmp_path / "edits.json"
+    p.write_text(__import__("json").dumps(doc))
+    assert [e["id"] for e in edits.load("X", p)] == ["a"]
+    assert [e["id"] for e in edits.load("X", p, stage="final")] == ["b"]
+    lab = _vol()
+    keep = np.zeros(lab.shape, bool)
+    keep[0, 0, 5] = True
+    out, _ = edits.apply(lab, None, edits.load("X", p), Z, keep=keep)
+    assert out[0, 0, 5] == 1 and out[1, 1, 6] == 3      # the main stage never overrides a pin
+    out, _ = edits.apply(lab, None, edits.load("X", p, stage="final"), Z, keep=None)
+    assert out[0, 0, 5] == 3

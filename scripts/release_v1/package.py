@@ -3,6 +3,7 @@
     python package.py OUT_DIR --release data/release/final_labels_2026-11-20 --version 1.0.0-rc1
            [--masks DIR] [--conventions conventions.csv] [--acquisition acquisition.csv] [--geometry geometry.csv]
            [--baselines baselines.md] [--audit audit.md] [--docs-only] [--zenodo]
+           [--benchmark-release data/release/final_labels_2026-12-02] [--changes changes.csv]
 
 OUT_DIR/
   README.md            datasheet (Gebru et al.): motivation, composition, collection, labelling, uses, distribution,
@@ -10,6 +11,8 @@ OUT_DIR/
   LICENSE.md  CITATION.cff  CHANGELOG.md  croissant.json  dataset.json  splits.json  evaluate.py
   conventions.csv  volumes.csv  metadata/acquisition.csv  metadata/geometry.csv
   logs/<log>/ct.nii.gz  labels.nii.gz  convention_mask.nii.gz          the 31 whole logs
+  logs/<log>/labels_benchmark.nii.gz                                   with --benchmark-release: the labels the
+                                                                       published models were trained on
   gold/<part>/ct.nii.gz  labels.nii.gz  labels_hand.nii.gz             the 21 hand-labelled parts of 5 logs
   provenance/                                                          per-log records of the labelling pipeline
   SHA256SUMS
@@ -23,12 +26,17 @@ import csv
 import hashlib
 import json
 import random
+import re
 import shutil
 import tarfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 STEMS = HERE.parents[1] / "configs" / "stems.json"
+LOG_NUMBERS = HERE.parents[1] / "configs" / "log_numbers.json"
+# an internal log id, with an optional slash list of more numbers of the same prefix (DUB_16/17/18)
+ID_RE = re.compile(r"(?<![A-Za-z0-9])(DUB|dub)_(\d+)((?:/\d+)*)(?!\d)(?!/\d)")
+TEXT_SUFFIXES = (".md", ".csv", ".json", ".cff", ".txt", ".py")
 NAMES = ["Background", "Healthy wood", "Knot", "Rot", "Bark", "Crack", "Insect galleries", "Ignore (partial scan)"]
 GOLD_LOGS = ["dub_1", "dub_11", "dub_3", "dub_37", "dub_5"]
 CV_FOLDS = 5
@@ -110,11 +118,71 @@ def splits(logs: list, parts: list, stems: dict | None = None) -> dict:
     }
 
 
+def public_ids(path: Path = LOG_NUMBERS) -> dict:
+    """Internal log id -> public name (configs/log_numbers.json: the 31 whole logs log_01-log_31, gold logs 32-36)."""
+    d = json.loads(Path(path).read_text())
+    return {k: d["format"].format(v) for k, v in d["numbers"].items()}
+
+
+def renumber_text(t: str, ids: dict) -> str:
+    """Every internal log id in t by its public name; 'DUB_16/17' -> 'log_13/14'. Ids not in the table stay."""
+    def one(m):
+        pre, nums = m.group(1), [m.group(2)] + [n for n in m.group(3).split("/") if n]
+        new = [ids.get(f"{pre}_{n}") for n in nums]
+        if any(v is None for v in new):
+            return m.group(0)
+        head = new[0]
+        stem = head.rsplit("_", 1)[0]
+        return "/".join([head] + [v[len(stem) + 1:] if v.startswith(stem + "_") else v for v in new[1:]])
+    return ID_RE.sub(one, t)
+
+
+def renumber(out: Path, ids: dict, stems: dict | None = None) -> None:
+    """The package under public log names: folders and file names under logs/, gold/, provenance/, and every id in
+    its text files; metadata/log_ids.csv keeps the table (written last, so it holds the internal ids)."""
+    for d in ("logs", "gold", "provenance"):
+        base = out / d
+        if not base.is_dir():
+            continue
+        for p in sorted(base.rglob("*"), key=lambda p: -len(p.parts)):    # deepest first: parents still valid
+            n = renumber_text(p.name, ids)
+            if n == p.name:
+                continue
+            dst = p.with_name(n)
+            if dst.exists():                         # a rebuild over a renumbered package: the new copy wins
+                shutil.rmtree(dst) if dst.is_dir() else dst.unlink()
+            p.rename(dst)
+    for p in out.rglob("*"):
+        if p.is_file() and p.suffix in TEXT_SUFFIXES and p.name != "log_ids.csv":
+            t = p.read_text()
+            n = renumber_text(t, ids)
+            if n != t:                                # a new file, never through a hard link into the release
+                tmp = p.with_name(p.name + ".tmp")
+                tmp.write_text(n)
+                tmp.replace(p)
+    stem = {c: s for s, cs in (stems or {}).get("stems", {}).items() for c in cs}
+    (out / "metadata").mkdir(exist_ok=True)
+    with open(out / "metadata" / "log_ids.csv", "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["log", "scan_id", "kind", "stem"])
+        for k, v in sorted(ids.items(), key=lambda kv: kv[1]):
+            w.writerow([v, k, "gold" if k.startswith("dub_") else "log", stem.get(k, "")])
+
+
 def read_csv(p):
     if not p or not Path(p).exists():
         return []
     with open(p) as f:
         return list(csv.DictReader(f))
+
+
+def volume_rows(rows: list) -> list:
+    """volumes.csv rows with the columns name, kind (log, gold) and one per class, from either layout of the releases
+    (since 2026-12-18: set, case, '<class> (cm3)')."""
+    if not rows or "name" in rows[0]:
+        return rows
+    return [{"name": r["case"], "kind": {"logs": "log"}.get(r["set"], r["set"]),
+             **{k.removesuffix(" (cm3)"): v for k, v in r.items() if k not in ("set", "case")}} for r in rows]
 
 
 def fill(template: str, values: dict) -> str:
@@ -176,11 +244,12 @@ def croissant(out: Path, version: str, files: list, logs: list, parts: list, doi
                               "(130 kV, B60s kernel, 0.75 mm slices, 28-29 June 2022); 36 scans usable (31 whole logs, "
                               f"5 hand-labelled logs); sections 0.46-0.72 m long, median diameter {REVIEW['MEDIAN_DIAMETER']}.",
         "rai:dataCollectionType": ["Manual Human Curated", "Machine generated"],
-        "rai:dataAnnotationProtocol": "Gold: 5 logs annotated in CVAT by two annotators, each reviewing the other. Logs: "
+        "rai:dataAnnotationProtocol": "Gold: 5 logs annotated in CVAT by two annotators, one of whom reviewed all. Logs: "
                                       "two nnU-Net models vote, CT-physics rules fix each class (bark layer, crack redraw, "
                                       f"voids, rot vs crack), then the author's {REVIEW['N_DRAWINGS']} sparse drawings over "
                                       f"{REVIEW['N_ROUNDS']} review rounds "
-                                      "are read against the CT; conventions in README.md and conventions.csv.",
+                                      "are read against the CT; a last pass of corrections was made and checked with AI "
+                                      "review sessions (LABELLING.md); conventions in README.md and conventions.csv.",
         "rai:dataAnnotationPlatform": ["CVAT", "a web review page with drawing tools (claude.ai artifact)"],
         "rai:machineAnnotationTools": ["nnU-Net v2 ResEnc-L (Dataset002 and Dataset011 e02_baseline)",
                                        "wood-defect-seg labelling rules (git commit in provenance)"],
@@ -220,9 +289,14 @@ def main():
     ap.add_argument("--date", default="", help="the publication date, YYYY-MM-DD")
     ap.add_argument("--docs-only", action="store_true", help="rewrite the documents and checksums, keep the volumes")
     ap.add_argument("--zenodo", action="store_true")
+    ap.add_argument("--benchmark-release", type=Path, help="an earlier label release whose logs/ the published models "
+                    "were trained on: shipped as logs/<log>/labels_benchmark.nii.gz, with its provenance and README")
+    ap.add_argument("--changes", type=Path, help="cm3 moved per log and class pair, benchmark labels to labels")
+    ap.add_argument("--keep-ids", action="store_true", help="keep the internal log ids (DUB_n, dub_n), no log_NN")
     a = ap.parse_args()
     out = a.out
     rel = a.release
+    bench = a.benchmark_release
     logs = sorted((p.name[:-7] for p in (rel / "logs").glob("*.nii.gz")), key=lambda c: int(c.split("_")[1]))
     gold_dir = a.gold_dir or (rel / "gold")
     parts = sorted(p.name[:-7] for p in gold_dir.glob("*.nii.gz"))
@@ -232,6 +306,8 @@ def main():
             meta = json.loads((Path("data/annotation/cases") / c / "meta.json").read_text())
             link_or_copy(Path(meta["ct"]), out / "logs" / c / "ct.nii.gz")
             link_or_copy(rel / "logs" / f"{c}.nii.gz", out / "logs" / c / "labels.nii.gz")
+            if bench:
+                link_or_copy(bench / "logs" / f"{c}.nii.gz", out / "logs" / c / "labels_benchmark.nii.gz")
             if a.masks and (a.masks / f"{c}.nii.gz").exists():
                 link_or_copy(a.masks / f"{c}.nii.gz", out / "logs" / c / "convention_mask.nii.gz")
         for p in parts:
@@ -239,18 +315,22 @@ def main():
             link_or_copy(gold_dir / f"{p}.nii.gz", out / "gold" / p / "labels.nii.gz")
             if (a.hand_dir / f"{p}.nii.gz").exists():
                 link_or_copy(a.hand_dir / f"{p}.nii.gz", out / "gold" / p / "labels_hand.nii.gz")
-        if (rel / "provenance").exists():
-            shutil.copytree(rel / "provenance", out / "provenance", dirs_exist_ok=True)
+        prov = next((r / "provenance" for r in (rel, bench) if r and (r / "provenance").exists()), None)
+        if prov:
+            shutil.copytree(prov, out / "provenance", dirs_exist_ok=True)
         print(f"volumes: {len(logs)} logs, {len(parts)} gold parts", flush=True)
     # tables and documents
     (out / "metadata").mkdir(exist_ok=True)
     for src, dst in ((a.conventions, out / "conventions.csv"), (a.acquisition, out / "metadata" / "acquisition.csv"),
-                     (a.geometry, out / "metadata" / "geometry.csv")):
+                     (a.geometry, out / "metadata" / "geometry.csv"), (a.changes, out / "changes.csv")):
         if src and Path(src).exists():
             shutil.copy2(src, dst)
-    if (rel / "README.md").exists():
+    if bench:                                    # the corrections first, then the conventions of the benchmark release
+        (out / "LABELLING.md").write_text((HERE / "LABELLING_corrections.md").read_text().rstrip() + "\n\n---\n\n" +
+                                          (bench / "README.md").read_text())
+    elif (rel / "README.md").exists():
         shutil.copy2(rel / "README.md", out / "LABELLING.md")
-    vol_rows = read_csv(rel / "volumes.csv")
+    vol_rows = volume_rows(read_csv(rel / "volumes.csv"))
     with open(out / "volumes.csv", "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=["name", "kind"] + NAMES)
         w.writeheader()
@@ -269,12 +349,14 @@ def main():
                "logs": logs, "gold_parts": parts, "gold_logs": GOLD_LOGS, "source_release": rel.name,
                "gold_labels": gold_dir.name if a.gold_dir else f"{rel.name}/gold",
                "code_commit": a.code_commit,
+               **({"benchmark_labels": {"file": "logs/<log>/labels_benchmark.nii.gz", "source_release": bench.name}}
+                  if bench else {}),
                "renamed": {"Insect damage": "Insect galleries (label 6; same voxels, the class holds galleries and holes)"}}
     (out / "dataset.json").write_text(json.dumps(dataset, indent=1))
     geo = read_csv(a.geometry)
     lengths = [float(r["length_m"]) for r in geo if r.get("length_m")]
     vals = {"VERSION": a.version, "RELEASE": rel.name, "CODE_COMMIT": a.code_commit or "(see provenance)",
-            **REVIEW, "REPO_URL": REPO_URL,
+            **REVIEW, "REPO_URL": REPO_URL, "BENCH_RELEASE": bench.name if bench else rel.name,
             "DOI_LINE": f"DOI: [{a.doi}](https://doi.org/{a.doi}). " if a.doi else "",
             "CFF_EXTRA": "".join([f'doi: "{a.doi}"\n' if a.doi else "", f'date-released: "{a.date}"\n' if a.date else ""]),
             "N_LOGS": len(logs), "N_PARTS": len(parts), "VOLUMES_TABLE": volumes_table(vol_rows),
@@ -288,6 +370,10 @@ def main():
     (out / "README.md").write_text(fill((HERE / "README_v1.md").read_text(), vals))
     for name in ("LICENSE.md", "CITATION.cff", "CHANGELOG.md"):
         (out / name).write_text(fill((HERE / name).read_text(), vals))
+    if not a.keep_ids:
+        ids = public_ids()
+        renumber(out, ids, stems)
+        logs, parts = [renumber_text(c, ids) for c in logs], [renumber_text(p, ids) for p in parts]
     # checksums, archives, Croissant
     files = sorted(p for p in out.rglob("*") if p.is_file() and p.name not in ("SHA256SUMS", "croissant.json"))
     sums = {p: sha256(p) for p in files}

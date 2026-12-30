@@ -3,6 +3,7 @@
 
     python evaluate.py --pred PRED_DIR --ref gold --split splits.json --set test [--out results.json]
     python evaluate.py --pred PRED_DIR --ref logs --split splits.json --set cv_stems --fold 0 --ignore-dir logs
+    ... --ref-name labels_benchmark (logs) or labels_hand (gold) scores against another label file of the package
 
 PRED_DIR holds one <case>.nii.gz per case (e.g. dub_1_part0.nii.gz, DUB_10.nii.gz), labels 0-6, on the grid of the
 case's CT. REF_DIR is the package's gold/ or logs/ folder (<case>/labels.nii.gz) or a flat folder of <case>.nii.gz;
@@ -230,6 +231,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--pred", type=Path, required=True)
     ap.add_argument("--ref", type=Path, required=True, help="the package's gold/ or logs/, or a flat folder")
+    ap.add_argument("--ref-name", default="labels", help="the label file in each case folder: labels, labels_hand (gold) "
+                    "or labels_benchmark (logs)")
     ap.add_argument("--split", type=Path, help="splits.json; with --set (and --fold), score exactly those cases")
     ap.add_argument("--set", default="test")
     ap.add_argument("--fold", type=int, help="the fold of a fold list (lolo_gold, cv_stems, cv_logs)")
@@ -240,7 +243,7 @@ def main():
     if a.split:
         want = split_cases(json.loads(a.split.read_text()), a.set, a.fold)
         refs = sorted({p.name[:-7] if p.is_file() else p.name for p in a.ref.iterdir()
-                       if p.name.endswith(".nii.gz") or (p / "labels.nii.gz").exists()})
+                       if p.name.endswith(".nii.gz") or (p / f"{a.ref_name}.nii.gz").exists()})
         cases = [c for c in refs if c in want or log_of(c) in want]
         missing = [c for c in cases if volume(a.pred, c, "labels") is None]
         if missing:
@@ -250,12 +253,12 @@ def main():
             print("WARNING: " + msg, flush=True)
             cases = [c for c in cases if c not in missing]
     else:
-        cases = sorted(p.name[:-7] for p in a.pred.glob("*.nii.gz") if volume(a.ref, p.name[:-7], "labels"))
+        cases = sorted(p.name[:-7] for p in a.pred.glob("*.nii.gz") if volume(a.ref, p.name[:-7], a.ref_name))
     if not cases:
         raise SystemExit(f"no case has both a prediction in {a.pred} and a reference in {a.ref}")
     scored = {}
     for c in cases:
-        r = nib.load(str(volume(a.ref, c, "labels")))
+        r = nib.load(str(volume(a.ref, c, a.ref_name)))
         ref = np.asarray(r.dataobj, np.uint8)
         pred = np.asarray(nib.load(str(volume(a.pred, c, "labels"))).dataobj, np.uint8)
         if pred.shape != ref.shape:

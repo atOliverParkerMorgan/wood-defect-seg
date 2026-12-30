@@ -1,9 +1,11 @@
 """Dataset v1.0 scripts (scripts/release_v1): the standalone evaluator agrees with bench-eval, the audit statistics,
 the conventions notes."""
 import importlib.util
+import json
 import math
 from pathlib import Path
 
+import nibabel as nib
 import numpy as np
 
 from wood_seg.evaluation import benchmark as bm
@@ -191,3 +193,127 @@ def test_mean_dice_interval_belongs_to_the_estimate():
     lo, hi = ev.bootstrap_stat(names, lambda ns: ev.class_mean(per_log, ns))
     assert math.isclose(est, (0.9 * 5 + 0.1) / 6)
     assert lo <= est <= hi
+
+
+def test_log_numbers_are_1_to_31_for_the_whole_logs_and_32_to_36_for_the_gold_logs():
+    import json
+    d = json.loads((R.parents[1] / "configs" / "log_numbers.json").read_text())["numbers"]
+    whole = sorted((k for k in d if k.startswith("DUB_")), key=lambda k: int(k.split("_")[1]))
+    gold = sorted((k for k in d if k.startswith("dub_")), key=lambda k: int(k.split("_")[1]))
+    assert [d[k] for k in whole] == list(range(1, 32))       # scan order, no gaps
+    assert [d[k] for k in gold] == list(range(32, 37))
+
+
+def test_renumber_text_maps_ids_parts_and_slash_lists_and_leaves_unknown_ids():
+    pk = _mod("package")
+    ids = {"DUB_2": "log_01", "DUB_4": "log_02", "DUB_10": "log_06", "DUB_16": "log_13", "DUB_17": "log_14",
+           "dub_1": "log_32"}
+    t = pk.renumber_text
+    assert t("logs/DUB_10/ct.nii.gz", ids) == "logs/log_06/ct.nii.gz"
+    assert t("dub_1_part0.nii.gz", ids) == "log_32_part0.nii.gz"
+    assert t("Insect on DUB_16/17, air elsewhere", ids) == "Insect on log_13/14, air elsewhere"
+    assert t("DUB_2/4 and DUB_1 and DUB_100 and DUB_32", ids) == "DUB_2/4 and DUB_1 and DUB_100 and DUB_32".replace(
+        "DUB_2/4", "log_01/02")
+    assert t("DUB_16/99", ids) == "DUB_16/99"                 # one unknown number: the list stays as written
+    assert t("Dataset010 DUB_n", ids) == "Dataset010 DUB_n"
+
+
+def test_renumber_renames_folders_rewrites_text_and_never_writes_through_a_hard_link(tmp_path):
+    import csv
+    import json
+    pk = _mod("package")
+    ids = {"DUB_10": "log_06", "dub_1": "log_32"}
+    rel = tmp_path / "release.md"
+    rel.write_text("DUB_10 stays in the release")
+    out = tmp_path / "pkg"
+    (out / "logs" / "DUB_10").mkdir(parents=True)
+    (out / "logs" / "DUB_10" / "ct.nii.gz").write_bytes(b"x")
+    (out / "gold" / "dub_1_part0").mkdir(parents=True)
+    (out / "provenance").mkdir()
+    (out / "provenance" / "DUB_10.json").write_text(json.dumps({"case": "DUB_10"}))
+    (out / "LABELLING.md").hardlink_to(rel)
+    (out / "splits.json").write_text(json.dumps({"train": ["DUB_10"], "test": ["dub_1_part0"]}))
+    pk.renumber(out, ids, {"stems": {"S6": ["DUB_10", "dub_1"]}})
+    assert (out / "logs" / "log_06" / "ct.nii.gz").read_bytes() == b"x" and not (out / "logs" / "DUB_10").exists()
+    assert (out / "gold" / "log_32_part0").is_dir()
+    assert json.loads((out / "provenance" / "log_06.json").read_text()) == {"case": "log_06"}
+    assert json.loads((out / "splits.json").read_text()) == {"train": ["log_06"], "test": ["log_32_part0"]}
+    assert (out / "LABELLING.md").read_text() == "log_06 stays in the release"
+    assert rel.read_text() == "DUB_10 stays in the release"      # the release file behind the hard link is untouched
+    rows = list(csv.DictReader(open(out / "metadata" / "log_ids.csv")))
+    assert rows == [{"log": "log_06", "scan_id": "DUB_10", "kind": "log", "stem": "S6"},
+                    {"log": "log_32", "scan_id": "dub_1", "kind": "gold", "stem": "S6"}]
+    pk.renumber(out, ids)                                          # again over a renumbered package: no change
+    assert (out / "logs" / "log_06" / "ct.nii.gz").exists()
+
+
+def test_volume_rows_reads_both_layouts():
+    pk = _mod("package")
+    new = [{"set": "logs", "case": "DUB_2", "Healthy wood (cm3)": "5.0", "Insect damage (cm3)": "1.5", "Ignore (partial scan) (cm3)": "2"},
+           {"set": "gold", "case": "dub_1_part0", "Healthy wood (cm3)": "1.0", "Insect damage (cm3)": "0", "Ignore (partial scan) (cm3)": "0"}]
+    rows = pk.volume_rows(new)
+    assert [(r["name"], r["kind"]) for r in rows] == [("DUB_2", "log"), ("dub_1_part0", "gold")]
+    assert rows[0]["Healthy wood"] == "5.0" and rows[0]["Ignore (partial scan)"] == "2"
+    old = [{"name": "DUB_2", "kind": "log", "Healthy wood": "5.0"}]
+    assert pk.volume_rows(old) is old and pk.volume_rows([]) == []
+    assert pk.volumes_table(rows).count("\n") == 3       # header, rule, logs, gold
+
+
+def test_package_ships_the_benchmark_labels_beside_the_labels(tmp_path, monkeypatch):
+    """--benchmark-release: labels.nii.gz comes from --release, labels_benchmark.nii.gz, provenance and the conventions
+    text from the earlier release, and evaluate.py --ref-name scores against either."""
+    import subprocess
+    import sys
+
+    pk = _mod("package")
+
+    def vol(p, a):
+        p.parent.mkdir(parents=True, exist_ok=True)
+        nib.save(nib.Nifti1Image(a.astype(np.uint8), np.eye(4)), p)
+
+    base = np.ones((6, 6, 6), np.uint8)
+    best = base.copy()
+    best[2:4, 2:4, 2:4] = 5
+    monkeypatch.chdir(tmp_path)
+    logs = [k for k in json.loads(pk.LOG_NUMBERS.read_text())["numbers"] if k.startswith("DUB_")]
+    parts = [f"{g}_part0" for g in pk.GOLD_LOGS]
+    for rel, a in (("new", best), ("old", base)):
+        for c in logs:
+            vol(tmp_path / rel / "logs" / f"{c}.nii.gz", a)
+        for p in parts:
+            vol(tmp_path / rel / "gold" / f"{p}.nii.gz", base)
+    (tmp_path / "old" / "provenance" / "DUB_2").mkdir(parents=True)
+    (tmp_path / "old" / "provenance" / "DUB_2" / "pins.json").write_text("{}")
+    (tmp_path / "old" / "README.md").write_text("# Release old\n\nBark on DUB_2.\n")
+    (tmp_path / "new" / "README.md").write_text("internal notes\n")
+    for c in logs:
+        vol(tmp_path / "ct" / f"{c}.nii.gz", base)
+        d = tmp_path / "data" / "annotation" / "cases" / c
+        d.mkdir(parents=True)
+        (d / "meta.json").write_text(json.dumps({"ct": str(tmp_path / "ct" / f"{c}.nii.gz")}))
+    for p in parts:
+        vol(tmp_path / "data" / "raw" / "images" / f"{p}_0000.nii.gz", base)
+    (tmp_path / "changes.csv").write_text("log,from,to,cm3\nDUB_2,Healthy wood,Crack,0.008\n")
+    out = tmp_path / "pkg"
+    monkeypatch.setattr(sys, "argv", ["package.py", str(out), "--release", "new", "--benchmark-release", "old",
+                                      "--changes", "changes.csv", "--version", "1.0.0", "--zenodo"])
+    pk.main()
+    n1 = lambda f: int((np.asarray(nib.load(out / "logs" / "log_01" / f).dataobj) == 5).sum())  # noqa: E731
+    assert n1("labels.nii.gz") == 8 and n1("labels_benchmark.nii.gz") == 0
+    assert (out / "provenance" / "log_01" / "pins.json").exists()
+    t = (out / "LABELLING.md").read_text()
+    assert "Corrections after release" in t and "# Release old" in t and "internal notes" not in t and "DUB_" not in t
+    assert "log_01,Healthy wood,Crack" in (out / "changes.csv").read_text()
+    ds = json.loads((out / "dataset.json").read_text())
+    assert ds["source_release"] == "new" and ds["benchmark_labels"]["source_release"] == "old"
+    assert "`old`" in (out / "README.md").read_text() and "{BENCH" not in (out / "CHANGELOG.md").read_text()
+    pred = tmp_path / "pred"
+    for c in ds["logs"]:
+        vol(pred / f"{c}.nii.gz", best)
+    for name, want in (("labels", 1.0), ("labels_benchmark", float("nan"))):
+        r = tmp_path / f"{name}.json"
+        subprocess.run([sys.executable, str(out / "evaluate.py"), "--pred", str(pred), "--ref", str(out / "logs"), "--split",
+                        str(out / "splits.json"), "--set", "cv_stems", "--fold", "0", "--ref-name", name, "--out", str(r)],
+                       check=True, capture_output=True)
+        got = json.loads(r.read_text())["summary"]["classes"]["Crack"]
+        assert got["dice"] == want if want == want else got["logs"] == 0

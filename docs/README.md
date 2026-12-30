@@ -12,6 +12,7 @@ it records a stage the project has moved past; it is kept because later document
 | [VERSIONS.md](VERSIONS.md) | label releases, gold versions, tags, models, benchmark; how to make a release (facts in `../configs/versions.json`) | current; regenerate its table with `wood-seg versions --markdown` |
 | [CLUSTER.md](CLUSTER.md) | running on ClusterFIT (with the partition table in `../CLAUDE.md`) | current |
 | [BENCHMARK_MODELS.md](BENCHMARK_MODELS.md) | which architectures to benchmark and why (2026-10-18) | current |
+| [SUBMISSION.md](SUBMISSION.md) | what is left before dataset v1.0, the paper and the code are published (2026-12-12) | current |
 | [NEXT_EXPERIMENTS.md](NEXT_EXPERIMENTS.md) | the experiment plan from the literature survey, by expected value per GPU-hour | current plan, written for the 5-log dataset |
 
 ## The labelling pipeline (`wood-seg annotate`)
@@ -37,3 +38,4 @@ it records a stage the project has moved past; it is kept because later document
 | [thesis/text.tex](thesis/text.tex) | the bachelor thesis (6 logs; nnU-Net cascade vs MedNeXt vs SwinUNETR) |
 | [thesis/dataset_paper/](thesis/dataset_paper/) | the dataset paper (VýLeT 2026): 5 logs, the 9-configuration screen, six silent defects; `research_expansion.tex` is the survey behind `NEXT_EXPERIMENTS.md` |
 | [thesis/research_proposal/](thesis/research_proposal/) | the research survey for the benchmark (losses, augmentation, unlabelled data, evaluation) |
+| [paper/v1/](paper/v1/) | the paper on dataset v1.0 (31 logs, the labelling procedure, the audit, the benchmark); numbers generated from the scores by `../scripts/paper/` |

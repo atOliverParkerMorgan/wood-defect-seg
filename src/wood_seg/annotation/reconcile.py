@@ -370,6 +370,120 @@ def tissue_specks(labels: np.ndarray, ct: np.ndarray, zooms: Sequence[float], th
     return out, stats
 
 
+CUT_ALONG_MM = 8.0          # round 11: a crack piece at most this long along the log is a gallery cut across
+CUT_CONT_MM = (3.0, 12.0)   # unless other crack continues it this far beyond its ends
+CUT_CONT_INPLANE_MM = 1.5   # within this in the cross-section
+CUT_END_MM = 15.0           # nor within this of the log's ends (end checks)
+
+
+CUT_NEAR_MM = 3.0           # a piece this close to Knot or Rot is left to the knot and rot rules
+CUT_OPEN_VOX = 2            # a piece with this many voxels at or below the air threshold is open (a gallery)
+
+
+def galleries_cut_across(labels: np.ndarray, zooms: Sequence[float], axis: int = 2,
+                         keep: Optional[np.ndarray] = None, spare: Optional[np.ndarray] = None,
+                         ct: Optional[np.ndarray] = None, thr: Optional[float] = None
+                         ) -> Tuple[np.ndarray, Dict[str, int]]:
+    """Round 11 (2026-12-13), after the pins: crack pieces confined to a few millimetres along the log are insect
+    galleries. A check or shake runs along the grain for centimetres (its sheet holds the log's axis); the pinhole
+    borers of the stored logs cut tunnels 1-2 mm wide along a growth ring or radially inwards, each in one
+    cross-section, and the models and the crack redraw called many of them Crack (DUB_14/17/18/22/40: dots of Crack in
+    the planes along the log beside identical dots of Insect). The README's convention already calls a network confined
+    to one cross-section Insect; the redraw's transverse rule took only networks >= 15 mm across, the speck rule only
+    pieces that are not sheets.
+
+    A 26-connected Crack piece becomes Insect when it spans at most CUT_ALONG_MM along the log, no other crack lies within
+    CUT_CONT_INPLANE_MM of it in the cross-section over CUT_CONT_MM beyond either end (a crack the redraw cut into pieces
+    runs on), it touches no Bark, Background or label 7 (the seam under the bark, crack mouths and the gap under lifting
+    bark are other conventions), it lies at least CUT_NEAR_MM from Knot and Rot (a dark seam along a knot is rot, a
+    crack through a sound knot is crack, specks in a hollow knot are its rot: DUB_27 z585, DUB_35 z542, DUB_23 z1128
+    with the author's pin p23), it lies at least CUT_END_MM from the log's ends (end checks), and it holds no voxel a
+    pin set (*keep*) nor one of the author's crack decisions (*spare*: `apply.written_as(..., 5)`). With the CT (*ct*,
+    *thr* the log's air threshold) only an open piece (at least CUT_OPEN_VOX voxels at or below *thr*) is a gallery;
+    a short isolated piece with no air is neither a gap nor a tunnel but the dark earlywood of a ring the redraw
+    followed (DUB_40 z1281: dashed arcs along two rings, rings intact on the CT) and becomes Healthy wood, unless it
+    touches Insect (the dim end of a gallery, DUB_40 z736), when it is Insect too. Voxel and
+    piece counts: "pieces"/"voxels" made Insect, "ring_pieces"/"ring_voxels" made Healthy wood."""
+    out = np.array(labels, np.uint8, copy=True)
+    stats = {"pieces": 0, "voxels": 0, "ring_pieces": 0, "ring_voxels": 0}
+    crack = out == CRACK
+    if not crack.any():
+        return out, stats
+    try:
+        lab, n = ndi.label(crack, S26, output=np.uint16)
+    except RuntimeError:
+        lab, n = ndi.label(crack, S26)
+    inpl = [a for a in range(3) if a != axis]
+    vz = np.moveaxis(out, axis, -1)          # a view: slices along the log without copies of the volume
+    log_z = np.flatnonzero([bool(((vz[..., k] != 0) & (vz[..., k] != 7)).any()) for k in range(vz.shape[-1])])
+    if not log_z.size:
+        return out, stats
+    end = int(round(CUT_END_MM / zooms[axis]))
+    zlo, zhi = int(log_z[0]) + end, int(log_z[-1]) - end
+    along = int(np.floor(CUT_ALONG_MM / zooms[axis]))
+    c0, c1 = (int(round(v / zooms[axis])) for v in CUT_CONT_MM)
+    r = max(int(np.ceil(CUT_CONT_INPLANE_MM / zooms[inpl[0]])), 1)
+    near = max(int(np.ceil(CUT_NEAR_MM / zooms[inpl[0]])), 1)
+    for i, o in enumerate(ndi.find_objects(lab), start=1):
+        if o is None:
+            continue
+        za, zb = o[axis].start, o[axis].stop
+        if zb - za > along or za < zlo or zb - 1 > zhi:
+            continue
+        g = tuple(slice(max(s.start - 1, 0), s.stop + 1) for s in o)
+        m = lab[g] == i
+        og = out[g]
+        shell = ndi.binary_dilation(m, S26) & ~m
+        if (shell & ((og == 0) | (og == BARK) | (og == 7))).any():
+            continue
+        g2 = tuple(slice(max(s.start - near, 0), s.stop + near) for s in o)
+        o2 = out[g2]
+        kr = (o2 == KNOT) | (o2 == ROT)
+        if kr.any():
+            m2 = lab[g2] == i
+            if (ndi.binary_dilation(m2, S26, iterations=near) & kr).any():
+                continue
+        if keep is not None and (m & keep[g]).any():
+            continue
+        if spare is not None and (m & spare[g]).any():
+            continue
+        foot = np.moveaxis(m, axis, -1).any(axis=-1)
+        foot = ndi.binary_dilation(np.pad(foot, r), iterations=r)
+        sl = [None, None, None]
+        for k, a in enumerate(inpl):
+            sl[a] = slice(g[a].start - r, g[a].stop + r)
+        cont = False
+        for a0, a1 in ((za - c1, za - c0), (zb - 1 + c0, zb - 1 + c1 + 1)):
+            a0, a1 = max(a0, 0), min(a1, out.shape[axis])
+            if a1 <= a0:
+                continue
+            idx = list(sl)
+            pad = [(0, 0), (0, 0)]
+            for k, a in enumerate(inpl):
+                lo, hi = idx[a].start, idx[a].stop
+                pad[k] = (max(-lo, 0), max(hi - out.shape[a], 0))
+                idx[a] = slice(max(lo, 0), min(hi, out.shape[a]))
+            idx[axis] = slice(a0, a1)
+            blk = np.moveaxis(crack[tuple(idx)], axis, -1)
+            f = foot[pad[0][0]:foot.shape[0] - pad[0][1], pad[1][0]:foot.shape[1] - pad[1][1]]
+            if (blk & f[:, :, None]).any():
+                cont = True
+                break
+        if cont:
+            continue
+        sub = out[g]
+        if (ct is not None and thr is not None and int((np.asarray(ct[g])[m] <= thr).sum()) < CUT_OPEN_VOX
+                and not (shell & (og == INSECT)).any()):
+            sub[m] = WOOD
+            stats["ring_pieces"] += 1
+            stats["ring_voxels"] += int(m.sum())
+            continue
+        sub[m] = INSECT
+        stats["pieces"] += 1
+        stats["voxels"] += int(m.sum())
+    return out, stats
+
+
 def after_pins(labels: np.ndarray, ct: np.ndarray, zooms: Sequence[float], thr: float,
                keep: Optional[np.ndarray] = None) -> Tuple[np.ndarray, Dict[str, int]]:
     """Round 9 (2026-12-01), after the author's pins: the pins act within their reach along the log, so an insect pin

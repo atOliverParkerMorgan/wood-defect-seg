@@ -299,8 +299,8 @@ def one(case: str, out: Path) -> dict:
     # into the dark band; the two never appear on the same log (2026-11-29: 4 logs with inner bark, 8 with the band)
     condition = "fresh (wet inner bark)" if ib_vis >= 0.2 else "stored (dry outer band)" if dry else "neither visible"
     rot_r = [r["rot_r"] for r in rows if r["rot_r"] is not None]
-    doc = {"case": case, "labels": str(lp), "release": str(_release()), "pith": ch["line"], "pith_ok": ch["pith_ok"],
-           "length_m": round(length_m, 3),
+    doc = {"case": case, "labels": str(lp), "release": str(_release()), "pith_line": ch["line"],
+           "pith_ok": ch["pith_ok"], "length_m": round(length_m, 3),
            "diameter": {"under_bark_ends_mm": [round(float(np.median(d_ub[:end])), 1),
                                                round(float(np.median(d_ub[-end:])), 1)],
                         "under_bark_mid_mm": round(float(np.median(d_ub[len(d_ub) // 3: 2 * len(d_ub) // 3])), 1),

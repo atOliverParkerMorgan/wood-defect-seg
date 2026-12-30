@@ -60,6 +60,14 @@ insect damage), as written by `annotate final-gold`.
 Scripts default to release **2026-12-02** and gold **v10** (`current`).
 <!-- versions:end -->
 
+**Dataset v1.0.0 (Zenodo, 10.5281/zenodo.25773471)** ships label release `final_labels_2026-12-24` as `labels.nii.gz` and release 2026-12-02
+as `labels_benchmark.nii.gz`: every benchmark number belongs to models trained on 2026-12-02 (`current` above) and gold v10.
+
+**Newer label folders, not registered and not tagged**: `final_labels_2026-12-18b` (round 12; the training data of the architecture runs in
+the paper, `Dataset018_WoodR12`), `final_labels_2026-12-23` (round 13), `final_labels_2026-12-23b` (round 14: the reviewers' open notes and the
+author's overwritten drawings, nine logs) and `final_labels_2026-12-24` (round 15: the final review of all logs; **the newest labels**, the ones in
+dataset v1.0.0). `scripts/slicer_review.sh` opens the newest folder it finds.
+
 Inputs that are never rebuilt: `data/raw/labels` (the CVAT hand labels, never written), `data/raw/labels_bark_v2`
 (CVAT + the bark layer + the dub_37 rot fix, 2026-10-11/12), `data/raw/labels_crack_v2` (the crack study, 2026-10-12).
 
