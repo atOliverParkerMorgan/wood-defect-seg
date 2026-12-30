@@ -1,0 +1,37 @@
+{
+ "logs": [
+  {
+   "case": "DUB_36",
+   "z": 864
+  },
+  {
+   "case": "DUB_16",
+   "z": 1516
+  },
+  {
+   "case": "DUB_13",
+   "z": 196
+  }
+ ],
+ "gold": {
+  "part": "dub_37_part2",
+  "z": 188
+ },
+ "pred": {
+  "from": "/home/morgaoli/wood-defect-seg/data/nnUNet_results/Dataset016_WoodFinal/PretrainedTrainer_300ep__ptPlans__nnFoundationCNN____Spacing__0.65_0.40_0.65___Norm__Z__3d_fullres/fold_5/validation",
+  "rows": [
+   {
+    "part": "dub_11_part0",
+    "z": 12
+   },
+   {
+    "part": "dub_37_part0",
+    "z": 60
+   },
+   {
+    "part": "dub_5_part4",
+    "z": 244
+   }
+  ]
+ }
+}

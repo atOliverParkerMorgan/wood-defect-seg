@@ -1,0 +1,414 @@
+%% Bibliography for docs/paper/v1/main.tex (data descriptor + benchmark, 2026-12-10).
+%%
+%% Sources: the September draft (docs/thesis/dataset_paper/refs.bib) and the reference list of
+%% docs/NEXT_PHASE.md (2026-11-20). On 2026-12-12 every entry with a DOI was checked against its
+%% Crossref record (title, authors and their order, venue, volume, pages), the arXiv and ICLR
+%% entries against arXiv and the ML Anthology; each entry's comment says where. No DOI below is
+%% invented. Still marked "% verify:": the two ČSN standards (the edition consulted).
+
+%% ---- Standards (from the September draft) ----------------------------------------
+
+  % verify: the Czech adoption year printed on the cover of the edition consulted, and
+  % whether that edition names UNMZ or CAS as the issuing body.
+@misc{csnen1310,
+  title        = {{\v{C}SN EN 1310} -- Round and sawn timber: method of measurement of features},
+  organization = {\v{C}esk\'a agentura pro standardizaci},
+}
+
+  % verify: the Czech adoption year printed on the cover of the edition consulted.
+@misc{csnen1311,
+  title        = {{\v{C}SN EN 1311} -- Round and sawn timber: method of measurement of biological degrade},
+  organization = {\v{C}esk\'a agentura pro standardizaci},
+}
+
+%% ---- Wood CT data and segmentation ----------------------------------------------
+
+  % Checked on Crossref 2026-12-12.
+@article{longuetaud2023treetrace,
+  author  = {Longuetaud, Fleur and Schraml, Rudolf and Mothe, Fr{\'e}d{\'e}ric and Ravoajanahary, Tojo
+             and Decelle, R{\'e}mi and Constant, Thi{\'e}ry and Ngo, Phuc and Debled-Rennesson, Isabelle
+             and Entacher, Karl and Petutschnigg, Alexander and Br{\"u}chert, Franka and Uhl, Andreas},
+  title   = {Traceability and quality assessment of {N}orway spruce ({Picea abies} ({L}.) {H}.{K}arst.) logs:
+             the {TreeTrace\_spruce} database},
+  journal = {Annals of Forest Science},
+  volume  = {80},
+  pages   = {9},
+  year    = {2023},
+  doi     = {10.1186/s13595-023-01178-8},
+  note    = {Data: doi:10.57745/WKLTJI}
+}
+
+  % Checked on Crossref 2026-12-12. Deadwood logs of a field experiment (beetle tunnels and fungal
+  % decay quantified from CT), not spruce sawlogs.
+@article{seibold2022decay,
+  author  = {Seibold, Sebastian and M{\"u}ller, J{\"o}rg and Allner, Sebastian and Willner, Marian
+             and Baldrian, Petr and Ulyshen, Michael D. and Brandl, Roland and B{\"a}ssler, Claus
+             and Hagge, Jonas and Mitesser, Oliver},
+  title   = {Quantifying wood decomposition by insects and fungi using computed tomography scanning
+             and machine learning},
+  journal = {Scientific Reports},
+  volume  = {12},
+  pages   = {16150},
+  year    = {2022},
+  doi     = {10.1038/s41598-022-20377-3}
+}
+
+  % Checked on Crossref and the article 2026-12-12: oak, 2-D (three slices merged as RGB),
+  % 1 x 1 x 10 mm voxels; bark segmentation and per-image defect presence; data not public.
+@article{gergel2026oak,
+  author  = {Gerge{\v{l}}, Tom{\'a}{\v{s}} and Vacek, Ondrej and Gejdo{\v{s}}, Milo{\v{s}} and Zrakov{\'a}, Diana
+             and Balogh, Peter and Je{\v{s}}ko, Emil},
+  title   = {Performance of Neural Networks in Automated Detection of Wood Features in {CT} Images},
+  journal = {Forests},
+  volume  = {17},
+  number  = {4},
+  pages   = {425},
+  year    = {2026},
+  doi     = {10.3390/f17040425}
+}
+
+  % Checked on Crossref and the article 2026-12-12: 91 logs of seven species (oak among them),
+  % CT.LOG at 1 x 1 x 10 mm, species classification and pith detection; data on request.
+@article{vacek2024ctlog,
+  author  = {Vacek, Ondrej and Gerge{\v{l}}, Tom{\'a}{\v{s}} and Bucha, Tom{\'a}{\v{s}} and Gracovsk{\'y}, Radovan
+             and Gejdo{\v{s}}, Milo{\v{s}}},
+  title   = {Automatic Wood Species Classification and Pith Detection in Log {CT} Images},
+  journal = {Forests},
+  volume  = {15},
+  number  = {12},
+  pages   = {2207},
+  year    = {2024},
+  doi     = {10.3390/f15122207}
+}
+
+  % Checked on Crossref 2026-12-12: cracked CONCRETE, not wood.
+@article{jung2024vorocrack,
+  author  = {Jung, Christian and Redenbach, Claudia and Schladitz, Katja},
+  title   = {{VoroCrack3d}: An annotated semi-synthetic {3d} image data set of cracked concrete},
+  journal = {Data in Brief},
+  volume  = {54},
+  pages   = {110474},
+  year    = {2024},
+  doi     = {10.1016/j.dib.2024.110474}
+}
+
+  % Checked 2026-12-12 against the reference list of a Scandinavian Journal of Forest Research
+  % article (doi:10.1080/02827589709355386): the stem bank's manual, the usual citation for the
+  % Swedish Stem Bank. No catalogue record or full text was found; the authors' initials as cited.
+@techreport{grundberg1995ssb,
+  author      = {Gr{\"o}nlund, A. and Bj{\"o}rklund, L. and Grundberg, S. and Berggren, G.},
+  title       = {Manual f{\"o}r furustambank},
+  institution = {Lule{\aa} University of Technology},
+  type        = {Teknisk rapport},
+  number      = {1995:19 T},
+  year        = {1995},
+  note        = {In Swedish}
+}
+
+  % Checked on Crossref 2026-12-12 (version 2 of the article).
+@article{kodytek_pavel,
+  author  = {Kodytek, Pavel and Bodzas, Alexandra and Bilik, Petr},
+  title   = {A large-scale image dataset of wood surface defects for automated vision-based quality
+             control processes},
+  journal = {F1000Research},
+  volume  = {10},
+  pages   = {581},
+  year    = {2022},
+  doi     = {10.12688/f1000research.52903.2}
+}
+
+  % Checked on Crossref 2026-12-12 (published online 2026-04-24).
+@article{hossain2026knotsegnet3d,
+  author  = {Hossain, Mohammad Jaber and Vest{\o}l, Geir Isak and Broman, Olof
+             and Reichert, Thomas and Tomic, Oliver and Olofsson, Linus},
+  title   = {{KnotSegNet3D}: high precision knot segmentation in {Norway} spruce {CT} logs
+             via mixed training and fine-tuned transfer learning},
+  journal = {Wood Science and Technology},
+  volume  = {60},
+  number  = {3},
+  pages   = {54},
+  year    = {2026},
+  doi     = {10.1007/s00226-026-01771-w}
+}
+
+  % Checked on Crossref 2026-12-12. Only the qualitative findings are cited in the text.
+@article{xie2024segmentation,
+  author  = {Xie, Guangqiang and Wang, Lihai and Williams, Roger A. and Li, Yaoxiang
+             and Zhang, Ping and Gu, Sheng},
+  title   = {Segmentation of wood {CT} images for internal defects detection based on {CNN}:
+             a comparative study},
+  journal = {Computers and Electronics in Agriculture},
+  volume  = {224},
+  pages   = {109244},
+  year    = {2024},
+  doi     = {10.1016/j.compag.2024.109244}
+}
+
+%% ---- Labelling, label noise, data documentation ---------------------------------
+
+  % Checked on arXiv 2026-12-12.
+@inproceedings{qu2023abdomenatlas,
+  author    = {Qu, Chongyu and Zhang, Tiezheng and Qiao, Hualin and Liu, Jie and Tang, Yucheng
+               and Yuille, Alan and Zhou, Zongwei},
+  title     = {{AbdomenAtlas-8K}: Annotating 8,000 {CT} Volumes for Multi-Organ
+               Segmentation in Three Weeks},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS), Datasets and
+               Benchmarks Track},
+  year      = {2023},
+  note      = {arXiv:2305.09666}
+}
+
+  % Checked on Crossref 2026-12-12.
+@article{smith2022rootpainter,
+  author  = {Smith, Abraham George and Han, Eusun and Petersen, Jens and Olsen, Niels Alvin Faircloth
+             and Giese, Christian and Athmann, Miriam and Dresb{\o}ll, Dorte Bodin
+             and Thorup-Kristensen, Kristian},
+  title   = {{RootPainter}: deep learning segmentation of biological images with corrective
+             annotation},
+  journal = {New Phytologist},
+  volume  = {236},
+  number  = {2},
+  pages   = {774--791},
+  year    = {2022},
+  doi     = {10.1111/nph.18387}
+}
+
+  % Checked on the ML Anthology record 2026-12-12 (ICLR 2021, OpenReview; no DOI).
+@inproceedings{hooper2021cut,
+  author    = {Hooper, Sarah and Wornow, Michael and Seah, Ying Hang and Kellman, Peter and Xue, Hui
+               and Sala, Frederic and Langlotz, Curtis and R{\'e}, Christopher},
+  title     = {Cut Out the Annotator, Keep the Cutout: Better Segmentation with Weak
+               Supervision},
+  booktitle = {International Conference on Learning Representations (ICLR)},
+  year      = {2021}
+}
+
+  % Checked on arXiv 2026-12-12 (v2).
+@misc{jaus2025goodenough,
+  author = {Jaus, Alexander and Marinov, Zdravko and Seibold, Constantin and Rei{\ss}, Simon
+            and Wei, Jiale and Kleesiek, Jens and Stiefelhagen, Rainer},
+  title  = {Good Enough? {A}n Investigation on the Impact of Label Quality in Large-Scale Medical
+            Datasets},
+  year   = {2025},
+  note   = {arXiv:2505.20928}
+}
+
+  % Checked on arXiv 2026-12-12.
+@misc{vorontsov2021labelnoise,
+  author = {Vorontsov, Eugene and Kadoury, Samuel},
+  title  = {Label noise in segmentation networks: mitigation must deal with bias},
+  year   = {2021},
+  note   = {arXiv:2107.02189}
+}
+
+  % Checked on arXiv 2026-12-12.
+@misc{rottmann2023labelerrors,
+  author = {Rottmann, Matthias and Reese, Marco},
+  title  = {Automated Detection of Label Errors in Semantic Segmentation Datasets via Deep
+            Learning and Uncertainty Quantification},
+  year   = {2022},
+  note   = {arXiv:2207.06104}
+}
+
+  % Checked on Crossref 2026-12-12.
+@article{olofsson2014goodpractices,
+  author  = {Olofsson, Pontus and Foody, Giles M. and Herold, Martin and Stehman, Stephen V.
+             and Woodcock, Curtis E. and Wulder, Michael A.},
+  title   = {Good practices for estimating area and assessing accuracy of land change},
+  journal = {Remote Sensing of Environment},
+  volume  = {148},
+  pages   = {42--57},
+  year    = {2014},
+  doi     = {10.1016/j.rse.2014.02.015}
+}
+
+  % Checked on Crossref 2026-12-12.
+@article{gebru2021datasheets,
+  author  = {Gebru, Timnit and Morgenstern, Jamie and Vecchione, Briana and Vaughan, Jennifer Wortman
+             and Wallach, Hanna and {Daum{\'e} III}, Hal and Crawford, Kate},
+  title   = {Datasheets for datasets},
+  journal = {Communications of the ACM},
+  volume  = {64},
+  number  = {12},
+  pages   = {86--92},
+  year    = {2021},
+  doi     = {10.1145/3458723}
+}
+
+%% ---- Segmentation frameworks (from the September draft, except nnFoundation) -----
+
+  % Checked on Crossref 2026-12-12.
+@article{isensee2021nnunet,
+  author  = {Isensee, Fabian and Jaeger, Paul F. and Kohl, Simon A. A. and Petersen, Jens
+             and Maier-Hein, Klaus H.},
+  title   = {{nnU-Net}: a self-configuring method for deep learning-based biomedical image
+             segmentation},
+  journal = {Nature Methods},
+  volume  = {18},
+  number  = {2},
+  pages   = {203--211},
+  year    = {2021},
+  doi     = {10.1038/s41592-020-01008-z}
+}
+
+  % Checked on Crossref 2026-12-12 (author order); LNCS volume from the MICCAI 2024 paper page.
+@inproceedings{isensee2024revisited,
+  author    = {Isensee, Fabian and Wald, Tassilo and Ulrich, Constantin and Baumgartner, Michael
+               and Roy, Saikat and Maier-Hein, Klaus H. and Jaeger, Paul F.},
+  title     = {{nnU-Net} Revisited: A Call for Rigorous Validation in {3D} Medical Image
+               Segmentation},
+  booktitle = {Medical Image Computing and Computer Assisted Intervention (MICCAI 2024)},
+  series    = {Lecture Notes in Computer Science},
+  volume    = {15009},
+  pages     = {488--498},
+  publisher = {Springer},
+  year      = {2024},
+  doi       = {10.1007/978-3-031-72114-4_47}
+}
+
+  % Checked on arXiv 2026-12-12 (v1, 22 Sep 2026; long consortium author list shortened to
+  % "and others"). The first author is listed on arXiv as "Constantin Ulrich Harsy".
+@misc{ulrich2026nnfoundation,
+  author = {{Ulrich Harsy}, Constantin and Wald, Tassilo and Gotkowski, Karol and Kirchhoff, Yannick
+            and others},
+  title  = {{nnFoundation}: {3D} Foundation Models for Radiology},
+  year   = {2026},
+  note   = {arXiv:2609.26924}
+}
+
+  % Checked on Crossref 2026-12-12 (authors); LNCS 13816 is the FLARE 2022 volume. Crossref
+  % deposits 2022; the Springer imprint date is 2023.
+@inproceedings{huang2022revisiting,
+  author    = {Huang, Ziyan and Wang, Haoyu and Ye, Jin and Niu, Jingqi and Tu, Can and Yang, Yuncheng
+               and Du, Shiyi and Deng, Zhongying and Gu, Lixu and He, Junjun},
+  title     = {Revisiting {nnU-Net} for Iterative Pseudo Labeling and Efficient Sliding
+               Window Inference},
+  booktitle = {Fast and Low-Resource Semi-supervised Abdominal Organ Segmentation
+               (FLARE 2022)},
+  series    = {Lecture Notes in Computer Science},
+  volume    = {13816},
+  pages     = {178--189},
+  publisher = {Springer},
+  year      = {2022},
+  doi       = {10.1007/978-3-031-23911-3_16}
+}
+
+%% ---- Losses (from the September draft) ------------------------------------------
+
+  % Checked on Crossref 2026-12-12 (authors, pages). The book is ECCV 2024 Part LXXVII (print ISBN
+  % 978-3-031-72979-9); its LNCS volume number was not confirmed, so it is left out.
+@inproceedings{kirchhoff2024skeletonrecall,
+  author    = {Kirchhoff, Yannick and Rokuss, Maximilian R. and Roy, Saikat and Kovacs, Balint
+               and Ulrich, Constantin and Wald, Tassilo and Zenk, Maximilian and Vollmuth, Philipp
+               and Kleesiek, Jens and Isensee, Fabian and Maier-Hein, Klaus},
+  title     = {Skeleton Recall Loss for Connectivity Conserving and Resource Efficient
+               Segmentation of Thin Tubular Structures},
+  booktitle = {Computer Vision -- ECCV 2024},
+  series    = {Lecture Notes in Computer Science},
+  pages     = {218--234},
+  publisher = {Springer},
+  year      = {2024},
+  doi       = {10.1007/978-3-031-72980-5_13}
+}
+
+  % Checked on Crossref 2026-12-12.
+@article{kervadec2021boundary,
+  author  = {Kervadec, Hoel and Bouchtiba, Jihene and Desrosiers, Christian and Granger, Eric
+             and Dolz, Jose and Ben Ayed, Ismail},
+  title   = {Boundary loss for highly unbalanced segmentation},
+  journal = {Medical Image Analysis},
+  volume  = {67},
+  pages   = {101851},
+  year    = {2021},
+  doi     = {10.1016/j.media.2020.101851}
+}
+
+  % Checked on Crossref 2026-12-12.
+@inproceedings{abraham2019novel,
+  author    = {Abraham, Nabila and Khan, Naimul Mefraz},
+  title     = {A Novel Focal {Tversky} Loss Function With Improved Attention {U-Net} for Lesion
+               Segmentation},
+  booktitle = {2019 IEEE 16th International Symposium on Biomedical Imaging (ISBI 2019)},
+  pages     = {683--687},
+  publisher = {IEEE},
+  year      = {2019},
+  doi       = {10.1109/ISBI.2019.8759329}
+}
+
+%% ---- Metrics ---------------------------------------------------------------------
+
+  % Checked on Crossref 2026-12-12: 73 authors, the first two given here.
+@article{maierhein2024metrics,
+  author  = {Maier-Hein, Lena and Reinke, Annika and others},
+  title   = {Metrics reloaded: recommendations for image analysis validation},
+  journal = {Nature Methods},
+  volume  = {21},
+  number  = {2},
+  pages   = {195--212},
+  year    = {2024},
+  doi     = {10.1038/s41592-023-02151-z}
+}
+
+  % Checked on Crossref 2026-12-12: 29 authors, the first three given here.
+@article{nikolov2021clinically,
+  author  = {Nikolov, Stanislav and Blackwell, Sam and Zverovitch, Alexei and others},
+  title   = {Clinically Applicable Segmentation of Head and Neck Anatomy for Radiotherapy:
+             Deep Learning Algorithm Development and Validation Study},
+  journal = {Journal of Medical Internet Research},
+  volume  = {23},
+  number  = {7},
+  pages   = {e26151},
+  year    = {2021},
+  doi     = {10.2196/26151}
+}
+
+  % Checked on Crossref 2026-12-12.
+@inproceedings{shit2021cldice,
+  author    = {Shit, Suprosanna and Paetzold, Johannes C. and Sekuboyina, Anjany and Ezhov, Ivan
+               and Unger, Alexander and Zhylka, Andrey and Pluim, Josien P. W. and Bauer, Ulrich
+               and Menze, Bjoern H.},
+  title     = {{clDice} -- a Novel Topology-Preserving Loss Function for Tubular Structure
+               Segmentation},
+  booktitle = {Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern
+               Recognition (CVPR)},
+  pages     = {16555--16564},
+  year      = {2021},
+  doi       = {10.1109/CVPR46437.2021.01629}
+}
+
+  % Primus and OpenMind: full author lists as printed on arXiv, 2026-12-23.
+@article{wald2026primus,
+  author  = {Wald, Tassilo and Roy, Saikat and Isensee, Fabian and Ulrich, Constantin and Ziegler, Sebastian and
+             Trofimova, Dasha and Stock, Raphael and Baumgartner, Michael and K{\"o}hler, Gregor and Maier-Hein, Klaus},
+  title   = {{Primus}: Enforcing Attention Usage for {3D} Medical Image Segmentation},
+  journal = {Transactions on Machine Learning Research, arXiv:2503.01835},
+  year    = {2026}
+}
+
+@inproceedings{wald2025openmind,
+  author  = {Wald, Tassilo and Ulrich, Constantin and Suprijadi, Jonathan and Ziegler, Sebastian and Nohel, Michal and
+             Peretzke, Robin and K{\"o}hler, Gregor and Maier-Hein, Klaus H.},
+  title     = {An {OpenMind} for {3D} Medical Vision Self-Supervised Learning},
+  booktitle = {Proceedings of the IEEE/CVF International Conference on Computer Vision (ICCV)},
+  year      = {2025},
+  note      = {arXiv:2412.17041}
+}
+
+%% ---- The author's thesis ---------------------------------------------------------
+@mastersthesis{morgan2026thesis,
+  author = {Morgan, Oliver Parker},
+  title  = {{Detection and Classification of Defects in Oak Logs from CT Scans}},
+  type   = {Bachelor's thesis},
+  school = {Czech Technical University in Prague, Faculty of Information Technology},
+  year   = {2026}
+}
+
+@misc{bouteille2025closer,
+  author        = {Bouteille, Luc and Jaus, Alexander and Kleesiek, Jens and Stiefelhagen, Rainer
+                   and Heine, Lukas},
+  title         = {Learning to Look Closer: A New Instance-Wise Loss for Small Cerebral Lesion
+                   Segmentation},
+  year          = {2025},
+  eprint        = {2511.17146},
+  archivePrefix = {arXiv}
+}
