@@ -68,7 +68,7 @@ for ref, title in (("gold", "gold v10"), ("hand", "the original hand labels")):
 card = f"""# {name}: baseline segmentation model for the oak CT defect dataset v1.0
 
 nnU-Net (residual-encoder U-Net) initialised from nnFoundationCNN and fine-tuned for 300 epochs on the 31 labelled logs
-of dataset v1.0 (label release 2026-12-02): the official split's training set. Input: one CT channel (scanner units,
+of dataset v1.0 with its benchmark labels (`labels_benchmark.nii.gz`, label release 2026-12-02): the official split's training set. Input: one CT channel (scanner units,
 HU-like); output: 0 background, 1 healthy wood, 2 knot, 3 rot, 4 bark, 5 crack, 6 insect galleries.
 
 - Dataset {ds}, trainer `{tr}`, plans `{pl}`, configuration `3d_fullres`, fold {fold} (the official split).

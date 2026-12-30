@@ -12,7 +12,8 @@ facts as machine-readable metadata, including the Responsible-AI fields.
 | path | what |
 |---|---|
 | `logs/<log>/ct.nii.gz` | CT of a whole log section, int16 (scanner units, HU-like), NIfTI |
-| `logs/<log>/labels.nii.gz` | labels 0-7 (table below) on the CT's grid |
+| `logs/<log>/labels.nii.gz` | labels 0-7 (table below) on the CT's grid: **the labels to use** |
+| `logs/<log>/labels_benchmark.nii.gz` | the earlier labels (release `{BENCH_RELEASE}`) that the published baselines were trained on; use them only to reproduce those scores |
 | `logs/<log>/convention_mask.nii.gz` | voxels decided by a per-log convention: `value & 1` inner-bark band, `value & 2` bark/wood seam |
 | `gold/<part>/ct.nii.gz`, `labels.nii.gz` | the 21 hand-labelled parts (gold v10: the hand labels passed through the same conventions) |
 | `gold/<part>/labels_hand.nii.gz` | the original CVAT hand labels, untouched by any rule |
@@ -22,7 +23,8 @@ facts as machine-readable metadata, including the Responsible-AI fields.
 | `metadata/acquisition.csv`, `metadata/geometry.csv` | scanner settings per scan; length, diameter and spacing per log |
 | `metadata/log_ids.csv` | each log's public number, scan id (DUB_n, dub_n) and stem |
 | `metadata/stems.json` | which logs were cut from one tree (7 stems hold 18 of the 31 logs, matched by their end faces) |
-| `volumes.csv` | class volumes per log and part, cm³ |
+| `volumes.csv` | class volumes per log and part, cm³ (of `labels.nii.gz`) |
+| `changes.csv` | volume that differs between `labels_benchmark` and `labels`, per log and pair of classes, cm³ |
 | `LABELLING.md` | the full labelling conventions and how each step made the labels |
 | `provenance/` | per-log records of every pipeline step and review drawing |
 
@@ -110,10 +112,13 @@ the pipeline's rules; knot, rot and insect galleries are the annotators' own.
 3. the author reviewed every log on a web page (cross-sections and 16 radial planes) over {N_ROUNDS} rounds. {N_DRAWINGS} sparse
    drawings (clicks, lines and filled areas, about 9 h of drawing) were read against the CT rather than painted:
    an area changes only the voxels of its class that the CT supports. Repeated patterns became rules or per-log
-   rulings, checked on drawings held out of the fit.
+   rulings, checked on drawings held out of the fit. This state is `labels_benchmark.nii.gz`;
+4. five further rounds of corrections, made and checked in the CT with AI review sessions on every log at the author's request,
+   changed 0.53 % of the material: mostly the bark line, and insect galleries that had been labelled crack or wood. In four
+   scans, a short end that is shifted against the rest of the log became class 7. This state is `labels.nii.gz`.
 
 `LABELLING.md` gives every convention with its date; `provenance/<log>/` records each step. Of {N_RECORDS} drawing
-records, {RECORDS_HELD} hold in the final labels.
+records, {RECORDS_HELD} hold in `labels_benchmark.nii.gz`.
 
 **Conventions that differ per log.** On 8 logs the author drew the inner bark as bark, so the bark/wood line lies
 1.75-4.5 mm deeper there. The thin air seam between attached bark and the wood is labelled where the author drew it:
@@ -122,6 +127,9 @@ the CT, so these voxels are marked in `convention_mask.nii.gz`. `evaluate.py --i
 Bark is also scored with a 4.5 mm boundary tolerance.
 
 ## Quality of the labels
+
+The audit was made on label release 2026-11-20. Until `labels_benchmark` 0.03 % of the material changed, and until `labels` a
+further 0.53 %. The later corrections were checked in images by AI review sessions, not by a new human audit.
 
 {AUDIT}
 
@@ -135,7 +143,7 @@ agreeing with themselves; the audit above does not, because the author named eac
 - **official**: train on the 31 logs, test on the 21 gold parts;
 - **lolo_gold**: five folds, each holding out one gold log;
 - **cv_stems**: five folds over the 31 logs that never split a tree (`metadata/stems.json`), scored against their own
-  labels (agreement with the pipeline labels, not hand ground truth);
+  labels (agreement with the pipeline labels, not hand ground truth; the published value used `labels_benchmark`);
 - **cv_logs**: the earlier random five folds, kept to compare with earlier results; it puts logs of one tree on both
   sides, so its scores are optimistic.
 
@@ -144,6 +152,7 @@ Name each prediction `<case>.nii.gz` (`dub_1_part0.nii.gz`, `DUB_10.nii.gz`) in 
 ```
 python evaluate.py --pred PRED --ref gold --split splits.json --set test             # official
 python evaluate.py --pred PRED --ref logs --split splits.json --set cv_stems --fold 0 --ignore-dir logs
+    # add --ref-name labels_benchmark to score against the earlier labels
 ```
 
 Every case of the set must have a prediction. Results are per log
@@ -152,6 +161,10 @@ difference of about 1 Dice point is inside the interval: compare models log by l
 
 The 31 logs' labels were made with models trained on the gold logs, so the official split carries the gold
 annotators' style into training. It does not carry the gold voxels.
+
+The published baselines below were trained on `labels_benchmark`. The test labels in `gold/` are the same in both releases. A second
+training on labels of 2026-12-18, which held the first of these corrections, reached the same mean Dice (0.780). The models have
+not been retrained on `labels.nii.gz` itself.
 
 {BASELINES}
 

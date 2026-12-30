@@ -28,7 +28,7 @@ ARMS = {"d12_b05_pretrained_official": "b05 nnFoundationCNN fine-tune (300 ep)",
         "d12_b02_resenc_vanilla_official": "b02 ResEnc-L, plain nnU-Net (1000 ep)",
         "d11_e02_baseline": "earlier: student on 2026-09 pseudo-labels (5 folds)",
         "d2_e02_baseline": "earlier: teacher on the gold only (5 folds)",
-        "final": "**baseline: b05 recipe on this release's labels**",
+        "final": "**baseline: b05 recipe on the benchmark labels (2026-12-02)**",
         "final_nostem": "baseline without DUB_10/DUB_19 (stem-mates of the test log dub_1)"}
 FINAL_FILES = {"final": "official", "final_nostem": "official_nostem"}
 QUESTIONS = [("d12_b05c_scratch_official", "d12_b05_pretrained_official", "pretraining (b05 - b05c)"),
@@ -36,7 +36,7 @@ QUESTIONS = [("d12_b05c_scratch_official", "d12_b05_pretrained_official", "pretr
              ("d12_b02_resenc_vanilla_official", "d12_b01_resenc_wood_official", "the wood recipe (b01 - b02)"),
              ("d2_e02_baseline", "d12_b02_resenc_vanilla_official", "training on the 31 labelled logs vs on the 4 other gold logs (b02 - teacher)"),
              ("d11_e02_baseline", "d12_b05_pretrained_official", "new labels + pretraining vs the earlier student (b05 - d11)"),
-             ("d12_b05_pretrained_official", "final", "labels of this release vs of 2026-11-18, same recipe (baseline - b05)"),
+             ("d12_b05_pretrained_official", "final", "benchmark labels (2026-12-02) vs those of 2026-11-18, same recipe (baseline - b05)"),
              ("final", "final_nostem", "without the test log's stem-mates DUB_10/DUB_19 (fold 6 - fold 5)")]
 CLAIM_MIN, CLAIM_LOGS = 0.01, 4
 
@@ -89,7 +89,7 @@ def main():
              f"Official split (train on the 31 logs, test on the 21 gold parts of 5 logs). Dice per class over the logs "
              f"that have it, mean over classes 1-6 with a bootstrap interval over the 5 logs. An effect needs at least "
              f"{CLAIM_MIN} mean Dice and the same sign on {CLAIM_LOGS} of 5 logs. b01-b05c were trained on the labels "
-             f"of 2026-11-18; the baseline on this release's labels. The earlier models were trained on older labels "
+             f"of 2026-11-18; the baseline on the benchmark labels (`labels_benchmark.nii.gz`). The earlier models were trained on older labels "
              f"and gold logs (5-fold, held-out parts), so they are references, not arms.", ""]
     tag = gold.name.replace("labels_final_", "")
     lines += section(f"Against gold {tag}", g, "Bark, healthy wood and crack width partly follow the labelling rules here.")
