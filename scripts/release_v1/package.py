@@ -23,12 +23,17 @@ import csv
 import hashlib
 import json
 import random
+import re
 import shutil
 import tarfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 STEMS = HERE.parents[1] / "configs" / "stems.json"
+LOG_NUMBERS = HERE.parents[1] / "configs" / "log_numbers.json"
+# an internal log id, with an optional slash list of more numbers of the same prefix (DUB_16/17/18)
+ID_RE = re.compile(r"(?<![A-Za-z0-9])(DUB|dub)_(\d+)((?:/\d+)*)(?!\d)(?!/\d)")
+TEXT_SUFFIXES = (".md", ".csv", ".json", ".cff", ".txt", ".py")
 NAMES = ["Background", "Healthy wood", "Knot", "Rot", "Bark", "Crack", "Insect galleries", "Ignore (partial scan)"]
 GOLD_LOGS = ["dub_1", "dub_11", "dub_3", "dub_37", "dub_5"]
 CV_FOLDS = 5
@@ -108,6 +113,57 @@ def splits(logs: list, parts: list, stems: dict | None = None) -> dict:
         "cv_logs": cv,
         **({"cv_stems": stem_folds(logs, stems)} if stems else {}),
     }
+
+
+def public_ids(path: Path = LOG_NUMBERS) -> dict:
+    """Internal log id -> public name (configs/log_numbers.json: the 31 whole logs log_01-log_31, gold logs 32-36)."""
+    d = json.loads(Path(path).read_text())
+    return {k: d["format"].format(v) for k, v in d["numbers"].items()}
+
+
+def renumber_text(t: str, ids: dict) -> str:
+    """Every internal log id in t by its public name; 'DUB_16/17' -> 'log_13/14'. Ids not in the table stay."""
+    def one(m):
+        pre, nums = m.group(1), [m.group(2)] + [n for n in m.group(3).split("/") if n]
+        new = [ids.get(f"{pre}_{n}") for n in nums]
+        if any(v is None for v in new):
+            return m.group(0)
+        head = new[0]
+        stem = head.rsplit("_", 1)[0]
+        return "/".join([head] + [v[len(stem) + 1:] if v.startswith(stem + "_") else v for v in new[1:]])
+    return ID_RE.sub(one, t)
+
+
+def renumber(out: Path, ids: dict, stems: dict | None = None) -> None:
+    """The package under public log names: folders and file names under logs/, gold/, provenance/, and every id in
+    its text files; metadata/log_ids.csv keeps the table (written last, so it holds the internal ids)."""
+    for d in ("logs", "gold", "provenance"):
+        base = out / d
+        if not base.is_dir():
+            continue
+        for p in sorted(base.rglob("*"), key=lambda p: -len(p.parts)):    # deepest first: parents still valid
+            n = renumber_text(p.name, ids)
+            if n == p.name:
+                continue
+            dst = p.with_name(n)
+            if dst.exists():                         # a rebuild over a renumbered package: the new copy wins
+                shutil.rmtree(dst) if dst.is_dir() else dst.unlink()
+            p.rename(dst)
+    for p in out.rglob("*"):
+        if p.is_file() and p.suffix in TEXT_SUFFIXES and p.name != "log_ids.csv":
+            t = p.read_text()
+            n = renumber_text(t, ids)
+            if n != t:                                # a new file, never through a hard link into the release
+                tmp = p.with_name(p.name + ".tmp")
+                tmp.write_text(n)
+                tmp.replace(p)
+    stem = {c: s for s, cs in (stems or {}).get("stems", {}).items() for c in cs}
+    (out / "metadata").mkdir(exist_ok=True)
+    with open(out / "metadata" / "log_ids.csv", "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["log", "scan_id", "kind", "stem"])
+        for k, v in sorted(ids.items(), key=lambda kv: kv[1]):
+            w.writerow([v, k, "gold" if k.startswith("dub_") else "log", stem.get(k, "")])
 
 
 def read_csv(p):
@@ -220,6 +276,7 @@ def main():
     ap.add_argument("--date", default="", help="the publication date, YYYY-MM-DD")
     ap.add_argument("--docs-only", action="store_true", help="rewrite the documents and checksums, keep the volumes")
     ap.add_argument("--zenodo", action="store_true")
+    ap.add_argument("--keep-ids", action="store_true", help="keep the internal log ids (DUB_n, dub_n), no log_NN")
     a = ap.parse_args()
     out = a.out
     rel = a.release
@@ -288,6 +345,10 @@ def main():
     (out / "README.md").write_text(fill((HERE / "README_v1.md").read_text(), vals))
     for name in ("LICENSE.md", "CITATION.cff", "CHANGELOG.md"):
         (out / name).write_text(fill((HERE / name).read_text(), vals))
+    if not a.keep_ids:
+        ids = public_ids()
+        renumber(out, ids, stems)
+        logs, parts = [renumber_text(c, ids) for c in logs], [renumber_text(p, ids) for p in parts]
     # checksums, archives, Croissant
     files = sorted(p for p in out.rglob("*") if p.is_file() and p.name not in ("SHA256SUMS", "croissant.json"))
     sums = {p: sha256(p) for p in files}

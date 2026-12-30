@@ -15,7 +15,8 @@ How a log's final labels are made (`wood-seg annotate`, the commands in ``cli.py
    e. the bark layer: the shell between the outer surface and the bark/wood boundary (``bark/``);
    f. background and healthy wood from the CT (``background``), then the air inside the log takes the class of
       the defect it belongs to (``voids``), then touching defects are decided as one object (``reconcile``);
-   g. the user's pins as local corrections (``pins``), last;
+   g. the user's pins as local corrections (``pins``), then Claude's exact edits (``edits``), then the author's own
+      edits painted in 3D Slicer (``slicer_edits``, ``scripts/slicer_edit.sh``), exact voxels, last;
    h. label 7 on the scan ends, and the Slicer export (``cli._write_final``).
 
 3. **Gold** (``annotate gold-benchmark``, ``final-gold``): the same procedure on the hand-annotated parts, from

@@ -3,7 +3,7 @@ import pytest
 
 @pytest.mark.slow
 def test_end_to_end_smoke():
-    """Full prepare -> plan -> train (1 epoch, CPU) -> predict -> Slicer export.
+    """Full prepare -> plan -> train (1 epoch, GPU if there is one) -> predict -> Slicer export.
 
     Needs the full nnU-Net stack; run with:  pytest -m slow
     """

@@ -47,7 +47,9 @@ variables it takes, and the partition table in `CLAUDE.md` before changing `--ti
 | `agent_review.py`, `agent_round.sh` | agent review of candidate components from the laptop (uses a Claude subscription: ask first) |
 | `cloud_annotation.py`, `cloud_bark.py` | the same in Claude Code cloud sessions (uses cloud credits: ask first) |
 | `submit_nninteractive_server.sh`, `nninteractive_tunnel.sh` | nnInteractive server on a GPU node, and the laptop tunnel for 3D Slicer |
-| `slicer_review.sh` | open a case of a release in 3D Slicer |
+| `slicer_all.sh` | the release browser in 3D Slicer: all logs in 3D, any log on its CT (docs/SLICER.md) |
+| `slicer_edit.sh` | a log in the browser's edit mode: fix its labels by hand; saved as exact voxels the build applies last |
+| `slicer_review.sh` | open a case of a release in 3D Slicer; `--fetch` copies CTs |
 
 ## Dataset v1.0 and the paper
 

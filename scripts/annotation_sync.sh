@@ -17,6 +17,7 @@
 #   scripts/annotation_sync.sh push-crack FILE      # an exported crack review file -> data/annotation/human_crack/
 #   scripts/annotation_sync.sh pull-slicer DUB_10   # CT + final segmentation + agreement for Slicer
 #   scripts/annotation_sync.sh push-corrected FILE DUB_10  # your Slicer-corrected labelmap -> cluster
+#   scripts/annotation_sync.sh push-slicer-edits    # your edits from scripts/slicer_edit.sh -> cluster (the build reads them)
 set -euo pipefail
 
 HOST="${WOODSEG_CLUSTER:-cluster.in.fit.cvut.cz}"
@@ -92,13 +93,23 @@ case "${1:-}" in
     scp -q "$HOST:$REMOTE/predictions/round2_student/$c/_input/${c}_0000.nii.gz" "$d/"
     echo "pulled $d  (in Slicer: load_annotated(r\"$PWD/$d\"))"
     ;;
+  push-slicer-edits)
+    # the author's exact edits (data/annotation/slicer_edits/<log>.npz + .json), read by the label build
+    # (wood_seg.annotation.slicer_edits); copies every file, so the cluster holds the same edits as this machine
+    shopt -s nullglob
+    files=(data/annotation/slicer_edits/*.npz data/annotation/slicer_edits/*.json)
+    [ ${#files[@]} -eq 0 ] && { echo "no edits in data/annotation/slicer_edits/"; exit 1; }
+    ssh -o BatchMode=yes "$HOST" "mkdir -p $REMOTE/data/annotation/slicer_edits"
+    scp -q "${files[@]}" "$HOST:$REMOTE/data/annotation/slicer_edits/"
+    echo "pushed ${#files[@]} file(s) to data/annotation/slicer_edits/"
+    ;;
   push-corrected)
     ssh -o BatchMode=yes "$HOST" "mkdir -p $REMOTE/data/raw/labels_reviewed"
     scp -q "$2" "$HOST:$REMOTE/data/raw/labels_reviewed/$3.nii.gz"
     echo "pushed $2 -> data/raw/labels_reviewed/$3.nii.gz"
     ;;
   *)
-    sed -n '2,19p' "$0"
+    sed -n '2,20p' "$0"
     exit 1
     ;;
 esac

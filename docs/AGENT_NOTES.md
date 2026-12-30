@@ -578,3 +578,49 @@ home `~/rv13/` (code dirs `code_l` .. `code_n`; scripts `scripts/review2/r10/`).
   on its plane (fills take the connected tissue around them); deleting it turned 600 voxels beside #100's line at
   z897-903 to wood. `pin_regress.py` finds such losses; check them against a build that keeps the pin
   (`~/rv13/d36_with116`) before calling them regressions.
+
+## The Slicer edit mode (2026-12-12): the author fixes labels by hand
+
+`scripts/slicer_edit.sh DUB_36` (docs/SLICER.md, "Editing labels"; `slicer/edit_labels.py`,
+`slicer/wood_effects/RelabelPieceEffect.py`, `wood_seg.annotation.slicer_edits`). The author's edits are exact voxels in
+`data/annotation/slicer_edits/<log>.npz` (+ `.json` summary), applied **last** in `cli._background_step` (after the
+pins, Claude's edits and `reconcile.after_pins`); push them with `annotation_sync.sh push-slicer-edits` before a
+rebuild, and check `background.json` "slicer_edits" (changed, partial, skipped) after it. They are not pins: never
+reinterpret them, and a new rule cannot change them. Read the `.json` (changes, regions, session notes) to learn what
+the author fixed and look for the same error on other logs.
+
+Slicer facts found while building it (5.12):
+
+- The release's seg.nrrd loads as **one shared layer whose label values are the class ids**, over exactly the CT's
+  grid; `arrayFromSegmentInternalBinaryLabelmap` is a view (k, j, i) equal to SimpleITK's array of the file. After an
+  in-place write call `image.Modified()` and every segment's `Modified()`, or the views do not redraw and undo breaks.
+  An undo swaps the buffer: never keep the array across edits.
+- A scripted Segment Editor effect is imported as a module **named after its folder**: a file in `slicer/` would
+  replace Slicer's own `slicer` module. The class name must be the file name.
+- The editor's "editable area" set on the node before its masking combo is filled is reset to Everywhere; set it
+  after the widget is set up, and again on each class change (`_apply_masks`).
+- Slicer binds Ctrl+S (Save Data), Ctrl+Z/Y (scene undo), Ctrl+W (close scene). An app-level event filter that
+  accepts the ShortcutOverride event takes a key from them; QShortcuts with the same keys would be ambiguous.
+- **A Python event filter left installed crashes Slicer at exit** (exit code 1, "exit abnormally"): remove it on
+  `aboutToQuit`. The main window's close goes through Slicer's own questions ("save modified data?" would write
+  into the release; after "are you sure?" -> No the scene was gone): the editor saves, ignores the close and quits.
+- Undo/redo does not fire `SourceRepresentationModified`: mark the log unsaved on undo/redo too.
+- Memory on DUB_36: 2.8 GB open, +0.42 GB per undo step (each holds a copy of the labels), 4 steps kept.
+
+## Rounds 12 to 15 (2026-12-17 to 2026-12-24): voxel edits on top of the round-11 builds
+
+- The rounds are exact voxel lists in `configs/edits.json` (`"op": "voxels", "stage": "final"`, files in `configs/edits/`). A
+  voxel changes only while it has the class the list expects, so a stale list cannot overwrite a later decision.
+- Round 13 is documented in `scripts/review2/r13/README.md`: what was found, what each automatic fix did wrong at first,
+  and what is left to the author. Read it before writing another automatic label fix. Round 14 (`scripts/review2/r14/`) corrected
+  four logs in small boxes from the reviewers' notes. Check the author's pins of a place before calling its label wrong.
+- **Run `scripts/review2/r14/pins_held.py` before every release.** It compares every point the author pinned or drew in two label sets. Rounds 12 and 13
+  had overwritten whole drawn defects (DUB_13, 27, 28, 35) without anyone noticing. **Then look at every lost place in the CT** (`scripts/review2/r15/lost15.py`,
+  `lost_sheet15.py`): round 14 passed over "bark edges that moved a little", and round 15 found that the CT agreed with the author at nearly all of them.
+- Round 15 (`scripts/review2/r15/README.md`) looked at all 31 logs. The unrolled bark map (`barkmap15.py`) shows false patches and slits at once. Bark or Wood cannot be
+  told by grey alone on every log: a dried rim looks like bark on bare wood, porous bark looks like dry sapwood. View random places of a rule, weighted by volume, on each kind of log.
+- Never let two of your jobs share the `amd` node, and look at the queue before you submit.
+- The order matters: verdicts, fixes, one class per cavity, hand decisions, and the frame-to-frame smoothing always last.
+- The author asked for "flawless" labels. No check here can show that. State the audited precision (2026-11-20) and
+  say that rounds 12 to 15 were checked by AI review sessions only.
+- To compare a rebuild with the reviewed state: `scripts/review2/r13/rebuild13.sh` (every log must print SAME).

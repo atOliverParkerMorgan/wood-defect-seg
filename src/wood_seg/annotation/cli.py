@@ -710,10 +710,34 @@ def _background_step(case_dir: Path, meta: dict, labels, before, layer, spare_in
             out, meta["zooms"], int(meta["axis"]), ct, float(background.air_threshold(ct)), rz_air, pinned)
     from wood_seg.annotation import reconcile as reconcile_mod
 
+    # round 11 (2026-12-13): crack pieces confined to a few millimetres along the log are galleries cut across (the
+    # README's convention), never a pinned voxel nor one of the author's crack decisions
+    out, stats["cut_across"] = reconcile_mod.galleries_cut_across(out, meta["zooms"], int(meta["axis"]), keep=pinned,
+                                                                  spare=spare_crack, ct=ct,
+                                                                  thr=float(background.air_threshold(ct)))
     # round 9: what the pins left behind (crack remnants beside a pinned gallery, knot fragments), never a pinned voxel
     out, stats["after_pins"] = reconcile_mod.after_pins(out, ct, meta["zooms"], float(background.air_threshold(ct)),
                                                         keep=pinned)
     del pinned
+    fin = edits_mod.load(meta["case"], stage="final") if int(meta["axis"]) == 2 else []
+    if fin:
+        # round 12 (2026-12-17): Claude's edits the author asked for after drawing their pins (DUB_36: "the middle part
+        # should be basically all rot not crack"), after every rule and the clean-up, so nothing re-decides them; may
+        # change a pinned voxel (the edit's "asked" quotes the request); the author's Slicer edits still come after
+        out, frecs = edits_mod.apply(out, ct, fin, meta["zooms"], keep=None)
+        stats["edits_final"] = {"n": len(frecs), "voxels": sum(r["voxels"] for r in frecs),
+                                "stale": sum(r.get("stale", 0) for r in frecs),
+                                "skipped": [r["id"] for r in frecs if r["skipped"]]}
+        _dump(case_dir / "edits_final.json", {"edits": frecs}, indent=1)
+    else:
+        (case_dir / "edits_final.json").unlink(missing_ok=True)
+    from wood_seg.annotation import slicer_edits
+
+    hand = slicer_edits.load(meta["case"])
+    if hand is not None:
+        # 2026-12-12: the author's own edits in 3D Slicer (scripts/slicer_edit.sh), exact voxels in the release's
+        # x, y, z; last, so no rule changes them (label 7, set after this step, still wins on the scan ends)
+        out, stats["slicer_edits"] = slicer_edits.apply(out, hand)
     wood = out == volumes.LABEL_WOOD
     rng = scan_range.load_doc(case_dir)
     if rng is not None:

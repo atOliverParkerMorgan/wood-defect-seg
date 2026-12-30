@@ -58,7 +58,8 @@ paper's Figure 1.)*
 - **Paper**: [docs/paper/v1/](docs/paper/v1/) (`main.tex`; every number and table comes from the scores through
   `scripts/paper/make_tables.py`, see its README).
 
-Show it: [docs/SLICER.md](docs/SLICER.md) (`scripts/slicer_all.sh`: all logs in 3D Slicer, for presenting).
+Show it: [docs/SLICER.md](docs/SLICER.md) (`scripts/slicer_all.sh`: all logs in 3D Slicer, for presenting;
+`scripts/slicer_edit.sh DUB_36`: fix a log's labels by hand, kept through rebuilds).
 Docs: how the labels were built [docs/AGENTIC_ANNOTATION.md](docs/AGENTIC_ANNOTATION.md),
 [docs/DEFECT_ANNOTATION_GUIDE.md](docs/DEFECT_ANNOTATION_GUIDE.md); lessons and environment
 [docs/AGENT_NOTES.md](docs/AGENT_NOTES.md); cluster [docs/CLUSTER.md](docs/CLUSTER.md).

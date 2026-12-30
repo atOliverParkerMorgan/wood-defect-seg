@@ -6,16 +6,19 @@ For each log of REL_DIR (``logs/<case>.seg.nrrd``) this writes into OUT_DIR:
   holds, in the order insect, crack, rot, knot, bark, ignore, wood, so thin cracks and small holes stay visible at
   2 mm (and look thicker than they are).
 - ``meshes_v<MESH_VERSION>/<case>_<class id>.vtp``: one smoothed, decimated surface per class (knot, rot, bark, crack,
-  insect) made from that copy, in RAS millimetres (Slicer's world frame), so the browser loads them in seconds
+  insect, and the partial scan at the ends, class 7, cut to the log's outline: the label fills whole slices, air
+  included) made from that copy, in RAS millimetres (Slicer's world frame), so the browser loads them in seconds
   instead of building surfaces for every log at start (that took ~5 GB of RAM and minutes for 31 logs).
-- ``index/<case>.json``: the log's RAS bounds and its largest defect pieces per class (centre, extent, an approximate
+- ``index/<case>.json``: the log's RAS bounds, the S ranges of the partial scan at its ends (``ends_s``) and its
+  largest defect pieces per class (centre, extent, an approximate
   size from the 2 mm blocks) for the browser's "jump to" list.
 
 Run with 3D Slicer's own Python, which has numpy, SimpleITK and VTK:
 
     ~/.local/share/Slicer/bin/PythonSlicer slicer/overview_cache.py REL_DIR OUT_DIR [--workers N]
 
-Outputs newer than their source are kept, so a second run only fills what is missing.
+Outputs newer than their source are kept, so a second run only fills what is missing (also a class added to
+MESH_CLASSES, or a field added to the index, without remaking the rest).
 """
 import json
 import sys
@@ -31,10 +34,11 @@ RANK = np.array([0, 1, 4, 5, 3, 6, 7, 2], np.uint8)
 CLASS_OF_RANK = np.argsort(RANK).astype(np.uint8)
 
 NAMES = {1: "Healthy wood", 2: "Knot", 3: "Rot", 4: "Bark", 5: "Crack", 6: "Insect damage", 7: "Ignore (partial scan)"}
-MESH_CLASSES = (2, 3, 4, 5, 6)
+MESH_CLASSES = (2, 3, 4, 5, 6, 7)
+V1_CLASSES = (2, 3, 4, 5, 6)     # what a .done file without a class list holds
 MESH_VERSION = 1
 # share of triangles removed after smoothing: the bark is a large thin shell shown see-through, so it can be coarse
-DECIMATE = {2: 0.6, 3: 0.6, 4: 0.85, 5: 0.6, 6: 0.5}
+DECIMATE = {2: 0.6, 3: 0.6, 4: 0.85, 5: 0.6, 6: 0.5, 7: 0.85}
 SMOOTH_ITER = 15
 DEFECT_CLASSES = (2, 3, 5, 6)
 TOP_PER_CLASS = 10
@@ -78,6 +82,35 @@ def ras_bounds(img) -> list:
     p = (m @ corners.T).T[:, :3]
     lo, hi = p.min(0), p.max(0)
     return [float(lo[0]), float(hi[0]), float(lo[1]), float(hi[1]), float(lo[2]), float(hi[2])]
+
+
+def scan_ends(img) -> list:
+    """[[s_from, s_to], ...] in RAS mm: the runs of slices (along the image's k axis, the log's axis) that hold the
+    partial scan (class 7), block edges included, lowest S first."""
+    arr = sitk.GetArrayViewFromImage(img)
+    m = index_to_ras(img)
+    has = np.asarray(arr == 7).any(axis=(1, 2))
+    out, k = [], 0
+    while k < len(has):
+        if not has[k]:
+            k += 1
+            continue
+        j = k
+        while j + 1 < len(has) and has[j + 1]:
+            j += 1
+        s = sorted(float((m @ np.array([0.0, 0.0, kk, 1.0]))[2]) for kk in (k - 0.5, j + 0.5))
+        out.append(s)
+        k = j + 1
+    return sorted(out)
+
+
+def mesh_mask(arr: np.ndarray, cls: int) -> np.ndarray:
+    """Voxels of a class to mesh. The partial scan (7) fills whole slices, air included: keep it inside the log's
+    outline (any labelled material along the log), so it shows as caps continuing the log."""
+    mask = arr == cls
+    if cls == 7:
+        mask &= ((arr > 0) & (arr != 7)).any(axis=0)[None]
+    return mask
 
 
 def defect_index(img) -> list:
@@ -127,7 +160,7 @@ def _mesh(arr: np.ndarray, cls: int, matrix: np.ndarray):
     import vtk
     from vtk.util import numpy_support as ns
 
-    mask = arr == cls
+    mask = mesh_mask(arr, cls)
     if not mask.any():
         return None
     nz, ny, nx = arr.shape
@@ -177,15 +210,19 @@ def mesh_and_index(small: Path, out_dir: Path) -> str:
     idir = out_dir / "index"
     done = mdir / f"{case}.done"
     ipath = idir / f"{case}.json"
-    if done.exists() and ipath.exists() and min(done.stat().st_mtime, ipath.stat().st_mtime) >= small.stat().st_mtime:
+    fresh = done.exists() and ipath.exists() and min(done.stat().st_mtime, ipath.stat().st_mtime) >= small.stat().st_mtime
+    made = json.loads(done.read_text()) if fresh else {}
+    todo = [c for c in MESH_CLASSES if c not in made.get("classes", V1_CLASSES)] if fresh else list(MESH_CLASSES)
+    index_ok = fresh and "ends_s" in json.loads(ipath.read_text())
+    if not todo and index_ok:
         return ""
     img = sitk.ReadImage(str(small))
     arr = sitk.GetArrayFromImage(img)
     m = index_to_ras(img)
     mdir.mkdir(parents=True, exist_ok=True)
     idir.mkdir(parents=True, exist_ok=True)
-    tris = {}
-    for cls in MESH_CLASSES:
+    tris = {int(c): n for c, n in made.get("triangles", {}).items() if int(c) not in todo}
+    for cls in todo:
         dst = mdir / f"{case}_{cls}.vtp"
         poly = _mesh(arr, cls, m)
         if poly is None or poly.GetNumberOfCells() == 0:
@@ -202,12 +239,13 @@ def mesh_and_index(small: Path, out_dir: Path) -> str:
         tris[cls] = poly.GetNumberOfCells()
     counts = {int(c): int((arr == c).sum()) for c in range(8)}
     info = {"case": case, "bounds_ras": ras_bounds(img), "spacing_mm": list(img.GetSpacing()),
-            "blocks": counts, "defects": defect_index(img)}
+            "blocks": counts, "ends_s": scan_ends(img), "defects": defect_index(img)}
     tmp = ipath.with_name(ipath.name + ".part")
     tmp.write_text(json.dumps(info, indent=1))
     tmp.replace(ipath)
-    done.write_text(json.dumps({"triangles": tris}))
-    return f"{case}: meshes {sum(tris.values()):,} triangles, {len(info['defects'])} pieces listed"
+    done.write_text(json.dumps({"classes": list(MESH_CLASSES), "triangles": tris}))
+    return (f"{case}: meshes of classes {todo} ({sum(tris.values()):,} triangles in all), "
+            f"{len(info['defects'])} pieces listed, partial scan at S {info['ends_s']}")
 
 
 def main(argv) -> None:

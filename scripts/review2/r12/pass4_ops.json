@@ -1,0 +1,6 @@
+[
+ {"case": "DUB_19", "id": "bark31", "op": "to_neighbours", "z": [86, 136], "a": [31, 62.5], "d": [-3, 8], "from": [4], "why": "pass 4 C2: a 0-4 mm teal strip on bare wood (rays and checks run to the surface, z80 and z140 bare) at 31-62 deg z88-130; the checks were cut by it"},
+ {"case": "DUB_20", "id": "wedge300", "op": "relabel", "box": [335, 372, 101, 130, 288, 322], "z": [288, 322], "a": [290, 315], "d": [0, 15], "from": [4], "to": 1, "why": "pass 4 C3: two radial teal wedges inside bare wood at ~300-306 deg z296-316 (the loose bark fragment outside the log at y<100 stays)"},
+ {"case": "DUB_27", "id": "seam0", "op": "to_neighbours", "z": [190, 320], "a": [352, 362], "d": [0, 22], "from": [6], "why": "pass 4 D1: the dark line at 355-2 deg runs inside the bark layer (inner/outer bark boundary) for 12 cm; DUB_27's seam is Background and air in the bark is bark, but it was magenta on a few slices only"},
+ {"case": "DUB_36", "id": "block1390", "op": "relabel", "z": [1385, 1396], "a": [74, 84.8], "d": [0, 6], "from": [4], "to": 1, "why": "pass 4 E1: a teal block 0-4 mm on bare wood at 76-85 deg on z1388-1392 only (the lifted plate's on/off steps nearby follow the CT and stay)"}
+]

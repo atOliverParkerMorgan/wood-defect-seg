@@ -7,12 +7,13 @@
 #   RELEASE_ID=2026-12-01 scripts/slicer_all.sh
 #   scripts/slicer_all.sh --prepare           # only pull the labels and make the overview copies and surfaces
 #   OFFLINE=1 scripts/slicer_all.sh           # never contact the cluster: the newest release on this machine
+#   EDIT=1 scripts/slicer_all.sh DUB_36       # DUB_36 in edit mode (what scripts/slicer_edit.sh does)
 #
 # First use pulls the release's labels (~140 MB for 31 logs), volumes.csv and README into
 # data/release/final_labels_<id>/ (checked against the release's SHA256SUMS on every start) and makes 2 mm copies,
 # 3D surfaces and a defect index in data/release_overview/<id>/ with Slicer's own Python (~10 minutes once). A log's
-# CT (~500 MB) is copied only when asked, from the panel, into data/release_ct/ (shared with
-# scripts/slicer_review.sh). The VPN to the cluster is brought up when needed; without the cluster the newest release
+# CT (~500 MB) is copied into data/release_ct/ (shared with scripts/slicer_review.sh) when the log is opened, or for
+# all logs before a talk with `scripts/slicer_review.sh --fetch all` or Fetch all CTs in the panel. The VPN to the cluster is brought up when needed; without the cluster the newest release
 # already on this machine opens as it is. How to use the panel: docs/SLICER.md.
 set -euo pipefail
 
@@ -71,8 +72,9 @@ ls "$REL"/logs/*.seg.nrrd >/dev/null 2>&1 || { echo "no labels in $REL"; exit 1;
 
 [ "$START" = "--prepare" ] && { echo "ready: $REL, $OV"; exit 0; }
 
-# Show log fetches a missing CT by itself, unless OFFLINE
+# Show log fetches a missing CT by itself, unless OFFLINE; EDIT=1 opens the log in edit mode (scripts/slicer_edit.sh)
 FETCH=True; [ -n "${OFFLINE:-}" ] && FETCH=False
+EDIT_PY=False; [ -n "${EDIT:-}" ] && EDIT_PY=True
 # one line: Slicer rejects --python-code containing newlines
 exec "$SLICER" --no-splash --python-code \
-  "exec(open(r'$ROOT/slicer/browse_release.py').read()); browse_release(r'$ROOT/$REL', r'$ROOT/$OV', r'$ROOT/data/release_ct', r'$HOST', r'$REMOTE', r'$START', fetch=$FETCH)"
+  "exec(open(r'$ROOT/slicer/browse_release.py').read()); browse_release(r'$ROOT/$REL', r'$ROOT/$OV', r'$ROOT/data/release_ct', r'$HOST', r'$REMOTE', r'$START', fetch=$FETCH, root=r'$ROOT', edit=$EDIT_PY)"

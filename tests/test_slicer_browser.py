@@ -118,3 +118,114 @@ def test_plane_fov_fits_the_log_and_keeps_the_view_shape():
     w, h = br.plane_fov(size, coronal, aspect=2.0, margin=1.0)
     assert (w, h) == (pytest.approx(1200.0), pytest.approx(600.0))
     assert w >= 200 and h >= 600
+
+
+def test_scan_ends_and_partial_caps_follow_the_log():
+    arr = np.zeros((20, 12, 12), np.uint8)
+    arr[:, 3:9, 3:9] = 1                          # the log's outline: 6 x 6 voxels
+    arr[:3] = 7                                    # partial scan at both ends, whole slices, air included
+    arr[17:] = 7
+    img = _image(arr, spacing=(2.0, 2.0, 2.0), origin=(0.0, 0.0, 10.0))
+    assert oc.scan_ends(img) == [pytest.approx([9.0, 15.0]), pytest.approx([43.0, 49.0])]
+    cap = oc.mesh_mask(arr, 7)
+    assert cap[0].sum() == 36 and not cap[:, 0, 0].any()        # inside the outline only
+    assert oc.scan_ends(_image(np.ones((5, 4, 4)))) == []
+    assert br.ends_text([[9.0, 15.0]]) == ["Partial scan (not labelled): 6 mm of the log at S 9 to 15"]
+
+
+def test_colours_crack_red_knot_orange_all_distinct():
+    r, g, b = br.COLORS[5]                        # crack: red
+    assert r > 0.8 and g < 0.2 and b < 0.2
+    r, g, b = br.COLORS[2]                        # knot: orange
+    assert r > 0.9 and 0.4 < g < 0.7 and b < 0.15
+    cols = [br.COLORS[v] for v in (*br.SHOWN, br.PARTIAL)]
+    for i in range(len(cols)):
+        for j in range(i + 1, len(cols)):
+            assert sum(abs(x - y) for x, y in zip(cols[i], cols[j])) > 0.3, (i, j)
+    # the defects stand out on a dark CT hole: luminance well above black
+    for v in (2, 3, 5, 6):
+        r, g, b = br.COLORS[v]
+        assert 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.2, v
+
+
+def test_neighbour_wraps_round_the_list():
+    cases = ["DUB_2", "DUB_4", "DUB_6"]
+    assert br.neighbour(cases, "DUB_4", 1) == "DUB_6"
+    assert br.neighbour(cases, "DUB_6", 1) == "DUB_2"
+    assert br.neighbour(cases, "DUB_2", -1) == "DUB_6"
+    assert br.neighbour(cases, None, 1) == "DUB_2" and br.neighbour(cases, None, -1) == "DUB_6"
+    assert br.neighbour([], "DUB_2", 1) is None
+
+
+def test_ct_window_presets():
+    meta = {"window": [-679.0, 3.0], "wood": [-283.0, 192.0]}
+    assert br.ct_window(meta, 0) == [-679.0, 3.0]
+    lo, hi = br.ct_window(meta, 1)                 # the healthy wood's range, a quarter wider each side
+    assert lo == pytest.approx(-283 - 0.25 * 475) and hi == pytest.approx(192 + 0.25 * 475)
+    assert br.ct_window(meta, 2) is None           # automatic
+    assert br.ct_window({"window": [-1, 1]}, 1) == [-1, 1]     # no wood range: the release's window
+    assert br.ct_window({}, 0) is None
+    assert len(br.CONTRAST) == 3
+
+
+def test_part_path_is_per_program(tmp_path):
+    dst = tmp_path / "DUB_2_0000.nii.gz"
+    a, b = br.part_path(dst, "slicer11"), br.part_path(dst, "slicer12")
+    assert a != b and a.parent == dst.parent and a.name.startswith(dst.name) and a.suffix == ".part"
+
+
+def test_compare_layout_puts_the_ct_alone_above_the_labelled_views():
+    import xml.etree.ElementTree as ET
+    root = ET.fromstring(br.compare_layout_xml())
+    rows = [[v for v in item.iter("view")] for item in root.findall("./item")]
+    assert len(rows) == 2 and all(len(r) == 3 for r in rows)
+    tags = [[v.get("singletontag") for v in r] for r in rows]
+    assert tags == [["CTRed", "CTGreen", "CTYellow"], ["Red", "Green", "Yellow"]]
+    orient = [[v.find("./property[@name='orientation']").text for v in r] for r in rows]
+    assert orient[0] == orient[1] == ["Axial", "Coronal", "Sagittal"]
+
+
+def test_union_bounds_skips_empty_ones():
+    assert br.union_bounds([[0, 1, 0, 2, -5, 0], [-1, 0.5, 1, 3, -2, 4], [1, -1, 1, -1, 1, -1]]) == [-1, 1, 0, 3, -5, 4]
+    assert br.union_bounds([[1, -1, 1, -1, 1, -1]]) is None and br.union_bounds([]) is None
+
+
+def test_view_direction_turns_from_the_front():
+    assert br.view_direction(0, 0) == pytest.approx((0.0, 1.0, 0.0))          # anterior
+    x, y, z = br.view_direction(-30, 15)
+    assert x < 0 < y and z == pytest.approx(np.sin(np.radians(15)))
+    assert x * x + y * y + z * z == pytest.approx(1.0)
+
+
+el = _load("edit_labels")
+
+
+def test_edit_keys_are_class_ids_tools_and_ctrl_commands():
+    assert el.key_action(ord("0")) == ("class", 0) and el.key_action(ord("6")) == ("class", 6)
+    assert el.key_action(ord("7")) is None                           # no class 7 to give: the partial scan
+    assert el.key_action(ord("P")) == ("tool", "Paint") and el.key_action(ord("C")) == ("tool", el.EFFECT_PIECE)
+    assert el.key_action(el.KEY_ESCAPE) == ("tool", None) and el.key_action(el.KEY_SPACE) == ("space",)
+    assert el.key_action(ord("Z"), ctrl=True) == ("undo",)
+    assert el.key_action(ord("Z"), ctrl=True, shift=True) == ("redo",) == el.key_action(ord("Y"), ctrl=True)
+    assert el.key_action(ord("S"), ctrl=True) == ("save",) and el.key_action(ord("W"), ctrl=True) == ("block",)
+    assert el.key_action(ord("P"), ctrl=True) is None                # Ctrl + other keys stay Slicer's
+    assert el.key_action(ord("1"), shift=True) is None and el.key_action(ord("1"), alt=True) is None
+    assert el.key_action(ord("R")) is None and el.key_action(ord("F")) is None   # the slice views' own keys
+
+
+def test_grey_ranges_from_the_logs_healthy_wood():
+    wood, ct = [-286.0, 203.0], (-1024.0, 3071.0)
+    assert el.grey_range("dark", wood, ct) == (-1024.0, -489.0)
+    assert el.grey_range("wood", wood, ct) == (-489.0, -83.0)
+    assert el.grey_range("bright", wood, ct) == (-184.5, 3071.0)
+    assert el.grey_range(None, wood, ct) is None and el.grey_range("dark", None, ct) is None
+
+
+def test_every_class_has_a_segment_and_only_choice():
+    assert set(el.SEGMENT) == set(range(7)) and el.SEGMENT[3] == "Segment_3"
+    assert [c for _, mode, c in el.ONLY if mode == el.INSIDE_ONE] == [1, 2, 3, 4, 5, 6]
+
+
+def test_edit_layout_has_the_three_slice_views():
+    xml = br.edit_layout_xml()
+    assert all(f'singletontag="{n}"' in xml for n in ("Red", "Green", "Yellow")) and "vtkMRMLViewNode" not in xml
