@@ -244,7 +244,7 @@ def croissant(out: Path, version: str, files: list, logs: list, parts: list, doi
                               "(130 kV, B60s kernel, 0.75 mm slices, 28-29 June 2022); 36 scans usable (31 whole logs, "
                               f"5 hand-labelled logs); sections 0.46-0.72 m long, median diameter {REVIEW['MEDIAN_DIAMETER']}.",
         "rai:dataCollectionType": ["Manual Human Curated", "Machine generated"],
-        "rai:dataAnnotationProtocol": "Gold: 5 logs annotated in CVAT by two annotators, each reviewing the other. Logs: "
+        "rai:dataAnnotationProtocol": "Gold: 5 logs annotated in CVAT by two annotators, one of whom reviewed all. Logs: "
                                       "two nnU-Net models vote, CT-physics rules fix each class (bark layer, crack redraw, "
                                       f"voids, rot vs crack), then the author's {REVIEW['N_DRAWINGS']} sparse drawings over "
                                       f"{REVIEW['N_ROUNDS']} review rounds "

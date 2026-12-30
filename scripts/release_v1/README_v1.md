@@ -75,8 +75,9 @@ Logs are sawn by fixed patterns, and the defects inside them (knots, cracks, rot
 after sawing. CT shows them beforehand. No public CT dataset of logs had voxel labels for internal defects, and none
 for a hardwood. The nearest public set, TreeTrace_spruce (Longuetaud et al. 2023), has 100 spruce logs with labels made
 automatically by the scanner's software at 1.1 × 5 mm, without rot, cracks or insect damage. This dataset adds oak,
-sub-millimetre voxels, internal defects, and labels reviewed by the author on every log and measured by a blind audit. It was made for a master's thesis at the Faculty
-of Information Technology, Czech Technical University in Prague, and the VýLeT 2026 programme.
+sub-millimetre voxels, internal defects, and labels reviewed by the author on every log and measured by a blind audit. It continues the
+author's bachelor thesis (*Detection and Classification of Defects in Oak Logs from CT Scans*, 2026) and was made in the VýLeT 2026
+student research programme at the Faculty of Information Technology, Czech Technical University in Prague.
 
 ## Collection
 
@@ -96,7 +97,7 @@ of Information Technology, Czech Technical University in Prague, and the VýLeT 
 ## Labelling
 
 **Gold (test set).** Five logs (dub_1, dub_3, dub_5, dub_11, dub_37; 21 parts) were labelled voxel by voxel in CVAT
-by two annotators, each reviewing the other's work. `labels_hand.nii.gz` keeps their labels as drawn. `labels.nii.gz`
+by two annotators, one of whom also reviewed every annotation. `labels_hand.nii.gz` keeps their labels as drawn. `labels.nii.gz`
 is gold v10: the same labels passed through the conventions the logs follow (bark as a layer, crack width, air inside
 the log assigned to its defect, bark only where bark is), except that the annotators' insect galleries keep their
 class where the "touching insect and crack are one object" rule would make them Crack (gold v9 had turned 70 % of
