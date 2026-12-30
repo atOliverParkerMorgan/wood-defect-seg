@@ -31,7 +31,7 @@ box(15.5, Y, 16, H, "1. Model vote", "teacher and student\n(nnU-Net, five folds 
 box(35, Y, 16, H, "2. Component\ndecisions", "1,004 components\n371 rot outlines", HUMAN)
 box(54.5, Y, 16, H, "3. Rules from\nthe CT", "bark layer, crack gap,\nair, insect galleries", AUTO)
 box(74, Y, 16, H, "4. Review\ndrawings", "1,471 clicks, lines and\nareas, read against\nthe CT", HUMAN)
-box(93, Y + 2, 11, 10, "Labels", "31 logs,\nv1.0", DATA)
+box(93, Y + 2, 11, 10, "Labels", "31 logs, for\nthe benchmark", DATA)
 box(63.5, 3, 17.5, 9.5, "5. Derived rules", "from repeated drawings,\nchecked on held-out ones", AUTO)
 box(15.5, 3, 16, 9.5, "Hand labels", "21 parts of 5 logs\n(CVAT)", DATA)
 box(38, 3, 13, 9.5, "Gold v10", "test labels,\nno drawings", DATA)

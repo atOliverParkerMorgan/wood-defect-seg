@@ -47,7 +47,7 @@ def style(a):
 
 def scaling(R: Path, out: Path):
     series = [
-        ("labels v1.0, subsets by stem", BLUE, "o", {n: f"{FINAL}/scale_{n}_{{ref}}.json" for n, _ in SIZES}
+        ("labels 2026-12-02, subsets by stem", BLUE, "o", {n: f"{FINAL}/scale_{n}_{{ref}}.json" for n, _ in SIZES}
          | {"31": f"{FINAL}/official_{{ref}}.json"}),
         ("labels 2026-11-18, random subsets", ORANGE, "s", {n: f"phase1/scale_{n}_{{ref}}.json" for n, _ in SIZES}
          | {"31": "{b05}"}),
@@ -104,7 +104,7 @@ def paired(R: Path, out: Path):
         "31 labeled logs vs 4 gold logs (b02 $-$ teacher)": "31 labeled logs vs 4 gold logs",
         "New labels + pretraining vs student (b05 $-$ student)": "New labels vs 2026-09 student",
         "Review rounds 1--6: labels 2026-11-18 vs 2026-10-13 (b05 $-$ ablation)": "Review rounds 1-6",
-        "Review rounds 7--10: labels v1.0 vs 2026-11-18 (final $-$ b05)": "Review rounds 7-10",
+        "Review rounds 7--10: labels 2026-12-02 vs 2026-11-18 (final $-$ b05)": "Review rounds 7-10",
         "Without dub\\_1's stem-mates DUB\\_10/19 (fold 6 $-$ fold 5)": "Without dub_1's stem-mates",
     }
     rows = []

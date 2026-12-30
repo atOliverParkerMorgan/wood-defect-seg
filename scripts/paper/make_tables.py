@@ -11,12 +11,12 @@ scripts/value/knot_match.py (the cluster's ~/val/saw/knot_match_b01 and knot_mat
 
 Writes:
   numbers.tex      \\newcommand macros for every number the text quotes (\\FinOffGoldMean ...)
-  tab_bench.tex    rows of the official-split table (arms on the 2026-11-18 labels, the final model on v1.0)
+  tab_bench.tex    rows of the official-split table (arms on the 2026-11-18 labels, the final model on 2026-12-02)
   tab_paired.tex   rows of the paired comparisons
   tab_scaling.tex  rows of the scaling / label-quality table
   tab_perlog.tex   the final model log by log, against both references
   tab_confusion.tex  its row-normalized voxel confusion against gold v10 (scripts/paper/confusion.py -> confusion/fin.json)
-  tab_cv.tex       rows of the cross-validation table (stem-grouped folds on v1.0; the earlier random folds)
+  tab_cv.tex       rows of the cross-validation table (stem-grouped folds on 2026-12-02; the earlier random folds)
 """
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ ARMS = [
     ("b02", "b02 ResEnc-L, plain", "v10/d12_b02_resenc_vanilla_official.json", "hand_v1/d12_b02_resenc_vanilla_official.json"),
     ("b05", "b05 nnFoundationCNN fine-tune", "v10/d12_b05_pretrained_official.json", "hand_v1/d12_b05_pretrained_official.json"),
     ("b05c", "b05c same network, from scratch", "v10/d12_b05c_scratch_official.json", "hand_v1/d12_b05c_scratch_official.json"),
-    ("fin", r"\textbf{Final: b05 recipe on v1.0}", f"{FINAL}/official_gold.json", f"{FINAL}/official_hand.json"),
+    ("fin", r"\textbf{Final: b05 recipe, labels 2026-12-02}", f"{FINAL}/official_gold.json", f"{FINAL}/official_hand.json"),
     ("finns", r"Final, without dub\_1's stem-mates", f"{FINAL}/official_nostem_gold.json", f"{FINAL}/official_nostem_hand.json"),
 ]
 # (base, other, question): other - base
@@ -50,7 +50,7 @@ PAIRS = [
     ("teacher", "b02", r"31 labeled logs vs 4 gold logs (b02 $-$ teacher)"),
     ("student", "b05", r"New labels + pretraining vs student (b05 $-$ student)"),
     ("abl", "b05", r"Review rounds 1--6: labels 2026-11-18 vs 2026-10-13 (b05 $-$ ablation)"),
-    ("b05", "fin", r"Review rounds 7--10: labels v1.0 vs 2026-11-18 (final $-$ b05)"),
+    ("b05", "fin", r"Review rounds 7--10: labels 2026-12-02 vs 2026-11-18 (final $-$ b05)"),
     ("fin", "finns", r"Without dub\_1's stem-mates DUB\_10/19 (fold 6 $-$ fold 5)"),
 ]
 SCALE_OLD = [("4 (seed 0)", "scale_4s0"), ("4 (seed 1)", "scale_4s1"), ("8 (seed 0)", "scale_8s0"),
@@ -190,13 +190,13 @@ def main():
             N(f"{tag}{ref}CrackCl", cls(r, "Crack", "cldice") if r else None)
             N(f"{tag}{ref}BarkNSD", r["summary"]["bark_nsd_tol"] if r else None)
 
-    # --- scaling and label-quality ablation (old runs: Dataset015, labels 2026-11-18; new: Dataset017, v1.0)
+    # --- scaling and label-quality ablation (old runs: Dataset015, labels 2026-11-18; new: Dataset017, 2026-12-02)
     def srow(label, g, h):
         if g is None:
             return " & ".join([label] + [PEND] * 10) + r" \\"
         return " & ".join([label, f3(mean(g)), ci(g)] + [f3(cls(g, c)) for c in ("Knot", "Rot", "Crack", "Insect damage")]
                           + ([f3(mean(h))] + [f3(cls(h, c)) for c in ("Knot", "Rot", "Insect damage")] if h else [PEND] * 4)) + r" \\"
-    out = [r"\multicolumn{11}{@{}l}{\emph{Labels of v1.0 (release 2026-12-02), subsets drawn one stem at a time}} \\"]
+    out = [r"\multicolumn{11}{@{}l}{\emph{Benchmark labels (release 2026-12-02), subsets drawn one stem at a time}} \\"]
     for lab, n in SCALE_OLD:
         out.append(srow(lab, load(R, f"{FINAL}/{n}_gold.json"), load(R, f"{FINAL}/{n}_hand.json")))
     out.append(srow("31 (final)", gold["fin"], hand["fin"]))
@@ -219,7 +219,7 @@ def main():
     cvs = load(R, f"{FINAL}/cv_stems_labels.json")
     cvl = load(R, "phase1/cv_logs.json")
     (a.out / "tab_cv.tex").write_text("\n".join([
-        cvrow(r"Folds grouped by stem, labels v1.0", cvs),
+        cvrow(r"Folds grouped by stem, labels 2026-12-02", cvs),
         cvrow(r"Random folds (16 of 31 logs leak a stem-mate), labels 2026-11-18", cvl)]) + "\n")
     N("CvStemsMean", mean(cvs) if cvs else None)
     N("CvStemsCI", ci(cvs) if cvs else None, str)
@@ -236,7 +236,7 @@ def main():
         N("CvStemsInStem", None)
         N("CvStemsSingle", None)
 
-    # --- architectures and ensembles (scripts/release_v2 of branch dub36-fix): on v1.0 against the final model, on the
+    # --- architectures and ensembles (scripts/release_v2 of branch dub36-fix): on 2026-12-02 against the final model, on the
     # labels of 2026-12-18 (Dataset018) against the first run of the same recipe; the second run is the repeat
     def arow(lab, labels, r, rb, base, bb):
         if r is None or base is None:
@@ -248,8 +248,8 @@ def main():
         ("pm18", f"{V2}_primusM"), ("pv18", f"{V2}_primusV3S"), ("ecc18", f"{V2}_ensF1F1rep"),
         ("ecp18", f"{V2}_ensF1T1"), ("e3", f"{V2}_ensF1T1T2"),
         ("pv18b", f"{V2}_primusV3S_rep"), ("epv18", f"{V2}_ensT2T2rep")]}
-    ARCH = [("pm16", "Primus-M, OpenMind MAE pretrained", "v1.0", "fin"),
-            ("e16", "Ensemble: final + Primus-M", "v1.0", "fin"),
+    ARCH = [("pm16", "Primus-M, OpenMind MAE pretrained", "2026-12-02", "fin"),
+            ("e16", "Ensemble: final + Primus-M", "2026-12-02", "fin"),
             ("c18b", "ResEnc-L recipe, second run", "2026-12-18", "c18"),
             ("pm18", "Primus-M, OpenMind MAE pretrained", "2026-12-18", "c18"),
             ("pv18", "Primus-V3-S, from scratch", "2026-12-18", "c18"),
@@ -264,7 +264,7 @@ def main():
         if g is None or h is None:
             return " & ".join([lab, labels] + [PEND] * 7) + r" \\"
         return " & ".join([lab, labels, f3(mean(g)), ci(g), "--- & ---", f3(mean(h)), "--- & ---"]) + r" \\"
-    out = [refrow(r"\textbf{Final}: ResEnc-L, nnFoundationCNN", "v1.0", gold["fin"], hand["fin"])]
+    out = [refrow(r"\textbf{Final}: ResEnc-L, nnFoundationCNN", "2026-12-02", gold["fin"], hand["fin"])]
     for k, lab, labels, b in ARCH[:2]:
         out.append(arow(lab, labels, *arch[k], *ref[b]))
     out += [r"\midrule", refrow("ResEnc-L recipe, first run (reference)", "2026-12-18", *arch["c18"])]
