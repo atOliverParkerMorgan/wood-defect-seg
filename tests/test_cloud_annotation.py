@@ -18,6 +18,10 @@ def ca(tmp_path, monkeypatch):
     mod = importlib.util.module_from_spec(spec)
     sys.modules["cloud_annotation"] = mod
     spec.loader.exec_module(mod)
+    # the export commits; a CI runner has no git identity of its own
+    for who in ("AUTHOR", "COMMITTER"):
+        monkeypatch.setenv(f"GIT_{who}_NAME", "t")
+        monkeypatch.setenv(f"GIT_{who}_EMAIL", "t@t")
     monkeypatch.setattr(mod, "ANN", tmp_path / "annotation")
     monkeypatch.setattr(mod, "DEFAULT_DIR", tmp_path / "annotation" / "cloud_batch")
     return mod
