@@ -54,28 +54,25 @@ is left.
    repository, counted against the account's Actions minutes while it is private).
 5. **Merges** into master: `final-prep` (release scripts), `paper-v1` (paper), `slicer-partial-scan` (Slicer).
 
-## 3. Zenodo (commands, on the cluster)
+## 3. Zenodo (state 2026-12-30: both records are drafts)
 
-`zenodo.py` keys each draft by the folder it was reserved on, so the order matters: build the v1.0.0 package, reserve
-on it, rebuild its documents with the DOI, upload. It never publishes.
+| record | DOI (reserved) | licence | contents |
+|---|---|---|---|
+| dataset v1.0.0 | 10.5281/zenodo.25773471 | CC BY 4.0 | labels of release 2026-12-24 (`labels`), the benchmark labels of 2026-12-02 (`labels_benchmark`), CT, gold v10 with the hand labels |
+| baseline model | 10.5281/zenodo.25773545 | CC BY-SA 4.0 | the zip, its card, training provenance and checksums |
+
+The author publishes them on Zenodo, the dataset first. Everything lives in `~/v1c` on the cluster: `build.sh` (masks, geometry,
+documents, volumes, tars, `check_package.py`), `zenodo_state.json` (the drafts' ids) and `code` (branch `zenodo-v1`).
+
+`zenodo.py` keys each draft by the folder it was reserved on and never publishes. To change a draft: rebuild the documents
+(`package.py ... --docs-only`), run `check_package.py` (must print OK), then
 
     export ZENODO_TOKEN=...                       # never in a file or the shell history of a shared machine
-    cd ~/wood-defect-seg && C=~/v1/code_<sha>
-    V="CODE=$C OUT=$HOME/v1b REL=data/release/final_labels_2026-12-02 SHA=ba83dcd VERSION=1.0.0 AUDIT=$HOME/v1b/audit.md \
-       FINAL_DIR=results/bench/phase1/Dataset016_WoodFinal_2026-12-02 ZENODO=1"
-    env $V FULL=1 sbatch --time=04:00:00 $C/scripts/release_v1/v1_docs.sh  # 1. volumes, documents, tars (about an hour)
-    python3 $C/scripts/release_v1/zenodo.py reserve ~/v1b/oak-ct-defects-v1.0.0          # 2. draft + reserved DOI
-    env $V DOI=<reserved DOI> DATE=<publication date> sbatch $C/scripts/release_v1/v1_docs.sh   # 3. documents only
-    python3 $C/scripts/release_v1/check_package.py ~/v1b/oak-ct-defects-v1.0.0          # must print OK
-    python3 $C/scripts/release_v1/zenodo.py upload ~/v1b/oak-ct-defects-v1.0.0.zenodo   # 4. re-runnable
-    python3 $C/scripts/release_v1/zenodo.py metadata ~/v1b/oak-ct-defects-v1.0.0        # title and DOI from the rebuild
-    python3 $C/scripts/release_v1/zenodo.py model ~/v1/model --package ~/v1b/oak-ct-defects-v1.0.0   # 5. the model
+    python3 ~/v1c/code/scripts/release_v1/zenodo.py upload ~/v1c/oak-ct-defects-v1.0.0.zenodo     # only changed files are sent
+    python3 ~/v1c/code/scripts/release_v1/zenodo.py metadata ~/v1c/oak-ct-defects-v1.0.0          # title, description
+    python3 ~/v1c/code/scripts/release_v1/zenodo.py model ~/v1c/model --package ~/v1c/oak-ct-defects-v1.0.0
 
-Step 3 rewrites only the documents and keeps the tars (the volumes did not change). Check the quota first (`du -sh ~`,
-about 18 GB more for the tars). The model needs its own record because a Zenodo record has one licence: the model is
-CC BY-SA 4.0 (fine-tuned from nnFoundationCNN), the data CC BY 4.0. `model` makes a software record from `MODEL_CARD.md`
-with the dataset's DOI (`isDerivedFrom`), the repository and nnFoundation's arXiv paper as related identifiers, and
-uploads `~/v1/model/`. Then **you** review both drafts on Zenodo and press Publish, the dataset first.
+The model needs its own record because a Zenodo record has one licence: the model is fine-tuned from nnFoundationCNN (CC BY-SA 4.0).
 
 ## 4. Paper and arXiv
 
