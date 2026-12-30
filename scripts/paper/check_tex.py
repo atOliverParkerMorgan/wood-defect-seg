@@ -20,6 +20,7 @@ title tnoteref tnotetext author ead address sep emph section subsection label it
 centering small includegraphics linewidth textwidth hfill caption toprule midrule bottomrule multicolumn cmidrule
 raggedright arraybackslash url bibliography times alpha kappa leq geq ast pm noindent footnote it
 textsuperscript ldots dots quad qquad hline vspace hspace newline linebreak par to times log
+makeatletter makeatother tabinput resizebox hypersetup emergencystretch renewcommand setcounter setlength tabcolsep footnotesize dbltopfraction topfraction textfraction dblfloatpagefraction floatpagefraction ifpdftex else fi
 """.split())
 
 
@@ -32,7 +33,7 @@ def expand(path: Path, seen=None) -> str:
         if not p.exists():
             return f"\\MISSINGINPUT{{{m.group(1)}}}"
         return expand(p, seen)
-    return re.sub(r"\\input\{([^}]+)\}", sub, text)
+    return re.sub(r"\\(?:tab)?input\{([^}#]+)\}", sub, text)
 
 
 def strip_comments(t: str) -> str:

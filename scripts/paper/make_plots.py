@@ -101,7 +101,7 @@ def paired(R: Path, out: Path):
     short = {
         "Pretraining (b05 $-$ b05c)": "Pretraining",
         "Wood recipe (b01 $-$ b02)": "Wood loss recipe",
-        "31 labelled logs vs 4 gold logs (b02 $-$ teacher)": "31 labelled logs vs 4 gold logs",
+        "31 labeled logs vs 4 gold logs (b02 $-$ teacher)": "31 labeled logs vs 4 gold logs",
         "New labels + pretraining vs student (b05 $-$ student)": "New labels vs 2026-09 student",
         "Review rounds 1--6: labels 2026-11-18 vs 2026-10-13 (b05 $-$ ablation)": "Review rounds 1-6",
         "Review rounds 7--10: labels v1.0 vs 2026-11-18 (final $-$ b05)": "Review rounds 7-10",
@@ -151,6 +151,8 @@ def main():
     ap.add_argument("--out", type=Path, default=Path("docs/paper/v1/generated"))
     ap.add_argument("--png", action="store_true", help="also write PNG previews")
     a = ap.parse_args()
+    if not any(a.results.glob("*/*.json")) and not any(a.results.glob("*/*/*.json")):
+        raise SystemExit(f"no result files under {a.results}: nothing written")
     global PREVIEW
     PREVIEW = a.png
     a.out.mkdir(parents=True, exist_ok=True)
