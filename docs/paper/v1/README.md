@@ -25,7 +25,7 @@ A result that does not exist yet is printed as a red **[pending]**; author-only 
 
 ## Data figures
 
-    sbatch: PYTHONPATH=<code>/src python scripts/paper/make_figures.py OUT [--logs DUB_36:1350:100 ...] [--part dub_37_part2]
+    sbatch: PYTHONPATH=<code>/src python scripts/paper/make_figures.py OUT [--logs DUB_36:1350:100 ...] [--part dub_1_part1:254]
 
 The baseline's predictions (`fig_pred.pdf`, after its fold has finished; about 20 s on the cpu partition):
 
