@@ -28,13 +28,13 @@ def arrow(a, b, text=None, at=None, style="arc3", ls="-"):
 Y, H = 18, 14
 box(0, Y + 2, 12, 10, "31 logs", "CT volumes", DATA)
 box(15.5, Y, 16, H, "1. Model vote", "teacher and student\n(nnU-Net, five folds each)\nties: healthy wood", AUTO)
-box(35, Y, 16, H, "2. Component\ndecisions", "1,004 components\n371 rot outlines", HUMAN)
-box(54.5, Y, 16, H, "3. Rules from\nthe CT", "bark layer, crack gap,\nair, insect galleries", AUTO)
-box(74, Y, 16, H, "4. Review\ndrawings", "1,471 clicks, lines and\nareas, read against\nthe CT", HUMAN)
+box(35, Y, 16, H, "2. Component\ndecisions", "1,004 components\nkept, relabeled\nor deleted", HUMAN)
+box(54.5, Y, 16, H, "3. Rules from\nthe CT", "bark layer, crack gap,\n290 rot regions, air,\ninsect galleries", AUTO)
+box(74, Y, 16, H, "4. Review\ndrawings", "1,464 clicks, lines and\nareas, read against\nthe CT", HUMAN)
 box(93, Y + 2, 11, 10, "Labels", "31 logs, for\nthe benchmark", DATA)
 box(63.5, 3, 17.5, 9.5, "5. Derived rules", "from repeated drawings,\nchecked on held-out ones", AUTO)
 box(15.5, 3, 16, 9.5, "Hand labels", "21 parts of 5 logs\n(CVAT)", DATA)
-box(38, 3, 13, 9.5, "Gold v10", "test labels,\nno drawings", DATA)
+box(38, 3, 13, 9.5, "Test labels", "after the rules,\nno drawings", DATA)
 box(88, 3, 16, 9.5, "Blind audit", "720 random voxels", HUMAN)
 m = Y + H / 2
 for a, b in ((12, 15.5), (31.5, 35), (51, 54.5), (70.5, 74), (90, 93)):

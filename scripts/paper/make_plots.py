@@ -2,7 +2,7 @@
 
     PYTHONPATH=src python scripts/paper/make_plots.py RESULTS_BENCH_DIR [--out docs/paper/v1/generated] [--png]
 
-fig_scaling.pdf  mean Dice over classes 1-6 against the number of training logs, against gold v10 and against the
+fig_scaling.pdf  mean Dice over classes 1-6 against the number of training logs, against the test labels and against the
                  hand labels (two panels, one scale each); every run a point, the line through the mean per size
 fig_paired.pdf   per-log paired differences in mean Dice for the questions of the paired table, against both
                  references; the band is the claim rule's +-0.01
@@ -56,7 +56,7 @@ def scaling(R: Path, out: Path):
     abl = {"gold": "phase1/labels1013_v10.json", "hand": "phase1/labels1013_hand.json"}
     old = {"gold": "v10", "hand": "hand"}
     fig, axs = plt.subplots(1, 2, figsize=(7.2, 2.8), sharey=False)
-    for a, ref, title in zip(axs, ("gold", "hand"), ("Against gold v10", "Against the hand labels")):
+    for a, ref, title in zip(axs, ("gold", "hand"), ("Against the test labels", "Against the hand labels")):
         for name, col, mk, files in series:
             pts = []
             for key, path in files.items():
@@ -100,12 +100,12 @@ def paired(R: Path, out: Path):
     files = {k: (g, h) for k, _, g, h in ARMS} | {"abl": ("phase1/labels1013_v10.json", "phase1/labels1013_hand.json")}
     short = {
         "Pretraining (b05 $-$ b05c)": "Pretraining",
-        "Wood recipe (b01 $-$ b02)": "Wood loss recipe",
-        "31 labeled logs vs 4 gold logs (b02 $-$ teacher)": "31 labeled logs vs 4 gold logs",
+        "Thesis recipe (b01 $-$ b02)": "Thesis recipe",
+        "31 training logs vs 4 test logs (b02 $-$ teacher)": "31 training logs vs 4 test logs",
         "New labels + pretraining vs student (b05 $-$ student)": "New labels vs 2026-09 student",
         "Review rounds 1--6: labels 2026-11-18 vs 2026-10-13 (b05 $-$ ablation)": "Review rounds 1-6",
-        "Review rounds 7--10: labels 2026-12-02 vs 2026-11-18 (final $-$ b05)": "Review rounds 7-10",
-        "Without dub\\_1's stem-mates DUB\\_10/19 (fold 6 $-$ fold 5)": "Without dub_1's stem-mates",
+        "Review rounds 7--10: labels 2026-12-02 vs 2026-11-18 (baseline $-$ b05)": "Review rounds 7-10",
+        "Baseline without DUB\\_10 and 19 (same stem as dub\\_1) vs baseline": "Without DUB_10 and 19 (stem of dub_1)",
     }
     rows = []
     for base, other, q in PAIRS:
@@ -118,7 +118,7 @@ def paired(R: Path, out: Path):
         if res[0] is not None:
             rows.append((short[q], res))
     fig, axs = plt.subplots(1, 2, figsize=(7.2, 0.42 * len(rows) + 0.8), sharey=True)
-    for j, (a, title) in enumerate(zip(axs, ("Against gold v10", "Against the hand labels"))):
+    for j, (a, title) in enumerate(zip(axs, ("Against the test labels", "Against the hand labels"))):
         a.axvspan(-0.01, 0.01, color="#f0f0f0", zorder=0)
         a.axvline(0, color=MUTED, lw=0.6, zorder=1)
         for i, (name, res) in enumerate(rows):

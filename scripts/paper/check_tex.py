@@ -17,10 +17,10 @@ from pathlib import Path
 KNOWN = set("""
 documentclass usepackage graphicspath DeclareRobustCommand newcommand textcolor input bibliographystyle begin end
 title tnoteref tnotetext author ead address sep emph section subsection label item textbf textit texttt ref cite
-centering small includegraphics linewidth textwidth hfill caption toprule midrule bottomrule multicolumn cmidrule
+centering small includegraphics linewidth textwidth columnwidth hfill caption toprule midrule bottomrule multicolumn cmidrule
 raggedright arraybackslash url bibliography times alpha kappa leq geq ast pm noindent footnote it
 textsuperscript ldots dots quad qquad hline vspace hspace newline linebreak par to times log
-makeatletter makeatother tabinput resizebox hypersetup emergencystretch renewcommand setcounter setlength tabcolsep footnotesize dbltopfraction topfraction textfraction dblfloatpagefraction floatpagefraction ifpdftex else fi
+def let ps itshape today makeatletter makeatother tabinput resizebox hypersetup emergencystretch renewcommand setcounter setlength tabcolsep footnotesize dbltopfraction topfraction textfraction dblfloatpagefraction floatpagefraction ifpdftex else fi
 """.split())
 
 

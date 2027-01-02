@@ -5,8 +5,10 @@ and charts from the benchmark scores). Nothing in `generated/` is edited by hand
 
 ## Build
 
-No LaTeX is installed on the author's laptop. Upload this folder to Overleaf (or any TeX Live with `elsarticle`) and
-compile `main.tex` (pdfLaTeX, BibTeX).
+On the laptop: `tectonic -X compile main.tex` in this folder (it fetches `elsarticle` by itself). On Overleaf or any TeX Live with
+`elsarticle`: upload this folder and compile `main.tex` (pdfLaTeX, BibTeX).
+
+The paper and the published dataset say *test labels* where the code and the score files say `gold`.
 
 ## Refresh the numbers
 
@@ -23,12 +25,12 @@ A result that does not exist yet is printed as a red **[pending]**; author-only 
 
 ## Data figures
 
-    sbatch: PYTHONPATH=<code>/src python scripts/paper/make_figures.py OUT [--logs DUB_36 DUB_16 DUB_13] [--part dub_37_part2]
+    sbatch: PYTHONPATH=<code>/src python scripts/paper/make_figures.py OUT [--logs DUB_36:1350:100 ...] [--part dub_37_part2]
 
 The baseline's predictions (`fig_pred.pdf`, after its fold has finished; about 20 s on the cpu partition):
 
     PYTHONPATH=<code>/src python scripts/paper/make_figures.py OUT --figs pred \
         --pred data/nnUNet_results/Dataset016_WoodFinal/<trainer>__<plans>__3d_fullres/fold_5/validation
 
-`figures/figures.json` records the slices shown; `figures/paper_facts.json` the gold geometry and the label changes
+`figures/figures.json` records the slices shown; `figures/paper_facts.json` the geometry of the test parts and the label changes
 between releases quoted in the text.

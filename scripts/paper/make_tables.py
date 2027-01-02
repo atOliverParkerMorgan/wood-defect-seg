@@ -10,12 +10,12 @@ and shows what is missing. RESULTS_BENCH_DIR/knot_match/{b01,fin}/ hold the per-
 scripts/value/knot_match.py (the cluster's ~/val/saw/knot_match_b01 and knot_match_v1).
 
 Writes:
-  numbers.tex      \\newcommand macros for every number the text quotes (\\FinOffGoldMean ...)
+  numbers.tex      \\newcommand macros for every number the text quotes (\\FinOffTestMean ...)
   tab_bench.tex    rows of the official-split table (arms on the 2026-11-18 labels, the final model on 2026-12-02)
   tab_paired.tex   rows of the paired comparisons
   tab_scaling.tex  rows of the scaling / label-quality table
   tab_perlog.tex   the final model log by log, against both references
-  tab_confusion.tex  its row-normalized voxel confusion against gold v10 (scripts/paper/confusion.py -> confusion/fin.json)
+  tab_confusion.tex  its row-normalized voxel confusion against the test labels (scripts/paper/confusion.py -> confusion/fin.json)
   tab_cv.tex       rows of the cross-validation table (stem-grouped folds on 2026-12-02; the earlier random folds)
 """
 from __future__ import annotations
@@ -33,25 +33,25 @@ PEND = r"\pending"
 
 # official-split models: key -> (label, gold file, hand file)
 ARMS = [
-    ("teacher", "Teacher (gold logs only)", "v10/d2_e02_baseline.json", "hand_v1/d2_e02_baseline.json"),
+    ("teacher", "Teacher (test logs only)", "v10/d2_e02_baseline.json", "hand_v1/d2_e02_baseline.json"),
     ("student", "Student (2026-09 pseudo-labels)", "v10/d11_e02_baseline.json", "hand_v1/d11_e02_baseline.json"),
-    ("b01", "b01 ResEnc-L + wood recipe", "v10/d12_b01_resenc_wood_official.json", "hand_v1/d12_b01_resenc_wood_official.json"),
-    ("b02", "b02 ResEnc-L, plain", "v10/d12_b02_resenc_vanilla_official.json", "hand_v1/d12_b02_resenc_vanilla_official.json"),
+    ("b01", "b01 ResEnc-L, thesis recipe", "v10/d12_b01_resenc_wood_official.json", "hand_v1/d12_b01_resenc_wood_official.json"),
+    ("b02", "b02 ResEnc-L, default recipe", "v10/d12_b02_resenc_vanilla_official.json", "hand_v1/d12_b02_resenc_vanilla_official.json"),
     ("b05", "b05 nnFoundationCNN fine-tune", "v10/d12_b05_pretrained_official.json", "hand_v1/d12_b05_pretrained_official.json"),
     ("b05c", "b05c same network, from scratch", "v10/d12_b05c_scratch_official.json", "hand_v1/d12_b05c_scratch_official.json"),
-    ("fin", r"\textbf{Final: b05 recipe, labels 2026-12-02}", f"{FINAL}/official_gold.json", f"{FINAL}/official_hand.json"),
-    ("finns", r"Final, without dub\_1's stem-mates", f"{FINAL}/official_nostem_gold.json", f"{FINAL}/official_nostem_hand.json"),
+    ("fin", r"\textbf{Baseline: b05 recipe, labels 2026-12-02}", f"{FINAL}/official_gold.json", f"{FINAL}/official_hand.json"),
+    ("finns", r"Baseline, without DUB\_10 and DUB\_19", f"{FINAL}/official_nostem_gold.json", f"{FINAL}/official_nostem_hand.json"),
 ]
 # (base, other, question): other - base
 PAIRS = [
     ("b05c", "b05", r"Pretraining (b05 $-$ b05c)"),
     ("b02", "b05c", r"$192^3$ patch, z-score vs $224{\times}128{\times}224$, CT norm.\ (b05c $-$ b02)"),
-    ("b02", "b01", r"Wood recipe (b01 $-$ b02)"),
-    ("teacher", "b02", r"31 labeled logs vs 4 gold logs (b02 $-$ teacher)"),
+    ("b02", "b01", r"Thesis recipe (b01 $-$ b02)"),
+    ("teacher", "b02", r"31 training logs vs 4 test logs (b02 $-$ teacher)"),
     ("student", "b05", r"New labels + pretraining vs student (b05 $-$ student)"),
     ("abl", "b05", r"Review rounds 1--6: labels 2026-11-18 vs 2026-10-13 (b05 $-$ ablation)"),
-    ("b05", "fin", r"Review rounds 7--10: labels 2026-12-02 vs 2026-11-18 (final $-$ b05)"),
-    ("fin", "finns", r"Without dub\_1's stem-mates DUB\_10/19 (fold 6 $-$ fold 5)"),
+    ("b05", "fin", r"Review rounds 7--10: labels 2026-12-02 vs 2026-11-18 (baseline $-$ b05)"),
+    ("fin", "finns", r"Baseline without DUB\_10 and 19 (same stem as dub\_1) vs baseline"),
 ]
 SCALE_OLD = [("4 (seed 0)", "scale_4s0"), ("4 (seed 1)", "scale_4s1"), ("8 (seed 0)", "scale_8s0"),
              ("8 (seed 1)", "scale_8s1"), ("16 (seed 0)", "scale_16s0")]
@@ -144,7 +144,7 @@ def main():
     N = Numbers()
 
     # --- official split table
-    out = [r"\multicolumn{9}{@{}l}{\emph{Against gold v10}} \\"]
+    out = [r"\multicolumn{9}{@{}l}{\emph{Against the test labels}} \\"]
     out += [row(lab, gold[k]) for k, lab, _, _ in ARMS]
     out += [r"\midrule", r"\multicolumn{9}{@{}l}{\emph{Against the hand labels}} \\"]
     out += [row(lab, hand[k]) for k, lab, _, _ in ARMS]
@@ -157,7 +157,7 @@ def main():
     (a.out / "tab_paired.tex").write_text("\n".join(out) + "\n")
     for base, other, name in [("b05", "fin", "Rounds"), ("fin", "finns", "Stem"), ("abl", "b05", "Review"),
                               ("teacher", "b02", "Logs")]:
-        for ref, res in (("Gold", gold), ("Hand", hand)):
+        for ref, res in (("Test", gold), ("Hand", hand)):
             if res[base] and res[other]:
                 p = bm.paired(res[base], res[other])
                 N(f"Pair{name}{ref}", p["mean_1_6"]["mean"], sgn)
@@ -171,15 +171,15 @@ def main():
                     N(f"Pair{name}{ref}{short}", None)
     if gold["fin"] and gold["finns"]:
         pl = bm.paired(gold["fin"], gold["finns"])["mean_1_6"]
-        N("StemDubOneGold", pl["diff"].get("dub_1", math.nan), sgn)
+        N("StemDubOneTest", pl["diff"].get("dub_1", math.nan), sgn)
     else:
-        N("StemDubOneGold", None)
+        N("StemDubOneTest", None)
 
     # --- numbers for the text: arms and final
     for k in ("b01", "b02", "b05", "b05c", "fin", "finns", "teacher", "student"):
         tag = {"fin": "Fin", "finns": "FinNs", "teacher": "Teacher", "student": "Student", "b01": "BOne",
                "b02": "BTwo", "b05": "BFive", "b05c": "BFiveC"}[k]
-        for ref, res in (("Gold", gold), ("Hand", hand)):
+        for ref, res in (("Test", gold), ("Hand", hand)):
             r = res[k]
             N(f"{tag}{ref}Mean", mean(r) if r else None)
             N(f"{tag}{ref}CI", ci(r) if r else None, str)
@@ -199,7 +199,7 @@ def main():
     out = [r"\multicolumn{11}{@{}l}{\emph{Benchmark labels (release 2026-12-02), subsets drawn one stem at a time}} \\"]
     for lab, n in SCALE_OLD:
         out.append(srow(lab, load(R, f"{FINAL}/{n}_gold.json"), load(R, f"{FINAL}/{n}_hand.json")))
-    out.append(srow("31 (final)", gold["fin"], hand["fin"]))
+    out.append(srow("31 (baseline)", gold["fin"], hand["fin"]))
     out += [r"\midrule", r"\multicolumn{11}{@{}l}{\emph{Labels of 2026-11-18, random subsets}} \\"]
     for lab, n in SCALE_OLD:
         out.append(srow(lab, load(R, f"phase1/{n}_v10.json"), load(R, f"phase1/{n}_hand.json")))
@@ -220,7 +220,7 @@ def main():
     cvl = load(R, "phase1/cv_logs.json")
     (a.out / "tab_cv.tex").write_text("\n".join([
         cvrow(r"Folds grouped by stem, labels 2026-12-02", cvs),
-        cvrow(r"Random folds (16 of 31 logs leak a stem-mate), labels 2026-11-18", cvl)]) + "\n")
+        cvrow(r"Random folds (16 of 31 logs have a section of their stem in training), labels 2026-11-18", cvl)]) + "\n")
     N("CvStemsMean", mean(cvs) if cvs else None)
     N("CvStemsCI", ci(cvs) if cvs else None, str)
     N("CvLogsMean", mean(cvl) if cvl else None)
@@ -249,7 +249,7 @@ def main():
         ("ecp18", f"{V2}_ensF1T1"), ("e3", f"{V2}_ensF1T1T2"),
         ("pv18b", f"{V2}_primusV3S_rep"), ("epv18", f"{V2}_ensT2T2rep")]}
     ARCH = [("pm16", "Primus-M, OpenMind MAE pretrained", "2026-12-02", "fin"),
-            ("e16", "Ensemble: final + Primus-M", "2026-12-02", "fin"),
+            ("e16", "Ensemble: baseline + Primus-M", "2026-12-02", "fin"),
             ("c18b", "ResEnc-L recipe, second run", "2026-12-18", "c18"),
             ("pm18", "Primus-M, OpenMind MAE pretrained", "2026-12-18", "c18"),
             ("pv18", "Primus-V3-S, from scratch", "2026-12-18", "c18"),
@@ -264,7 +264,7 @@ def main():
         if g is None or h is None:
             return " & ".join([lab, labels] + [PEND] * 7) + r" \\"
         return " & ".join([lab, labels, f3(mean(g)), ci(g), "--- & ---", f3(mean(h)), "--- & ---"]) + r" \\"
-    out = [refrow(r"\textbf{Final}: ResEnc-L, nnFoundationCNN", "2026-12-02", gold["fin"], hand["fin"])]
+    out = [refrow(r"\textbf{Baseline}: ResEnc-L, nnFoundationCNN", "2026-12-02", gold["fin"], hand["fin"])]
     for k, lab, labels, b in ARCH[:2]:
         out.append(arow(lab, labels, *arch[k], *ref[b]))
     out += [r"\midrule", refrow("ResEnc-L recipe, first run (reference)", "2026-12-18", *arch["c18"])]
@@ -274,10 +274,10 @@ def main():
     for k, tag in [("pm16", "PrimusMSixteen"), ("c18", "CnnA"), ("c18b", "CnnB"), ("pm18", "PrimusM"),
                    ("pv18", "PrimusV"), ("pv18b", "PrimusVB"), ("epv18", "EnsPrimusV"), ("ecc18", "EnsCnn"), ("ecp18", "EnsCnnPm"), ("e3", "EnsThree")]:
         g, h = arch[k]
-        N(f"Arch{tag}Gold", mean(g) if g else None)
+        N(f"Arch{tag}Test", mean(g) if g else None)
         N(f"Arch{tag}Hand", mean(h) if h else None)
         b = ref[dict((x[0], x[3]) for x in ARCH).get(k, "fin")]
-        for ref_name, r, rb in (("Gold", g, b[0]), ("Hand", h, b[1])):
+        for ref_name, r, rb in (("Test", g, b[0]), ("Hand", h, b[1])):
             if r and rb and k != "c18":
                 p = bm.paired(rb, r)
                 N(f"Arch{tag}Pair{ref_name}", p["mean_1_6"]["mean"], sgn)
@@ -292,11 +292,11 @@ def main():
 
     # --- the final model log by log, and its voxel confusion
     out = []
-    for ref, res in (("gold v10", gold["fin"]), ("the hand labels", hand["fin"])):
+    for ref, res in (("the test labels", gold["fin"]), ("the hand labels", hand["fin"])):
         out += ([r"\midrule"] if out else []) + [rf"\multicolumn{{8}}{{@{{}}l}}{{\emph{{Against {ref}}}}} \\"]
         pl = res["summary"]["per_log"] if res else {}
         if not pl:                          # not scored yet: the macros the text uses still have to exist
-            side = "Gold" if ref == "gold v10" else "Hand"
+            side = "Test" if ref == "the test labels" else "Hand"
             for tag in LOGTAG.values():
                 N(f"Log{tag}{side}", None)
             N(f"LogThirtySevenBark{side}", None)
@@ -305,9 +305,9 @@ def main():
             m = bm._mean([x for x in v if math.isfinite(x)])
             out.append(" & ".join([lg.replace("_", r"\_")] + [f3(x) for x in v] + [f3(m)]) + r" \\")
             tag = LOGTAG[lg]
-            N(f"Log{tag}{'Gold' if ref == 'gold v10' else 'Hand'}", m)
+            N(f"Log{tag}{'Test' if ref == 'the test labels' else 'Hand'}", m)
             if lg == "dub_37":
-                N(f"LogThirtySevenBark{'Gold' if ref == 'gold v10' else 'Hand'}", v[3])
+                N(f"LogThirtySevenBark{'Test' if ref == 'the test labels' else 'Hand'}", v[3])
     (a.out / "tab_perlog.tex").write_text("\n".join(out) + "\n")
     conf = confusion(R / "confusion" / "fin.json")
     names = ["Background", "Healthy wood", "Knot", "Rot", "Bark", "Crack", "Insect"]
@@ -323,7 +323,7 @@ def main():
             if i:
                 N(f"Conf{r}To{c}", conf and conf["gold"][i][j], pct)
 
-    # --- knots one by one (scripts/value/knot_match.py on the gold parts): knots of >= 10 mm found, diameter error
+    # --- knots one by one (scripts/value/knot_match.py on the test parts): knots of >= 10 mm found, diameter error
     for tag, sub in (("BOne", "b01"), ("Fin", "fin")):
         k = knot_match(R / "knot_match" / sub)
         N(f"KnotFound{tag}", k and k["found"], lambda x: f"{100 * x:.0f}")
@@ -346,7 +346,7 @@ def confusion(p: Path):
 
 
 def knot_match(d: Path, key: str = "knot_ge10"):
-    """Pooled over the 21 gold parts: the share of reference knots overlapped by a predicted knot instance and the mean
+    """Pooled over the 21 test parts: the share of reference knots overlapped by a predicted knot instance and the mean
     absolute error of the diameter across the knot's axis (d_max_mm), weighted by matched knots. None when absent."""
     km = [json.loads(p.read_text())[key] for p in sorted(d.glob("dub_*.json"))] if d.is_dir() else []
     if len(km) != 21:
