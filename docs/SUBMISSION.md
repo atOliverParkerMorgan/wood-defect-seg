@@ -78,7 +78,7 @@ Zenodo lets the owner replace the files of a published record under the same DOI
        python3 ~/v1c/layout/code/scripts/release_v1/zenodo.py upload ~/v1c/layout/oak-ct-defects-v1.0.0.zenodo   # only changed files are sent
        python3 ~/v1c/layout/code/scripts/release_v1/zenodo.py metadata ~/v1c/layout/oak-ct-defects-v1.0.0        # title, description
 
-5. **You:** remove the 18 files of the old layout from the record, look at the preview, publish, and delete the token.
+5. **You:** remove the 17 other files of the old layout from the record (`croissant.json` has the same name in both, keep it), look at the preview, publish, and delete the token.
 
 The model needs its own record because a Zenodo record has one licence: the model is fine-tuned from nnFoundationCNN (CC BY-SA 4.0).
 
