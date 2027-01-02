@@ -1,4 +1,4 @@
-"""Voxel confusion of a model on the test parts, against gold v10 and the hand labels (cluster, about a minute).
+"""Voxel confusion of a model on the test parts, against the test labels and the hand labels (cluster, about a minute).
 
     python scripts/paper/confusion.py PRED_DIR OUT.json gold=DIR hand=DIR      (label files <part>.nii.gz)
 

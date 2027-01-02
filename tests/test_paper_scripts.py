@@ -143,3 +143,71 @@ def test_fig_pred_one_row_per_log(mf, tmp_path, monkeypatch):
     rows = mf.fig_pred(Path("gold"), Path("pred"), tmp_path / "fig_pred.pdf", rows=2)
     assert (tmp_path / "fig_pred.pdf").stat().st_size > 0
     assert [r["part"] for r in rows] == ["dub_3_part1", "dub_11_part1"]   # the two richest logs, their richer part
+
+
+def test_parse_log(mf):
+    assert mf.parse_log("DUB_36") == ("DUB_36", None, 0.0)
+    assert mf.parse_log("DUB_36:1350") == ("DUB_36", 1350, 0.0)
+    assert mf.parse_log("DUB_36:1350:100") == ("DUB_36", 1350, 100.0)
+
+
+def test_plane_along_follows_its_angle_in_true_millimetres(mf):
+    import numpy as np
+    v = np.zeros((100, 100, 5), np.uint8)
+    v[50, :, 2] = 1                                # a horizontal line of the cross-section's picture
+    v[:, 50, 2] = 2                                # a vertical one (it covers up to 3 steps of the first)
+    for deg, c in ((0, 1), (90, 2)):
+        p, ok = mf.plane_along(v, 2, (50, 50), deg, (0.5, 1.0), half=20)
+        assert p.shape == (80, 5) and ok.all()
+        assert (p[:, 2] == c).sum() >= 77 and not p[:, [0, 1, 3, 4]].any()
+    p, ok = mf.plane_along(v, 2, (50, 50), 90, (0.5, 1.0), half=40)
+    assert ok.sum() == 100                         # 100 voxels of 0.5 mm lie inside the scan, the rest is empty
+    assert not p[~ok].any()
+
+
+def test_window_keeps_positions_and_fills_outside_the_scan(mf):
+    import numpy as np
+    v = np.arange(100, dtype=np.int16).reshape(10, 10)
+    w = mf.window(v, (1.0, 1.0), (1, 5), 6, 4, -1024)
+    assert w.shape == (6, 4)
+    assert (w[:2] == -1024).all() and (w[2:] == v[0:4, 3:7]).all()
+
+
+def test_fade_leaves_the_log_and_removes_the_table(mf):
+    import numpy as np
+    ct = np.full((60, 60), 300, np.int16)
+    log = np.zeros((60, 60), bool)
+    log[20:40, 5:15] = True
+    f = mf.fade_surroundings(ct, log, (1.0, 1.0))
+    assert (f[log] == 300).all() and f[30, 24] == 300   # 10 mm from the log: unchanged
+    assert (f[:, 40:] == -1024).all()
+
+
+def test_overlay_keeps_the_scan_visible_in_wood_and_blank_where_unlabelled(mf):
+    import numpy as np
+    ct = np.array([[-1024, 400, 400]], np.int16)
+    rgb = mf.overlay(ct, np.array([[0, 0, 1]], np.uint8))
+    assert rgb[0, 0].max() == 0 and rgb[0, 1].min() == 1
+    assert rgb[0, 2].min() > 0.8
+
+
+def test_fig_logs_from_a_local_release(mf, tmp_path, monkeypatch):
+    import nibabel as nib
+    import numpy as np
+    nrrd = pytest.importorskip("nrrd")
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "data/release_ct").mkdir(parents=True)
+    (tmp_path / "rel/logs").mkdir(parents=True)
+    lab = np.zeros((40, 40, 60), np.uint8)
+    lab[5:35, 5:35] = 1
+    lab[10:20, 18:22, 24] = 5
+    lab[..., :4] = 7
+    nib.save(nib.Nifti1Image(np.where(lab > 0, 200, -1000).astype(np.int16), np.diag([0.8, 0.8, 0.4, 1])),
+             "data/release_ct/DUB_1_0000.nii.gz")
+    nrrd.write("rel/logs/DUB_1.seg.nrrd", lab, index_order="F")
+    got = mf.fig_logs(Path("rel"), ["DUB_1", "DUB_1:30:45"], tmp_path / "fig_logs.pdf")
+    assert got == [{"case": "DUB_1", "z": 24, "deg": 0.0}, {"case": "DUB_1", "z": 30, "deg": 45.0}]
+    assert (tmp_path / "fig_logs.pdf").stat().st_size > 0
+    nrrd.write("rel/logs/DUB_1.seg.nrrd", lab[:-1], index_order="F")
+    with pytest.raises(ValueError, match="labels"):
+        mf.load_log(Path("rel"), "DUB_1")

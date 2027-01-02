@@ -1,6 +1,6 @@
-%% Data descriptor + benchmark, v1 (final version of 2026-12-12).
+%% Data descriptor + benchmark, v1 (revised 2027-01-02).
 %%
-%% Build (no local LaTeX on the author's laptop: compile on Overleaf or any TeX Live with elsarticle):
+%% Build: `tectonic -X compile main.tex` in this folder, or on Overleaf / any TeX Live with elsarticle:
 %%   upload main.tex, refs.bib, figures/ and generated/ ; pdflatex, bibtex, pdflatex, pdflatex.
 %% Before compiling, regenerate the numbers from the cluster's results/bench/ (copied locally):
 %%   PYTHONPATH=src python scripts/paper/make_tables.py RESULTS_BENCH_DIR --out docs/paper/v1/generated
@@ -10,21 +10,25 @@
 %% A result not scored yet prints as a red [pending] (\pending); every other number has a source:
 %%   generated/*.tex             all benchmark numbers (bench-eval per-case counts, summaries recomputed);
 %%                               knots one by one: scripts/value/knot_match.py (~/val/saw/knot_match_{b01,v1});
-%%   package README of v1.0.0 and metadata/{acquisition,geometry}.csv, conventions.csv, changes.csv (release 2026-12-24);
+%%   the package of v1.0.0: docs/, tables/{overview,class_volumes,conventions,label_changes,scan_settings}.csv (release 2026-12-24);
 %%   docs/release_v1/AUDIT_2026-11-24.md (audit); configs/stems.json; docs/specs/SAWMILL_LAYERS.md (knots, 10a);
-%%   data/annotation/human_review2/pins_2026-12-02.json (drawings and their timestamps);
-%%   ~/v1/paper_facts.json on the cluster (gold geometry, label changes between releases).
+%%   data/annotation/human_review2/pins_2026-12-02.json (1,479 entries; 14 notes without a class and 1 deleted drawing are not counted);
+%%   the working time: creation and last-edit stamps of those 1,479 entries, pauses over 10 minutes left out (8.9 h; 8.4 h with 5,
+%%   9.8 h with 30 minutes), and the 720 stamps of data/annotation/audit_v1/r1 (0.6 h);
+%%   data/annotation/human*/ on the cluster (component, rot, knot and bark decisions, exported 7 to 12 October 2026);
+%%   ~/v1/paper_facts.json on the cluster (geometry of the test parts, label changes between releases).
 %%
 %% Which labels each measurement used (do not mix them up when editing):
 %%   - dataset description, class volumes, conventions: release 2026-12-24 (= v1.0, labels.nii.gz);
 %%   - "benchmark labels": release 2026-12-02 (shipped in v1.0 as labels_benchmark.nii.gz);
-%%   - blind point audit: release 2026-11-20 and gold v9;
+%%   - blind point audit: release 2026-11-20 and version 9 of the test labels;
 %%   - recipe comparison b01/b02/b05/b05c and the earlier scaling runs: release 2026-11-18 (Dataset012/015);
 %%   - final baseline, stem-grouped CV and the new scaling runs: release 2026-12-02 (Dataset016/017);
 %%   - label-quality ablation: release 2026-10-13 (Dataset014);
-%%   - every model is scored against gold v10 and against the original hand labels.
+%%   - every model is scored against the test labels (version 10, labels.nii.gz; the code calls them gold v10) and against the
+%%     original hand labels (labels_hand.nii.gz).
 %%
-%% Both Zenodo DOIs are reserved drafts (30 December 2026) and resolve only after the author publishes the records.
+%% Both Zenodo records were published on 30 December 2026.
 \documentclass[5p]{elsarticle}
 
 \usepackage{amssymb}
@@ -59,6 +63,11 @@
 \makeatletter\newcommand{\tabinput}[1]{\@@input #1 }\makeatother
 
 \bibliographystyle{elsarticle-num}
+%% the class prints "Preprint submitted to Elsevier"; the paper is not submitted yet
+\makeatletter
+\def\ps@pprintTitle{\let\@oddhead\@empty\let\@evenhead\@empty
+  \def\@oddfoot{\footnotesize\itshape Preprint\hfill\today}\let\@evenfoot\@oddfoot}
+\makeatother
 
 \begin{document}
 
@@ -68,7 +77,7 @@
 sparse review drawings, and a benchmark\tnoteref{t1}}
 \tnotetext[t1]{Carried out under the mentorship of David Kramný (Faculty of Information
 Technology, Czech Technical University in Prague) as part of the VýLeT 2026 (Výzkumné léto na
-FIT) student research programme at the Faculty of Information Technology, Czech Technical
+FIT) student research program at the Faculty of Information Technology, Czech Technical
 University in Prague.}
 
 \author[fit]{Oliver Parker Morgan}
@@ -77,23 +86,21 @@ University in Prague.}
 Thákurova 9, 160 00 Prague 6, Czech Republic}
 
 \begin{abstract}
-In sawmills, logs are typically cut according to fixed patterns, because knots, cracks, rot and insect
-galleries remain concealed inside the log until it is sawn. Computed tomography (CT) reveals these
-defects beforehand. However, to our knowledge, no public CT dataset of logs contains voxel labels for
-rot, cracks or insect galleries. In this work, X-ray CT volumes of 36 oak (\emph{Quercus}) log sections are released
-with voxel labels in six classes (healthy wood, knot, rot, bark, crack and insect galleries). Of these, 31 whole
-sections (19.3\,m in total, 1{,}152\,L of wood and bark) were labeled by a semi-automatic procedure, in
-which two segmentation models vote, rules computed from the CT rebuild each class, and 1{,}471 sparse
-review drawings are read against the CT. The test set consists of 21 hand-labeled parts of the 5 remaining
-sections.
-In a blind audit of 720 random voxels of a preceding release, the precision of the labels was 0.98 for healthy wood, 0.92 for
-bark, 0.88 for knot, 0.86 for insect galleries, 0.73 for rot and 0.69 for crack. An nnU-Net baseline
-trained on the 31 sections reaches a mean Dice of \FinGoldMean{} (95\,\% interval \FinGoldCI) on the
-test set labeled with the same conventions, and \FinHandMean{} against the original hand labels.
-Increasing the number of training sections from 4 to 31 raised the mean Dice by 0.043--0.045,
-whereas pretraining, patch size and the choice of loss changed it by at most 0.004. A transformer
-trained from scratch only matched the convolutional baseline. The data, labels, provenance and
-evaluation code are released under CC~BY~4.0.
+Knots, cracks, rot and insect galleries remain concealed inside a log until it is sawn, so logs are typically
+cut according to fixed patterns. Computed tomography (CT) reveals these defects beforehand, but
+to our knowledge, no public CT dataset of logs contains voxel labels for rot, cracks or insect galleries. This
+paper releases CT volumes of 36 oak (\emph{Quercus}) log sections with voxel labels for healthy
+wood, knot, rot, bark, crack and insect galleries. Of these, 31 whole sections (19.3\,m, 1{,}152\,L of wood and
+bark) were labeled semi-automatically: two segmentation models vote, rules computed from the CT
+rebuild each class, and 1{,}471 sparse review drawings are read against the CT. The test set consists of 21
+hand-labeled parts of the other 5 sections. In a blind audit by the author of 720 random voxels of a preceding
+release, the precision of the labels was 0.98 for healthy wood, 0.92 for bark, 0.88 for knot, 0.86 for insect
+galleries, 0.73 for rot and 0.69 for crack. An nnU-Net baseline trained on the 31 sections reaches a mean Dice of
+\FinTestMean{} (95\,\% interval \FinTestCI) against the test labels, which follow the same conventions, and
+\FinHandMean{} against the original hand labels. Against the test labels, training on 31 instead of 4
+sections raised the mean Dice by 0.043--0.045, whereas pretraining, patch size and the choice of loss changed it
+by at most 0.003. A transformer trained from scratch only matched the convolutional baseline. The dataset
+(CC~BY~4.0) and the code (MIT license) are public.
 \end{abstract}
 
 \begin{keyword}
@@ -111,10 +118,12 @@ In the timber industry, logs are typically cut according to predefined patterns 
 internal structure. Flaws such as knots, cracks, rot and insect galleries remain concealed inside the
 log and are not identified until after processing, which leads to suboptimal lumber yields. Computed
 tomography (CT) offers a way to reveal these defects in advance, so that a log can be turned or cut to
-avoid them. This requires a model that segments the defects in 3D, and such a model in turn requires
-labeled volumes.
+avoid them. In a sawing simulation for Scots pine and Norway spruce, choosing the best rotation of each log
+instead of one fixed position increased the value of the lumber, by an amount that depends on the rotational
+error of the saw and on the price differences between grades~\cite{berglund2013rotation}. Using CT in this way
+requires a model that segments the defects in 3D, and such a model in turn requires labeled volumes.
 
-Labeled CT data of logs is scarce. The nearest public dataset,
+Labeled CT data of logs are scarce. The nearest public dataset,
 TreeTrace\_spruce~\cite{longuetaud2023treetrace}, contains 100 spruce logs. Its label volumes were
 created by the commercial software of the scanner, its slices are 5\,mm apart, and it does not include
 rot, cracks or insect damage. To our knowledge, no public CT dataset of logs provides voxel labels for
@@ -122,20 +131,20 @@ these three defects, and none covers a hardwood.
 
 This work continues the author's bachelor thesis~\cite{morgan2026thesis}, in which six sections of oak
 were annotated slice by slice and three segmentation architectures were compared. The small number of
-annotated logs was among its main limitations. However, dense manual annotation does not
-scale to a larger collection, since a single section is a volume of $512\times512$ voxels by
-658--1{,}811 slices. Therefore, the 31 sections added here were labeled by a procedure in which the
+annotated logs was among its main limitations. Dense manual annotation does not
+scale to a larger collection, since a single section has 658--1{,}811 slices of $512\times512$ voxels.
+The 31 sections added here were therefore labeled by a procedure in which the
 human reviews and draws, and the CT decides the individual voxels.
 
 The contributions of this paper are as follows:
 \begin{enumerate}
 \item \textbf{A dataset} of 36 oak log sections scanned at sub-millimeter resolution. It consists of 31
   whole sections with voxel labels in six classes and an ignore label, and 21 hand-labeled parts of 5
-  further sections, which serve as the test set (Section~\ref{sec.data}).
+  further sections, which form the test set (Section~\ref{sec.data}).
 \item \textbf{A labeling procedure} that produced these labels from sparse input instead of dense painting, together with a
   record of the human effort it required (Section~\ref{sec.labelling}).
-\item \textbf{A measurement of label quality} that is independent of the procedure, namely a blind audit
-  of 720 random voxels (Section~\ref{sec.audit}).
+\item \textbf{A measurement of label quality} by a blind audit, in which the author named the class of 720 random
+  voxels from the CT alone (Section~\ref{sec.audit}).
 \item \textbf{A benchmark} with an official split, cross-validation folds grouped by stem, paired
   comparisons between recipes and architectures, a scaling curve over 4--31 training logs and a
   label-quality ablation (Section~\ref{sec.bench}).
@@ -145,24 +154,24 @@ The contributions of this paper are as follows:
 \section{Related work}
 \label{sec.related}
 
-Existing research was examined from four perspectives: methods for detecting defects in wood CT,
-available datasets, labeling with limited human input, and segmentation models with their metrics.
+This section covers methods for detecting defects in wood CT, available datasets, labeling with limited
+human input, and segmentation models with their metrics.
 
 \subsection{Defects in wood CT}
 
-Most approaches to wood CT operate on individual slices. In~\cite{xie2024segmentation}, five 2D
-segmentation networks were compared on knots, decay and hollows. All five scored lower on decay and
+Most approaches to wood CT operate on individual slices. Xie et al.~\cite{xie2024segmentation} compared five 2D
+segmentation networks on knots, decay and hollows. All five scored lower on decay and
 hollows than on knots, and none of them takes into account how a defect continues along the log. The
-study most similar to this work in terms of material is~\cite{gergel2026oak}, where oak was scanned at
-$1\times1\times10$\,mm. Three neighboring slices were merged into one color image, bark was segmented,
-and the presence of cracks, decay or knots was classified per image. The authors highlighted that this
+study with the most similar material is that of Gergeľ et al.~\cite{gergel2026oak}, who scanned oak at
+$1\times1\times10$\,mm. They merged three neighboring slices into one color image, segmented the bark
+and classified the presence of cracks, decay or knots per image. They highlighted that this
 is only an approximation of three-dimensional data and suggested 3D convolutional networks as a direction
 for future work.
 
-A 3D approach was presented in~\cite{hossain2026knotsegnet3d}, where KnotSegNet3D was trained on CT
+Hossain et al.~\cite{hossain2026knotsegnet3d} presented a 3D approach, KnotSegNet3D, which was trained on CT
 volumes of 24 Norway spruce logs in dry and wet condition. The task is, however, limited to a single
-class. In~\cite{seibold2022decay}, the volume of beetle tunnels and of fungal decay was measured in CT
-scans of deadwood with semi-automatic image analysis and machine learning, and the authors encouraged
+class. Seibold et al.~\cite{seibold2022decay} measured the volume of beetle tunnels and of fungal decay in CT
+scans of deadwood with semi-automatic image analysis and machine learning, and encouraged
 others to publish training data. No published segmentation of cracks in CT scans of logs was found.
 
 \subsection{Datasets}
@@ -170,19 +179,18 @@ others to publish training data. No published segmentation of cracks in CT scans
 TreeTrace\_spruce~\cite{longuetaud2023treetrace} is the closest public dataset. It contains 100 whole
 spruce logs scanned on an industrial MiCROTEC CT.Log, with label volumes for bark, sapwood, heartwood,
 pith, sound knots and dead knots. The labels originate from the software of the scanner and were not
-validated. The collection described in~\cite{vacek2024ctlog} covers 91 logs of seven species, including
+validated. The collection of Vacek et al.~\cite{vacek2024ctlog} covers 91 logs of seven species, including
 oak, scanned at $1\times1\times10$\,mm. It was used for species classification and pith detection and is
 available on request. The Swedish Stem Bank~\cite{grundberg1995ssb} describes internal defects by
 position and angle rather than by voxel masks, which restricts its use for training modern 3D networks.
 
 Outside of wood CT, VoroCrack3d~\cite{jung2024vorocrack} is a semi-synthetic 3D dataset of cracks in
-concrete. A large collection of wood surface defects is available in~\cite{kodytek_pavel}, but it
+concrete. Kodytek et al.~\cite{kodytek_pavel} published a large collection of wood surface defects, but it
 consists of camera images and cannot support volumetric methods.
 
 In comparison, the dataset described here is, to our knowledge, the first public 3D CT dataset of logs
-with voxel labels for several classes of internal defects (rot, cracks and insect galleries), and the
-first for a hardwood. Its voxels measure 0.58--0.83\,mm in-plane and 0.40\,mm along most logs, compared
-to at least 1.1\,mm and 5\,mm in TreeTrace\_spruce. Furthermore, the precision of the labels was measured
+with voxel labels for rot, cracks and insect galleries, and the first for a hardwood. Its voxels measure 0.58--0.83\,mm in-plane and 0.40\,mm along most logs, compared
+to at least 1.1\,mm and 5\,mm in TreeTrace\_spruce. The precision of its labels was also measured
 (Section~\ref{sec.audit}).
 
 \subsection{Labeling with limited human input}
@@ -229,7 +237,7 @@ The logs were scanned at the Czech University of Life Sciences Prague (ČZU) on 
 medical CT scanner on 28--29 June 2022. The scans were acquired at 130\,kV with the B60s kernel, a slice
 thickness of 0.75\,mm, a helical pitch of 1.3 (1.15 for one log) and a tube current of 22--71\,mA. The
 volumes were reconstructed at $512\times512$ voxels over a field of view of 299--426\,mm. The settings of
-each scan are listed in \texttt{metadata/acquisition.csv}. The intensities are stored as 16-bit integers
+each scan are listed in \texttt{tables/scan\_settings.csv}. The intensities are stored as 16-bit integers
 in the units of the scanner, which follow the Hounsfield scale. The acquisition records of the 5 test logs are not available.
 
 The in-plane voxel size is 0.58--0.83\,mm, because the field of view was adjusted to each log. Along the
@@ -240,33 +248,38 @@ voxels.
 
 In total, 40 sections of oak logs were scanned and numbered DUB\_1 to DUB\_40. For simplicity, each of them
 is referred to as a log in the following, although it is a section and not a whole sawlog. The archive of
-DUB\_32 is truncated, and the scans of DUB\_7, 33 and 38 were not available for this work. Therefore, 36 logs
+DUB\_32 is truncated, and the scans of DUB\_7, 33 and 38 were not available for this work, so 36 logs
 are released. Their length is 0.46--0.72\,m (median 0.63\,m) and their diameter 225--352\,mm (median 289\,mm).
 
 \subsection{Training logs and test parts}
 
-\textbf{Training logs.} The 31 sections in \texttt{logs/} are whole scans with 1{,}152\,L of wood and
-bark. Of their total length of 19.3\,m, 17.2\,m is scored. The remainder consists of incomplete slices at
+\textbf{Training logs.} The 31 sections in \texttt{train/} are whole scans with 1{,}152\,L of wood and
+bark. Of their total length of 19.3\,m, 17.2\,m is scored. The remainder consists of incomplete or shifted slices at
 the ends of the scans, which carry the ignore label.
 
 \textbf{Test parts.} Five further sections (dub\_1, dub\_3, dub\_5, dub\_11 and dub\_37) were annotated in
 the Computer Vision Annotation Tool (CVAT) as part of the preceding thesis~\cite{morgan2026thesis}. The
 effort was divided between the author and Filip Edlund, a student at the Department of Wood Processing
-and Biomaterials of ČZU, who also reviewed every annotation. Four of the sections were chosen for their high defect
+and Biomaterials of ČZU, who also reviewed every annotation. The annotators started from masks of the background and the bark
+that had been computed from the intensities. For the defects, the Segment Anything Model~3~\cite{carion2025sam3} proposed outlines and
+carried them from slice to slice, and the annotators accepted, rejected or refined each proposal. This worked well for knots and cracks, while rot and
+insect galleries were mostly drawn by hand. Everything left inside the log is healthy wood. Four of the sections were chosen for their high defect
 density, and one is comparatively healthy. The hand annotation of the sixth section of the thesis (dub2) is not
 included in this release. Four sections are released as five contiguous parts each and
 dub\_3 as a single part, which yields 21 parts with 2.4\,m of log and 149\,L of wood and bark.
 
 Two label files are provided for each part. The file \texttt{labels\_hand} contains the annotations as
-drawn. The file \texttt{labels}, referred to as \emph{gold v10}, contains the same annotations after the
-conventions of the training logs were applied (Figure~\ref{fig.gold}). These conventions define bark as a
-layer, set the width of cracks and assign air inside the log to the surrounding defect. Therefore, bark,
-healthy wood and the width of cracks in gold v10 partly follow the rules of the procedure, whereas knot,
-rot and insect galleries remain the work of the annotators.
+drawn, referred to as the \emph{hand labels}. The file \texttt{labels} contains the same annotations after the
+conventions of the training logs were applied (Figure~\ref{fig.testlabels}). These are the \emph{test labels}. The conventions define bark as a
+layer, set the width of cracks and assign air inside the log to the surrounding defect. As a result, the volume of bark
+decreased from 14.3 to 12.2\,L and that of cracks from 2.0 to 1.5\,L. The galleries drawn by the annotators are kept, but
+the rules added others, mostly inside the bark, so this class grew from 21 to 50\,cm$^3$. Rot lost 6\,\% of its volume, and knots
+are almost unchanged. Bark, healthy wood, the width of cracks and the galleries in the bark thus partly follow the rules of the
+procedure, whereas knot and rot remain almost entirely the work of the annotators.
 
 Table~\ref{tab.summary} summarizes both sets and Figure~\ref{fig.logs} shows three of the logs. Every
 class is present in all 31 training logs. Among the 21 test parts, rot is absent from 3 and crack from 2.
-The classes are severely imbalanced. Healthy wood accounts for 86.4\,\% of the material in the training
+The classes are severely imbalanced. Healthy wood accounts for 86.4\,\% of the material (wood and bark) in the training
 logs, whereas insect galleries account for only 0.14\,\%.
 
 \begin{table}[t]
@@ -274,7 +287,7 @@ logs, whereas insect galleries account for only 0.14\,\%.
 \small
 \begin{tabular}{@{}lrr@{}}
 \toprule
- & 31 logs & 21 gold parts \\
+ & 31 training logs & 21 test parts \\
 \midrule
 Sections                 & 31 & 5 \\
 Length (m)               & 19.3 & 2.4 \\
@@ -296,22 +309,24 @@ share of wood and bark in brackets (background and the ignore label excluded).}
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.86\textwidth]{fig_logs.pdf}
-\caption{Three logs of the training set: the CT cross-section with the
-most defect voxels, its labels, and the labels on a plane along the log through the
-cross-section's center, in true millimeters. DUB\_36: rot in decayed heartwood and a rotten knot,
-cracks along the log. DUB\_16: radial drying checks, a stored log. DUB\_13: knots, a crack that
-runs the whole length. Gray ends are the scan ends (label 7, never scored).}
+\caption{Three logs of the training set, chosen as clear examples: a CT cross-section, its labels, and the
+labels on a plane along the log through the center of the cross-section, all at the same scale. The white
+ticks show where the plane cuts the cross-section, and the dashed line shows the position of the
+cross-section. DUB\_36: rot that spreads from a decayed branch along the heartwood, and radial cracks.
+DUB\_35: knots, among them a large overgrown branch with a decayed center, and a crack through the pith.
+DUB\_14: insect galleries and cracks in otherwise healthy wood. Gray ends are the scan ends (label 7, never
+scored). The scanner table next to the cross-sections is blanked.}
 \label{fig.logs}
 \end{figure*}
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=\textwidth]{fig_gold.pdf}
-\caption{A gold part (dub\_37, part 2): the CT, the hand labels as drawn, and gold v10, the same
-labels after the conventions the logs follow (bark as a layer from the surface to the cambium
-and only where there is bark, cracks one voxel either side of the air gap, air inside the log
-given to its defect). Knots and rot are the annotators' own in both.}
-\label{fig.gold}
+\includegraphics[width=\textwidth]{fig_testlabels.pdf}
+\caption{A test part (dub\_37, part 2): the CT, the hand labels as drawn, and the test labels, which are the hand
+labels after the conventions of the training logs were applied. Bark becomes a layer from the surface to the cambium and is kept
+only where there is bark, a crack extends one voxel to either side of its air gap, and air inside the log
+belongs to the surrounding defect. Knots and rot are almost the same in both.}
+\label{fig.testlabels}
 \end{figure*}
 
 \subsection{Classes}
@@ -334,8 +349,8 @@ establish the usable volume of wood. The labels are defined as follows:
   The label covers the air gap and approximately one voxel around it.
 \item[6 Insect galleries] are the galleries and holes of wood-boring insects, including the dark wood
   along them.
-\item[7 Ignore] marks slices of the training logs where the log enters or leaves the field of view.
-  These slices are never scored.
+\item[7 Ignore] marks slices of the training logs where the log enters or leaves the field of view, and the
+  shifted ends of four scans (Section~\ref{sec.labelling}). These slices are never scored.
 \end{description}
 
 Where several classes compete for a voxel, the priority is insect $>$ crack $>$ rot $>$ bark $>$ knot $>$
@@ -343,8 +358,8 @@ background $>$ healthy wood. The boundary between two defects often requires an 
 example, the dark or hollow center of a knot is rot if it is at least 3\,mm across or mottled. An insect
 gallery and a crack that touch are treated as one object, which is a crack if it runs at least 15\,mm
 along the log and an insect gallery otherwise. A small round hole (1.5--6\,mm across) with sound walls is
-an insect gallery. All conventions are listed with the date of each decision in
-\texttt{LABELLING.md}.
+an insect gallery. The conventions are summarized in \texttt{docs/LABELLING.md}, and
+\texttt{labelling\_records/} contains the full list with the date of each decision.
 
 \subsection{Conventions that differ between logs}
 \label{sec.conventions}
@@ -362,7 +377,7 @@ separates the cases:
 A model cannot learn a choice that depends on the log from the CT alone. Therefore, the voxels decided by
 these conventions are marked in \texttt{convention\_mask.nii.gz}. They amount to 11.6\,L of inner bark
 (9.4\,\% of all bark) and 97\,cm$^3$ of seam. Further rulings for individual logs are listed in
-\texttt{conventions.csv}. For example, a bright stripe under the bark of DUB\_2, 29, 35 and 39 is labeled
+\texttt{tables/conventions.csv}. For example, a bright stripe under the bark of DUB\_2, 29, 35 and 39 is labeled
 as wood from halfway up its outer edge.
 
 \subsection{Sections cut from the same stem}
@@ -373,40 +388,48 @@ condition, so a split that places them on both sides leaks information. To ident
 end faces was matched by outline over all rotations and both mirror images. The pith, knots and cracks
 were then compared at the resulting alignment, and every link was checked by eye on the aligned CT.
 
-Seven stems hold 18 of the 31 training logs. They consist of the logs 18, 22, 40 and 36; 14 and 17; 35, 2
-and 39; 24 and 30; 6 and 26; 10 and 19 together with the test log dub\_1; and 21, 27 and 34. Two independent checks support
-these links. All 11 links between training logs are consistent in scan direction, where chance would give
-one half each, and the storage condition is the same within every stem. The dataset includes the stem
-map (\texttt{metadata/stems.json}) and five cross-validation folds that never split a stem. In comparison,
+Seven stems hold 18 of the 31 training logs. They consist of DUB\_18, 22, 36 and 40; DUB\_14 and 17; DUB\_2, 35
+and 39; DUB\_24 and 30; DUB\_6 and 26; DUB\_10 and 19 together with the test log dub\_1; and DUB\_21, 27 and 34. Two independent checks support
+these links. All 11 links between training logs agree in scan direction, whereas only about half would agree by chance, and the
+storage condition is the same within every stem. A section without a match may still share its stem with another one, because
+a neighboring section may not have been scanned. The dataset includes the stem
+map (\texttt{tables/stems.json}) and five cross-validation folds that never split a stem. In comparison,
 random folds placed a section of the same stem in training for 16 of the 31 held-out logs.
 
 \subsection{Release format}
 
-For each training log, the package contains \texttt{ct.nii.gz}, \texttt{labels.nii.gz} and
-\texttt{convention\_mask.nii.gz}. A fourth file, \texttt{labels\_benchmark.nii.gz}, holds the preceding label release of
+The dataset unpacks into a single folder with one subfolder per purpose. The folder \texttt{train/} contains one folder
+per training log, with the scan (\texttt{ct.nii.gz}), the labels (\texttt{labels.nii.gz}) and the voxels decided by a convention of that log
+(\texttt{convention\_mask.nii.gz}). A fourth file, \texttt{labels\_benchmark.nii.gz}, holds the preceding label release of
 2 December 2026, on which the models in Section~\ref{sec.bench} were trained. In the following, it is referred to as the
-\emph{benchmark labels}. The file \texttt{changes.csv} lists the volume that differs between the two. For each test part, it contains \texttt{ct.nii.gz},
-\texttt{labels.nii.gz} (gold v10) and \texttt{labels\_hand.nii.gz}. The splits, the evaluation script, the
-metadata of the scans and stems, the provenance of every pipeline step and review drawing, a
-datasheet~\cite{gebru2021datasheets} and Croissant metadata are included as well. All labels are stored on
-the grid of the CT. The package numbers the logs consecutively from \texttt{log\_01} to \texttt{log\_36}. The table
-\texttt{metadata/log\_ids.csv} links these numbers to the scan names used in this paper (DUB\_$n$ and dub\_$n$). The size of the
-package is approximately 17.8\,GB.
+\emph{benchmark labels}. The table \texttt{tables/label\_changes.csv} lists the volume that differs between the two. The folder
+\texttt{test/} contains one folder per test part, with the scan, the test labels (\texttt{labels.nii.gz}) and the hand labels
+(\texttt{labels\_hand.nii.gz}). All labels are stored on the grid of the CT.
+
+The other folders hold the documentation with a datasheet~\cite{gebru2021datasheets} (\texttt{docs/}), the properties of
+the logs, scans and stems (\texttt{tables/}), the splits and the evaluation script (\texttt{benchmark/}), a script that
+draws a log and the label colors for 3D Slicer and ITK-SNAP (\texttt{viewer/}), and the record of every pipeline step and review drawing
+(\texttt{labelling\_records/}). The logs are numbered consecutively from \texttt{log\_01} to \texttt{log\_36}. The table
+\texttt{tables/overview.csv} links these numbers to the scan names used in this paper (DUB\_$n$ and dub\_$n$).
+
+The total size is approximately 17.8\,GB. On Zenodo, the dataset is divided into numbered archives, so that the documentation,
+the test set and the training set can be downloaded separately. The first archive contains one training log and one test part as an
+example. The record also includes Croissant metadata.
 
 %% ===================================================================================
 \section{Labeling procedure}
 \label{sec.labelling}
 
 The labels of the 31 training logs were created in five stages, which are described below and shown in
-Figure~\ref{fig.pipeline}. The result of these stages are the benchmark labels. A final pass of corrections then led to the
+Figure~\ref{fig.pipeline}. These stages produced the benchmark labels. A final pass of corrections then led to the
 released labels.
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\textwidth]{fig_pipeline.pdf}
 \caption{The labeling procedure. Five stages created the labels of the 31 training logs. Stages 2 and 4 are decisions
-of the author, and corrections that recur in stage 4 become new rules. A final pass of corrections (not shown) led to the released labels. The hand labels of the test logs pass through the same rules to obtain gold
-v10 and are also released as drawn.}
+of the author, who also approved the bark boundary and chose the rot outlines in stage 3. Corrections that recur in stage 4 become new
+rules. The final corrections are not shown. The hand labels of the test logs pass through the same rules to obtain the test labels and are also released as drawn.}
 \label{fig.pipeline}
 \end{figure*}
 
@@ -417,22 +440,28 @@ required a majority.
 
 \textbf{2. Component decisions.} Each connected component of a defect class received a default decision
 from the vote or from a filter for spurious components, trained on held-out predictions of the
-hand-labeled logs. The author then kept, deleted or relabeled 1{,}004 components on a review page.
-Furthermore, the extent of 371 rot regions was selected from two candidates, a narrow and a wide one.
+hand-labeled logs. The author then reviewed 1{,}004 components on a web page that shows each one on the CT, kept 918 of them, assigned 53 to
+another class and deleted 33. Of these components, 880 were insect galleries. The remaining 124 were a random sample of 31 components
+each of knot, rot, bark and crack.
 
 \textbf{3. Rules computed from the CT.} Each class was then rebuilt from the CT. Cracks were redrawn along
 the air gap with a margin of one voxel. Bark was determined in polar coordinates as a continuous layer
-that ends below the furrows, and the author approved the resulting boundary on every log. Air inside the
+that ends below the furrows. The author approved the resulting boundary on every log and selected a different
+candidate in 25 sectors of the circumference. For each of 290 regions of rot, the author chose between a narrow outline (224), a wide outline (38) and
+no rot (28). Bright bark that the models had labeled as knot was removed on 27 logs. The author accepted this step at once on 21 of them and in
+later rounds on the other 6. Air inside the
 log was assigned to the surrounding defect. Insect galleries were detected as enclosed holes and as
 galleries cut across, and touching defects were resolved as one object.
 
 \textbf{4. Review drawings read against the CT.} Over 10 review rounds between 13 October and 2 December
 2026, the author reviewed every log on a web page that shows cross-sections and 16 radial planes through
-the axis of the log. In total, 1{,}471 drawings were made, each consisting of a click, a line or a filled
-area with a class. A drawing is not painted into the labels. A click selects the connected tissue of its
+the axis of the log. Where a label was wrong, the author clicked on the place, traced it with a line or filled an area, and selected the
+correct class. This gave 1{,}464 drawings on 30 of the 31 logs between 26 October and 2 December: 543 clicks, 315 lines and
+606 filled areas. Most of them concern insect galleries (438), healthy wood (412) and bark (397), followed by crack (98), rot (77),
+knot (34) and background (8). An AI assistant added 7 clicks. A drawing is not painted into the labels. A click selects the connected tissue of its
 class that the CT supports, and an area changes only those voxels inside it that the CT supports. The
-drawings are applied in chronological order, so a later drawing takes precedence. They expand to 16{,}621
-records, of which 15{,}806 (95.1\,\%) hold in the benchmark labels.
+drawings are applied in chronological order, so a later drawing takes precedence. To check the result, the 1{,}471 drawings were split into 16{,}621
+smaller records, such as the points along a line. Of these, 15{,}806 (95.1\,\%) hold in the benchmark labels.
 
 \textbf{5. Rules derived from repeated drawings.} A correction that recurred was turned into a rule for
 all logs or into a ruling for a single log. Each rule was calibrated on one batch of drawings and checked
@@ -440,21 +469,48 @@ on drawings excluded from the calibration before the labels were rebuilt. The co
 Section~\ref{sec.conventions} are examples of such rulings.
 
 The hand labels of the 21 test parts were passed through the same rules, without review drawings, to
-obtain gold v10. The original hand labels are released unchanged.
+obtain the test labels. The author approved the boundary of the bark on all 21 parts. The original hand labels are released unchanged.
+
+\textbf{Inspection in 3D Slicer.} The author also inspected logs in 3D Slicer~\cite{fedorov2012slicer}, which shows a log on
+three orthogonal planes and in 3D. Errors seen there were reported by log and place and then corrected as lists of voxels. On
+DUB\_36, decayed heartwood had been labeled as crack, dark healthy wood at the surface as bark, and galleries under the bark were
+missing. On DUB\_35, the rot of a large knot was incomplete. These corrections were made in December 2026 and are counted among
+the final corrections below.
 
 \textbf{Final corrections.} Between 13 and 24 December 2026, five further rounds searched all 31 logs for errors that repeat along the
 log, such as gaps in the bark, knots that end in a flat plane and classes that alternate from slice to slice. In total, 469
 corrections were registered, almost all of them as exact lists of voxels. They changed 6.1\,L or 0.53\,\% of the material. Most of this volume lies at the boundary between bark
 and wood. Insect galleries grew from 1.03\,L to 1.57\,L, because many short tunnels across the grain had been labeled as
-crack or healthy wood. In addition, a short end of four scans is shifted sideways by a few voxels against the rest of the log (DUB\_6, 8, 9
-and 10, 82\,mm in total). A defect does not continue across such a shift, so these slices now carry the ignore label. The test labels did
+crack or healthy wood. On four scans (DUB\_6, 8, 9 and 10), a short end is shifted sideways by a few voxels against the rest of the log
+(82\,mm in total). A defect does not continue across such a shift, so these slices now carry the ignore label. The test labels did
 not change.
 
-\textbf{Human effort.} The procedure required 1{,}004 component decisions, 371 selections of a rot
-outline, the approval of the bark boundary on every log and 1{,}471 drawings. According to their timestamps,
-the drawings took 8.4--8.8\,h over 15 sittings, where gaps of up to 5 or 10 minutes between consecutive
-drawings are counted. This is a lower bound, since neither the time spent looking without drawing nor the
-time spent on the development of the rules is included.
+\textbf{Human effort.} Table~\ref{tab.effort} summarizes the input of the author on the training logs, as recorded by the review pages.
+Working hours were not logged, but every drawing and every answer of the blind audit (Section~\ref{sec.audit}) carries a time stamp. Without
+pauses of more than 10 minutes, the drawings took approximately 9\,h (8.4\,h without pauses of more than 5 minutes and 9.8\,h without pauses
+of more than 30 minutes) and the audit 0.6\,h. Both values are lower limits, because the time spent looking before the first entry of a
+session leaves no stamp. The time for the annotation of the test logs, the decisions of stages 2 and 3, the inspection in 3D Slicer
+and the development of the rules was not recorded.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.62\columnwidth}r@{}}
+\toprule
+Input of the author & Number \\
+\midrule
+Components kept / relabeled / deleted & 918 / 53 / 33 \\
+Logs with an approved bark boundary & 31 \\
+Rot regions narrow / wide / no rot & 224 / 38 / 28 \\
+Logs with false knots removed: at once / later & 21 / 6 \\
+Drawings: clicks / lines / areas & 543 / 315 / 606 \\
+Time for the drawings, from time stamps (h) & approx.\ 9 \\
+\bottomrule
+\end{tabular}
+\caption{Human input on the 31 training logs, recorded by the review pages between October and December 2026. The time is a
+lower limit and leaves out pauses of more than 10 minutes.}
+\label{tab.effort}
+\end{table}
 
 \textbf{Use of AI assistance.} The pipeline and its rules were implemented with an AI coding assistant
 (Claude Code, Anthropic) under the direction of the author. The assistant also reviewed renderings of
@@ -468,11 +524,12 @@ text is stated at the end of the paper.
 \label{sec.validation}
 
 The labels were evaluated in three ways, which differ in how independent they are of the procedure. The
-blind audit is the most independent, although the auditor is also the reviewer. Scores against gold v10
+blind audit is the most independent, although the auditor is also the reviewer. Scores against the test labels
 are partly circular, because the test parts passed through the same rules as the training logs. The hand
 labels were drawn without the pipeline and are therefore the closest to an independent reference for
 knot, rot and the galleries inside the wood. They are not fully independent either, because the voters
-of the first stage were trained on them.
+of the first stage were trained on them. A further comparison with held-out models (Section~\ref{sec.disagree}) served
+to find errors and not to measure them.
 
 \subsection{Blind audit}
 \label{sec.audit}
@@ -500,8 +557,8 @@ Insect galleries  & 0.86 & 0.78--0.91 & 0.50 & 0.40--0.64 \\
 \bottomrule
 \end{tabular}
 \caption{Blind point audit of release 2026-11-20, 100 points per labeled class over the 31
-logs. Precision: how often the label's class is what the author named. Recall is estimated
-by stratification and rests on few points for the rare classes.}
+logs. Precision: how often the label's class is what the author named, with Wilson confidence intervals. Recall is estimated
+by stratification with bootstrap intervals and rests on few points for the rare classes.}
 \label{tab.audit}
 \end{table}
 
@@ -514,55 +571,59 @@ boundaries or follow from conventions:
   that a touching gallery and crack form one object.
 \item \textbf{Rot.} Here, 11 voxels were named knot and 9 healthy wood. They lie at the transition between
   decayed and sound tissue.
-\item \textbf{Knot and bark.} The 11 and 8 disagreements lie at the boundary with healthy wood.
+\item \textbf{Knot and bark.} Of the 12 disagreements for knot, 11 were named healthy wood, as were all 8 for bark. They lie at
+  the boundary with healthy wood.
 \end{itemize}
 
 The recall in Table~\ref{tab.audit} is estimated by stratification and should be read as indicative only.
 Healthy wood represents most of the volume, so two voxels labeled as healthy wood but named knot are
 sufficient to lower the estimated recall of knot to 0.52.
 
-On the 120 control voxels, the author agreed with gold v9 on 73\,\% (Cohen's $\kappa$ 0.68) and with the
-hand labels on 72\,\% ($\kappa$ 0.66). The two references agree with each other at $\kappa$ 0.76. At 20 of
-these voxels, gold v9 contains an insect gallery and the hand labels contain bark. The author named
+On the 120 control voxels, the author agreed with the test labels of that date on 88 (73.3\,\%, Cohen's $\kappa$ 0.68) and with the
+hand labels on 87 (72.5\,\%, $\kappa$ 0.66). The two references agree with each other at $\kappa$ 0.76. At 20 of
+these voxels, the test labels contain an insect gallery and the hand labels contain bark. The author named
 insect gallery at 13 of them, which suggests that galleries in the inner bark were missed during manual
 annotation.
 
 The audit describes the release of 20 November. The three review rounds after it changed 342\,cm$^3$,
 which is 0.03\,\% of the material, so the results are representative of the benchmark labels. The final corrections changed a
-further 0.53\,\% and were not audited by a human. For healthy wood, knot and bark, this share is small compared to the volume of the class. For insect
-galleries, whose volume grew by 52\,\%, the audited precision should not be transferred to the released labels without reservation.
+further 0.53\,\% and were not audited by a human. In the released labels, they account for 0.2\,\% of the voxels of healthy wood, 1.0\,\% of crack,
+1.5\,\% of knot and 2.1\,\% of bark, so the audited precision remains a good estimate for these classes. They also account for 9.9\,\% of the voxels
+of rot and 37\,\% of those of insect galleries. For these two classes, and for insect galleries in particular, the audited precision should
+not be transferred to the released labels without reservation.
+%% source: tables/label_changes.csv and class_volumes.csv of the package (voxels that gained the class, over the class's released volume; without Ignore)
 
 \subsection{Procedure compared to the test labels}
 \label{sec.procedure}
 
-The automatic steps of the procedure were additionally applied to the 21 test parts, using predictions of
-models that had not seen them and no human decision. Compared to gold v10, this yields a mean Dice of 0.819
+The automatic steps of the procedure were also applied to the 21 test parts, using predictions of
+models that had not seen them and no human decision. Compared to the test labels, this yields a mean Dice of 0.819
 over the six classes (healthy wood 0.988, knot 0.803, rot 0.760, bark 0.944, crack 0.868 and insect
 galleries 0.553). Against the hand labels, the mean is 0.668.
 
 Part of this agreement arises because both sides follow the same rules. Insect galleries illustrate the
-effect. When the procedure and the gold labels both began to include holes at the boundary between bark
-and wood, the Dice of this class rose by 0.229 against the gold labels, but fell from 0.282 to 0.215
-against the hand labels, because the annotators had not marked these holes. Therefore, the blind audit
-rather than this score is regarded as the measure of correctness.
+effect. When the procedure and the test labels both began to include holes at the boundary between bark
+and wood, the Dice of this class rose by 0.229 against the test labels, but fell from 0.282 to 0.215
+against the hand labels, because the annotators had not marked these holes. The blind audit,
+rather than this score, is therefore regarded as the measure of correctness.
 
 \subsection{Disagreements with held-out models}
 \label{sec.disagree}
 
-The blind audit measures the average precision, but it does not show where the errors are. Therefore, during
-the final corrections (Section~\ref{sec.labelling}), every log was compared with the predictions of models that had not been trained on
-it. The 964 largest disagreements were shown side by side in random order, without naming which side was the
-label, and each was judged from the CT alone. This review was performed by sessions of an AI assistant (Claude,
+The blind audit measures the average precision, but it does not show where the errors are. To find them, every log was compared
+during the final corrections (Section~\ref{sec.labelling}) with the prediction of the cross-validation model that had been trained neither on
+it nor on a section of the same stem (Section~\ref{sec.cv}). For each of the 964 largest disagreements, both versions were shown side by side in random order, without naming which side was the
+label, and the better one was chosen from the CT alone. This review was performed by sessions of an AI assistant (Claude,
 Anthropic) and not by a wood expert, so it is a tool for finding errors rather than an independent
 measurement.
 
-The side of the model was preferred at 519 places, the side of the label at 309, and the remaining 136 were
-undecided. Since only the largest disagreements were selected, these shares do not describe the labels as a
+The side of the model was preferred at 519 places and the side of the label at 309. At the remaining 136, both sides
+were judged acceptable (98) or both wrong (38). Since only the largest disagreements were selected, these shares do not describe the labels as a
 whole. They do show that a model trained on imperfect labels can point to their errors, which is consistent
-with~\cite{rottmann2023labelerrors}. The disagreements were not distributed evenly. Bark that the labels had
+with the findings of Rottmann and Reese~\cite{rottmann2023labelerrors}. The disagreements were not distributed evenly. Bark that the labels had
 missed was confirmed in 81 of 97 decided cases, and additional knots proposed by the models in 98 of 124. In
-contrast, where a model omitted a labeled knot, the label was preferred in 125 of 214 cases. As a result,
-367 corrections were made. They are part of the released labels but not of the benchmark labels, and no score in
+contrast, where a model omitted a labeled knot, the label was preferred in 125 of 214 cases. The review led to
+367 corrections. They are part of the released labels but not of the benchmark labels, and no score in
 Section~\ref{sec.bench} depends on them.
 %% source: data/annotation/r13/keys/scored.json (pairs are label>model; model/label wins: wood>bark 81/16, wood>knot 98/26, knot>wood 89/125)
 
@@ -574,13 +635,20 @@ Section~\ref{sec.bench} depends on them.
 
 In the official split, a model is trained on the 31 training logs and evaluated on the 21 test parts. The
 Dice coefficient is computed per log with its parts pooled and averaged over the logs that contain the
-class. The mean over the six classes is reported with a 95\,\% bootstrap interval over the 5 test logs.
-Every model is evaluated twice, against gold v10 and against the hand labels.
+class. The mean over the six classes is reported with a 95\,\% bootstrap interval over the 5 test logs
+(percentile method, 2{,}000 resamples of whole logs). The interval describes how much the mean depends on which
+logs were tested. With only 5 logs it is a rough estimate and tends to be too narrow.
+Every model is evaluated twice, against the test labels and against the hand labels.
+
+Two models are compared by the difference between their mean Dice on each log, taken over the classes that are present in it. Against the hand
+labels, the average of these values over the logs is not the mean over the six classes, because the hand labels of dub\_5 and dub\_11 contain no
+insect galleries. A paired difference can therefore deviate slightly from the difference between two means in the tables.
+
 
 Because only 5 test logs are available, small differences between models can arise by chance. Therefore, a
 rule was fixed before the results were read. A difference is claimed only if it amounts to at least 0.01
-mean Dice and has the same sign on at least 4 of the 5 logs. For comparison, two runs of the baseline on
-the same labels differ by \ArchCnnBPairGold{} (Section~\ref{sec.arch}). An exact paired test on 5 logs
+mean Dice and has the same sign on at least 4 of the 5 logs. For comparison, two runs of the baseline recipe on
+the same labels differ by \ArchCnnBPairTest{} (Section~\ref{sec.arch}). An exact paired test on 5 logs
 cannot reach a value below $p=0.0625$, so no significance tests are reported.
 
 \subsection{Baseline and training recipes}
@@ -592,15 +660,17 @@ a patch size of $192^3$ voxels, z-score normalization and a voxel spacing of $0.
 Training took 17.3\,h on a single NVIDIA L40. This recipe was selected from four candidates, which were
 trained on an earlier release of the labels (18 November 2026):
 \begin{itemize}
-\item \textbf{b01} is the ResEnc-L network with the loss of the preceding thesis, which combines weighted
-  cross-entropy, Dice and skeleton recall~\cite{kirchhoff2024skeletonrecall} with oversampling of rare
-  classes. The patch size is $224\times128\times224$ and the training lasts 1{,}000 epochs.
+\item \textbf{b01} is the ResEnc-L network with the recipe of the preceding thesis: a loss of weighted
+  cross-entropy, Dice and skeleton recall~\cite{kirchhoff2024skeletonrecall}, and oversampling of rare
+  classes. It uses a patch size of $224\times128\times224$ and the CT normalization of nnU-Net, and the training lasts
+  1{,}000 epochs.
 \item \textbf{b02} is the same network with the default Dice and cross-entropy loss.
 \item \textbf{b05} is the recipe of the baseline.
 \item \textbf{b05c} is the network of b05 trained from scratch for 1{,}000 epochs.
 \end{itemize}
 
-Since all four performed comparably, b05 was chosen for its shorter training. The earlier release differs
+The candidates were compared on the test logs. Since all four performed comparably, b05 was chosen for its shorter training
+and not for its score. The earlier release differs
 from the benchmark labels in 0.27\,\% of the material. The two voters of the labeling procedure, the
 teacher and the student, are included as a reference.
 
@@ -616,8 +686,8 @@ Model & Wood & Knot & Rot & Bark & Crack & Insect & Mean & 95\,\% CI \\
 \end{tabular}
 \caption{Official split: Dice per class over the 5 test logs (averaged over the logs whose
 reference has the class), and the mean over classes 1--6 with a bootstrap interval over logs.
-b01--b05c were trained on the labels of 2026-11-18, the final model on the benchmark labels (2026-12-02).
-Against gold v10, bark, healthy wood and crack width partly follow the labeling rules.
+b01--b05c were trained on the labels of 2026-11-18, the baseline on the benchmark labels (2026-12-02).
+Against the test labels, bark, healthy wood and crack width partly follow the labeling rules.
 Against the hand labels, knot, rot and the galleries in the wood are the nearest to an
 independent check; bark (inner edge) and crack width follow other conventions there.}
 \label{tab.bench}
@@ -628,7 +698,7 @@ independent check; bark (inner edge) and crack width follow other conventions th
 \small\setlength{\tabcolsep}{4.5pt}
 \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.38\textwidth}llll@{}}
 \toprule
-Question (difference) & vs gold v10 & logs $+/-$ & vs hand labels & logs $+/-$ \\
+Question (difference) & vs test labels & logs $+/-$ & vs hand labels & logs $+/-$ \\
 \midrule
 \tabinput{generated/tab_paired.tex}
 \bottomrule
@@ -652,10 +722,10 @@ band is the claim rule's $\pm0.01$.}
 \centering
 \includegraphics[width=0.86\textwidth]{fig_pred.pdf}
 \caption{The baseline on three of the five test logs, one cross-section each: CT, hand
-labels, gold v10 and the prediction. The section was chosen by a fixed rule, not by eye: among
-every fourth slice of a log's gold parts without the ignore label, the one with the most varied
-defects in gold v10 (the sum over knot, rot, crack and insect of $\log(1+n)$, $n$ the class's
-voxels); the three logs with the highest score are shown. The model follows the large cracks,
+labels, test labels and the prediction. The cross-sections were chosen by a fixed rule. Among
+every fourth slice of the test parts of a log, it takes the one with the most varied
+defects in the test labels, scored as the sum of $\log(1+n)$ over knot, rot, crack and insect galleries, where $n$ is the number of
+voxels of the class. The three logs with the highest score are shown. The model follows the large cracks,
 knots and rot, but misses most of the fine drying cracks on dub\_5 (bottom).}
 \label{fig.pred}
 \end{figure*}
@@ -663,18 +733,18 @@ knots and rot, but misses most of the fine drying cracks on dub\_5 (bottom).}
 \subsection{Overall performance}
 
 Tables~\ref{tab.bench} and~\ref{tab.paired} summarize the results, and Figure~\ref{fig.paired} shows the
-paired differences for each log. The baseline achieves a mean Dice of \FinGoldMean{} [\FinGoldCI] against
-gold v10 and \FinHandMean{} [\FinHandCI] against the hand labels. Healthy wood obtains the highest score
-with \FinGoldWood, as it constitutes the dominant volume. Knot, crack, bark and rot follow with
-\FinGoldKnot, \FinGoldCrack, \FinGoldBark{} and \FinGoldRot. Insect galleries are the weakest class with
-\FinGoldInsect, which is consistent with their very low coverage. Figure~\ref{fig.pred} shows predictions on
+paired differences for each log. The baseline achieves a mean Dice of \FinTestMean{} [\FinTestCI] against
+the test labels and \FinHandMean{} [\FinHandCI] against the hand labels. Healthy wood obtains the highest score
+with \FinTestWood, as it constitutes the dominant volume. Knot, crack, bark and rot follow with
+\FinTestKnot, \FinTestCrack, \FinTestBark{} and \FinTestRot. Insect galleries are the weakest class with
+\FinTestInsect, which is consistent with their very low coverage. Figure~\ref{fig.pred} shows predictions on
 three test logs.
 
 \textbf{Individual test logs.} The mean over 5 logs hides considerable differences, which are listed in
-Table~\ref{tab.perlog}. On dub\_1 and dub\_3, the baseline reaches \LogOneGold{} and \LogThreeGold. The lowest
-scores occur on dub\_5 (\LogFiveGold) and dub\_37 (\LogThirtySevenGold), each for a different reason. On dub\_5,
+Table~\ref{tab.perlog}. On dub\_1 and dub\_3, the baseline reaches \LogOneTest{} and \LogThreeTest. The lowest
+scores occur on dub\_5 (\LogFiveTest) and dub\_37 (\LogThirtySevenTest), each for a different reason. On dub\_5,
 most of the fine drying cracks are missed and insect galleries are hardly found. On dub\_37, only little bark is left, so that small errors at its edge
-weigh heavily and the Dice of bark drops to \LogThirtySevenBarkGold{}.
+weigh heavily and the Dice of bark drops to \LogThirtySevenBarkTest{}.
 
 \begin{table}[t]
 \centering
@@ -691,7 +761,7 @@ of the log contains.}
 \label{tab.perlog}
 \end{table}
 
-\textbf{Comparison with the preceding thesis.} In the thesis~\cite{morgan2026thesis}, dub\_3 served as the test
+\textbf{Comparison with the preceding thesis.} In the thesis~\cite{morgan2026thesis}, dub\_3 was the test
 log, and the best model, an nnU-Net cascade, reached a mean Dice of 0.775 on it, or 0.833 after postprocessing. The
 baseline reaches \LogThreeHand{} against the same hand labels without any postprocessing. The two values are not strictly
 comparable. The model of the thesis was trained on the hand labels of the five other logs and therefore learned the
@@ -699,18 +769,18 @@ conventions of the annotators. The baseline was not trained on any hand-labeled 
 training labels were.
 
 \textbf{Training data.} The largest effect is that of the training data. Training on the 31 labeled logs
-instead of the 4 other hand-labeled logs increases the mean Dice by 0.098 against gold v10. The gain is
+instead of the 4 other hand-labeled logs increases the mean Dice by 0.098 against the test labels. The gain is
 present on all 5 logs and is largest for insect galleries (+0.243) and cracks (+0.178). Against the hand
-labels, the same comparison yields +0.019 on 4 of 5 logs. This satisfies the rule, but its interval
-includes zero. The gain therefore combines two effects, the larger number of logs and the conventions of
+labels, the same comparison yields +0.019, with a gain on 4 of 5 logs. This satisfies the rule, but its interval
+includes zero. The gain combines two effects, the larger number of logs and the conventions of
 their labels. The scaling curve in Section~\ref{sec.scaling} separates them.
 
-\textbf{Recipe.} In contrast, the four recipes lie within 0.003 mean Dice of each other against gold v10
+\textbf{Recipe.} The four recipes lie within 0.003 mean Dice of each other against the test labels
 (0.783--0.786) and within 0.005 against the hand labels (0.740--0.745). Neither pretraining, nor the larger
-patch with z-score normalization, nor the loss of the thesis leads to a difference that can be claimed.
+patch with z-score normalization, nor the recipe of the thesis leads to a difference that can be claimed.
 
-\textbf{Review rounds.} The last four review rounds changed the mean by \PairRoundsGold{} against gold v10
-and by \PairRoundsHand{} against the hand labels. They corrected 0.27\,\% of the material, which matters at
+\textbf{Review rounds.} The last four review rounds changed the mean by \PairRoundsTest{} against the test labels
+and left it unchanged against the hand labels (\PairRoundsHand). They corrected 0.27\,\% of the material, which matters at
 the corrected places but not for the mean score of a trained model.
 
 \textbf{Comparison with the student.} Against the hand labels, the student model obtains a higher score than
@@ -722,9 +792,8 @@ for knot and 0.758--0.763 compared to 0.726 for rot.
 \subsection{Confusion between classes}
 \label{sec.confusion}
 
-To understand which classes are mistaken for each other, Table~\ref{tab.confusion} shows the row-normalized
-confusion matrix of the baseline. Each row is a class of gold v10, each column a predicted class, and the values are
-percentages of the voxels of the row.
+Table~\ref{tab.confusion} shows which classes the baseline mistakes for each other. Each row is a class of the test
+labels and each column a predicted class.
 
 \begin{table}[t]
 \centering
@@ -736,7 +805,7 @@ percentages of the voxels of the row.
 \tabinput{generated/tab_confusion.tex}
 \bottomrule
 \end{tabular}
-\caption{Row-normalized confusion matrix of the baseline on the 21 test parts against gold v10, in percent of the
+\caption{Row-normalized confusion matrix of the baseline on the 21 test parts against the test labels, in percent of the
 voxels of the true class. Bold entries are correctly classified voxels. BG stands for background and HW for healthy
 wood.}
 \label{tab.confusion}
@@ -753,11 +822,11 @@ from the gap under loose bark only in its shape, so the intensity alone does not
 \subsection{Boundaries, detection and individual knots}
 
 The Dice coefficient penalizes a displacement of one voxel in a thin crack more than in a large knot.
-Therefore, additional metrics were computed for the baseline against gold v10. Cracks reach an NSD of
-\FinGoldCrackNSD{} at a tolerance of 1\,mm and a clDice of \FinGoldCrackCl, which indicates that their course
-is recovered more accurately than their width. Bark reaches an NSD of \FinGoldBarkNSD{} at 4.5\,mm,
+Therefore, additional metrics were computed for the baseline against the test labels. Cracks reach an NSD of
+\FinTestCrackNSD{} at a tolerance of 1\,mm and a clDice of \FinTestCrackCl, which indicates that their course
+is recovered more accurately than their width. Bark reaches an NSD of \FinTestBarkNSD{} at 4.5\,mm,
 which is the largest difference between the two conventions for the inner bark (Section~\ref{sec.conventions}). Insect
-galleries are detected with an F1 score of \FinGoldInsectFone.
+galleries are detected with an F1 score of \FinTestInsectFone.
 
 For a sawmill, the position and size of individual knots are more relevant than their overlap. Of the
 \KnotRefBOne{} knots with a diameter of at least 10\,mm in the test parts, the baseline finds
@@ -767,16 +836,16 @@ For a sawmill, the position and size of individual knots are more relevant than 
 
 The labels of the training logs were created with models trained on the test logs. Therefore, the training
 data carry the style of the annotators, although they do not contain any voxel of the test set.
-Furthermore, the test log dub\_1 comes from the same stem as the training logs DUB\_10 and DUB\_19. To
+The test log dub\_1 also comes from the same stem as the training logs DUB\_10 and DUB\_19. To
 measure the influence of this relation, the baseline was trained again without these two logs. The mean
-Dice changes by \PairStemGold{} against gold v10 (\StemDubOneGold{} on dub\_1 itself) and by \PairStemHand{}
-against the hand labels. The related logs thus do not inflate the official score.
+Dice changes by \PairStemTest{} against the test labels (\StemDubOneTest{} on dub\_1 itself) and by \PairStemHand{}
+against the hand labels. The related logs thus do not measurably inflate the official score.
 
 \subsection{Architectures and ensembles}
 \label{sec.arch}
 
 Transformers model global dependencies more directly than convolutional networks, but they typically
-require larger datasets. To determine whether they are of advantage for wood CT, two variants of
+require larger datasets. To determine whether they have an advantage on wood CT, two variants of
 Primus~\cite{wald2026primus} were compared with the baseline:
 \begin{itemize}
 \item \textbf{Primus-M} was initialized from its OpenMind checkpoint~\cite{wald2025openmind} and fine-tuned
@@ -788,8 +857,8 @@ Primus~\cite{wald2026primus} were compared with the baseline:
 Primus-M was trained on the benchmark labels and on a later release (18 December 2026), and Primus-V3-S on
 the later release only. This release differs from the benchmark labels in 0.27\,\% of the
 material%% source: cluster ~/v2/reldiff12.json (job 22616)
-. The recipe of the baseline was trained twice on it, which shows how far two runs of the same
-configuration lie apart. In addition, ensembles were formed by averaging the predicted probabilities.
+. The baseline recipe was trained twice on it, which shows how far two runs of the same
+configuration lie apart. Ensembles were formed by averaging the predicted probabilities.
 Training took 11--14\,h for Primus-M, approximately 18\,h for the baseline and 69\,h for Primus-V3-S.
 
 \begin{table*}[t]
@@ -798,7 +867,7 @@ Training took 11--14\,h for Primus-M, approximately 18\,h for the baseline and 6
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{@{}llrlllrll@{}}
 \toprule
- & & \multicolumn{4}{c}{vs gold v10} & \multicolumn{3}{c}{vs hand labels} \\
+ & & \multicolumn{4}{c}{vs test labels} & \multicolumn{3}{c}{vs hand labels} \\
 \cmidrule(lr){3-6}\cmidrule(l){7-9}
 Model & Labels & Mean & 95\,\% CI & Paired difference & Logs & Mean & Paired difference & Logs \\
 \midrule
@@ -807,28 +876,28 @@ Model & Labels & Mean & 95\,\% CI & Paired difference & Logs & Mean & Paired dif
 \end{tabular}}
 \caption{Architectures and ensembles on the official split: mean Dice over classes 1--6 with a
 bootstrap interval over the 5 test logs, and the paired difference to the reference of the
-block (the final model on the labels of 2026-12-02; on the labels of 2026-12-18 the first run of the baseline's
+block (the baseline on the labels of 2026-12-02; on the labels of 2026-12-18 the first run of its
 recipe) with its paired 95\,\% interval and the logs better/worse. $^\ast$: meets the claim
 rule. Ensembles average the models' probabilities.}
 \label{tab.arch}
 \end{table*}
 
-Table~\ref{tab.arch} lists the results. The two runs of the baseline differ by \ArchCnnBPairGold{} against
-gold v10. Almost all of this difference originates from the bark of dub\_37, a log that carries little of
+Table~\ref{tab.arch} lists the results. The two runs of the baseline recipe differ by \ArchCnnBPairTest{} against
+the test labels. Almost all of this difference originates from the bark of dub\_37, a log that carries little of
 it. The later labels do not move the score beyond this level.
 
-The pretrained Primus-M remains behind the convolutional baseline against gold v10 on both releases, by
-\ArchPrimusMSixteenPairGold{} and \ArchPrimusMPairGold. The first difference satisfies the rule. The losses
-occur in bark, cracks and insect galleries. Against the hand labels, the two architectures are level.
-Primus-V3-S matches the baseline against gold v10 (\ArchPrimusVPairGold) and surpasses it on all five logs
+The pretrained Primus-M remains behind the convolutional baseline against the test labels on both releases
+(\ArchPrimusMSixteenPairTest{} and \ArchPrimusMPairTest). The first difference satisfies the rule. Primus-M falls
+behind in bark, cracks and insect galleries. Against the hand labels, the two architectures are level.
+Primus-V3-S matches the baseline against the test labels (\ArchPrimusVPairTest) and surpasses it on all five logs
 against the hand labels (\ArchPrimusVPairHand), which falls just short of the 0.01 required for a claim. A
 second run was trained to separate this effect from the variation between runs. It reaches
-\ArchPrimusVBGold{} against gold v10 and \ArchPrimusVBHand{} against the hand labels
+\ArchPrimusVBTest{} against the test labels and \ArchPrimusVBHand{} against the hand labels
 (\ArchPrimusVBPairHand, better on 4 of 5 logs). The small advantage against the hand labels was
-therefore reproduced, but it remains below the threshold and has no counterpart against gold v10.
+therefore reproduced, but it remains below the threshold and has no counterpart against the test labels.
 
-No ensemble differs from a single run of the baseline by more than 0.003 against gold v10. Against the hand
-labels, the ensemble of all three architectures improves on the baseline by \ArchEnsThreePairHand, which is
+No ensemble differs from its reference run by more than 0.003 against the test labels. Against the hand
+labels, the ensemble of all three architectures improves on the reference by \ArchEnsThreePairHand, which is
 less than Primus-V3-S achieves alone.
 
 \subsection{Cross-validation}
@@ -840,7 +909,9 @@ and sections of one stem always share a fold. Table~\ref{tab.cv} reports a mean 
 [\CvStemsCI]. Logs that have a related section in the dataset score \CvStemsInStem{} on average and the
 others \CvStemsSingle, so related sections do not raise the score once the folds keep them together. These
 values measure the agreement with the labels of the procedure and not with manual annotation. They should
-therefore be read as an upper reference.
+therefore be read as an upper reference. With the earlier random folds and the labels of 18 November, the same recipe had reached
+\CvLogsMean. Both the folds and the labels differ between the two rows, so the table does not show how much of the difference is due to
+related sections.
 
 \begin{table*}[t]
 \centering
@@ -861,7 +932,7 @@ and pooled insect detection F1.}
 \subsection{Number of training logs}
 \label{sec.scaling}
 
-To determine whether further labeled logs would be worthwhile, the recipe of the baseline was trained on
+To determine whether further labeled logs would be worthwhile, the baseline recipe was trained on
 subsets of 4, 8 and 16 logs. Two subsets were drawn at random for 4 and for 8 logs, and one for 16. On the
 benchmark labels, a subset takes one log of every stem before a second one of any stem.
 
@@ -870,7 +941,7 @@ benchmark labels, a subset takes one log of every stem before a second one of an
 \small
 \begin{tabular}{@{}lrlrrrrrrrr@{}}
 \toprule
- & \multicolumn{6}{c}{vs gold v10} & \multicolumn{4}{c}{vs hand labels} \\
+ & \multicolumn{6}{c}{vs test labels} & \multicolumn{4}{c}{vs hand labels} \\
 \cmidrule(lr){2-7}\cmidrule(l){8-11}
 Training logs & Mean & 95\,\% CI & Knot & Rot & Crack & Insect & Mean & Knot & Rot & Insect \\
 \midrule
@@ -886,23 +957,23 @@ the logs whose reference has the class). Healthy wood and bark are omitted. Sing
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.82\textwidth]{fig_scaling.pdf}
-\caption{Mean Dice against the number of training logs; each run a point, the line through
-the mean per size.}
+\caption{Mean Dice against the number of training logs. Each point is one run, and the lines connect the
+means per size.}
 \label{fig.scaling}
 \end{figure*}
 
 Table~\ref{tab.scaling} and Figure~\ref{fig.scaling} show the results. On the benchmark labels, the mean Dice
-against gold v10 rises from \ScaleFourB--\ScaleFourA{} with 4 logs to \ScaleEightB--\ScaleEightA{} with 8 logs
+against the test labels rises from \ScaleFourB--\ScaleFourA{} with 4 logs to \ScaleEightB--\ScaleEightA{} with 8 logs
 and \ScaleSixteenA{} with 16 logs, which is within 0.002 of the baseline trained on all 31. Knot hardly
 depends on the number of logs, whereas insect galleries benefit the most (0.365--0.378 with 4 logs and 0.461
 with 31). The two subsets of 8 logs differ by 0.023, which is comparable to the step from 8 to 31 logs. A
 single run per size can therefore not rank neighboring sizes.
 
 The step from 16 to 31 logs no longer changes the score measurably. Further sections of the same kind would
-therefore improve the baseline only slightly, and logs that add rot, insect damage or another species would be
+therefore probably improve the baseline only slightly, and logs that add rot, insect damage or another species are likely to be
 more valuable.
 
-Against the hand labels, the curve flattens earlier, from 0.714--0.723 with 4 logs to \FinHandMean{} with 31. The additional gain against gold v10 originates mainly
+Against the hand labels, the curve is flatter and rises only from 0.714--0.723 with 4 logs to \FinHandMean{} with 31. The additional gain against the test labels originates mainly
 from what the conventions add, above all the galleries under the bark, and not from what the annotators had
 marked.
 
@@ -911,13 +982,13 @@ marked.
 
 To measure the influence of the review drawings on a trained model, the training was repeated on the labels
 of 13 October 2026. This release contains the component decisions and the rules, but no review drawing.
-The labels of 18 November, which include six review rounds, improve the mean Dice by \PairReviewGold{}
-against gold v10. Almost all of the gain occurs in insect galleries (\PairReviewGoldInsect), while knot,
+The labels of 18 November, which include six review rounds, raise the mean Dice by \PairReviewTest{}
+against the test labels. Almost all of the gain occurs in insect galleries (\PairReviewTestInsect), while knot,
 rot, bark and crack change by at most 0.005. Against the hand labels, the order is reversed
 (\PairReviewHand), again because of insect galleries (\PairReviewHandInsect).
 
-This is a change of convention rather than of quality. The review added galleries under the bark, which gold
-v10 partly contains and the hand labels do not. The models trained on the reviewed labels find the galleries
+This is a change of convention rather than of quality. The review added galleries under the bark, which the
+test labels partly contain and the hand labels do not. The models trained on the reviewed labels find the galleries
 of the annotators as often as before (recall 0.735--0.765 compared to 0.745), but they also mark galleries
 that the annotators did not, so their F1 score against the hand labels decreases from 0.741 to
 0.223--0.314. For the remaining classes, the labels before the review were already an equally effective
@@ -936,10 +1007,10 @@ further effort was spent on the choice of the loss before the logs were labeled.
 
 One loss was tested again on the labels of 18 December 2026, because small insect galleries remain the
 weakest class. The instance-wise loss CC-DiceCE~\cite{bouteille2025closer} gives every gallery the same
-weight regardless of its volume and was added to the recipe of the baseline for this class. The model found
-493 of the 989 galleries in gold v10 instead of 422 and 432 in the two runs without it. The precision,
+weight regardless of its volume and was added to the baseline recipe for this class. The model found
+493 of the 989 galleries in the test labels instead of 422 and 432 in the two runs without it. The precision,
 however, decreased from 0.59 and 0.57 to 0.51, so the detection F1 changed only from 0.49 and 0.50 to 0.51.
-The mean Dice was 0.776 against gold v10, equal to the first run, and 0.731 against the hand labels, 0.008
+The mean Dice was 0.776 against the test labels, equal to the first run, and 0.731 against the hand labels, 0.008
 below it%% source: phase1/Dataset018_WoodR12_ccinsect/official_{gold,hand}.json (job 22737_0, scored by 22806)
 . The loss thus exchanges missed galleries for false ones and does not improve the segmentation.
 
@@ -951,14 +1022,14 @@ below it%% source: phase1/Dataset018_WoodR12_ccinsect/official_{gold,hand}.json 
 
 The results place the training data ahead of every other factor examined. Replacing the 4 hand-labeled logs
 by the 31 logs of this dataset raised the mean Dice by 0.098. When the labels follow the same conventions,
-an increase from 4 to 31 logs still raises it by 0.043--0.045 (0.018--0.027 against the hand labels). In contrast, the loss, the patch size,
-pretraining and the architecture changed it by approximately 0.01 or less. This is consistent with the findings of nnU-Net in the medical
+an increase from 4 to 31 logs still raises it by 0.043--0.045 (0.018--0.027 against the hand labels). The loss, the patch size,
+pretraining and the architecture changed it by at most 0.012. This is consistent with findings in the medical
 domain~\cite{isensee2024revisited}, where a well configured convolutional network remained competitive with
 newer architectures.
 
-The preceding thesis compared nnU-Net with a transformer-based model, SwinUNETR, which finished last. The
-result was attributed to the small training set rather than to the architecture. The comparison with
-Primus supports this interpretation. With 31 logs, a transformer trained from scratch matches the
+In the preceding thesis, the transformer-based SwinUNETR~\cite{hatamizadeh2022swinunetr} finished last of three
+architectures. The result was attributed to the small training set rather than to the architecture. The comparison with
+Primus, a different transformer, is consistent with this interpretation. With 31 logs, a transformer trained from scratch matches the
 convolutional baseline. It does so at more than three times the training time, so the convolutional network
 remains the more practical choice for a dataset of this size. The weaker result of the pretrained Primus-M
 may indicate that the features learned from brain MRI transfer to wood only to a limited extent, although the
@@ -974,20 +1045,21 @@ rather than sharp edges, so two annotators cannot be expected to place them iden
 Other disagreements arise from definitions. Whether the inner bark belongs to the bark, or whether a gallery
 that opens into a crack is insect damage, cannot be decided from the CT. Such conventions affect the score
 more than most changes of a model. For example, the review drawings raised the Dice of insect galleries by
-0.167 against one reference and lowered it by 0.160 against the other. Therefore, the conventions are
-documented, their voxels are marked and both references are released, so that a user can evaluate a model
+0.167 against one reference and lowered it by 0.160 against the other. For this reason, the conventions are
+documented, the voxels decided per log are marked and both references are released, so that a user can evaluate a model
 under either definition.
 
 \subsection{Limitations}
 \label{sec.limits}
 
 \begin{itemize}
-\item \textbf{One reviewer.} The author made every decision on the 31 training logs and also rated the blind
+\item \textbf{One reviewer.} The author made every human decision on the 31 training logs and also rated the blind
   audit. No second annotator has labeled these logs, and the agreement of the author with a repetition of
   the audit was not measured.
-\item \textbf{Small test set.} The 5 test logs resolve only differences of approximately 0.01 mean Dice. All
-  models were trained on labels that precede the released ones. No model was trained on the released labels themselves.
-\item \textbf{Shared rules.} The test labels in gold v10 passed through the same rules as the training labels,
+\item \textbf{Small test set.} The 5 test logs resolve only differences of approximately 0.01 mean Dice.
+\item \textbf{Models trained on earlier labels.} Every model was trained on a label release that precedes the
+  released one, so the scores describe the benchmark labels and not the released labels.
+\item \textbf{Shared rules.} The test labels passed through the same rules as the training labels,
   and the voters of the procedure were trained on the test logs. For this reason, every result is
   also reported against the original hand labels.
 \item \textbf{One species, scanner and site.} All logs are oak from a single provider, scanned with one
@@ -1000,7 +1072,7 @@ under either definition.
 \item \textbf{Sound and dead knots} form a single class, although grading distinguishes them.
 \item \textbf{Known errors.} Some fine cracks and galleries remain unlabeled. The bark of DUB\_4, which is partly debarked, is
   patchy, and a few knots on DUB\_28 and 40 have box-shaped outlines. The dark center of a large dead branch is labeled as knot on
-  DUB\_28 and as healthy wood on DUB\_24. The benchmark labels additionally contain the errors that the final corrections removed
+  DUB\_28 and as healthy wood on DUB\_24. The benchmark labels also contain the errors that the final corrections removed
   (Section~\ref{sec.labelling}), including the shifted ends of four scans.
 \end{itemize}
 
@@ -1008,22 +1080,22 @@ under either definition.
 \section{Usage notes}
 \label{sec.usage}
 
-\textbf{Splits.} The file \texttt{splits.json} defines the official split, five folds that each hold out one of
-the test logs (\emph{lolo\_gold}) and five folds over the training logs that never split a stem
+\textbf{Splits.} The file \texttt{benchmark/splits.json} defines the official split, five folds that each hold out one of
+the test logs (\emph{lolo\_test}) and five folds over the training logs that never split a stem
 (\emph{cv\_stems}). The earlier random folds (\emph{cv\_logs}) are included for comparison only. Any new split
 should hold out whole stems.
 
-\textbf{Evaluation.} The script \texttt{evaluate.py} computes the Dice coefficient per log, the mean over logs
+\textbf{Evaluation.} The script \texttt{benchmark/evaluate.py} computes the Dice coefficient per log, the mean over logs
 and the bootstrap interval. Models should be compared log by log and evaluated against both references. With
 the option \texttt{--ignore-dir}, the voxels decided by a convention of an individual log are excluded. The
 ignore label is never scored and should be cropped before training if the loss does not support it.
 
-\textbf{Inference on whole logs.} The streaming predictor of nnU-Net~2.9.0 processes a whole log with a peak
-memory of 13.5\,GB instead of 39\,GB, while 99.998\,\% of the voxels remain identical.
+\textbf{Inference on whole logs.} In a test on two logs, the streaming predictor of nnU-Net~2.9.0 processed whole logs with a peak
+memory of 13.5\,GB instead of 39\,GB, and 99.998\,\% of the voxels were identical to those of the standard predictor.
 
 \textbf{Industrial resolution.} Industrial scanners operate at a coarser resolution. When the labels are
-downsampled to $1\times1\times10$\,mm, as in~\cite{vacek2024ctlog,gergel2026oak}, 96\,\% of the knot volume is
-retained, as are rot, bark and the long cracks. In contrast, insect galleries lose approximately half of
+downsampled to $1\times1\times10$\,mm, the resolution of two earlier studies~\cite{vacek2024ctlog,gergel2026oak}, 96\,\% of the knot volume is
+retained. Rot, bark and the long cracks are also preserved, but insect galleries lose approximately half of
 their volume.
 
 %% ===================================================================================
@@ -1035,26 +1107,27 @@ bark was created and evaluated. The 31 training sections were labeled without de
 model predictions, rules computed from the CT and sparse review drawings. The precision of the
 labels was measured in a blind audit of a preceding release and ranges from 0.69 for cracks to 0.98 for healthy wood.
 
-The baseline achieves a mean Dice of \FinGoldMean{} against gold v10 and \FinHandMean{} against the original
-hand labels. The training data proved to be the most influential factor, while the loss,
+The baseline achieves a mean Dice of \FinTestMean{} against the test labels and \FinHandMean{} against the original
+hand labels. The training data were the most influential factor, while the loss,
 pretraining and the choice between a convolutional network and a transformer had little effect. The
 remaining errors concentrate on insect galleries and on the gradual transitions between knot, rot and
 healthy wood.
 
 Future work should extend the test set, since 5 logs limit the differences that can be resolved, and
-include a second annotator to measure the agreement between experts. Furthermore, an evaluation on
+include a second annotator to measure the agreement between experts. An evaluation on
 industrial scans would show whether the models can support the optimization of cutting patterns in
 sawmills.
 
 %% ===================================================================================
 \section*{Data and code availability}
 
-The dataset (v1.0, built from label release 2026-12-24 and gold v10) is deposited on Zenodo at
+The dataset (v1.0, built from label release 2026-12-24) is deposited on Zenodo at
 \url{https://doi.org/10.5281/zenodo.25773471} under CC~BY~4.0. ČZU, which provided the scans, permitted the publication. The code that built the labels, the
 benchmark and every table and figure is available at
 \url{https://github.com/atOliverParkerMorgan/wood-defect-seg} under the MIT license. The baseline model is a
 separate Zenodo record (\url{https://doi.org/10.5281/zenodo.25773545}), because its weights are derived from nnFoundationCNN and inherit the CC~BY-SA~4.0
-license. No model derived from nnFoundationCNN was used to create the labels.
+license. The two voters of the labeling procedure are not derived from nnFoundationCNN, but the held-out models that
+served to find errors during the final corrections (Section~\ref{sec.disagree}) are.
 
 \section*{Author contributions}
 \label{sec.contribution}
@@ -1064,11 +1137,11 @@ labeling decision on the 31 training logs, designed and rated the blind audit, a
 analyzed the benchmark. The hand labels of the test logs were created during the preceding bachelor
 thesis~\cite{morgan2026thesis} by the author and Filip Edlund, who also reviewed them. Ing.~Miroslav~Sedlecký,~Ph.D.,
 was consulted on the selection of the defect classes. David Kramný supervised the work as mentor of the
-VýLeT programme.
+VýLeT program.
 
 \section*{Declaration of generative AI and AI-assisted technologies in the writing process}
 
-During the preparation of this work, the author used Claude (Anthropic) to draft and revise parts of the text, to
+During the preparation of this work, the author used Claude (Anthropic) to draft and revise the text, to
 write the scripts that generate the tables and figures, and to check the numbers in the text against the results. The
 author reviewed and edited the content and takes full responsibility for the publication.
 
