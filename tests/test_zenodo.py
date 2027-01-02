@@ -28,7 +28,7 @@ keywords:
 
 class FakeZenodo:
     def __init__(self):
-        self.calls, self.files = [], {}
+        self.calls, self.files, self.bucket = [], {}, "https://z/api/files/b1"
 
     def __call__(self, method, url, token, body=None, headers=None, length=None):
         assert token == "tok"
@@ -37,10 +37,12 @@ class FakeZenodo:
         if method == "POST" and url.endswith("/deposit/depositions"):
             self.created = body["metadata"]
             return 201, {"id": 42, "metadata": {"prereserve_doi": {"doi": "10.5072/zenodo.42"}},
-                         "links": {"bucket": "https://z/api/files/b1", "html": "https://z/deposit/42"}}
+                         "links": {"bucket": self.bucket, "html": "https://z/deposit/42"}}
+        if method == "GET" and url.rsplit("/", 2)[1] == "depositions":
+            return 200, {"id": int(url.rsplit("/", 1)[1]), "links": {"bucket": self.bucket}}
         if method == "GET" and url.endswith("/files"):
             return 200, [{"filename": n, "checksum": m} for n, m in self.files.items()]
-        if method == "PUT" and url.startswith("https://z/api/files/b1/"):
+        if method == "PUT" and url.startswith(self.bucket + "/"):
             data = body.read()
             assert length == len(data)
             m = hashlib.md5(data).hexdigest()
@@ -90,6 +92,15 @@ def test_reserve_then_resumable_upload_never_publishes(pkg):
     assert zen.upload(cl, z, False, out=lines.append) == ["README.md"]
     assert any("NOT published" in x for x in lines)
     assert not any("publish" in url for _, url in fake.calls)
+
+
+def test_upload_uses_the_current_bucket_of_a_reopened_record(pkg):
+    p, z = pkg
+    fake = FakeZenodo()
+    cl = zen.Client("tok", http=fake)
+    zen.reserve(cl, p, False)
+    fake.bucket = "https://z/api/files/b2"          # editing a published record can move its files
+    assert zen.upload(cl, z, False, out=lambda *_: None) == ["3_test_set.zip", "README.md"]
 
 
 def test_sandbox_keeps_its_own_draft(pkg):

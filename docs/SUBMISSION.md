@@ -69,11 +69,12 @@ Zenodo lets the owner replace the files of a published record under the same DOI
 2027-01-29. After that, a change needs a new version with its own DOI. The steps:
 
 1. Done on 2 January 2027: the 3D Slicer and working-time TODOs in `scripts/release_v1/docs/LABELLING.md` are filled in.
-2. Copy the branch into `~/v1c/layout/code` on the cluster and rebuild the documents (`sbatch --export=ALL,DOCS=1 build_layout.sh`). `check_package.py` must print OK. It refuses any TODO.
+2. Done on 2 January 2027: the documents are rebuilt on the cluster (`DOCS=1`, job 24833). `check_package.py` prints OK and all 187 volumes are
+   identical to the published ones. Repeat this only after another change to the documents.
 3. **You:** on the dataset's Zenodo page, press *Edit*, then *Edit published files*. Create an access token (scope `deposit:write`).
-4. Copy `~/v1c/zenodo_state.json` to `~/v1c/layout/`, then
+4. On the cluster (`zenodo_state.json` is already in `~/v1c/layout`):
 
-       export ZENODO_TOKEN=...                       # never in a file or the shell history of a shared machine
+       read -rs ZENODO_TOKEN && export ZENODO_TOKEN   # paste the token, Enter; it is not shown and not in the history
        python3 ~/v1c/layout/code/scripts/release_v1/zenodo.py upload ~/v1c/layout/oak-ct-defects-v1.0.0.zenodo   # only changed files are sent
        python3 ~/v1c/layout/code/scripts/release_v1/zenodo.py metadata ~/v1c/layout/oak-ct-defects-v1.0.0        # title, description
 
