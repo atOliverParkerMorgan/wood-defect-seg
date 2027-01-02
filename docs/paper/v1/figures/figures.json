@@ -17,8 +17,8 @@
   }
  ],
  "gold": {
-  "part": "dub_37_part2",
-  "z": 188
+  "part": "dub_1_part1",
+  "z": 254
  },
  "pred": {
   "from": "/home/morgaoli/wood-defect-seg/data/nnUNet_results/Dataset016_WoodFinal/PretrainedTrainer_300ep__ptPlans__nnFoundationCNN____Spacing__0.65_0.40_0.65___Norm__Z__3d_fullres/fold_5/validation",

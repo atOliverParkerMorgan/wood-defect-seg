@@ -14,7 +14,7 @@ fig_pred.pdf   (with --pred) one row per test log: CT | hand labels | test label
                and insect of log(1 + voxels)); the logs with the highest such score
     PYTHONPATH=src python scripts/paper/make_figures.py OUT_DIR --figs pred --pred <fold_5>/validation [--rows 3]
 
-fig_testlabels takes the slice with the most defect voxels (knot, rot, crack, insect) inside the scored range. The plane
+fig_testlabels shows a slice chosen by eye (--part PART:SLICE); without SLICE, the one with the most defect voxels. The plane
 along the log goes through the centre of the cross-section's material. Colours are those of the release's overview images
 (scripts/final_labels/qa_log.py), with a light tint on healthy wood so that the scan stays visible.
 """
@@ -232,12 +232,14 @@ def fig_logs(release: Path, logs: list, out: Path, names: dict | None = None):
     return [{k: r[k] for k in ("case", "z", "deg")} for r in rows]
 
 
-def fig_gold(gold: Path, part: str, out: Path):
+def fig_gold(gold: Path, spec: str, out: Path):
+    """CT | hand labels | test labels of one slice. SPEC is PART[:SLICE]; without a slice, the one with the most defects."""
+    part, _, pick = spec.partition(":")
     ct, zooms = load(Path("data/raw/images") / f"{part}_0000.nii.gz", np.int16)
     hand, _ = load(Path("data/raw/labels") / f"{part}.nii.gz", np.uint8)
     g10, _ = load(gold / f"{part}.nii.gz", np.uint8)
     axis = volumes.infer_log_axis(g10.shape, zooms)
-    z = best_slice(np.where(g10 == 7, 0, g10), axis)
+    z = int(pick) if pick else best_slice(np.where(g10 == 7, 0, g10), axis)
     inpl = [a for a in range(3) if a != axis]
     c2, h2, g2 = (np.asarray(slice_of(v, axis, z)) for v in (ct, hand, g10))
     sl = bbox(((g2 > 0) & (g2 != 7)) | (h2 > 0))
@@ -311,7 +313,7 @@ def main():
     ap.add_argument("--release", type=Path, default=Path("data/release/final_labels_2026-12-02"))
     ap.add_argument("--gold", type=Path, default=Path("data/raw/labels_final_v10"))
     ap.add_argument("--logs", nargs="+", default=LOGS, help="CASE[:SLICE[:ANGLE]] ...")
-    ap.add_argument("--part", default="dub_37_part2")
+    ap.add_argument("--part", default="dub_1_part1:254", help="PART[:SLICE] of fig_testlabels (chosen by eye as a clean example)")
     ap.add_argument("--pred", type=Path, help="a model's predictions of the test parts (fold 5's validation folder)")
     ap.add_argument("--pred-label", default="Baseline prediction")
     ap.add_argument("--rows", type=int, default=3)
