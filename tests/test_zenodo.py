@@ -54,11 +54,11 @@ def pkg(tmp_path):
     p = tmp_path / "oak-ct-defects-v1.0.0"
     p.mkdir()
     (p / "CITATION.cff").write_text(CFF)
-    (p / "README.md").write_text("# Oak CT\n\n31 *Quercus* logs and **21** gold parts in `logs/`.\n\nSecond <para>.\n\n## Files\n\nx\n")
+    (p / "README.md").write_text("# Oak CT\n\n31 *Quercus* logs and **21** test parts in `test/`. DOI: [10.1/x](https://doi.org/10.1/x).\n\nSecond <para>.\n\n## Files\n\nx\n")
     z = tmp_path / "oak-ct-defects-v1.0.0.zenodo"
     z.mkdir()
     (z / "README.md").write_text("readme")
-    (z / "logs_ct.tar").write_bytes(b"x" * 1000)
+    (z / "3_test_set.zip").write_bytes(b"x" * 1000)
     return p, z
 
 
@@ -71,6 +71,7 @@ def test_metadata_comes_from_the_package(pkg):
     assert md["related_identifiers"][0]["identifier"] == "https://github.com/example/wood-defect-seg"
     assert "<strong>21</strong>" in md["description"] and "<em>Quercus</em>" in md["description"] and "&lt;para&gt;" in md["description"]
     assert "Files" not in md["description"]
+    assert '<a href="https://doi.org/10.1/x">10.1/x</a>' in md["description"] and "](" not in md["description"]
 
 
 def test_reserve_then_resumable_upload_never_publishes(pkg):
@@ -83,7 +84,7 @@ def test_reserve_then_resumable_upload_never_publishes(pkg):
     with pytest.raises(SystemExit):              # a second reserve would make a second draft
         zen.reserve(cl, p, False)
     lines = []
-    assert zen.upload(cl, z, False, out=lines.append) == ["README.md", "logs_ct.tar"]
+    assert zen.upload(cl, z, False, out=lines.append) == ["3_test_set.zip", "README.md"]
     assert zen.upload(cl, z, False, out=lines.append) == []          # re-run: everything already there
     (z / "README.md").write_text("changed")
     assert zen.upload(cl, z, False, out=lines.append) == ["README.md"]

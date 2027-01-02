@@ -2,22 +2,21 @@
 
 Voxel segmentation of internal defects (knots, rot, cracks, insect damage) in CT scans of oak
 logs, with an **nnU-Net v2** pipeline and a labelling procedure that produced full voxel labels
-for **31 whole logs without hand painting**.
+for **31 whole logs without dense hand painting**.
 
 ![Three of the 31 logs: a CT cross-section, its labels, and the labels on a plane along the log](docs/images/logs.jpg)
 
-*Three of the 31 logs (release 2026-12-02): the CT cross-section with the most defect voxels, its labels, and the
-labels on a plane along the log. Grey: the partly scanned ends, not scored. (`scripts/paper/make_figures.py`, the
-paper's Figure 1.)*
+*Three of the 31 logs (release 2026-12-24), chosen as clear examples: a CT cross-section, its labels, and the labels on
+a plane along the log. Grey: the partly scanned ends, not scored. (`scripts/paper/make_figures.py`, also in the paper.)*
 
 ## What this repository produced
 
 | | |
 |---|---|
 | Scans | 31 oak log sections (0.5-0.7 m) + 21 hand-annotated parts of 5 logs; Siemens SOMATOM Scope, 130 kV, ~0.8 × 0.8 × 0.4 mm voxels |
-| Labels | 7 classes + an ignore label at the scan ends; current release `final_labels_2026-12-02` (tag `labels/2026-12-02`) |
+| Labels | 7 classes + an ignore label at the scan ends; published release `final_labels_2026-12-24`; the models were trained on `final_labels_2026-12-02` (tag `labels/2026-12-02`) |
 | How | two nnU-Net models' vote → per-component decisions → per-class steps from the CT physics (bark layer, rot levels, crack redraw, knot cleanup, air → defect) → the author's corrections |
-| Human input | 1,004 component decisions, bark line approved on every log, 1,471 drawn pins over 10 review rounds (2026-10-13 → 2026-12-02); no voxel painting |
+| Human input | 1,004 component decisions, 290 rot outlines chosen, the bark line approved on every log, 1,464 drawings (clicks, lines, areas) over 10 review rounds (2026-10-13 → 2026-12-02), inspection in 3D Slicer |
 | Conventions | written per class in the release README (`scripts/review2/RELEASE_README_2026-12-02.md`) |
 
 **How good the labels are** (measured, not assumed):
@@ -26,8 +25,8 @@ paper's Figure 1.)*
   voxels from the CT alone. Precision of the label: wood 0.98, bark 0.92, knot 0.88, insect 0.86,
   rot 0.73, crack 0.69; stratified voxel accuracy 0.97. Crack misses are mostly the one-voxel
   margin the crack convention adds; rot misses lie at the decayed/sound knot boundary.
-- *Procedure vs gold*: every automatic step run on held-out predictions of the 21 annotated parts,
-  scored against gold v10: mean Dice 0.819 (wood 0.99, bark 0.94, crack 0.87, knot 0.80, rot 0.76,
+- *Procedure vs test labels*: every automatic step run on held-out predictions of the 21 test parts,
+  scored against their labels: mean Dice 0.819 (wood 0.99, bark 0.94, crack 0.87, knot 0.80, rot 0.76,
   insect 0.55).
 - *Known limits* (listed in the release README): two bark-edge conventions (inner bark included on
   8 logs), insect/crack contact where the author's decisions set the class, 18 of the 31 logs come
@@ -35,12 +34,13 @@ paper's Figure 1.)*
 
 ## Dataset v1.0, baseline model, paper
 
-- **Dataset** `oak-ct-defects` v1.0: the CT and labels of the 31 logs (release 2026-12-24, with the benchmark labels of
-  2026-12-02 beside them), the 21 gold parts (gold v10) with their hand labels, the convention masks, per-log geometry, the
-  stems and the audit, on Zenodo: [10.5281/zenodo.25773471](https://doi.org/10.5281/zenodo.25773471). [`scripts/release_v1/`](scripts/release_v1/) builds and checks it (the order is in its
-  README); [docs/SUBMISSION.md](docs/SUBMISSION.md) lists what is left before publication.
+- **Dataset** `oak-ct-defects` v1.0 on Zenodo: [10.5281/zenodo.25773471](https://doi.org/10.5281/zenodo.25773471). It holds
+  31 training logs (`train/`: CT, labels of 2026-12-24, and the benchmark labels of 2026-12-02 the models were trained on), 21 test
+  parts (`test/`: CT, test labels, and the hand labels as drawn), the documents, tables, splits and scoring script, and the record of
+  every labelling step. [`scripts/release_v1/`](scripts/release_v1/) builds and checks it (the order is in its README).
+  The code calls the test set `gold` (gold v10 = the published test labels).
 - **Baseline model** `oak-ct-defects-v1.0-baseline.zip` ([10.5281/zenodo.25773545](https://doi.org/10.5281/zenodo.25773545)): nnFoundationCNN (ResEnc-L) fine-tuned for 300 epochs on the
-  31 logs, validated on the gold parts: mean Dice 0.780 against gold v10 and 0.741 against the hand labels (classes
+  31 logs, scored on the test set: mean Dice 0.780 against the test labels and 0.741 against the hand labels (classes
   1-6, 5 test logs); model card, scores and checksums beside it
   ([`export_model.sh`](scripts/release_v1/export_model.sh)). It needs nnU-Net 2.9, which was not on PyPI on
   2026-12-12 (the model card names the commit it was tested with):
@@ -132,7 +132,7 @@ On ClusterFIT, read [docs/CLUSTER.md](docs/CLUSTER.md) and the partition table i
 ```
 data/raw/images/             CT per case: <case>_0000.nii.gz (or <case>.nii.gz, a DICOM dir, <case>.zip)
 data/raw/labels/             hand labels per case (<case>.nii.gz or Slicer <case>.seg.nrrd); never written
-data/raw/labels_final_v*/    the gold, rebuilt by `annotate final-gold` (cluster)
+data/raw/labels_final_v*/    the test labels ("gold"), rebuilt by `annotate final-gold` (cluster)
 data/raw/unlabeled/          the unannotated logs (DUB_<n>.zip)
 data/annotation/cases/<log>/ per-log state of the labelling pipeline (see docs/AGENT_NOTES.md)
 data/release/                released label sets, with README, provenance and SHA256SUMS
@@ -151,7 +151,7 @@ wood-seg gen-splits             # leave-one-log-out splits_final.json (--benchma
 wood-seg train --fold 0         # --experiment <name> for an experiment's configs
 wood-seg predict --input data/raw/unlabeled/DUB_7.zip --output predictions/DUB_7 --fold all --postprocess
 wood-seg evaluate --pred-dir predictions/DUB_7 --gt-dir data/raw/labels --surface
-wood-seg bench-eval --pred-dir <preds> --out results/bench/<model>.json   # benchmark scoring vs the gold
+wood-seg bench-eval --pred-dir <preds> --out results/bench/<model>.json   # benchmark scoring vs the test labels
 ```
 
 Other commands: `pseudo-label` (a whole directory of logs, resumable), `postprocess`,

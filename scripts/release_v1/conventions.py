@@ -88,14 +88,17 @@ def _pins(name: str) -> dict:
         return {}
     doc = json.loads(p.read_text())
     out: dict = {}
+    gone = {q.stem for q in (PINS / "deleted").glob("*.json")}
     for pin in doc.get("pins", doc if isinstance(doc, list) else []):
+        if pin["id"] in gone or pin.get("target", "") is None:       # taken back, or a note that names no class
+            continue
         out[pin["case"]] = out.get(pin["case"], 0) + 1
     return out
 
 
 def table(out_csv: Path, stats_dir: Path = None, cases=None) -> list:
     r = rulings()
-    author = _pins("pins_2026-11-20.json")
+    author = _pins("pins_2026-12-02.json")
     claude = _pins("pins_claude_2026-11-20.json")
     cases = cases or sorted(set(author) | set(claude) | set(r["bark"]["logs"]) | set(FAMILY) |
                             {c for c in r["seam"]["logs"]},

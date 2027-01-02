@@ -1,7 +1,7 @@
 #!/bin/bash
 # Dataset v1.0: package the baseline model trained on the release's labels (Dataset016, the b05 recipe
 # PretrainedTrainer_300ep, fold 5 = the official split) for download, with a model card and checksums, and prove the
-# zip works: install it into an empty results folder and predict one gold part with nnU-Net 2.9's streaming predictor
+# zip works: install it into an empty results folder and predict one test part with nnU-Net 2.9's streaming predictor
 # (~/venvs/nnunet-29: GitHub master, 2.9.0 is not on PyPI; the model card names its commit).
 #   CODE=~/v1/code_<sha> sbatch scripts/release_v1/export_model.sh        (after p1-score; OUT defaults to ~/v1/model)
 # The weights are fine-tuned from nnFoundationCNN (CC BY-SA 4.0), so the model is CC BY-SA 4.0 (the labels stay CC BY:
@@ -56,7 +56,7 @@ def summ(ref):
         return None
     return json.loads(p.read_text())["summary"]
 rows = []
-for ref, title in (("gold", "gold v10"), ("hand", "the original hand labels")):
+for ref, title in (("gold", "the test labels (`labels.nii.gz`)"), ("hand", "the hand labels (`labels_hand.nii.gz`)")):
     s = summ(ref)
     if s is None:
         rows.append(f"| {title} | (not scored yet) |")
@@ -68,14 +68,15 @@ for ref, title in (("gold", "gold v10"), ("hand", "the original hand labels")):
 card = f"""# {name}: baseline segmentation model for the oak CT defect dataset v1.0
 
 nnU-Net (residual-encoder U-Net) initialised from nnFoundationCNN and fine-tuned for 300 epochs on the 31 labelled logs
-of dataset v1.0 with its benchmark labels (`labels_benchmark.nii.gz`, label release 2026-12-02): the official split's training set. Input: one CT channel (scanner units,
-HU-like); output: 0 background, 1 healthy wood, 2 knot, 3 rot, 4 bark, 5 crack, 6 insect galleries.
+of dataset v1.0 with its benchmark labels (`labels_benchmark.nii.gz`, label release 2026-12-02): the official split's
+training set. It was not trained on the corrected labels (`labels.nii.gz`) of the same dataset. Input: one CT channel
+(scanner units, HU-like); output: 0 background, 1 healthy wood, 2 knot, 3 rot, 4 bark, 5 crack, 6 insect galleries.
 
 - Dataset {ds}, trainer `{tr}`, plans `{pl}`, configuration `3d_fullres`, fold {fold} (the official split).
 - Patch 192^3 at 0.65 x 0.40 x 0.65 mm (resampled from the CT), z-score input normalisation.
-- `training_provenance.json`: the code, label release, gold version and nnU-Net version it was trained with.
+- `training_provenance.json`: the code, label release and nnU-Net version it was trained with. Its field `gold` names the test labels.
 
-## Scores on the official test set (21 gold parts of 5 logs)
+## Scores on the official test set (21 hand-labelled parts of 5 logs)
 
 Dice per class (over the logs that have the class) and the mean over classes 1-6 with a bootstrap interval over the 5
 test logs (`evaluate.py` of the dataset package).
@@ -84,7 +85,7 @@ test logs (`evaluate.py` of the dataset package).
 |---|---|---|---|---|---|---|---|---|
 """ + "\n".join(rows) + f"""
 
-Against gold v10, bark, healthy wood and crack width partly follow the rules that made the training labels; against
+Against the test labels, bark, healthy wood and crack width partly follow the rules that made the training labels; against
 the hand labels, knot, rot and the galleries in the wood are the nearest to an independent check. With 5 test logs,
 differences under about 0.01 are inside the noise.
 
@@ -122,7 +123,7 @@ print(card)
 EOF
 (cd "$OUT" && sha256sum "$NAME.zip" MODEL_CARD.md training_provenance.json > SHA256SUMS && cat SHA256SUMS)
 
-echo "== smoke test: install the zip into an empty results folder and predict one gold part $(date)"
+echo "== smoke test: install the zip into an empty results folder and predict one test part $(date)"
 T=$(mktemp -d -p "$HOME/v1")
 trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/results" "$T/in" "$T/out"

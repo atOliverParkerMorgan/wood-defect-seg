@@ -1,0 +1,13 @@
+################################################
+# ITK-SnAP Label Description File
+# File format:
+# IDX   -R-  -G-  -B-  -A--  VIS MSH  LABEL
+################################################
+    0     0    0    0        0  0  0    "Clear Label"
+    1    51  204   51        1  1  1    "Healthy wood"
+    2   242  153   26        1  1  1    "Knot"
+    3   153   51  217        1  1  1    "Rot"
+    4   153  102   51        1  1  1    "Bark"
+    5   255    0    0        1  1  1    "Crack"
+    6     0  128  255        1  1  1    "Insect galleries"
+    7   128  128  128        1  1  1    "Ignore (partial scan)"

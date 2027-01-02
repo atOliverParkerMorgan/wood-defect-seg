@@ -16,7 +16,7 @@ public and permanent, so it stays the author's click on the record's page.
                                                                   MODEL_DIR's files uploaded (resumable like `upload`)
 
 The draft's id is kept in zenodo_state.json next to the package (never the token). Standard library only, so it runs
-on the cluster's login node too (uploading is network work, not compute; the Zenodo set is ~17.5 GB).
+on the cluster's login node too (uploading is network work, not compute; the Zenodo set is ~18 GB).
 """
 from __future__ import annotations
 
@@ -71,13 +71,15 @@ def cff(package: Path) -> dict:
 
 
 def description(package: Path, doc: str = "README.md",
-                tail: str = "Full datasheet: README.md in the record. Code: the repository linked below.") -> str:
+                tail: str = "Start with 0_README.md below: it says which file to download for which use. All zips unpack into "
+                            "one folder, oak-ct-defects/.") -> str:
     """The document's opening (title to the first second-level heading) as simple HTML paragraphs."""
     text = (package / doc).read_text()
     head = text.split("\n## ", 1)[0]
     paras = [p.strip() for p in re.split(r"\n\s*\n", head) if p.strip() and not p.startswith("# ")]
     def inline(t: str) -> str:
         t = html.escape(t)
+        t = re.sub(r"\[([^\]]+)\]\((https?://[^)\s]+)\)", r'<a href="\2">\1</a>', t)
         t = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", t)
         t = re.sub(r"(?<!\*)\*([^*\s][^*]*?)\*(?!\*)", r"<em>\1</em>", t)
         return re.sub(r"`(.+?)`", r"<code>\1</code>", t)

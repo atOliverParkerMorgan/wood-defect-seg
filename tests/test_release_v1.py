@@ -219,32 +219,32 @@ def test_renumber_text_maps_ids_parts_and_slash_lists_and_leaves_unknown_ids():
 
 
 def test_renumber_renames_folders_rewrites_text_and_never_writes_through_a_hard_link(tmp_path):
-    import csv
-    import json
     pk = _mod("package")
-    ids = {"DUB_10": "log_06", "dub_1": "log_32"}
+    ids = {"DUB_10": "log_06", "DUB_2": "log_01", "dub_1": "log_32"}
     rel = tmp_path / "release.md"
     rel.write_text("DUB_10 stays in the release")
     out = tmp_path / "pkg"
-    (out / "logs" / "DUB_10").mkdir(parents=True)
-    (out / "logs" / "DUB_10" / "ct.nii.gz").write_bytes(b"x")
-    (out / "gold" / "dub_1_part0").mkdir(parents=True)
-    (out / "provenance").mkdir()
-    (out / "provenance" / "DUB_10.json").write_text(json.dumps({"case": "DUB_10"}))
-    (out / "LABELLING.md").hardlink_to(rel)
+    (out / "train" / "DUB_10").mkdir(parents=True)
+    (out / "train" / "DUB_10" / "ct.nii.gz").write_bytes(b"x")
+    (out / "test" / "dub_1_part0").mkdir(parents=True)
+    (out / "labelling_records" / "test").mkdir(parents=True)
+    (out / "labelling_records" / "test" / "dub_1_part0.build.json").write_text(json.dumps({"case": "dub_1_part0"}))
+    (out / "history.md").hardlink_to(rel)
     (out / "splits.json").write_text(json.dumps({"train": ["DUB_10"], "test": ["dub_1_part0"]}))
-    pk.renumber(out, ids, {"stems": {"S6": ["DUB_10", "dub_1"]}})
-    assert (out / "logs" / "log_06" / "ct.nii.gz").read_bytes() == b"x" and not (out / "logs" / "DUB_10").exists()
-    assert (out / "gold" / "log_32_part0").is_dir()
-    assert json.loads((out / "provenance" / "log_06.json").read_text()) == {"case": "log_06"}
-    assert json.loads((out / "splits.json").read_text()) == {"train": ["log_06"], "test": ["log_32_part0"]}
-    assert (out / "LABELLING.md").read_text() == "log_06 stays in the release"
-    assert rel.read_text() == "DUB_10 stays in the release"      # the release file behind the hard link is untouched
-    rows = list(csv.DictReader(open(out / "metadata" / "log_ids.csv")))
-    assert rows == [{"log": "log_06", "scan_id": "DUB_10", "kind": "log", "stem": "S6"},
-                    {"log": "log_32", "scan_id": "dub_1", "kind": "gold", "stem": "S6"}]
-    pk.renumber(out, ids)                                          # again over a renumbered package: no change
-    assert (out / "logs" / "log_06" / "ct.nii.gz").exists()
+    (out / "tables").mkdir()
+    (out / "tables" / "overview.csv").write_text("case,scan_name\nlog_06,DUB_10\n")
+    (out / "tables" / "changes.csv").write_text("log,class,cm3\nDUB_10,Rot,1\nDUB_10,Bark,2\nDUB_2,Knot,3\n")
+    for _ in range(2):                                             # the second pass changes nothing
+        pk.renumber(out, ids)
+        assert (out / "train" / "log_06" / "ct.nii.gz").read_bytes() == b"x" and not (out / "train" / "DUB_10").exists()
+        assert (out / "test" / "log_32_part0").is_dir()
+        assert json.loads((out / "labelling_records" / "test" / "log_32_part0.build.json").read_text()) == {"case": "log_32_part0"}
+        assert json.loads((out / "splits.json").read_text()) == {"train": ["log_06"], "test": ["log_32_part0"]}
+        assert (out / "history.md").read_text() == "log_06 stays in the release"
+        assert rel.read_text() == "DUB_10 stays in the release"    # the release file behind the hard link is untouched
+        assert "log_06,DUB_10" in (out / "tables" / "overview.csv").read_text()      # the one table with the scan names
+        assert (out / "tables" / "changes.csv").read_text().split() == [               # by log; the rows of a log keep their order
+            "log,class,cm3", "log_01,Knot,3", "log_06,Rot,1", "log_06,Bark,2"]
 
 
 def test_volume_rows_reads_both_layouts():
@@ -259,61 +259,62 @@ def test_volume_rows_reads_both_layouts():
     assert pk.volumes_table(rows).count("\n") == 3       # header, rule, logs, gold
 
 
-def test_package_ships_the_benchmark_labels_beside_the_labels(tmp_path, monkeypatch):
-    """--benchmark-release: labels.nii.gz comes from --release, labels_benchmark.nii.gz, provenance and the conventions
-    text from the earlier release, and evaluate.py --ref-name scores against either."""
-    import subprocess
+def test_package_ships_the_benchmark_labels_and_scores_against_either(tmp_path):
+    """labels.nii.gz comes from --release; labels_benchmark.nii.gz, the records and the history from --benchmark-release."""
     import sys
+    sys.path.insert(0, str(Path(__file__).parent))
+    from test_release_splits import _build
 
-    pk = _mod("package")
-
-    def vol(p, a):
-        p.parent.mkdir(parents=True, exist_ok=True)
-        nib.save(nib.Nifti1Image(a.astype(np.uint8), np.eye(4)), p)
-
-    base = np.ones((6, 6, 6), np.uint8)
-    best = base.copy()
-    best[2:4, 2:4, 2:4] = 5
-    monkeypatch.chdir(tmp_path)
-    logs = [k for k in json.loads(pk.LOG_NUMBERS.read_text())["numbers"] if k.startswith("DUB_")]
-    parts = [f"{g}_part0" for g in pk.GOLD_LOGS]
-    for rel, a in (("new", best), ("old", base)):
-        for c in logs:
-            vol(tmp_path / rel / "logs" / f"{c}.nii.gz", a)
-        for p in parts:
-            vol(tmp_path / rel / "gold" / f"{p}.nii.gz", base)
-    (tmp_path / "old" / "provenance" / "DUB_2").mkdir(parents=True)
-    (tmp_path / "old" / "provenance" / "DUB_2" / "pins.json").write_text("{}")
-    (tmp_path / "old" / "README.md").write_text("# Release old\n\nBark on DUB_2.\n")
-    (tmp_path / "new" / "README.md").write_text("internal notes\n")
-    for c in logs:
-        vol(tmp_path / "ct" / f"{c}.nii.gz", base)
-        d = tmp_path / "data" / "annotation" / "cases" / c
-        d.mkdir(parents=True)
-        (d / "meta.json").write_text(json.dumps({"ct": str(tmp_path / "ct" / f"{c}.nii.gz")}))
-    for p in parts:
-        vol(tmp_path / "data" / "raw" / "images" / f"{p}_0000.nii.gz", base)
-    (tmp_path / "changes.csv").write_text("log,from,to,cm3\nDUB_2,Healthy wood,Crack,0.008\n")
-    out = tmp_path / "pkg"
-    monkeypatch.setattr(sys, "argv", ["package.py", str(out), "--release", "new", "--benchmark-release", "old",
-                                      "--changes", "changes.csv", "--version", "1.0.0", "--zenodo"])
-    pk.main()
-    n1 = lambda f: int((np.asarray(nib.load(out / "logs" / "log_01" / f).dataobj) == 5).sum())  # noqa: E731
-    assert n1("labels.nii.gz") == 8 and n1("labels_benchmark.nii.gz") == 0
-    assert (out / "provenance" / "log_01" / "pins.json").exists()
-    t = (out / "LABELLING.md").read_text()
-    assert "Corrections after release" in t and "# Release old" in t and "internal notes" not in t and "DUB_" not in t
-    assert "log_01,Healthy wood,Crack" in (out / "changes.csv").read_text()
-    ds = json.loads((out / "dataset.json").read_text())
-    assert ds["source_release"] == "new" and ds["benchmark_labels"]["source_release"] == "old"
-    assert "`old`" in (out / "README.md").read_text() and "{BENCH" not in (out / "CHANGELOG.md").read_text()
+    out, _ = _build(tmp_path)
+    n5 = lambda f: int((np.asarray(nib.load(out / "train" / "log_01" / f).dataobj) == 5).sum())  # noqa: E731
+    assert n5("labels.nii.gz") == 8 and n5("labels_benchmark.nii.gz") == 0
+    assert json.loads((out / "labelling_records" / "train" / "log_01" / "pins.json").read_text()) == {"case": "log_01"}
+    assert (out / "labelling_records" / "test" / "log_32_part0.build.json").exists()
+    history = (out / "labelling_records" / "history_2026-12-02.md").read_text()
+    assert history.startswith("# Release old") and "log_01" in history
+    ds = json.loads((out / "benchmark" / "dataset.json").read_text())
+    assert ds["label_releases"]["train/*/labels.nii.gz"] == "final_labels_2026-12-24"
+    assert ds["label_releases"]["train/*/labels_benchmark.nii.gz"] == "final_labels_2026-12-02"
+    assert ds["test"] == ["log_32_part0", "log_33_part0", "log_34_part0"]
     pred = tmp_path / "pred"
-    for c in ds["logs"]:
-        vol(pred / f"{c}.nii.gz", best)
-    for name, want in (("labels", 1.0), ("labels_benchmark", float("nan"))):
+    pred.mkdir()
+    for c in ds["train"]:
+        (pred / f"{c}.nii.gz").write_bytes((out / "train" / c / "labels.nii.gz").read_bytes())
+    for name, want in (("labels", 1.0), ("labels_benchmark", None)):
         r = tmp_path / f"{name}.json"
-        subprocess.run([sys.executable, str(out / "evaluate.py"), "--pred", str(pred), "--ref", str(out / "logs"), "--split",
-                        str(out / "splits.json"), "--set", "cv_stems", "--fold", "0", "--ref-name", name, "--out", str(r)],
-                       check=True, capture_output=True)
+        run = _run_eval("--pred", pred, "--ref", out / "train", "--split", out / "benchmark" / "splits.json", "--set", "cv_stems",
+                        "--fold", "0", "--ref-name", name, "--out", r)
+        assert run.returncode == 0, run.stderr
         got = json.loads(r.read_text())["summary"]["classes"]["Crack"]
-        assert got["dice"] == want if want == want else got["logs"] == 0
+        assert got["dice"] == want if want else got["logs"] == 0
+
+
+def test_geometry_takes_the_log_axis_of_a_short_part(tmp_path):
+    md = _mod("metadata")
+    a = np.zeros((20, 20, 5), np.uint8)
+    a[2:18, 2:18] = 1
+    nib.save(nib.Nifti1Image(a, np.diag([1.0, 1.0, 2.0, 1.0])), tmp_path / "dub_3_part0.nii.gz")
+    guess = md.geometry(tmp_path / "g.csv", [tmp_path / "dub_3_part0.nii.gz"])[0]
+    given = md.geometry(tmp_path / "g.csv", [tmp_path / "dub_3_part0.nii.gz"], 2)[0]
+    assert guess["log_axis"] != 2 and given["log_axis"] == 2 and given["length_m"] == 0.01
+    assert math.isclose(given["diameter_median_mm"], 2 * math.sqrt(256 / math.pi), abs_tol=0.1)
+
+
+def test_viewer_draws_a_log_with_the_colours_of_the_colour_files(tmp_path):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("view_log", R / "viewer" / "view_log.py")
+    v = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(v)
+    d = tmp_path / "log_01"
+    d.mkdir()
+    _, g = _log(0)
+    for name, a in (("ct", g.astype(np.int16) * 100 - 500), ("labels", g)):
+        nib.save(nib.Nifti1Image(a, np.diag([0.8, 0.8, 0.5, 1.0])), d / f"{name}.nii.gz")
+    v.main([str(d), "--out", str(tmp_path / "x.png")])
+    assert (tmp_path / "x.png").stat().st_size > 10_000
+    rows = [ln.split() for ln in (R / "viewer" / "3dslicer_colors.ctbl").read_text().splitlines() if ln[:1].isdigit()]
+    assert {int(r[0]): tuple(int(x) for x in r[-4:-1]) for r in rows} == {
+        i: tuple(int(round(x * 255)) for x in c) for i, c in enumerate(v.COLORS)}
+    rows = [ln.split() for ln in (R / "viewer" / "itksnap_labels.txt").read_text().splitlines() if ln.strip()[:1].isdigit()]
+    assert {int(r[0]): tuple(int(x) for x in r[1:4]) for r in rows} == {
+        i: tuple(int(round(x * 255)) for x in c) for i, c in enumerate(v.COLORS)}
