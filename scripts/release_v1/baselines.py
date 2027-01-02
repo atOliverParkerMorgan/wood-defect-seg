@@ -1,4 +1,4 @@
-"""Dataset v1.0, item 6: the baseline results for the README and the thesis (docs/NEXT_PHASE.md, 1.1).
+"""Dataset v1.0, item 6: the baseline results for docs/BENCHMARK.md and the thesis (docs/NEXT_PHASE.md, 1.1).
 
     python baselines.py RESULTS_GOLD_DIR RESULTS_HAND_DIR OUT.md [FINAL_DIR]
         (results/bench/v10, results/bench/hand_v1, results/bench/phase1/Dataset016_WoodFinal_2026-12-02)
@@ -27,14 +27,14 @@ ARMS = {"d12_b05_pretrained_official": "b05 nnFoundationCNN fine-tune (300 ep)",
         "d12_b01_resenc_wood_official": "b01 ResEnc-L + wood recipe (1000 ep)",
         "d12_b02_resenc_vanilla_official": "b02 ResEnc-L, plain nnU-Net (1000 ep)",
         "d11_e02_baseline": "earlier: student on 2026-09 pseudo-labels (5 folds)",
-        "d2_e02_baseline": "earlier: teacher on the gold only (5 folds)",
+        "d2_e02_baseline": "earlier: teacher on the test logs only (5 folds)",
         "final": "**baseline: b05 recipe on the benchmark labels (2026-12-02)**",
         "final_nostem": "baseline without DUB_10/DUB_19 (stem-mates of the test log dub_1)"}
 FINAL_FILES = {"final": "official", "final_nostem": "official_nostem"}
 QUESTIONS = [("d12_b05c_scratch_official", "d12_b05_pretrained_official", "pretraining (b05 - b05c)"),
              ("d12_b02_resenc_vanilla_official", "d12_b05c_scratch_official", "192³ patch + z-score vs 224×128×224 + CT norm (b05c - b02)"),
              ("d12_b02_resenc_vanilla_official", "d12_b01_resenc_wood_official", "the wood recipe (b01 - b02)"),
-             ("d2_e02_baseline", "d12_b02_resenc_vanilla_official", "training on the 31 labelled logs vs on the 4 other gold logs (b02 - teacher)"),
+             ("d2_e02_baseline", "d12_b02_resenc_vanilla_official", "training on the 31 training logs vs on the 4 other test logs (b02 - teacher)"),
              ("d11_e02_baseline", "d12_b05_pretrained_official", "new labels + pretraining vs the earlier student (b05 - d11)"),
              ("d12_b05_pretrained_official", "final", "benchmark labels (2026-12-02) vs those of 2026-11-18, same recipe (baseline - b05)"),
              ("final", "final_nostem", "without the test log's stem-mates DUB_10/DUB_19 (fold 6 - fold 5)")]
@@ -85,14 +85,12 @@ def main():
     gold, hand, out = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
     final = Path(sys.argv[4]) if len(sys.argv) > 4 and Path(sys.argv[4]).is_dir() else None
     g, h = load(gold, final, "gold"), load(hand, final, "hand")
-    lines = ["## Baselines", "",
-             f"Official split (train on the 31 logs, test on the 21 gold parts of 5 logs). Dice per class over the logs "
-             f"that have it, mean over classes 1-6 with a bootstrap interval over the 5 logs. An effect needs at least "
-             f"{CLAIM_MIN} mean Dice and the same sign on {CLAIM_LOGS} of 5 logs. b01-b05c were trained on the labels "
-             f"of 2026-11-18; the baseline on the benchmark labels (`labels_benchmark.nii.gz`). The earlier models were trained on older labels "
-             f"and gold logs (5-fold, held-out parts), so they are references, not arms.", ""]
-    tag = gold.name.replace("labels_final_", "")
-    lines += section(f"Against gold {tag}", g, "Bark, healthy wood and crack width partly follow the labelling rules here.")
+    lines = [f"All models are scored on the test set: Dice per class over the logs that have the class, the mean over classes 1-6, "
+             f"and a bootstrap interval over the 5 logs. A difference counts as an effect when it is at least {CLAIM_MIN} mean Dice and "
+             f"has the same sign on {CLAIM_LOGS} of the 5 logs. Models b01 to b05c were trained on the training logs with the labels of "
+             f"2026-11-18, the baseline on `labels_benchmark.nii.gz`. The two earlier models were trained on older labels or on "
+             f"the test logs (5 folds, each scored on the parts it had not seen), so they are references only.", ""]
+    lines += section("Against the test labels", g, "Bark, healthy wood and crack width partly follow the labelling rules here.")
     lines += section("Against the hand labels (CVAT)", h, "Knot, rot and the galleries in the wood are the independent "
                      "check here; bark (inner edge) and crack width follow other conventions in the hand labels.")
     out.write_text("\n".join(lines) + "\n")

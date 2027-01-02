@@ -1,0 +1,9 @@
+# Colours of the oak CT defect labels for 3D Slicer (index, name, red, green, blue, opacity)
+0 Background 0 0 0 0
+1 Healthy_wood 51 204 51 255
+2 Knot 242 153 26 255
+3 Rot 153 51 217 255
+4 Bark 153 102 51 255
+5 Crack 255 0 0 255
+6 Insect_galleries 0 128 255 255
+7 Ignore_partial_scan 128 128 128 255

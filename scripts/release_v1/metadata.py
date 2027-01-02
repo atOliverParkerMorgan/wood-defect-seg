@@ -2,6 +2,8 @@
 
     python metadata.py dicom OUT.csv ZIP...          # one DICOM header per series in each scan's zip (no pixel data)
     python metadata.py geometry OUT.csv LABELS...    # length, diameter and spacing from each log's label volume
+    python metadata.py geometry OUT.csv --axis 2 LABELS...    # test parts: the log runs along the third axis, which is
+                                                              # not always their longest side
 
 Only technical fields are written (scanner, protocol, tube settings, kernel, spacing, dates). Fields that could name a
 person (patient, operator, physician, institution address) are never read into the output: the scans are logs, but a
@@ -56,7 +58,7 @@ def dicom(out_csv: Path, zips) -> list:
     return rows
 
 
-def geometry(out_csv: Path, labels) -> list:
+def geometry(out_csv: Path, labels, axis: int | None = None) -> list:
     import nibabel as nib
     import numpy as np
 
@@ -66,17 +68,17 @@ def geometry(out_csv: Path, labels) -> list:
         img = nib.load(str(p))
         zooms = [float(z) for z in img.header.get_zooms()[:3]]
         L = np.asarray(img.dataobj, np.uint8)
-        axis = int(np.argmax([L.shape[i] * zooms[i] for i in range(3)]))
+        ax = int(np.argmax([L.shape[i] * zooms[i] for i in range(3)])) if axis is None else axis
         mat = (L >= 1) & (L <= 6)
-        other = tuple(k for k in range(3) if k != axis)
+        other = tuple(k for k in range(3) if k != ax)
         area = mat.sum(axis=other) * zooms[other[0]] * zooms[other[1]]          # mm2 per slice
         valid = ~(L == 7).any(axis=other)
         a = area[valid & (area > 0)]
         diam = 2 * np.sqrt(a / np.pi) if a.size else np.array([np.nan])
         rows.append({"log": p.name.split(".")[0], "shape": "x".join(map(str, L.shape)),
-                     "spacing_mm": "x".join(f"{z:.3f}" for z in zooms), "log_axis": axis,
-                     "length_m": round(L.shape[axis] * zooms[axis] / 1000, 3),
-                     "scored_length_m": round(int(valid.sum()) * zooms[axis] / 1000, 3),
+                     "spacing_mm": "x".join(f"{z:.3f}" for z in zooms), "log_axis": ax,
+                     "length_m": round(L.shape[ax] * zooms[ax] / 1000, 3),
+                     "scored_length_m": round(int(valid.sum()) * zooms[ax] / 1000, 3),
                      "diameter_median_mm": round(float(np.median(diam)), 1),
                      "diameter_min_mm": round(float(np.min(diam)), 1), "diameter_max_mm": round(float(np.max(diam)), 1),
                      "material_litres": round(float(mat.sum()) * float(np.prod(zooms)) / 1e6, 2)})
@@ -95,4 +97,8 @@ def _write(out_csv: Path, rows: list) -> None:
 
 if __name__ == "__main__":
     mode, out, *paths = sys.argv[1:]
-    {"dicom": dicom, "geometry": geometry}[mode](Path(out), paths)
+    if mode == "dicom":
+        dicom(Path(out), paths)
+    else:
+        ax = int(paths[1]) if paths[0] == "--axis" else None
+        geometry(Path(out), paths[2:] if paths[0] == "--axis" else paths, ax)

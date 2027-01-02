@@ -160,9 +160,9 @@ def markdown(r: dict) -> str:
         for c, v in s["recall"].items():
             L.append(f"| {c} | {f(v['value'])} | {f(v['ci95'][0])}-{f(v['ci95'][1])} |")
     g = r["gold"]
-    L += ["", "## Gold controls", "",
-          f"{g['n']} points ({g['unsure']} unsure). Agreement with gold v9: {f(g['agree_v9_rate'])} (kappa {f(g['kappa_v9'])}); "
-          f"with the CVAT hand labels: {f(g['agree_hand_rate'])} (kappa {f(g['kappa_hand'])}); gold v9 vs hand at the same points: kappa {f(g['kappa_v9_vs_hand'])}."]
+    L += ["", "## Control points on the test parts", "",
+          f"{g['n']} points ({g['unsure']} unsure). Agreement with the test labels of that date: {f(g['agree_v9_rate'])} (kappa {f(g['kappa_v9'])}); "
+          f"with the CVAT hand labels: {f(g['agree_hand_rate'])} (kappa {f(g['kappa_hand'])}); test labels vs hand labels at the same points: kappa {f(g['kappa_v9_vs_hand'])}."]
     rp = r["repeat"]
     L += ["", "## Repeat round", "", f"{rp['n']} points answered twice; same answer {f(rp['same_rate'])} "
                                       f"[{f(rp['ci95'][0])}-{f(rp['ci95'][1])}], kappa {f(rp['kappa'])}." if rp["n"] else "Not done yet."]

@@ -16,7 +16,7 @@ public and permanent, so it stays the author's click on the record's page.
                                                                   MODEL_DIR's files uploaded (resumable like `upload`)
 
 The draft's id is kept in zenodo_state.json next to the package (never the token). Standard library only, so it runs
-on the cluster's login node too (uploading is network work, not compute; the Zenodo set is ~17.5 GB).
+on the cluster's login node too (uploading is network work, not compute; the Zenodo set is ~18 GB).
 """
 from __future__ import annotations
 
@@ -71,13 +71,15 @@ def cff(package: Path) -> dict:
 
 
 def description(package: Path, doc: str = "README.md",
-                tail: str = "Full datasheet: README.md in the record. Code: the repository linked below.") -> str:
+                tail: str = "Start with 0_README.md below: it says which file to download for which use. All zips unpack into "
+                            "one folder, oak-ct-defects/.") -> str:
     """The document's opening (title to the first second-level heading) as simple HTML paragraphs."""
     text = (package / doc).read_text()
     head = text.split("\n## ", 1)[0]
     paras = [p.strip() for p in re.split(r"\n\s*\n", head) if p.strip() and not p.startswith("# ")]
     def inline(t: str) -> str:
         t = html.escape(t)
+        t = re.sub(r"\[([^\]]+)\]\((https?://[^)\s]+)\)", r'<a href="\2">\1</a>', t)
         t = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", t)
         t = re.sub(r"(?<!\*)\*([^*\s][^*]*?)\*(?!\*)", r"<em>\1</em>", t)
         return re.sub(r"`(.+?)`", r"<code>\1</code>", t)
@@ -200,6 +202,9 @@ def upload(cl: Client, zdir: Path, sandbox: bool, out=print) -> list:
     rec = draft(zdir, sandbox)
     have = {f["filename"]: f.get("checksum", "").replace("md5:", "") for f in
             cl.call("GET", f"/deposit/depositions/{rec['id']}/files")}
+    # a published record that was reopened for editing can have another bucket than the one stored at the first upload
+    links = cl.call("GET", f"/deposit/depositions/{rec['id']}").get("links") or {}
+    bucket = links.get("bucket") or rec["bucket"]
     files = sorted(p for p in zdir.iterdir() if p.is_file())
     if any(p.is_dir() for p in zdir.iterdir()):
         raise SystemExit(f"{zdir} has folders: Zenodo keeps flat file names (build it with package.py --zenodo)")
@@ -211,7 +216,7 @@ def upload(cl: Client, zdir: Path, sandbox: bool, out=print) -> list:
             continue
         out(f"upload {p.name} ({p.stat().st_size / 1e9:.2f} GB)")
         with open(p, "rb") as f:
-            r = cl.call("PUT", f"{rec['bucket']}/{p.name}", f, headers={"Content-Type": "application/octet-stream"},
+            r = cl.call("PUT", f"{bucket}/{p.name}", f, headers={"Content-Type": "application/octet-stream"},
                         length=p.stat().st_size)
         got = str(r.get("checksum", "")).replace("md5:", "")
         if got and got != m:

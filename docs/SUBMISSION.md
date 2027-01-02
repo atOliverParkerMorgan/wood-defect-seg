@@ -54,23 +54,31 @@ is left.
    repository, counted against the account's Actions minutes while it is private).
 5. **Merges** into master: `final-prep` (release scripts), `paper-v1` (paper), `slicer-partial-scan` (Slicer).
 
-## 3. Zenodo (state 2026-12-30: both records are drafts)
+## 3. Zenodo (both records published on 2026-12-30)
 
-| record | DOI (reserved) | licence | contents |
+| record | DOI | licence | contents |
 |---|---|---|---|
-| dataset v1.0.0 | 10.5281/zenodo.25773471 | CC BY 4.0 | labels of release 2026-12-24 (`labels`), the benchmark labels of 2026-12-02 (`labels_benchmark`), CT, gold v10 with the hand labels |
+| dataset v1.0.0 | 10.5281/zenodo.25773471 | CC BY 4.0 | labels of release 2026-12-24 (`labels`), the benchmark labels of 2026-12-02 (`labels_benchmark`), CT, the test labels (gold v10) with the hand labels |
 | baseline model | 10.5281/zenodo.25773545 | CC BY-SA 4.0 | the zip, its card, training provenance and checksums |
 
-The author publishes them on Zenodo, the dataset first. Everything lives in `~/v1c` on the cluster: `build.sh` (masks, geometry,
-documents, volumes, tars, `check_package.py`), `zenodo_state.json` (the drafts' ids) and `code` (branch `zenodo-v1`).
+The dataset is being replaced by the same volumes in a clearer layout (`train/`, `test/`, `docs/`, `tables/`, `benchmark/`,
+`viewer/`, `labelling_records/`, in numbered zips). It is built in `~/v1c/layout` on the cluster by `build_layout.sh`. The first upload used the old
+layout and lies in `~/v1c/oak-ct-defects-v1.0.0`.
 
-`zenodo.py` keys each draft by the folder it was reserved on and never publishes. To change a draft: rebuild the documents
-(`package.py ... --docs-only`), run `check_package.py` (must print OK), then
+Zenodo lets the owner replace the files of a published record under the same DOI for 30 days after publication, so until about
+2027-01-29. After that, a change needs a new version with its own DOI. The steps:
 
-    export ZENODO_TOKEN=...                       # never in a file or the shell history of a shared machine
-    python3 ~/v1c/code/scripts/release_v1/zenodo.py upload ~/v1c/oak-ct-defects-v1.0.0.zenodo     # only changed files are sent
-    python3 ~/v1c/code/scripts/release_v1/zenodo.py metadata ~/v1c/oak-ct-defects-v1.0.0          # title, description
-    python3 ~/v1c/code/scripts/release_v1/zenodo.py model ~/v1c/model --package ~/v1c/oak-ct-defects-v1.0.0
+1. Done on 2 January 2027: the 3D Slicer and working-time TODOs in `scripts/release_v1/docs/LABELLING.md` are filled in.
+2. Done on 2 January 2027: the documents are rebuilt on the cluster (`DOCS=1`, job 24833). `check_package.py` prints OK and all 187 volumes are
+   identical to the published ones. Repeat this only after another change to the documents.
+3. **You:** on the dataset's Zenodo page, press *Edit*, then *Edit published files*. Create an access token (scope `deposit:write`).
+4. On the cluster (`zenodo_state.json` is already in `~/v1c/layout`):
+
+       read -rs ZENODO_TOKEN && export ZENODO_TOKEN   # paste the token, Enter; it is not shown and not in the history
+       python3 ~/v1c/layout/code/scripts/release_v1/zenodo.py upload ~/v1c/layout/oak-ct-defects-v1.0.0.zenodo   # only changed files are sent
+       python3 ~/v1c/layout/code/scripts/release_v1/zenodo.py metadata ~/v1c/layout/oak-ct-defects-v1.0.0        # title, description
+
+5. **You:** remove the 17 other files of the old layout from the record (`croissant.json` has the same name in both, keep it), look at the preview, publish, and delete the token.
 
 The model needs its own record because a Zenodo record has one licence: the model is fine-tuned from nnFoundationCNN (CC BY-SA 4.0).
 

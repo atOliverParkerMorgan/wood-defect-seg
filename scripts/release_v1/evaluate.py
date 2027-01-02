@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Official evaluation script of the oak-log CT defect dataset (v1.0). Needs only numpy, scipy and nibabel.
 
-    python evaluate.py --pred PRED_DIR --ref gold --split splits.json --set test [--out results.json]
-    python evaluate.py --pred PRED_DIR --ref logs --split splits.json --set cv_stems --fold 0 --ignore-dir logs
-    ... --ref-name labels_benchmark (logs) or labels_hand (gold) scores against another label file of the package
+    python benchmark/evaluate.py --pred PRED --ref test --split benchmark/splits.json --set test [--out results.json]
+    python benchmark/evaluate.py --pred PRED --ref train --split benchmark/splits.json --set cv_stems --fold 0 --ignore-dir train
+    ... --ref-name labels_hand (test) or labels_benchmark (train) scores against another label file of the package
 
-PRED_DIR holds one <case>.nii.gz per case (e.g. dub_1_part0.nii.gz, DUB_10.nii.gz), labels 0-6, on the grid of the
-case's CT. REF_DIR is the package's gold/ or logs/ folder (<case>/labels.nii.gz) or a flat folder of <case>.nii.gz;
-label 7 in a reference is not scored. With --split, every case of the set must have a prediction (--allow-missing
-scores only those present and says which are missing).
+PRED holds one <case>.nii.gz per case (e.g. log_33_part0.nii.gz, log_06.nii.gz), labels 0-6, on the grid of the case's CT.
+--ref is the package's test/ or train/ folder (<case>/labels.nii.gz) or a flat folder of <case>.nii.gz; label 7 in a
+reference is not scored. With --split, every case of the set must have a prediction (--allow-missing scores only those
+present and says which are missing).
 Scores per case and class, pooled over the cases of one log (a log's parts are one sample), then averaged over logs:
 
   Dice              per class 1-6 over the logs whose reference has the class
@@ -17,8 +17,8 @@ Scores per case and class, pooled over the cases of one log (a log's parts are o
   insect split      Dice of label 6 within 5 mm of the reference's bark or the log's outside ("cambium") and deeper
   95 % CI           percentile bootstrap over logs (2,000 resamples), recomputing the same statistic per resample
 
---ignore-dir: the package's logs/ folder (<case>/convention_mask.nii.gz) or a flat folder of <case>.nii.gz masks;
-non-zero voxels are left out of every count (voxels decided by a per-log convention, conventions.csv). The scores
+--ignore-dir: the package's train/ folder (<case>/convention_mask.nii.gz) or a flat folder of <case>.nii.gz masks;
+non-zero voxels are left out of every count (voxels decided by a per-log rule, tables/conventions.csv). The scores
 match the code repository's `wood-seg bench-eval` except for clDice, which needs scikit-image.
 """
 from __future__ import annotations
@@ -230,14 +230,14 @@ def split_cases(split: dict, name: str, fold):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--pred", type=Path, required=True)
-    ap.add_argument("--ref", type=Path, required=True, help="the package's gold/ or logs/, or a flat folder")
-    ap.add_argument("--ref-name", default="labels", help="the label file in each case folder: labels, labels_hand (gold) "
+    ap.add_argument("--ref", type=Path, required=True, help="the package's test/ or train/, or a flat folder")
+    ap.add_argument("--ref-name", default="labels", help="the label file in each case folder: labels, labels_hand (test) "
                     "or labels_benchmark (logs)")
     ap.add_argument("--split", type=Path, help="splits.json; with --set (and --fold), score exactly those cases")
     ap.add_argument("--set", default="test")
-    ap.add_argument("--fold", type=int, help="the fold of a fold list (lolo_gold, cv_stems, cv_logs)")
+    ap.add_argument("--fold", type=int, help="the fold of a fold list (lolo_test, cv_stems, cv_logs)")
     ap.add_argument("--allow-missing", action="store_true", help="score the cases present when predictions are missing")
-    ap.add_argument("--ignore-dir", type=Path, help="the package's logs/ (convention masks) or a flat folder")
+    ap.add_argument("--ignore-dir", type=Path, help="the package's train/ (convention masks) or a flat folder")
     ap.add_argument("--out", type=Path)
     a = ap.parse_args()
     if a.split:

@@ -9,11 +9,11 @@ the bark/wood seam per log as drawn; both marked in convention masks.
 | `conventions.py` | 2 | `conventions.csv` (the per-log rulings and drawings), convention masks (bit 1 inner-bark band, bit 2 seam), notes for the audit page |
 | `audit_sample.py`, `audit_page.html`, `audit_analyze.py` | 1 | the blind point audit: sample and render, the page, the statistics |
 | `metadata.py` | 4 | DICOM acquisition fields (from the scans' zips) and log geometry |
-| `package.py` + `README_v1.md`, `LICENSE.md`, `CITATION.cff`, `CHANGELOG.md` | 5 | the package and its Zenodo set, Croissant metadata |
+| `package.py` + `docs/`, `viewer/`, `LICENSE.md`, `CITATION.cff`, `CHANGELOG.md` | 5 | the package and its Zenodo set (numbered zips), Croissant metadata. `docs/` holds the texts of the package: `README.md`, `DATASHEET.md`, `LABELLING.md`, `BENCHMARK.md`, `TABLES.md` (shipped as `tables/README.md`) and `RECORDS.md` (`labelling_records/README.md`) |
 | `evaluate.py` | 5, 6 | the standalone official scoring (tested to match `wood-seg bench-eval`) |
 | `baselines.py` | 6 | the baseline table and paired comparisons for the README |
-| `v1_build.sh` | 1-5 | the cluster driver (REL, SHA, VERSION required; DOI, DATE once the DOI is reserved) |
-| `check_package.py` | 5 | run before every upload: placeholders, stand-in text, DOI, private details, checksums, splits and stems, Croissant against the README, a flat Zenodo set |
+| `v1_build.sh` | 1-5 | the cluster driver (REL, BEN, SHA, VERSION required; DOI, DATE once the DOI is reserved) |
+| `check_package.py` | 5 | run before every upload: layout, placeholders and TODOs, DOI, private details, checksums, splits and trees, tables, the zips against the package, Croissant |
 | `zenodo.py` | 5, 6 | DRAFT Zenodo records: reserve the DOI with the package's metadata, resumable upload of the Zenodo set, metadata refresh; the model's own record (`model`, CC BY-SA 4.0, linked to the dataset's DOI); never publishes |
 | `export_model.sh` | 6 | the baseline trained on the release (Dataset016 fold 5): nnU-Net zip, model card with its scores, checksums, a smoke prediction from the zip with nnU-Net 2.9 |
 | `phase1/` | phase 1 | training datasets and folds: `build.sh` (dataset + "bench" folds), `alias.sh` (second id with the stem-grouped CV and scaling folds), `train.sh`, `locs.sh`, `score.sh` (see `splits.py` for the fold layouts) |
@@ -27,7 +27,7 @@ the bark/wood seam per log as drawn; both marked in convention masks.
 1. Release the labels (round 7: `~/rv9/run/rv9_release.sh <sha>`), so `data/release/final_labels_<date>` exists.
 2. Locally: `python metadata.py dicom acquisition.csv data/raw/unlabeled/*.zip`, then copy it to `~/v1/`.
 3. Cluster: `git archive` this branch into `~/v1/code`, then
-   `REL=data/release/final_labels_<date> SHA=<commit> sbatch ~/v1/code/scripts/release_v1/v1_build.sh`.
+   `REL=data/release/final_labels_<date> BEN=data/release/final_labels_2026-12-02 SHA=<commit> VERSION=1.0.0 sbatch ~/v1/code/scripts/release_v1/v1_build.sh`.
    It writes `~/v1/masks`, `conventions.csv`, `geometry.csv`, `audit/` and `oak-ct-defects-v<version>[.zenodo]`.
 4. The audit page: publish `audit_page.html` with `~/v1/audit/{points.json,conventions.json,img/}` (never
    `key.json`: it holds the labels) and the capability `db`. Answers land in the collection `answers`

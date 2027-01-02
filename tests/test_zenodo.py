@@ -28,7 +28,7 @@ keywords:
 
 class FakeZenodo:
     def __init__(self):
-        self.calls, self.files = [], {}
+        self.calls, self.files, self.bucket = [], {}, "https://z/api/files/b1"
 
     def __call__(self, method, url, token, body=None, headers=None, length=None):
         assert token == "tok"
@@ -37,10 +37,12 @@ class FakeZenodo:
         if method == "POST" and url.endswith("/deposit/depositions"):
             self.created = body["metadata"]
             return 201, {"id": 42, "metadata": {"prereserve_doi": {"doi": "10.5072/zenodo.42"}},
-                         "links": {"bucket": "https://z/api/files/b1", "html": "https://z/deposit/42"}}
+                         "links": {"bucket": self.bucket, "html": "https://z/deposit/42"}}
+        if method == "GET" and url.rsplit("/", 2)[1] == "depositions":
+            return 200, {"id": int(url.rsplit("/", 1)[1]), "links": {"bucket": self.bucket}}
         if method == "GET" and url.endswith("/files"):
             return 200, [{"filename": n, "checksum": m} for n, m in self.files.items()]
-        if method == "PUT" and url.startswith("https://z/api/files/b1/"):
+        if method == "PUT" and url.startswith(self.bucket + "/"):
             data = body.read()
             assert length == len(data)
             m = hashlib.md5(data).hexdigest()
@@ -54,11 +56,11 @@ def pkg(tmp_path):
     p = tmp_path / "oak-ct-defects-v1.0.0"
     p.mkdir()
     (p / "CITATION.cff").write_text(CFF)
-    (p / "README.md").write_text("# Oak CT\n\n31 *Quercus* logs and **21** gold parts in `logs/`.\n\nSecond <para>.\n\n## Files\n\nx\n")
+    (p / "README.md").write_text("# Oak CT\n\n31 *Quercus* logs and **21** test parts in `test/`. DOI: [10.1/x](https://doi.org/10.1/x).\n\nSecond <para>.\n\n## Files\n\nx\n")
     z = tmp_path / "oak-ct-defects-v1.0.0.zenodo"
     z.mkdir()
     (z / "README.md").write_text("readme")
-    (z / "logs_ct.tar").write_bytes(b"x" * 1000)
+    (z / "3_test_set.zip").write_bytes(b"x" * 1000)
     return p, z
 
 
@@ -71,6 +73,7 @@ def test_metadata_comes_from_the_package(pkg):
     assert md["related_identifiers"][0]["identifier"] == "https://github.com/example/wood-defect-seg"
     assert "<strong>21</strong>" in md["description"] and "<em>Quercus</em>" in md["description"] and "&lt;para&gt;" in md["description"]
     assert "Files" not in md["description"]
+    assert '<a href="https://doi.org/10.1/x">10.1/x</a>' in md["description"] and "](" not in md["description"]
 
 
 def test_reserve_then_resumable_upload_never_publishes(pkg):
@@ -83,12 +86,21 @@ def test_reserve_then_resumable_upload_never_publishes(pkg):
     with pytest.raises(SystemExit):              # a second reserve would make a second draft
         zen.reserve(cl, p, False)
     lines = []
-    assert zen.upload(cl, z, False, out=lines.append) == ["README.md", "logs_ct.tar"]
+    assert zen.upload(cl, z, False, out=lines.append) == ["3_test_set.zip", "README.md"]
     assert zen.upload(cl, z, False, out=lines.append) == []          # re-run: everything already there
     (z / "README.md").write_text("changed")
     assert zen.upload(cl, z, False, out=lines.append) == ["README.md"]
     assert any("NOT published" in x for x in lines)
     assert not any("publish" in url for _, url in fake.calls)
+
+
+def test_upload_uses_the_current_bucket_of_a_reopened_record(pkg):
+    p, z = pkg
+    fake = FakeZenodo()
+    cl = zen.Client("tok", http=fake)
+    zen.reserve(cl, p, False)
+    fake.bucket = "https://z/api/files/b2"          # editing a published record can move its files
+    assert zen.upload(cl, z, False, out=lambda *_: None) == ["3_test_set.zip", "README.md"]
 
 
 def test_sandbox_keeps_its_own_draft(pkg):

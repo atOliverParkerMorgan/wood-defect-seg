@@ -8,6 +8,6 @@ dataset with `CITATION.cff`), link to the licence and indicate any changes.
 
 The CT scans were provided by the Czech University of Life Sciences Prague (ČZU), which permitted their publication.
 
-- Code (`evaluate.py` and the `wood-defect-seg` repository): MIT licence.
+- Code (`benchmark/evaluate.py`, `viewer/view_log.py` and the `wood-defect-seg` repository): MIT licence.
 - Model weights fine-tuned from nnFoundationCNN (CC BY-SA 4.0) are not part of this package; released separately,
   they carry CC BY-SA 4.0.
